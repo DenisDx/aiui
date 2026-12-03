@@ -21,19 +21,6 @@ String _readString(Object? value, String field, String owner) {
   );
 }
 
-String _readEnum(
-  Object? value,
-  Set<String> allowed,
-  String field,
-  String owner,
-) {
-  final text = _readString(value, field, owner);
-  if (!allowed.contains(text)) {
-    throw FormatException('$owner.$field has unsupported value "$text"');
-  }
-  return text;
-}
-
 int _readInt(Object? value, String field, String owner) {
   if (value is int) return value;
   if (value is double && value.isFinite && value == value.truncateToDouble()) {
@@ -42,14 +29,6 @@ int _readInt(Object? value, String field, String owner) {
   throw FormatException(
     '$owner.$field must be an integer, got ${value.runtimeType}',
   );
-}
-
-int _readIntEnum(Object? value, Set<int> allowed, String field, String owner) {
-  final number = _readInt(value, field, owner);
-  if (!allowed.contains(number)) {
-    throw FormatException('$owner.$field has unsupported value $number');
-  }
-  return number;
 }
 
 bool _readBool(Object? value, String field, String owner) {
@@ -97,14 +76,6 @@ List<T> _readList<T>(
   return <T>[for (final item in value) parse(item)];
 }
 
-String _readConst(Object? value, String expected, String field, String owner) {
-  final text = _readString(value, field, owner);
-  if (text != expected) {
-    throw FormatException('$owner.$field must be "$expected", got "$text"');
-  }
-  return text;
-}
-
 Map<String, Object?> _extraFields(
   Map<String, Object?> json,
   Set<String> known,
@@ -132,52 +103,23 @@ final class AudioDescriptor {
 
   /// Parses a [AudioDescriptor] from decoded JSON.
   ///
-  /// Throws [FormatException] when a required field is missing or a value has the wrong type.
+  /// Throws [FormatException] when a required field is missing, a value has the wrong type, an optional non-nullable field is explicitly null, or a schema rule (constant, enumeration, numeric bound or cross-field rule) is violated.
   factory AudioDescriptor.fromJson(Map<String, Object?> json) {
-    return AudioDescriptor(
+    final packet = AudioDescriptor(
       streamId: _readString(json["stream_id"], "stream_id", "AudioDescriptor"),
       role: _readString(json["role"], "role", "AudioDescriptor"),
-      codec: _readEnum(
-        json["codec"],
-        const <String>{
-          "pcm_s16le",
-          "pcm_f32le",
-          "opus",
-          "mulaw",
-          "alaw",
-          "mp3",
-          "wav",
-        },
-        "codec",
-        "AudioDescriptor",
-      ),
-      sampleRate: _readIntEnum(
+      codec: _readString(json["codec"], "codec", "AudioDescriptor"),
+      sampleRate: _readInt(
         json["sample_rate"],
-        const <int>{8000, 16000, 24000, 48000},
         "sample_rate",
         "AudioDescriptor",
       ),
-      channels: _readIntEnum(
-        json["channels"],
-        const <int>{1, 2},
-        "channels",
-        "AudioDescriptor",
-      ),
-      frameMs: _readIntEnum(
-        json["frame_ms"],
-        const <int>{10, 20, 40, 60},
-        "frame_ms",
-        "AudioDescriptor",
-      ),
-      framing: _readEnum(
-        json["framing"],
-        const <String>{"raw", "ogg", "rtp"},
-        "framing",
-        "AudioDescriptor",
-      ),
-      bitrate: json["bitrate"] == null
-          ? null
-          : _readInt(json["bitrate"], "bitrate", "AudioDescriptor"),
+      channels: _readInt(json["channels"], "channels", "AudioDescriptor"),
+      frameMs: _readInt(json["frame_ms"], "frame_ms", "AudioDescriptor"),
+      framing: _readString(json["framing"], "framing", "AudioDescriptor"),
+      bitrate: json.containsKey("bitrate")
+          ? _readInt(json["bitrate"], "bitrate", "AudioDescriptor")
+          : null,
       extraFields: _extraFields(json, const <String>{
         "stream_id",
         "role",
@@ -189,6 +131,53 @@ final class AudioDescriptor {
         "bitrate",
       }),
     );
+    packet.validate();
+    return packet;
+  }
+
+  /// Validates this value in every build mode.
+  ///
+  /// Enforces the schema constants, enumerations, numeric lower bounds, cross-field `x-checks` rules and recursively validates nested values. `fromJson` calls it, and runtime code calls it for programmatically constructed packets (the router primary check).
+  ///
+  /// Throws [FormatException] when a rule is violated.
+  void validate() {
+    final packet = this;
+    if (!const <String>{
+      "pcm_s16le",
+      "pcm_f32le",
+      "opus",
+      "mulaw",
+      "alaw",
+      "mp3",
+      "wav",
+    }.contains(codec)) {
+      throw FormatException(
+        'AudioDescriptor.codec has unsupported value "$codec"',
+      );
+    }
+    if (!const <int>{8000, 16000, 24000, 48000}.contains(sampleRate)) {
+      throw FormatException(
+        'AudioDescriptor.sample_rate has unsupported value ${sampleRate.toString()}',
+      );
+    }
+    if (!const <int>{1, 2}.contains(channels)) {
+      throw FormatException(
+        'AudioDescriptor.channels has unsupported value ${channels.toString()}',
+      );
+    }
+    if (!const <int>{10, 20, 40, 60}.contains(frameMs)) {
+      throw FormatException(
+        'AudioDescriptor.frame_ms has unsupported value ${frameMs.toString()}',
+      );
+    }
+    if (!const <String>{"raw", "ogg", "rtp"}.contains(framing)) {
+      throw FormatException(
+        'AudioDescriptor.framing has unsupported value "$framing"',
+      );
+    }
+    if (packet.bitrate != null && packet.bitrate! < 0) {
+      throw FormatException("bitrate must not be negative");
+    }
   }
 
   /// Stream id within the session (microphone, TTS, echo reference for AEC).
@@ -215,8 +204,7 @@ final class AudioDescriptor {
   /// Optional bitrate in bits per second (Opus and other compressed codecs).
   final int? bitrate;
 
-  /// Fields present in the JSON input but not declared by the schema.
-  /// Unknown fields are preserved and re-emitted (SPEC 4.1).
+  /// Fields present in the JSON input but not declared by the schema. Unknown fields are preserved and re-emitted (SPEC 4.1).
   final Map<String, Object?> extraFields;
 
   /// Serializes the value to JSON.
@@ -262,7 +250,7 @@ final class AudioDescriptor {
   }
 }
 
-/// One audio frame or stream boundary. `descriptor` is required when kind is `start`; the schema expresses this in prose because the code generator has no cross-field conditionals.
+/// One audio frame or stream boundary. `descriptor` is required when kind is `start`; `data` and `end` carry a top-level `stream_id`, and when both `stream_id` and `descriptor.stream_id` occur they must agree. `frame_ts` is required on every packet. These cross-field rules are declared language-neutrally as `x-checks` using wire field names and enforced by the generated `validate()` (called by `fromJson` and by runtime validation of programmatically constructed packets).
 final class AudioPacket implements Packet {
   /// Creates a [AudioPacket].
   const AudioPacket({
@@ -274,6 +262,7 @@ final class AudioPacket implements Packet {
     required this.src,
     this.eventId,
     this.turnId,
+    this.turnIdPresent,
     this.responseId,
     this.segmentId,
     this.producerId,
@@ -285,6 +274,8 @@ final class AudioPacket implements Packet {
     this.correlationId,
     this.type = "audio",
     required this.kind,
+    this.streamId,
+    required this.frameTs,
     this.descriptor,
     this.speech,
     this.data,
@@ -293,77 +284,68 @@ final class AudioPacket implements Packet {
 
   /// Parses a [AudioPacket] from decoded JSON.
   ///
-  /// Throws [FormatException] when a required field is missing or a value has the wrong type.
+  /// Throws [FormatException] when a required field is missing, a value has the wrong type, an optional non-nullable field is explicitly null, or a schema rule (constant, enumeration, numeric bound or cross-field rule) is violated.
   factory AudioPacket.fromJson(Map<String, Object?> json) {
-    return AudioPacket(
+    final packet = AudioPacket(
       sid: _readString(json["sid"], "sid", "AudioPacket"),
       ttl: _readInt(json["ttl"], "ttl", "AudioPacket"),
       epoch: _readInt(json["epoch"], "epoch", "AudioPacket"),
       seq: _readInt(json["seq"], "seq", "AudioPacket"),
       ts: _readInt(json["ts"], "ts", "AudioPacket"),
       src: _readString(json["src"], "src", "AudioPacket"),
-      eventId: json["event_id"] == null
-          ? null
-          : _readString(json["event_id"], "event_id", "AudioPacket"),
+      eventId: json.containsKey("event_id")
+          ? _readString(json["event_id"], "event_id", "AudioPacket")
+          : null,
       turnId: json["turn_id"] == null
           ? null
           : _readString(json["turn_id"], "turn_id", "AudioPacket"),
-      responseId: json["response_id"] == null
-          ? null
-          : _readString(json["response_id"], "response_id", "AudioPacket"),
-      segmentId: json["segment_id"] == null
-          ? null
-          : _readString(json["segment_id"], "segment_id", "AudioPacket"),
-      producerId: json["producer_id"] == null
-          ? null
-          : _readString(json["producer_id"], "producer_id", "AudioPacket"),
-      revision: json["revision"] == null
-          ? null
-          : _readInt(json["revision"], "revision", "AudioPacket"),
-      finalValue: json["final"] == null
-          ? null
-          : _readBool(json["final"], "final", "AudioPacket"),
-      audioSpan: json["audio_span"] == null
-          ? null
-          : AudioSpan.fromJson(
+      turnIdPresent: json.containsKey("turn_id") ? true : null,
+      responseId: json.containsKey("response_id")
+          ? _readString(json["response_id"], "response_id", "AudioPacket")
+          : null,
+      segmentId: json.containsKey("segment_id")
+          ? _readString(json["segment_id"], "segment_id", "AudioPacket")
+          : null,
+      producerId: json.containsKey("producer_id")
+          ? _readString(json["producer_id"], "producer_id", "AudioPacket")
+          : null,
+      revision: json.containsKey("revision")
+          ? _readInt(json["revision"], "revision", "AudioPacket")
+          : null,
+      finalValue: json.containsKey("final")
+          ? _readBool(json["final"], "final", "AudioPacket")
+          : null,
+      audioSpan: json.containsKey("audio_span")
+          ? AudioSpan.fromJson(
               _readObject(json["audio_span"], "audio_span", "AudioPacket"),
-            ),
-      configRevision: json["config_revision"] == null
-          ? null
-          : _readInt(json["config_revision"], "config_revision", "AudioPacket"),
-      commandId: json["command_id"] == null
-          ? null
-          : _readString(json["command_id"], "command_id", "AudioPacket"),
-      correlationId: json["correlation_id"] == null
-          ? null
-          : _readString(
-              json["correlation_id"],
-              "correlation_id",
-              "AudioPacket",
-            ),
-      type: _readConst(
-        _readString(json["type"], "type", "AudioPacket"),
-        "audio",
-        "type",
-        "AudioPacket",
-      ),
-      kind: _readEnum(
-        json["kind"],
-        const <String>{"start", "data", "end"},
-        "kind",
-        "AudioPacket",
-      ),
-      descriptor: json["descriptor"] == null
-          ? null
-          : AudioDescriptor.fromJson(
+            )
+          : null,
+      configRevision: json.containsKey("config_revision")
+          ? _readInt(json["config_revision"], "config_revision", "AudioPacket")
+          : null,
+      commandId: json.containsKey("command_id")
+          ? _readString(json["command_id"], "command_id", "AudioPacket")
+          : null,
+      correlationId: json.containsKey("correlation_id")
+          ? _readString(json["correlation_id"], "correlation_id", "AudioPacket")
+          : null,
+      type: _readString(json["type"], "type", "AudioPacket"),
+      kind: _readString(json["kind"], "kind", "AudioPacket"),
+      streamId: json.containsKey("stream_id")
+          ? _readString(json["stream_id"], "stream_id", "AudioPacket")
+          : null,
+      frameTs: _readInt(json["frame_ts"], "frame_ts", "AudioPacket"),
+      descriptor: json.containsKey("descriptor")
+          ? AudioDescriptor.fromJson(
               _readObject(json["descriptor"], "descriptor", "AudioPacket"),
-            ),
-      speech: json["speech"] == null
-          ? null
-          : _readBool(json["speech"], "speech", "AudioPacket"),
-      data: json["data"] == null
-          ? null
-          : _readBytes(json["data"], "data", "AudioPacket"),
+            )
+          : null,
+      speech: json.containsKey("speech")
+          ? _readBool(json["speech"], "speech", "AudioPacket")
+          : null,
+      data: json.containsKey("data")
+          ? _readBytes(json["data"], "data", "AudioPacket")
+          : null,
       extraFields: _extraFields(json, const <String>{
         "sid",
         "ttl",
@@ -384,11 +366,73 @@ final class AudioPacket implements Packet {
         "correlation_id",
         "type",
         "kind",
+        "stream_id",
+        "frame_ts",
         "descriptor",
         "speech",
         "data",
       }),
     );
+    packet.validate();
+    return packet;
+  }
+
+  /// Validates this value in every build mode.
+  ///
+  /// Enforces the schema constants, enumerations, numeric lower bounds, cross-field `x-checks` rules and recursively validates nested values. `fromJson` calls it, and runtime code calls it for programmatically constructed packets (the router primary check).
+  ///
+  /// Throws [FormatException] when a rule is violated.
+  @override
+  void validate() {
+    final packet = this;
+    if (type != "audio") {
+      throw FormatException('AudioPacket.type must be "audio", got "$type"');
+    }
+    if (!const <String>{"start", "data", "end"}.contains(kind)) {
+      throw FormatException('AudioPacket.kind has unsupported value "$kind"');
+    }
+    if (packet.ttl < 0) {
+      throw FormatException("ttl must not be negative");
+    }
+    if (packet.epoch < 0) {
+      throw FormatException("epoch must not be negative");
+    }
+    if (packet.seq < 0) {
+      throw FormatException("seq must not be negative");
+    }
+    if (packet.ts < 0) {
+      throw FormatException("ts must not be negative");
+    }
+    if (packet.revision != null && packet.revision! < 0) {
+      throw FormatException("revision must not be negative");
+    }
+    if (packet.configRevision != null && packet.configRevision! < 0) {
+      throw FormatException("config_revision must not be negative");
+    }
+    if ((packet.kind == "data" || packet.kind == "end") &&
+        packet.streamId == null) {
+      throw FormatException(
+        "stream_id is required on audio data and end packets",
+      );
+    }
+    if (packet.kind == "start" && packet.descriptor == null) {
+      throw FormatException("descriptor is required on the audio start packet");
+    }
+    if (packet.streamId != null &&
+        packet.descriptor?.streamId != null &&
+        packet.streamId != packet.descriptor?.streamId) {
+      throw FormatException(
+        "top-level stream_id must equal descriptor.stream_id",
+      );
+    }
+    if (packet.kind == "start" && packet.frameTs != 0) {
+      throw FormatException("frame_ts must be 0 on the audio start packet");
+    }
+    if (packet.frameTs < 0) {
+      throw FormatException("frame_ts must not be negative");
+    }
+    audioSpan?.validate();
+    descriptor?.validate();
   }
 
   /// Session id; the router and every node use it to find the session.
@@ -407,7 +451,7 @@ final class AudioPacket implements Packet {
   @override
   final int seq;
 
-  /// Creation time in milliseconds.
+  /// Creation time in milliseconds; the same meaning for every packet type, including audio (SPEC_.md).
   @override
   final int ts;
 
@@ -416,36 +460,58 @@ final class AudioPacket implements Packet {
   final String src;
 
   /// Unique event id, used for deduplication on re-delivery.
+  @override
   final String? eventId;
 
   /// User utterance and the dialogue operations tied to it; may be null before activation.
+  @override
   final String? turnId;
 
+  /// Wire presence of the nullable [`turnId`] field.
+  ///
+  /// Canonical states:
+  /// * `turnId == null` and `turnIdPresent == null`: the key was absent.
+  /// * `turnId == null` and `turnIdPresent == true`: the key was an explicit JSON null.
+  /// * `turnId != null`: the key is present with a value.
+  ///
+  /// Serialization writes the key when `turnId != null`
+  /// or `turnIdPresent == true`; a false flag never hides a non-null value.
+  final bool? turnIdPresent;
+
   /// Response the packet belongs to.
+  @override
   final String? responseId;
 
   /// Stream segment the packet belongs to.
+  @override
   final String? segmentId;
 
   /// Node or provider that produced the result.
+  @override
   final String? producerId;
 
   /// Monotonic revision of a result that is updated.
+  @override
   final int? revision;
 
   /// The producer has finished this result.
+  @override
   final bool? finalValue;
 
   /// Interval on the source audio timeline.
+  @override
   final AudioSpan? audioSpan;
 
   /// Configuration revision the packet was produced under.
+  @override
   final int? configRevision;
 
   /// Command the packet answers.
+  @override
   final String? commandId;
 
   /// Free correlation key linking a command to its answer.
+  @override
   final String? correlationId;
 
   /// Packet type; always `audio`.
@@ -456,7 +522,13 @@ final class AudioPacket implements Packet {
   @override
   final String kind;
 
-  /// Stream descriptor; sent once in the first (start) packet.
+  /// Top-level stream id; required on `data` and `end`. On `start` the descriptor carries it; when both occur they must agree.
+  final String? streamId;
+
+  /// Frame position in milliseconds from stream start; 0 on the start packet. `ts` remains the packet creation time.
+  final int frameTs;
+
+  /// Stream descriptor; required on the first (start) packet.
   final AudioDescriptor? descriptor;
 
   /// Optional voice activity flag for this frame.
@@ -465,8 +537,7 @@ final class AudioPacket implements Packet {
   /// Frame payload, base64-encoded in JSON.
   final Uint8List? data;
 
-  /// Fields present in the JSON input but not declared by the schema.
-  /// Unknown fields are preserved and re-emitted (SPEC 4.1).
+  /// Fields present in the JSON input but not declared by the schema. Unknown fields are preserved and re-emitted (SPEC 4.1).
   @override
   final Map<String, Object?> extraFields;
 
@@ -481,7 +552,7 @@ final class AudioPacket implements Packet {
       "ts": ts,
       "src": src,
       if (eventId != null) "event_id": eventId!,
-      if (turnId != null) "turn_id": turnId!,
+      if (turnId != null || (turnIdPresent ?? false)) "turn_id": turnId,
       if (responseId != null) "response_id": responseId!,
       if (segmentId != null) "segment_id": segmentId!,
       if (producerId != null) "producer_id": producerId!,
@@ -493,6 +564,8 @@ final class AudioPacket implements Packet {
       if (correlationId != null) "correlation_id": correlationId!,
       "type": type,
       "kind": kind,
+      if (streamId != null) "stream_id": streamId!,
+      "frame_ts": frameTs,
       if (descriptor != null) "descriptor": descriptor!.toJson(),
       if (speech != null) "speech": speech!,
       if (data != null) "data": base64Encode(data!),
@@ -509,6 +582,7 @@ final class AudioPacket implements Packet {
     String? src,
     Object? eventId = _unset,
     Object? turnId = _unset,
+    bool? turnIdPresent,
     Object? responseId = _unset,
     Object? segmentId = _unset,
     Object? producerId = _unset,
@@ -519,6 +593,8 @@ final class AudioPacket implements Packet {
     Object? commandId = _unset,
     Object? correlationId = _unset,
     String? kind,
+    Object? streamId = _unset,
+    int? frameTs,
     Object? descriptor = _unset,
     Object? speech = _unset,
     Object? data = _unset,
@@ -533,6 +609,9 @@ final class AudioPacket implements Packet {
       src: src ?? this.src,
       eventId: identical(eventId, _unset) ? this.eventId : eventId as String?,
       turnId: identical(turnId, _unset) ? this.turnId : turnId as String?,
+      turnIdPresent: identical(turnId, _unset)
+          ? (turnIdPresent ?? this.turnIdPresent)
+          : (turnIdPresent ?? (turnId != null)),
       responseId: identical(responseId, _unset)
           ? this.responseId
           : responseId as String?,
@@ -559,6 +638,10 @@ final class AudioPacket implements Packet {
           ? this.correlationId
           : correlationId as String?,
       kind: kind ?? this.kind,
+      streamId: identical(streamId, _unset)
+          ? this.streamId
+          : streamId as String?,
+      frameTs: frameTs ?? this.frameTs,
       descriptor: identical(descriptor, _unset)
           ? this.descriptor
           : descriptor as AudioDescriptor?,
@@ -585,6 +668,7 @@ final class Envelope {
     required this.src,
     this.eventId,
     this.turnId,
+    this.turnIdPresent,
     this.responseId,
     this.segmentId,
     this.producerId,
@@ -599,9 +683,9 @@ final class Envelope {
 
   /// Parses a [Envelope] from decoded JSON.
   ///
-  /// Throws [FormatException] when a required field is missing or a value has the wrong type.
+  /// Throws [FormatException] when a required field is missing, a value has the wrong type, an optional non-nullable field is explicitly null, or a schema rule (constant, enumeration, numeric bound or cross-field rule) is violated.
   factory Envelope.fromJson(Map<String, Object?> json) {
-    return Envelope(
+    final packet = Envelope(
       sid: _readString(json["sid"], "sid", "Envelope"),
       ttl: _readInt(json["ttl"], "ttl", "Envelope"),
       epoch: _readInt(json["epoch"], "epoch", "Envelope"),
@@ -610,41 +694,42 @@ final class Envelope {
       type: _readString(json["type"], "type", "Envelope"),
       kind: _readString(json["kind"], "kind", "Envelope"),
       src: _readString(json["src"], "src", "Envelope"),
-      eventId: json["event_id"] == null
-          ? null
-          : _readString(json["event_id"], "event_id", "Envelope"),
+      eventId: json.containsKey("event_id")
+          ? _readString(json["event_id"], "event_id", "Envelope")
+          : null,
       turnId: json["turn_id"] == null
           ? null
           : _readString(json["turn_id"], "turn_id", "Envelope"),
-      responseId: json["response_id"] == null
-          ? null
-          : _readString(json["response_id"], "response_id", "Envelope"),
-      segmentId: json["segment_id"] == null
-          ? null
-          : _readString(json["segment_id"], "segment_id", "Envelope"),
-      producerId: json["producer_id"] == null
-          ? null
-          : _readString(json["producer_id"], "producer_id", "Envelope"),
-      revision: json["revision"] == null
-          ? null
-          : _readInt(json["revision"], "revision", "Envelope"),
-      finalValue: json["final"] == null
-          ? null
-          : _readBool(json["final"], "final", "Envelope"),
-      audioSpan: json["audio_span"] == null
-          ? null
-          : AudioSpan.fromJson(
+      turnIdPresent: json.containsKey("turn_id") ? true : null,
+      responseId: json.containsKey("response_id")
+          ? _readString(json["response_id"], "response_id", "Envelope")
+          : null,
+      segmentId: json.containsKey("segment_id")
+          ? _readString(json["segment_id"], "segment_id", "Envelope")
+          : null,
+      producerId: json.containsKey("producer_id")
+          ? _readString(json["producer_id"], "producer_id", "Envelope")
+          : null,
+      revision: json.containsKey("revision")
+          ? _readInt(json["revision"], "revision", "Envelope")
+          : null,
+      finalValue: json.containsKey("final")
+          ? _readBool(json["final"], "final", "Envelope")
+          : null,
+      audioSpan: json.containsKey("audio_span")
+          ? AudioSpan.fromJson(
               _readObject(json["audio_span"], "audio_span", "Envelope"),
-            ),
-      configRevision: json["config_revision"] == null
-          ? null
-          : _readInt(json["config_revision"], "config_revision", "Envelope"),
-      commandId: json["command_id"] == null
-          ? null
-          : _readString(json["command_id"], "command_id", "Envelope"),
-      correlationId: json["correlation_id"] == null
-          ? null
-          : _readString(json["correlation_id"], "correlation_id", "Envelope"),
+            )
+          : null,
+      configRevision: json.containsKey("config_revision")
+          ? _readInt(json["config_revision"], "config_revision", "Envelope")
+          : null,
+      commandId: json.containsKey("command_id")
+          ? _readString(json["command_id"], "command_id", "Envelope")
+          : null,
+      correlationId: json.containsKey("correlation_id")
+          ? _readString(json["correlation_id"], "correlation_id", "Envelope")
+          : null,
       extraFields: _extraFields(json, const <String>{
         "sid",
         "ttl",
@@ -667,6 +752,36 @@ final class Envelope {
         "correlation_id",
       }),
     );
+    packet.validate();
+    return packet;
+  }
+
+  /// Validates this value in every build mode.
+  ///
+  /// Enforces the schema constants, enumerations, numeric lower bounds, cross-field `x-checks` rules and recursively validates nested values. `fromJson` calls it, and runtime code calls it for programmatically constructed packets (the router primary check).
+  ///
+  /// Throws [FormatException] when a rule is violated.
+  void validate() {
+    final packet = this;
+    if (packet.ttl < 0) {
+      throw FormatException("ttl must not be negative");
+    }
+    if (packet.epoch < 0) {
+      throw FormatException("epoch must not be negative");
+    }
+    if (packet.seq < 0) {
+      throw FormatException("seq must not be negative");
+    }
+    if (packet.ts < 0) {
+      throw FormatException("ts must not be negative");
+    }
+    if (packet.revision != null && packet.revision! < 0) {
+      throw FormatException("revision must not be negative");
+    }
+    if (packet.configRevision != null && packet.configRevision! < 0) {
+      throw FormatException("config_revision must not be negative");
+    }
+    audioSpan?.validate();
   }
 
   /// Session id; the router and every node use it to find the session.
@@ -681,7 +796,7 @@ final class Envelope {
   /// Sequence number within a stream.
   final int seq;
 
-  /// Creation time in milliseconds.
+  /// Creation time in milliseconds; the same meaning for every packet type, including audio (SPEC_.md).
   final int ts;
 
   /// Packet type: `audio` or `event`.
@@ -698,6 +813,17 @@ final class Envelope {
 
   /// User utterance and the dialogue operations tied to it; may be null before activation.
   final String? turnId;
+
+  /// Wire presence of the nullable [`turnId`] field.
+  ///
+  /// Canonical states:
+  /// * `turnId == null` and `turnIdPresent == null`: the key was absent.
+  /// * `turnId == null` and `turnIdPresent == true`: the key was an explicit JSON null.
+  /// * `turnId != null`: the key is present with a value.
+  ///
+  /// Serialization writes the key when `turnId != null`
+  /// or `turnIdPresent == true`; a false flag never hides a non-null value.
+  final bool? turnIdPresent;
 
   /// Response the packet belongs to.
   final String? responseId;
@@ -726,8 +852,7 @@ final class Envelope {
   /// Free correlation key linking a command to its answer.
   final String? correlationId;
 
-  /// Fields present in the JSON input but not declared by the schema.
-  /// Unknown fields are preserved and re-emitted (SPEC 4.1).
+  /// Fields present in the JSON input but not declared by the schema. Unknown fields are preserved and re-emitted (SPEC 4.1).
   final Map<String, Object?> extraFields;
 
   /// Serializes the value to JSON.
@@ -743,7 +868,7 @@ final class Envelope {
       "kind": kind,
       "src": src,
       if (eventId != null) "event_id": eventId!,
-      if (turnId != null) "turn_id": turnId!,
+      if (turnId != null || (turnIdPresent ?? false)) "turn_id": turnId,
       if (responseId != null) "response_id": responseId!,
       if (segmentId != null) "segment_id": segmentId!,
       if (producerId != null) "producer_id": producerId!,
@@ -768,6 +893,7 @@ final class Envelope {
     String? src,
     Object? eventId = _unset,
     Object? turnId = _unset,
+    bool? turnIdPresent,
     Object? responseId = _unset,
     Object? segmentId = _unset,
     Object? producerId = _unset,
@@ -790,6 +916,9 @@ final class Envelope {
       src: src ?? this.src,
       eventId: identical(eventId, _unset) ? this.eventId : eventId as String?,
       turnId: identical(turnId, _unset) ? this.turnId : turnId as String?,
+      turnIdPresent: identical(turnId, _unset)
+          ? (turnIdPresent ?? this.turnIdPresent)
+          : (turnIdPresent ?? (turnId != null)),
       responseId: identical(responseId, _unset)
           ? this.responseId
           : responseId as String?,
@@ -833,13 +962,30 @@ final class AudioSpan {
 
   /// Parses a [AudioSpan] from decoded JSON.
   ///
-  /// Throws [FormatException] when a required field is missing or a value has the wrong type.
+  /// Throws [FormatException] when a required field is missing, a value has the wrong type, an optional non-nullable field is explicitly null, or a schema rule (constant, enumeration, numeric bound or cross-field rule) is violated.
   factory AudioSpan.fromJson(Map<String, Object?> json) {
-    return AudioSpan(
+    final packet = AudioSpan(
       startMs: _readInt(json["start_ms"], "start_ms", "AudioSpan"),
       endMs: _readInt(json["end_ms"], "end_ms", "AudioSpan"),
       extraFields: _extraFields(json, const <String>{"start_ms", "end_ms"}),
     );
+    packet.validate();
+    return packet;
+  }
+
+  /// Validates this value in every build mode.
+  ///
+  /// Enforces the schema constants, enumerations, numeric lower bounds, cross-field `x-checks` rules and recursively validates nested values. `fromJson` calls it, and runtime code calls it for programmatically constructed packets (the router primary check).
+  ///
+  /// Throws [FormatException] when a rule is violated.
+  void validate() {
+    final packet = this;
+    if (packet.startMs < 0) {
+      throw FormatException("start_ms must not be negative");
+    }
+    if (packet.endMs < 0) {
+      throw FormatException("end_ms must not be negative");
+    }
   }
 
   /// Inclusive start offset in milliseconds.
@@ -848,8 +994,7 @@ final class AudioSpan {
   /// Exclusive end offset in milliseconds.
   final int endMs;
 
-  /// Fields present in the JSON input but not declared by the schema.
-  /// Unknown fields are preserved and re-emitted (SPEC 4.1).
+  /// Fields present in the JSON input but not declared by the schema. Unknown fields are preserved and re-emitted (SPEC 4.1).
   final Map<String, Object?> extraFields;
 
   /// Serializes the value to JSON.
@@ -873,7 +1018,7 @@ final class AudioSpan {
   }
 }
 
-/// A file, photo or video carried inside an event. Exactly one of `uri` and `data` is expected; large content is referenced by `uri`.
+/// A file, photo or video carried inside an event. Exactly one of `uri` and `data` is required; large content is referenced by `uri`.
 final class Attachment {
   /// Creates a [Attachment].
   const Attachment({
@@ -887,18 +1032,18 @@ final class Attachment {
 
   /// Parses a [Attachment] from decoded JSON.
   ///
-  /// Throws [FormatException] when a required field is missing or a value has the wrong type.
+  /// Throws [FormatException] when a required field is missing, a value has the wrong type, an optional non-nullable field is explicitly null, or a schema rule (constant, enumeration, numeric bound or cross-field rule) is violated.
   factory Attachment.fromJson(Map<String, Object?> json) {
-    return Attachment(
+    final packet = Attachment(
       id: _readString(json["id"], "id", "Attachment"),
       mime: _readString(json["mime"], "mime", "Attachment"),
       size: _readInt(json["size"], "size", "Attachment"),
-      uri: json["uri"] == null
-          ? null
-          : _readString(json["uri"], "uri", "Attachment"),
-      data: json["data"] == null
-          ? null
-          : _readBytes(json["data"], "data", "Attachment"),
+      uri: json.containsKey("uri")
+          ? _readString(json["uri"], "uri", "Attachment")
+          : null,
+      data: json.containsKey("data")
+          ? _readBytes(json["data"], "data", "Attachment")
+          : null,
       extraFields: _extraFields(json, const <String>{
         "id",
         "mime",
@@ -907,6 +1052,23 @@ final class Attachment {
         "data",
       }),
     );
+    packet.validate();
+    return packet;
+  }
+
+  /// Validates this value in every build mode.
+  ///
+  /// Enforces the schema constants, enumerations, numeric lower bounds, cross-field `x-checks` rules and recursively validates nested values. `fromJson` calls it, and runtime code calls it for programmatically constructed packets (the router primary check).
+  ///
+  /// Throws [FormatException] when a rule is violated.
+  void validate() {
+    final packet = this;
+    if (((packet.uri != null ? 1 : 0) + (packet.data != null ? 1 : 0)) != 1) {
+      throw FormatException("exactly one of `uri` and `data` is required");
+    }
+    if (packet.size < 0) {
+      throw FormatException("size must not be negative");
+    }
   }
 
   /// Attachment id within the message.
@@ -924,8 +1086,7 @@ final class Attachment {
   /// Inline content, base64-encoded in JSON.
   final Uint8List? data;
 
-  /// Fields present in the JSON input but not declared by the schema.
-  /// Unknown fields are preserved and re-emitted (SPEC 4.1).
+  /// Fields present in the JSON input but not declared by the schema. Unknown fields are preserved and re-emitted (SPEC 4.1).
   final Map<String, Object?> extraFields;
 
   /// Serializes the value to JSON.
@@ -974,6 +1135,7 @@ final class EventPacket implements Packet {
     required this.src,
     this.eventId,
     this.turnId,
+    this.turnIdPresent,
     this.responseId,
     this.segmentId,
     this.producerId,
@@ -992,74 +1154,66 @@ final class EventPacket implements Packet {
 
   /// Parses a [EventPacket] from decoded JSON.
   ///
-  /// Throws [FormatException] when a required field is missing or a value has the wrong type.
+  /// Throws [FormatException] when a required field is missing, a value has the wrong type, an optional non-nullable field is explicitly null, or a schema rule (constant, enumeration, numeric bound or cross-field rule) is violated.
   factory EventPacket.fromJson(Map<String, Object?> json) {
-    return EventPacket(
+    final packet = EventPacket(
       sid: _readString(json["sid"], "sid", "EventPacket"),
       ttl: _readInt(json["ttl"], "ttl", "EventPacket"),
       epoch: _readInt(json["epoch"], "epoch", "EventPacket"),
       seq: _readInt(json["seq"], "seq", "EventPacket"),
       ts: _readInt(json["ts"], "ts", "EventPacket"),
       src: _readString(json["src"], "src", "EventPacket"),
-      eventId: json["event_id"] == null
-          ? null
-          : _readString(json["event_id"], "event_id", "EventPacket"),
+      eventId: json.containsKey("event_id")
+          ? _readString(json["event_id"], "event_id", "EventPacket")
+          : null,
       turnId: json["turn_id"] == null
           ? null
           : _readString(json["turn_id"], "turn_id", "EventPacket"),
-      responseId: json["response_id"] == null
-          ? null
-          : _readString(json["response_id"], "response_id", "EventPacket"),
-      segmentId: json["segment_id"] == null
-          ? null
-          : _readString(json["segment_id"], "segment_id", "EventPacket"),
-      producerId: json["producer_id"] == null
-          ? null
-          : _readString(json["producer_id"], "producer_id", "EventPacket"),
-      revision: json["revision"] == null
-          ? null
-          : _readInt(json["revision"], "revision", "EventPacket"),
-      finalValue: json["final"] == null
-          ? null
-          : _readBool(json["final"], "final", "EventPacket"),
-      audioSpan: json["audio_span"] == null
-          ? null
-          : AudioSpan.fromJson(
+      turnIdPresent: json.containsKey("turn_id") ? true : null,
+      responseId: json.containsKey("response_id")
+          ? _readString(json["response_id"], "response_id", "EventPacket")
+          : null,
+      segmentId: json.containsKey("segment_id")
+          ? _readString(json["segment_id"], "segment_id", "EventPacket")
+          : null,
+      producerId: json.containsKey("producer_id")
+          ? _readString(json["producer_id"], "producer_id", "EventPacket")
+          : null,
+      revision: json.containsKey("revision")
+          ? _readInt(json["revision"], "revision", "EventPacket")
+          : null,
+      finalValue: json.containsKey("final")
+          ? _readBool(json["final"], "final", "EventPacket")
+          : null,
+      audioSpan: json.containsKey("audio_span")
+          ? AudioSpan.fromJson(
               _readObject(json["audio_span"], "audio_span", "EventPacket"),
-            ),
-      configRevision: json["config_revision"] == null
-          ? null
-          : _readInt(json["config_revision"], "config_revision", "EventPacket"),
-      commandId: json["command_id"] == null
-          ? null
-          : _readString(json["command_id"], "command_id", "EventPacket"),
-      correlationId: json["correlation_id"] == null
-          ? null
-          : _readString(
-              json["correlation_id"],
-              "correlation_id",
-              "EventPacket",
-            ),
-      type: _readConst(
-        _readString(json["type"], "type", "EventPacket"),
-        "event",
-        "type",
-        "EventPacket",
-      ),
+            )
+          : null,
+      configRevision: json.containsKey("config_revision")
+          ? _readInt(json["config_revision"], "config_revision", "EventPacket")
+          : null,
+      commandId: json.containsKey("command_id")
+          ? _readString(json["command_id"], "command_id", "EventPacket")
+          : null,
+      correlationId: json.containsKey("correlation_id")
+          ? _readString(json["correlation_id"], "correlation_id", "EventPacket")
+          : null,
+      type: _readString(json["type"], "type", "EventPacket"),
       kind: _readString(json["kind"], "kind", "EventPacket"),
-      payload: json["payload"] == null
-          ? null
-          : _readObject(json["payload"], "payload", "EventPacket"),
-      attachments: json["attachments"] == null
-          ? null
-          : _readList(
+      payload: json.containsKey("payload")
+          ? _readObject(json["payload"], "payload", "EventPacket")
+          : null,
+      attachments: json.containsKey("attachments")
+          ? _readList(
               json["attachments"],
               "attachments",
               "EventPacket",
               (item) => Attachment.fromJson(
                 _readObject(item, "attachments[]", "EventPacket"),
               ),
-            ),
+            )
+          : null,
       extraFields: _extraFields(json, const <String>{
         "sid",
         "ttl",
@@ -1084,6 +1238,45 @@ final class EventPacket implements Packet {
         "attachments",
       }),
     );
+    packet.validate();
+    return packet;
+  }
+
+  /// Validates this value in every build mode.
+  ///
+  /// Enforces the schema constants, enumerations, numeric lower bounds, cross-field `x-checks` rules and recursively validates nested values. `fromJson` calls it, and runtime code calls it for programmatically constructed packets (the router primary check).
+  ///
+  /// Throws [FormatException] when a rule is violated.
+  @override
+  void validate() {
+    final packet = this;
+    if (type != "event") {
+      throw FormatException('EventPacket.type must be "event", got "$type"');
+    }
+    if (packet.ttl < 0) {
+      throw FormatException("ttl must not be negative");
+    }
+    if (packet.epoch < 0) {
+      throw FormatException("epoch must not be negative");
+    }
+    if (packet.seq < 0) {
+      throw FormatException("seq must not be negative");
+    }
+    if (packet.ts < 0) {
+      throw FormatException("ts must not be negative");
+    }
+    if (packet.revision != null && packet.revision! < 0) {
+      throw FormatException("revision must not be negative");
+    }
+    if (packet.configRevision != null && packet.configRevision! < 0) {
+      throw FormatException("config_revision must not be negative");
+    }
+    audioSpan?.validate();
+    if (attachments != null) {
+      for (final item in attachments!) {
+        item.validate();
+      }
+    }
   }
 
   /// Session id; the router and every node use it to find the session.
@@ -1102,7 +1295,7 @@ final class EventPacket implements Packet {
   @override
   final int seq;
 
-  /// Creation time in milliseconds.
+  /// Creation time in milliseconds; the same meaning for every packet type, including audio (SPEC_.md).
   @override
   final int ts;
 
@@ -1111,36 +1304,58 @@ final class EventPacket implements Packet {
   final String src;
 
   /// Unique event id, used for deduplication on re-delivery.
+  @override
   final String? eventId;
 
   /// User utterance and the dialogue operations tied to it; may be null before activation.
+  @override
   final String? turnId;
 
+  /// Wire presence of the nullable [`turnId`] field.
+  ///
+  /// Canonical states:
+  /// * `turnId == null` and `turnIdPresent == null`: the key was absent.
+  /// * `turnId == null` and `turnIdPresent == true`: the key was an explicit JSON null.
+  /// * `turnId != null`: the key is present with a value.
+  ///
+  /// Serialization writes the key when `turnId != null`
+  /// or `turnIdPresent == true`; a false flag never hides a non-null value.
+  final bool? turnIdPresent;
+
   /// Response the packet belongs to.
+  @override
   final String? responseId;
 
   /// Stream segment the packet belongs to.
+  @override
   final String? segmentId;
 
   /// Node or provider that produced the result.
+  @override
   final String? producerId;
 
   /// Monotonic revision of a result that is updated.
+  @override
   final int? revision;
 
   /// The producer has finished this result.
+  @override
   final bool? finalValue;
 
   /// Interval on the source audio timeline.
+  @override
   final AudioSpan? audioSpan;
 
   /// Configuration revision the packet was produced under.
+  @override
   final int? configRevision;
 
   /// Command the packet answers.
+  @override
   final String? commandId;
 
   /// Free correlation key linking a command to its answer.
+  @override
   final String? correlationId;
 
   /// Packet type; always `event`.
@@ -1157,8 +1372,7 @@ final class EventPacket implements Packet {
   /// Files, photos and video carried inside the event.
   final List<Attachment>? attachments;
 
-  /// Fields present in the JSON input but not declared by the schema.
-  /// Unknown fields are preserved and re-emitted (SPEC 4.1).
+  /// Fields present in the JSON input but not declared by the schema. Unknown fields are preserved and re-emitted (SPEC 4.1).
   @override
   final Map<String, Object?> extraFields;
 
@@ -1173,7 +1387,7 @@ final class EventPacket implements Packet {
       "ts": ts,
       "src": src,
       if (eventId != null) "event_id": eventId!,
-      if (turnId != null) "turn_id": turnId!,
+      if (turnId != null || (turnIdPresent ?? false)) "turn_id": turnId,
       if (responseId != null) "response_id": responseId!,
       if (segmentId != null) "segment_id": segmentId!,
       if (producerId != null) "producer_id": producerId!,
@@ -1201,6 +1415,7 @@ final class EventPacket implements Packet {
     String? src,
     Object? eventId = _unset,
     Object? turnId = _unset,
+    bool? turnIdPresent,
     Object? responseId = _unset,
     Object? segmentId = _unset,
     Object? producerId = _unset,
@@ -1224,6 +1439,9 @@ final class EventPacket implements Packet {
       src: src ?? this.src,
       eventId: identical(eventId, _unset) ? this.eventId : eventId as String?,
       turnId: identical(turnId, _unset) ? this.turnId : turnId as String?,
+      turnIdPresent: identical(turnId, _unset)
+          ? (turnIdPresent ?? this.turnIdPresent)
+          : (turnIdPresent ?? (turnId != null)),
       responseId: identical(responseId, _unset)
           ? this.responseId
           : responseId as String?,

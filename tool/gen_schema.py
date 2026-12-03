@@ -21,8 +21,9 @@ guessed at):
   and ``object``; ``type`` may be a ``[type, "null"]`` pair;
 * ``format: byte`` for base64-encoded binary content (``Uint8List``);
 * ``enum`` and ``const`` values, validated by the generated ``fromJson``;
-* annotations ``x-dart-class``, ``x-dart-implements``, ``x-dart-style:
-  constants`` and ``x-dart-checks`` (cross-field rules, see below).
+* language-neutral ``x-checks`` cross-field rules (see below) and the
+  Dart-rendering annotations ``x-dart-class``, ``x-dart-implements`` and
+  ``x-dart-style: constants``.
 
 Every schema object is checked against a whitelist of the keywords above.
 Any other keyword — in particular an assertion keyword such as ``minLength``,
@@ -33,28 +34,52 @@ may still document runtime policy that the generated classes do not enforce.
 Dart members are lowerCamelCase; the JSON keys keep the schema spelling. So
 ``turn_id`` is the field ``turnId`` and remains ``"turn_id"`` on the wire.
 
-Generated ``fromJson`` enforces types, required fields, enums, constants and
-the explicit ``x-dart-checks`` rules. It distinguishes an absent optional key
-from an explicit ``null``: explicit ``null`` is rejected for optional fields
-whose schema type is not nullable, while a nullable field (``turn_id``) keeps
-its serialized presence through a ``<field>Present`` flag. Numeric bounds and
-conditions described only in prose remain runtime policy.
+Generated ``fromJson`` reads and enforces the wire types and required fields,
+then calls ``validate()``, which enforces schema constants, enumerations,
+numeric bounds and ``x-checks``. It distinguishes an absent optional key from
+an explicit ``null``: explicit ``null`` is rejected for optional fields whose
+schema type is not nullable, while a nullable field (``turn_id``) keeps its
+serialized presence through a ``<field>Present`` flag. The flag never hides a
+non-null value: serialization writes the key when the value is non-null or the
+flag is true. Numeric bounds are declared as ``x-checks`` ``minimum`` rules and
+are therefore enforced on both the wire and programmatic paths; conditions
+described only in prose remain runtime policy.
 
-Cross-field checks (``x-dart-checks``) are a Dart extension. Each entry is one
-of:
+Cross-field checks (``x-checks``) are language-neutral: rule paths use the
+schema's wire names, so a future Python generator can enforce the same
+serialized contract without knowing Dart identifiers. The Dart generator maps
+every path segment to the generated member of the referenced class. Each entry
+is one of:
 
-* ``{"rule": "presence", "field": <member>, "when": <condition>, "message":
+* ``{"rule": "presence", "field": <path>, "when": <condition>, "message":
   ...}`` — the member must not be null when the condition holds;
-* ``{"rule": "equal", "left": <member path>, "right": <member path>, "message":
-  ...}`` — both non-null values must be equal;
-* ``{"rule": "equals", "field": <member>, "when": <condition>, "value": <JSON
+* ``{"rule": "equal", "left": <path>, "right": <path>, "message": ...}`` —
+  both non-null values must be equal;
+* ``{"rule": "equals", "field": <path>, "when": <condition>, "value": <JSON
   scalar>, "message": ...}`` — the member must equal the value when the
-  condition holds.
+  condition holds;
+* ``{"rule": "minimum", "field": <path>, "value": <number>, "when":
+  <condition>, "message": ...}`` — the numeric member must be at least the
+  value (the lower bound; assertion keywords such as ``minimum`` remain
+  unsupported and bounds stay in the shared ``x-checks`` mechanism);
+* ``{"rule": "exactlyOne", "fields": [<path>, ...], "message": ...}`` —
+  exactly one of the listed members must be non-null.
 
-A condition is ``{"field": <member>, "in": [values...]}`` or
-``{"field": <member>, "equals": value}``. Member paths are Dart member names,
-dot-separated for nested access (``descriptor.streamId``). Malformed checks
-fail the generator.
+A condition is ``{"field": <path>, "in": [values...]}`` or ``{"field":
+<path>, "equals": value}``. Every segment of a path is validated against the
+generated members of its class; an unknown member fails the generator instead
+of emitting uncompilable Dart. Nested access is supported only through
+class-typed fields (a ``$ref`` to a generated object); maps, lists and scalars
+have no schema members and are rejected. Malformed checks fail the generator.
+
+Rules declared on a definition that is composed through ``allOf`` (for
+example the shared envelope) are collected for every composed class, so a
+rule is declared once in the schema. Every generated class exposes a
+``validate()`` method that enforces constants, enumerations, numeric bounds,
+``x-checks`` and nested values in every build mode. ``fromJson`` reads the
+wire types and then calls ``validate()``; runtime code calls the same method
+for programmatically constructed values (the router primary check), so there
+is a single validator.
 
 Usage::
 
@@ -188,7 +213,7 @@ _SUPPORTED_KEYWORDS = frozenset(
         "required",
         "title",
         "type",
-        "x-dart-checks",
+        "x-checks",
         "x-dart-class",
         "x-dart-implements",
         "x-dart-style",
@@ -217,7 +242,12 @@ def _dart_string(value: str) -> str:
     JSON-compatible escapes; ``$`` is escaped separately because Dart would
     otherwise interpolate it.
     """
-    return json.dumps(value, ensure_ascii=False).replace("$", "\\$")
+    return (
+        json.dumps(value, ensure_ascii=False)
+        .replace("$", "\\$")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
 
 
 def _dart_literal(value: object) -> str:
@@ -232,29 +262,48 @@ def _dart_literal(value: object) -> str:
         return repr(value)
     if isinstance(value, str):
         return _dart_string(value)
-    raise SchemaError(f"unsupported literal in x-dart-checks: {value!r}")
+    raise SchemaError(f"unsupported literal in x-checks: {value!r}")
 
 
-def _doc_lines(text: str | None, fallback: str | None = None) -> list[str]:
+def _doc_lines(
+    text: str | None, fallback: str | None = None, indent: str = ""
+) -> list[str]:
     """Render [text] as ``///`` doc-comment lines, one per source line."""
     if not text:
-        return [f"/// {fallback}"] if fallback else []
-    normalised = text.replace("\r\n", "\n").replace("\r", "\n")
+        return [f"{indent}/// {fallback}"] if fallback else []
+    normalised = (
+        text.replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("\u2028", "\n")
+        .replace("\u2029", "\n")
+    )
     lines: list[str] = []
     for raw in normalised.split("\n"):
-        line = f"/// {raw}".rstrip() if raw else "///"
+        line = f"{indent}/// {raw}".rstrip() if raw else f"{indent}///"
         lines.append(line)
     return lines
 
 
-def _check_keywords(schema: dict[str, object], owner: str) -> None:
+def _check_keywords(
+    schema: dict[str, object], owner: str, allow_checks: bool = False
+) -> None:
     """Reject schema keywords outside the supported subset."""
-    unsupported = sorted(set(schema) - _SUPPORTED_KEYWORDS)
+    allowed = _SUPPORTED_KEYWORDS
+    if not allow_checks:
+        allowed = allowed - {"x-checks"}
+    unsupported = sorted(set(schema) - allowed)
     if unsupported:
         raise SchemaError(
             f"{owner}: unsupported schema keyword(s) "
             f"{', '.join(sorted(unsupported))}; add generator support instead "
             "of letting them disappear silently"
+        )
+    if "additionalProperties" in schema and not isinstance(
+        schema["additionalProperties"], bool
+    ):
+        raise SchemaError(
+            f"{owner}: additionalProperties must be a JSON boolean, "
+            f"got {schema['additionalProperties']!r}"
         )
 
 
@@ -339,6 +388,7 @@ def load_documents() -> dict[str, Document]:
             raise SchemaError(f"{path}: invalid JSON: {error}") from error
         if not isinstance(data, dict):
             raise SchemaError(f"{path}: the schema root must be an object")
+        _check_keywords(data, str(path))
         documents[path.name] = Document(name=path.name, data=data)
     if not documents:
         raise SchemaError(f"{SCHEMA_DIR}: no *.schema.json files found")
@@ -375,7 +425,7 @@ def _class_name(schema: dict[str, object], key: str) -> str:
     if override is not None:
         if not isinstance(override, str) or not override:
             raise SchemaError(f"definition {key!r}: x-dart-class must be a string")
-        return override
+        return _check_identifier(override, f"definition {key!r} x-dart-class")
     name = _pascal_case(key)
     if not name:
         raise SchemaError(f"definition {key!r}: cannot derive a Dart class name")
@@ -470,15 +520,34 @@ def flatten_object(
     current_file: str,
     owner: str,
     seen: frozenset[str] = frozenset(),
-) -> tuple[list[tuple[str, dict[str, object], str]], list[str], bool, str | None]:
+    allow_checks: bool = False,
+) -> tuple[
+    list[tuple[str, dict[str, object], str]],
+    list[str],
+    bool,
+    str | None,
+    list[dict[str, object]],
+]:
     """Merge an object schema and its ``allOf`` parts.
 
-    Returns ``(properties, required, additionalProperties, description)`` where
-    each property is ``(name, schema object, defining file)``.
+    Returns ``(properties, required, additionalProperties, description,
+    checks)`` where each property is ``(name, schema object, defining file)``
+    and ``checks`` are the raw ``x-checks`` entries of the definition and of
+    every composed ``allOf`` part, in declaration order. Collecting checks
+    through ``allOf`` keeps a shared rule (for example an envelope bound)
+    declared once in the schema.
     """
     properties: list[tuple[str, dict[str, object], str]] = []
     required: list[str] = []
-    additional = bool(schema.get("additionalProperties", False))
+    checks: list[dict[str, object]] = []
+    _check_keywords(schema, owner, allow_checks)
+    raw_additional = schema.get("additionalProperties", False)
+    if not isinstance(raw_additional, bool):
+        raise SchemaError(
+            f"{owner}: additionalProperties must be a JSON boolean, "
+            f"got {raw_additional!r}"
+        )
+    additional = raw_additional
     description = schema.get("description")
 
     parts = schema.get("allOf", [])
@@ -487,6 +556,7 @@ def flatten_object(
     for index, part in enumerate(parts):
         if not isinstance(part, dict):
             raise SchemaError(f"{owner}: allOf items must be schema objects")
+        _check_keywords(part, f"{owner} allOf[{index}]", allow_checks)
         if "$ref" in part:
             reference = part["$ref"]
             if not isinstance(reference, str):
@@ -498,17 +568,25 @@ def flatten_object(
         else:
             target, target_file = part, current_file
             nested_seen = seen
-        nested, nested_required, nested_additional, _ = flatten_object(
+        (
+            nested,
+            nested_required,
+            nested_additional,
+            _,
+            nested_checks,
+        ) = flatten_object(
             documents,
             target,
             target_file,
             f"{owner} allOf[{index}]",
             nested_seen,
+            allow_checks,
         )
         for name, value, value_file in nested:
             properties = [item for item in properties if item[0] != name]
             properties.append((name, value, value_file))
         required.extend(nested_required)
+        checks.extend(nested_checks)
         additional = additional or nested_additional
 
     declared = schema.get("properties", {})
@@ -526,6 +604,13 @@ def flatten_object(
         raise SchemaError(f"{owner}: required must be a list of strings")
     required.extend(declared_required)
 
+    if allow_checks:
+        own_checks = schema.get("x-checks")
+        if own_checks is not None:
+            if not isinstance(own_checks, list):
+                raise SchemaError(f"{owner}: x-checks must be a list")
+            checks.extend(own_checks)
+
     deduplicated: list[str] = []
     for name in required:
         if name not in deduplicated:
@@ -536,7 +621,7 @@ def flatten_object(
             raise SchemaError(f"{owner}: required property {name!r} is not declared")
     if not isinstance(description, str):
         description = None
-    return properties, deduplicated, additional, description
+    return properties, deduplicated, additional, description, checks
 
 
 def collect_definitions(documents: dict[str, Document]) -> list[Definition]:
@@ -549,6 +634,7 @@ def collect_definitions(documents: dict[str, Document]) -> list[Definition]:
         for key, schema in raw.items():
             if not isinstance(schema, dict):
                 raise SchemaError(f"{filename}: definition {key!r} must be an object")
+            _check_keywords(schema, f"{filename}#{key}", allow_checks=True)
             style = schema.get("x-dart-style")
             if style == "constants":
                 definitions.append(
@@ -586,16 +672,293 @@ def collect_definitions(documents: dict[str, Document]) -> list[Definition]:
     return definitions
 
 
-def build_class(
+@dataclass(frozen=True)
+class ResolvedPath:
+    """A resolved ``x-checks`` path: Dart expression and final member."""
+
+    expression: str
+    prop: Property
+    nullable: bool
+
+
+def _resolve_path(
+    path: object,
+    owner: str,
+    class_name: str,
+    members: dict[str, dict[str, Property]],
+) -> ResolvedPath:
+    """Resolve a wire-name path to a null-aware Dart expression on ``packet``.
+
+    Every segment must name a generated member of the class reached so far;
+    descending is allowed only through class-typed fields (a ``$ref`` to a
+    generated object). Maps, lists and scalars have no schema members and are
+    rejected instead of producing uncompilable Dart. ``nullable`` is true when
+    any traversed member may be null (optional or nullable), so a generated
+    bound check knows whether it needs a null guard.
+    """
+    if not isinstance(path, str) or not path:
+        raise SchemaError(f"{owner}: x-checks path must be a non-empty string")
+    segments = path.split(".")
+    current_class = class_name
+    expression = "packet"
+    nullable = False
+    prop: Property | None = None
+    for index, segment in enumerate(segments):
+        fields = members.get(current_class)
+        if fields is None or segment not in fields:
+            raise SchemaError(
+                f"{owner}: x-checks path {path!r} names unknown member "
+                f"{segment!r} of {current_class}"
+            )
+        prop = fields[segment]
+        separator = "." if index == 0 else "?."
+        expression += f"{separator}{prop.dart_name}"
+        if prop.info.nullable or not prop.required:
+            nullable = True
+        if index < len(segments) - 1:
+            if prop.info.kind != "class" or prop.info.class_name is None:
+                raise SchemaError(
+                    f"{owner}: x-checks path {path!r} cannot descend into "
+                    f"non-object field {segment!r} ({prop.info.dart})"
+                )
+            current_class = prop.info.class_name
+    assert prop is not None
+    return ResolvedPath(expression=expression, prop=prop, nullable=nullable)
+
+
+def _resolve_expression(
+    path: object,
+    owner: str,
+    class_name: str,
+    members: dict[str, dict[str, Property]],
+) -> str:
+    """Return only the Dart expression of a resolved ``x-checks`` path."""
+    return _resolve_path(path, owner, class_name, members).expression
+
+
+def _dart_condition(
+    condition: object,
+    owner: str,
+    class_name: str,
+    members: dict[str, dict[str, Property]],
+) -> str:
+    """Render an ``x-checks`` condition as a Dart boolean expression."""
+    if not isinstance(condition, dict):
+        raise SchemaError(f"{owner}: x-checks when must be an object")
+    extra = set(condition) - {"field", "in", "equals"}
+    if extra:
+        raise SchemaError(
+            f"{owner}: unsupported x-checks condition key(s) "
+            f"{', '.join(sorted(extra))}"
+        )
+    field = condition.get("field")
+    expression = _resolve_expression(
+        field, f"{owner} when", class_name, members
+    )
+    has_in = "in" in condition
+    has_equals = "equals" in condition
+    if has_in == has_equals:
+        raise SchemaError(
+            f"{owner}: x-checks condition needs exactly one of `in`/`equals`"
+        )
+    if has_in:
+        values = condition["in"]
+        if not isinstance(values, list) or not values:
+            raise SchemaError(f"{owner}: x-checks `in` must be a non-empty list")
+        comparisons = [
+            f"{expression} == {_dart_literal(value)}" for value in values
+        ]
+        if len(comparisons) == 1:
+            return comparisons[0]
+        return "(" + " || ".join(comparisons) + ")"
+    return f"{expression} == {_dart_literal(condition['equals'])}"
+
+
+def parse_checks(
+    checks: list[dict[str, object]],
+    owner: str,
+    class_name: str,
+    members: dict[str, dict[str, Property]],
+) -> list[str]:
+    """Render ``x-checks`` entries as Dart guard statements."""
+    statements: list[str] = []
+    for index, rule in enumerate(checks):
+        location = f"{owner} x-checks[{index}]"
+        if not isinstance(rule, dict):
+            raise SchemaError(f"{location}: each check must be an object")
+        kind = rule.get("rule")
+        if kind == "presence":
+            allowed = {"rule", "field", "when", "message"}
+            field_path = rule.get("field")
+            field = _resolve_expression(
+                field_path, location, class_name, members
+            )
+            condition = None
+            if "when" in rule:
+                condition = _dart_condition(
+                    rule["when"], location, class_name, members
+                )
+            message = _check_message(
+                rule,
+                location,
+                f"{field_path} is required",
+            )
+            guard = f"{field} == null"
+            if condition is not None:
+                guard = f"{condition} && {guard}"
+            statements.extend(_guard(guard, message))
+        elif kind == "equal":
+            allowed = {"rule", "left", "right", "message"}
+            left_path = rule.get("left")
+            right_path = rule.get("right")
+            left = _resolve_expression(
+                left_path, location, class_name, members
+            )
+            right = _resolve_expression(
+                right_path, location, class_name, members
+            )
+            message = _check_message(
+                rule, location, f"{left_path} must equal {right_path}"
+            )
+            statements.extend(
+                _guard(
+                    f"{left} != null && {right} != null && {left} != {right}",
+                    message,
+                )
+            )
+        elif kind == "equals":
+            allowed = {"rule", "field", "when", "value", "message"}
+            field_path = rule.get("field")
+            field = _resolve_expression(
+                field_path, location, class_name, members
+            )
+            if "value" not in rule:
+                raise SchemaError(f"{location}: equals needs a `value`")
+            if "when" not in rule:
+                raise SchemaError(f"{location}: equals needs a `when`")
+            condition = _dart_condition(
+                rule["when"], location, class_name, members
+            )
+            value = _dart_literal(rule["value"])
+            message = _check_message(
+                rule, location, f"{field_path} must equal {value}"
+            )
+            statements.extend(
+                _guard(f"{condition} && {field} != {value}", message)
+            )
+        elif kind == "minimum":
+            allowed = {"rule", "field", "when", "value", "message"}
+            field_path = rule.get("field")
+            if "value" not in rule:
+                raise SchemaError(f"{location}: minimum needs a `value`")
+            value = rule["value"]
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise SchemaError(
+                    f"{location}: minimum `value` must be a number"
+                )
+            resolved = _resolve_path(
+                field_path, location, class_name, members
+            )
+            if resolved.prop.info.kind not in ("integer", "number"):
+                raise SchemaError(
+                    f"{location}: minimum applies to a numeric field, "
+                    f"{field_path!r} is {resolved.prop.info.dart}"
+                )
+            literal = _dart_literal(value)
+            message = _check_message(
+                rule,
+                location,
+                f"{field_path} must be at least {literal}",
+            )
+            bound = f"{resolved.expression} < {literal}"
+            if resolved.nullable:
+                bound = f"{resolved.expression} != null && {resolved.expression}! < {literal}"
+            if "when" in rule:
+                condition = _dart_condition(
+                    rule["when"], location, class_name, members
+                )
+                bound = f"{condition} && {bound}"
+            statements.extend(_guard(bound, message))
+        elif kind == "exactlyOne":
+            allowed = {"rule", "fields", "message"}
+            fields = rule.get("fields")
+            if (
+                not isinstance(fields, list)
+                or len(fields) < 2
+                or not all(isinstance(item, str) and item for item in fields)
+            ):
+                raise SchemaError(
+                    f"{location}: exactlyOne needs a list of at least two "
+                    "non-empty field paths"
+                )
+            resolved = [
+                _resolve_path(field, location, class_name, members)
+                for field in fields
+            ]
+            counts = " + ".join(
+                f"({item.expression} != null ? 1 : 0)" for item in resolved
+            )
+            message = _check_message(
+                rule,
+                location,
+                "exactly one of " + ", ".join(fields) + " must be present",
+            )
+            statements.extend(_guard(f"({counts}) != 1", message))
+        else:
+            raise SchemaError(f"{location}: unsupported rule {kind!r}")
+        extra = set(rule) - allowed
+        if extra:
+            raise SchemaError(
+                f"{location}: unsupported key(s) {', '.join(sorted(extra))}"
+            )
+    return statements
+
+
+def _check_message(rule: dict[str, object], owner: str, fallback: str) -> str:
+    """Return the message of one check rule."""
+    message = rule.get("message", fallback)
+    if not isinstance(message, str) or not message:
+        raise SchemaError(f"{owner}: message must be a non-empty string")
+    return message
+
+
+def _guard(condition: str, message: str) -> list[str]:
+    """Render one guard as unindented Dart statements."""
+    return [
+        f"if ({condition}) {{",
+        f"  throw FormatException({_dart_string(message)});",
+        "}",
+    ]
+
+
+def build_properties(
     documents: dict[str, Document], definition: Definition
-) -> tuple[list[Property], bool, str | None]:
-    """Flatten a class definition into generated properties."""
+) -> tuple[
+    list[Property],
+    bool,
+    str | None,
+    list[str],
+    list[dict[str, object]],
+]:
+    """Flatten a class definition into generated properties and interfaces.
+
+    Returns ``(properties, additionalProperties, description, implements,
+    checks)``. ``checks`` are the merged ``x-checks`` entries used to render
+    ``validate()``.
+    """
     schema = definition.schema
-    raw_properties, required_names, additional, description = flatten_object(
+    (
+        raw_properties,
+        required_names,
+        additional,
+        description,
+        checks,
+    ) = flatten_object(
         documents,
         schema,
         definition.file,
         f"{definition.file}#{definition.key}",
+        allow_checks=True,
     )
     properties: list[Property] = []
     used_names: set[str] = set()
@@ -629,16 +992,27 @@ def build_class(
                     "const values are supported"
                 )
         prop_description = raw.get("description")
+        required = wire_name in required_names
         properties.append(
             Property(
                 wire_name=wire_name,
                 dart_name=dart_name,
                 description=prop_description if isinstance(prop_description, str) else "",
                 info=info,
-                required=wire_name in required_names,
+                required=required,
                 constant=constant,
+                presence=info.nullable and not required,
             )
         )
+    for prop in properties:
+        if prop.presence:
+            presence_name = f"{prop.dart_name}Present"
+            if presence_name in used_names:
+                raise SchemaError(
+                    f"{definition.class_name}: presence flag {presence_name!r} "
+                    "collides with a field name"
+                )
+            used_names.add(presence_name)
     implements = schema.get("x-dart-implements", [])
     if not isinstance(implements, list) or not all(
         isinstance(item, str) and item for item in implements
@@ -646,12 +1020,28 @@ def build_class(
         raise SchemaError(
             f"{definition.class_name}: x-dart-implements must be a list of names"
         )
+    for name in implements:
+        _check_identifier(name, f"{definition.class_name} x-dart-implements")
     if implements and not additional:
         raise SchemaError(
             f"{definition.class_name}: a Packet implementation must set "
             "additionalProperties to true to keep unknown fields"
         )
-    return properties, additional, description
+    return properties, additional, description, implements, checks
+
+
+def class_members(
+    documents: dict[str, Document], definitions: list[Definition]
+) -> dict[str, dict[str, Property]]:
+    """Map every generated class name to its schema members by wire name."""
+    return {
+        definition.class_name: {
+            prop.wire_name: prop
+            for prop in build_properties(documents, definition)[0]
+        }
+        for definition in definitions
+        if definition.style == "class"
+    }
 
 
 def _requirements(info: TypeInfo, requirements: set[str]) -> None:
@@ -659,17 +1049,11 @@ def _requirements(info: TypeInfo, requirements: set[str]) -> None:
     if info.kind == "class":
         requirements.add("_readObject")
     elif info.kind == "string":
-        if info.enum_strings is not None:
-            requirements.update({"_readEnum", "_readString"})
-        else:
-            requirements.add("_readString")
+        requirements.add("_readString")
     elif info.kind == "bytes":
         requirements.add("_readBytes")
     elif info.kind == "integer":
-        if info.enum_ints is not None:
-            requirements.update({"_readIntEnum", "_readInt"})
-        else:
-            requirements.add("_readInt")
+        requirements.add("_readInt")
     elif info.kind == "number":
         requirements.add("_readDouble")
     elif info.kind == "boolean":
@@ -692,47 +1076,36 @@ def _dart_type(prop: Property) -> str:
 
 def _read_argument(info: TypeInfo, value: str, field: str, owner: str) -> str:
     """Return the Dart expression that reads one JSON value."""
-    escaped_field = field.replace("\\", "\\\\").replace('"', '\\"')
+    escaped_field = _dart_string(field)
+    escaped_owner = _dart_string(owner)
     if info.kind == "class":
         return (
-            f'{info.class_name}.fromJson('
-            f'_readObject({value}, "{escaped_field}", "{owner}"))'
+            f"{info.class_name}.fromJson("
+            f"_readObject({value}, {escaped_field}, {escaped_owner}))"
         )
     if info.kind == "string":
-        if info.enum_strings is not None:
-            allowed = ", ".join(json.dumps(item) for item in info.enum_strings)
-            return (
-                f'_readEnum({value}, const <String>{{{allowed}}}, '
-                f'"{escaped_field}", "{owner}")'
-            )
-        return f'_readString({value}, "{escaped_field}", "{owner}")'
+        return f"_readString({value}, {escaped_field}, {escaped_owner})"
     if info.kind == "bytes":
-        return f'_readBytes({value}, "{escaped_field}", "{owner}")'
+        return f"_readBytes({value}, {escaped_field}, {escaped_owner})"
     if info.kind == "integer":
-        if info.enum_ints is not None:
-            allowed = ", ".join(str(item) for item in info.enum_ints)
-            return (
-                f'_readIntEnum({value}, const <int>{{{allowed}}}, '
-                f'"{escaped_field}", "{owner}")'
-            )
-        return f'_readInt({value}, "{escaped_field}", "{owner}")'
+        return f"_readInt({value}, {escaped_field}, {escaped_owner})"
     if info.kind == "number":
-        return f'_readDouble({value}, "{escaped_field}", "{owner}")'
+        return f"_readDouble({value}, {escaped_field}, {escaped_owner})"
     if info.kind == "boolean":
-        return f'_readBool({value}, "{escaped_field}", "{owner}")'
+        return f"_readBool({value}, {escaped_field}, {escaped_owner})"
     if info.kind == "object":
-        return f'_readObject({value}, "{escaped_field}", "{owner}")'
+        return f"_readObject({value}, {escaped_field}, {escaped_owner})"
     if info.kind == "list":
         item = info.item
         assert item is not None
         if item.kind == "class":
             parse = (
-                f'(item) => {item.class_name}.fromJson('
-                f'_readObject(item, "{escaped_field}[]", "{owner}"))'
+                f"(item) => {item.class_name}.fromJson("
+                f"_readObject(item, {_dart_string(field + '[]')}, {escaped_owner}))"
             )
         else:
-            parse = f'(item) => {_read_argument(item, "item", field + "[]", owner)}'
-        return f'_readList({value}, "{escaped_field}", "{owner}", {parse})'
+            parse = f"(item) => {_read_argument(item, 'item', field + '[]', owner)}"
+        return f"_readList({value}, {escaped_field}, {escaped_owner}, {parse})"
     raise SchemaError(f"{owner}.{field}: unsupported type kind {info.kind!r}")
 
 
@@ -753,15 +1126,138 @@ def _to_json_expression(prop: Property, nullable: bool) -> str:
     return f"{name}{suffix}"
 
 
+def _member_is_nullable(prop: Property) -> bool:
+    """Whether the generated Dart member may be null."""
+    return prop.info.nullable or not prop.required
+
+
+def _dart_interpolated_text(value: str) -> str:
+    """Escape literal text placed inside a single-quoted Dart string."""
+    return (
+        value.replace("\\", "\\\\")
+        .replace("'", "\\'")
+        .replace("$", "\\$")
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\u2028", "\\u2028")
+        .replace("\u2029", "\\u2029")
+    )
+
+
+def _dart_interpolated(prefix: str, expression: str, suffix: str) -> str:
+    """Render one single-quoted Dart string with an interpolated value."""
+    escaped_prefix = _dart_interpolated_text(prefix)
+    escaped_suffix = _dart_interpolated_text(suffix)
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", expression):
+        return f"'{escaped_prefix}${expression}{escaped_suffix}'"
+    return f"'{escaped_prefix}${{{expression}}}{escaped_suffix}'"
+
+
+def _constant_guards(definition: Definition, prop: Property) -> list[str]:
+    """Render the ``validate()`` guard of a constant field."""
+    name = prop.dart_name
+    value = prop.constant
+    value_expression = name if isinstance(value, str) else f"{name}.toString()"
+    prefix = (
+        f"{definition.class_name}.{prop.wire_name} "
+        f"must be {json.dumps(value)}, got \""
+    )
+    message = _dart_interpolated(prefix, value_expression, '"')
+    return [
+        f"if ({name} != {_dart_literal(value)}) {{",
+        f"  throw FormatException({message});",
+        "}",
+    ]
+
+
+def _enum_guards(definition: Definition, prop: Property) -> list[str]:
+    """Render the ``validate()`` guard of an enumerated field."""
+    name = prop.dart_name
+    strings = prop.info.enum_strings
+    ints = prop.info.enum_ints
+    if strings is not None:
+        allowed = ", ".join(_dart_string(item) for item in strings)
+        prefix = (
+            f"{definition.class_name}.{prop.wire_name} "
+            "has unsupported value \""
+        )
+        message = _dart_interpolated(prefix, name, '"')
+        guards = [
+            f"if (!const <String>{{{allowed}}}.contains({name})) {{",
+            f"  throw FormatException({message});",
+            "}",
+        ]
+    elif ints is not None:
+        allowed = ", ".join(str(item) for item in ints)
+        prefix = (
+            f"{definition.class_name}.{prop.wire_name} "
+            "has unsupported value "
+        )
+        message = _dart_interpolated(prefix, f"{name}.toString()", "")
+        guards = [
+            f"if (!const <int>{{{allowed}}}.contains({name})) {{",
+            f"  throw FormatException({message});",
+            "}",
+        ]
+    else:
+        return []
+    if not _member_is_nullable(prop):
+        return guards
+    return [
+        f"if ({name} != null) {{",
+        *[f"  {line}" for line in guards],
+        "}",
+    ]
+
+
+def _nested_guards(prop: Property) -> list[str]:
+    """Render recursive ``validate()`` calls for nested generated values."""
+    name = prop.dart_name
+    nullable = _member_is_nullable(prop)
+    if prop.info.kind == "class":
+        return [f"{name}?.validate();"] if nullable else [f"{name}.validate();"]
+    item = prop.info.item
+    if prop.info.kind != "list" or item is None or item.kind != "class":
+        return []
+    if nullable:
+        return [
+            f"if ({name} != null) {{",
+            f"  for (final item in {name}!) {{",
+            "    item.validate();",
+            "  }",
+            "}",
+        ]
+    return [
+        f"for (final item in {name}) {{",
+        "  item.validate();",
+        "}",
+    ]
+
+
 def render_class(
-    documents: dict[str, Document], definition: Definition
+    documents: dict[str, Document],
+    definition: Definition,
+    members: dict[str, dict[str, Property]],
 ) -> list[str]:
     """Render one generated data class."""
-    properties, additional, description = build_class(documents, definition)
-    implements = definition.schema.get("x-dart-implements", [])
+    (
+        properties,
+        additional,
+        description,
+        implements,
+        raw_checks,
+    ) = build_properties(documents, definition)
+    checks = parse_checks(
+        raw_checks,
+        f"{definition.file}#{definition.key}",
+        definition.class_name,
+        members,
+    )
     lines: list[str] = []
 
-    lines.append(f"/// {description}" if description else f"/// Generated value of `{definition.key}`.")
+    lines.extend(
+        _doc_lines(description, f"Generated value of `{definition.key}`.")
+    )
     if implements:
         lines.append(
             f"final class {definition.class_name} "
@@ -773,11 +1269,18 @@ def render_class(
     constructor: list[str] = []
     for prop in properties:
         if prop.constant is not None:
-            constructor.append(f"    this.{prop.dart_name} = {json.dumps(prop.constant)},")
+            literal = (
+                _dart_string(prop.constant)
+                if isinstance(prop.constant, str)
+                else str(prop.constant)
+            )
+            constructor.append(f"    this.{prop.dart_name} = {literal},")
         elif prop.required:
             constructor.append(f"    required this.{prop.dart_name},")
         else:
             constructor.append(f"    this.{prop.dart_name},")
+        if prop.presence:
+            constructor.append(f"    this.{prop.dart_name}Present,")
     if additional:
         constructor.append("    this.extraFields = const <String, Object?>{},",)
 
@@ -790,53 +1293,114 @@ def render_class(
     lines.append(f"  /// Parses a [{definition.class_name}] from decoded JSON.")
     lines.append("  ///")
     lines.append(
-        "  /// Throws [FormatException] when a required field is missing or a "
-        "value has the wrong type."
+        "  /// Throws [FormatException] when a required field is missing, a value "
+        "has the wrong type, an optional non-nullable field is explicitly null, "
+        "or a schema rule (constant, enumeration, numeric bound or cross-field "
+        "rule) is violated."
     )
     lines.append(
         f"  factory {definition.class_name}.fromJson(Map<String, Object?> json) {{"
     )
-    lines.append(f"    return {definition.class_name}(")
+    lines.append(f"    final packet = {definition.class_name}(")
     for prop in properties:
-        value = f"json[{json.dumps(prop.wire_name)}]"
+        wire = _dart_string(prop.wire_name)
+        value = f"json[{wire}]"
         read = _read_argument(
             prop.info, value, prop.wire_name, definition.class_name
         )
-        if prop.constant is not None:
-            if prop.info.kind == "string":
-                read = (
-                    f'_readConst({read}, {json.dumps(prop.constant)}, '
-                    f'"{prop.wire_name}", "{definition.class_name}")'
-                )
-            else:
-                read = (
-                    f'_readIntConst({read}, {prop.constant}, '
-                    f'"{prop.wire_name}", "{definition.class_name}")'
-                )
-        if not prop.required:
+        if prop.info.nullable:
             read = f"{value} == null ? null : {read}"
+        elif not prop.required:
+            read = f"json.containsKey({wire}) ? {read} : null"
         lines.append(f"      {prop.dart_name}: {read},")
+        if prop.presence:
+            lines.append(
+                f"      {prop.dart_name}Present: "
+                f"json.containsKey({wire}) ? true : null,"
+            )
     if additional:
-        known = ", ".join(json.dumps(prop.wire_name) for prop in properties)
+        known = ", ".join(_dart_string(prop.wire_name) for prop in properties)
         lines.append(
             f"      extraFields: _extraFields(json, const <String>{{{known}}}),"
         )
     lines.append("    );")
+    lines.append("    packet.validate();")
+    lines.append("    return packet;")
+    lines.append("  }")
+    lines.append("")
+
+    lines.append("  /// Validates this value in every build mode.")
+    lines.append("  ///")
+    lines.append(
+        "  /// Enforces the schema constants, enumerations, numeric lower "
+        "bounds, cross-field `x-checks` rules and recursively validates "
+        "nested values. `fromJson` calls it, and runtime code calls it for "
+        "programmatically constructed packets (the router primary check)."
+    )
+    lines.append("  ///")
+    lines.append("  /// Throws [FormatException] when a rule is violated.")
+    if "Packet" in implements:
+        lines.append("  @override")
+    lines.append("  void validate() {")
+    if checks:
+        lines.append("    final packet = this;")
+    for prop in properties:
+        if prop.constant is not None:
+            for guard_line in _constant_guards(definition, prop):
+                lines.append(f"    {guard_line}")
+        for guard_line in _enum_guards(definition, prop):
+            lines.append(f"    {guard_line}")
+    for statement in checks:
+        for check_line in statement.splitlines():
+            lines.append(f"    {check_line}")
+    for prop in properties:
+        for guard_line in _nested_guards(prop):
+            lines.append(f"    {guard_line}")
     lines.append("  }")
     lines.append("")
 
     for prop in properties:
-        if prop.description:
-            lines.append(f"  /// {prop.description}")
+        lines.extend(_doc_lines(prop.description, indent="  "))
         if "Packet" in implements and prop.dart_name in _PACKET_MEMBERS:
             lines.append("  @override")
         lines.append(f"  final {_dart_type(prop)} {prop.dart_name};")
         lines.append("")
+        if prop.presence:
+            flag = f"{prop.dart_name}Present"
+            lines.append(
+                f"  /// Wire presence of the nullable [`{prop.dart_name}`] field."
+            )
+            lines.append("  ///")
+            lines.append("  /// Canonical states:")
+            lines.append(
+                f"  /// * `{prop.dart_name} == null` and `{flag} == null`: "
+                "the key was absent."
+            )
+            lines.append(
+                f"  /// * `{prop.dart_name} == null` and `{flag} == true`: "
+                "the key was an explicit JSON null."
+            )
+            lines.append(
+                f"  /// * `{prop.dart_name} != null`: the key is present with "
+                "a value."
+            )
+            lines.append("  ///")
+            lines.append(
+                f"  /// Serialization writes the key when `{prop.dart_name} != null`"
+            )
+            lines.append(
+                f"  /// or `{flag} == true`; a false flag never hides a non-null value."
+            )
+            lines.append(f"  final bool? {flag};")
+            lines.append("")
     if additional:
-        lines.append(
-            "  /// Fields present in the JSON input but not declared by the schema."
+        lines.extend(
+            _doc_lines(
+                "Fields present in the JSON input but not declared by the schema. "
+                "Unknown fields are preserved and re-emitted (SPEC 4.1).",
+                indent="  ",
+            )
         )
-        lines.append("  /// Unknown fields are preserved and re-emitted (SPEC 4.1).")
         if "Packet" in implements:
             lines.append("  @override")
         lines.append("  final Map<String, Object?> extraFields;")
@@ -848,15 +1412,22 @@ def render_class(
     if additional:
         lines.append("      ...extraFields,")
     for prop in properties:
-        nullable = prop.info.nullable or not prop.required
-        value = _to_json_expression(prop, nullable)
-        if nullable and prop.constant is None:
+        name = prop.dart_name
+        wire = _dart_string(prop.wire_name)
+        if prop.constant is not None:
+            value = _to_json_expression(prop, False)
+            lines.append(f"      {wire}: {value},")
+        elif prop.presence:
+            value = _to_json_expression(prop, False)
             lines.append(
-                f"      if ({prop.dart_name} != null) "
-                f"{json.dumps(prop.wire_name)}: {value},"
+                f"      if ({name} != null || ({name}Present ?? false)) "
+                f"{wire}: {value},"
             )
+        elif prop.required:
+            lines.append(f"      {wire}: {_to_json_expression(prop, False)},")
         else:
-            lines.append(f"      {json.dumps(prop.wire_name)}: {value},")
+            value = _to_json_expression(prop, True)
+            lines.append(f"      if ({name} != null) {wire}: {value},")
     lines.append("    };")
     lines.append("  }")
     lines.append("")
@@ -876,6 +1447,14 @@ def render_class(
             copy_arguments.append(
                 f"      {prop.dart_name}: identical({prop.dart_name}, _unset) "
                 f"? this.{prop.dart_name} : {prop.dart_name} as {_dart_type(prop)},"
+            )
+        if prop.presence:
+            copy_parameters.append(f"    bool? {prop.dart_name}Present,")
+            copy_arguments.append(
+                f"      {prop.dart_name}Present: "
+                f"identical({prop.dart_name}, _unset) "
+                f"? ({prop.dart_name}Present ?? this.{prop.dart_name}Present) "
+                f": ({prop.dart_name}Present ?? ({prop.dart_name} != null)),"
             )
     if additional:
         copy_parameters.append("    Object? extraFields = _unset,")
@@ -908,9 +1487,7 @@ def render_constants(definition: Definition) -> list[str]:
             "string enum"
         )
     description = definition.schema.get("description")
-    lines: list[str] = [
-        f"/// {description}" if description else f"/// Values of `{definition.key}`."
-    ]
+    lines: list[str] = _doc_lines(description, f"Values of `{definition.key}`.")
     lines.append(f"abstract final class {definition.class_name} {{")
     members: list[tuple[str, str]] = []
     used: set[str] = set()
@@ -923,8 +1500,8 @@ def render_constants(definition: Definition) -> list[str]:
             )
         used.add(member)
         members.append((member, value))
-        lines.append(f"  /// `{value}`.")
-        lines.append(f"  static const String {member} = {json.dumps(value)};")
+        lines.extend(_doc_lines(f"`{value}`.", indent="  "))
+        lines.append(f"  static const String {member} = {_dart_string(value)};")
         lines.append("")
     joined = ",\n".join(f"    {member}" for member, _ in members)
     lines.append("  /// All catalogued values.")
@@ -944,21 +1521,6 @@ _HELPERS: dict[str, list[str]] = {
         "}",
         "",
     ],
-    "_readEnum": [
-        "String _readEnum(",
-        "  Object? value,",
-        "  Set<String> allowed,",
-        "  String field,",
-        "  String owner,",
-        ") {",
-        "  final text = _readString(value, field, owner);",
-        "  if (!allowed.contains(text)) {",
-        "    throw FormatException('$owner.$field has unsupported value \"$text\"');",
-        "  }",
-        "  return text;",
-        "}",
-        "",
-    ],
     "_readInt": [
         "int _readInt(Object? value, String field, String owner) {",
         "  if (value is int) return value;",
@@ -966,16 +1528,6 @@ _HELPERS: dict[str, list[str]] = {
         "    return value.toInt();",
         "  }",
         "  throw FormatException('$owner.$field must be an integer, got ${value.runtimeType}');",
-        "}",
-        "",
-    ],
-    "_readIntEnum": [
-        "int _readIntEnum(Object? value, Set<int> allowed, String field, String owner) {",
-        "  final number = _readInt(value, field, owner);",
-        "  if (!allowed.contains(number)) {",
-        "    throw FormatException('$owner.$field has unsupported value $number');",
-        "  }",
-        "  return number;",
         "}",
         "",
     ],
@@ -1031,26 +1583,6 @@ _HELPERS: dict[str, list[str]] = {
         "}",
         "",
     ],
-    "_readConst": [
-        "String _readConst(Object? value, String expected, String field, String owner) {",
-        "  final text = _readString(value, field, owner);",
-        "  if (text != expected) {",
-        "    throw FormatException('$owner.$field must be \"$expected\", got \"$text\"');",
-        "  }",
-        "  return text;",
-        "}",
-        "",
-    ],
-    "_readIntConst": [
-        "int _readIntConst(Object? value, int expected, String field, String owner) {",
-        "  final number = _readInt(value, field, owner);",
-        "  if (number != expected) {",
-        "    throw FormatException('$owner.$field must be $expected, got $number');",
-        "  }",
-        "  return number;",
-        "}",
-        "",
-    ],
     "_extraFields": [
         "Map<String, Object?> _extraFields(",
         "  Map<String, Object?> json,",
@@ -1070,20 +1602,42 @@ _HELPER_ORDER = list(_HELPERS)
 # Members of the hand-written Packet contract (lib/src/packet.dart) used to
 # annotate generated overrides. Packet is the only interface schemas implement.
 _PACKET_MEMBERS = frozenset(
-    {"sid", "ttl", "epoch", "seq", "ts", "type", "kind", "src", "extraFields"}
+    {
+        "sid",
+        "ttl",
+        "epoch",
+        "seq",
+        "ts",
+        "type",
+        "kind",
+        "src",
+        "eventId",
+        "turnId",
+        "responseId",
+        "segmentId",
+        "producerId",
+        "revision",
+        "finalValue",
+        "audioSpan",
+        "configRevision",
+        "commandId",
+        "correlationId",
+        "extraFields",
+    }
 )
 
 
 def render(documents: dict[str, Document]) -> str:
     """Render the complete generated Dart library."""
     definitions = collect_definitions(documents)
+    members = class_members(documents, definitions)
     requirements: set[str] = set()
     needs_bytes = False
     needs_unset = False
     for definition in definitions:
         if definition.style == "constants":
             continue
-        properties, additional, _ = build_class(documents, definition)
+        properties, additional, _, _, _ = build_properties(documents, definition)
         if additional:
             requirements.add("_extraFields")
         needs_unset = needs_unset or any(
@@ -1091,11 +1645,6 @@ def render(documents: dict[str, Document]) -> str:
         )
         for prop in properties:
             _requirements(prop.info, requirements)
-            if prop.constant is not None:
-                if prop.info.kind == "string":
-                    requirements.update({"_readConst", "_readString"})
-                else:
-                    requirements.update({"_readIntConst", "_readInt"})
             if "Uint8List" in _dart_type(prop):
                 needs_bytes = True
 
@@ -1134,7 +1683,7 @@ def render(documents: dict[str, Document]) -> str:
         if definition.style == "constants":
             lines.extend(render_constants(definition))
         else:
-            lines.extend(render_class(documents, definition))
+            lines.extend(render_class(documents, definition, members))
     return "\n".join(lines).rstrip() + "\n"
 
 

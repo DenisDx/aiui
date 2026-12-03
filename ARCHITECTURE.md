@@ -1,9 +1,10 @@
 # aiui Architecture
 
-Revision 2 — Stage 1 step 1 (core-step1 accepted 2026-12-02; skeleton-1 accepted earlier).
-Authoritative requirements: `SPEC.md` v1.0.0. This document describes the **implemented**
-structure and fixes the binding source-folder layout (SPEC §17.3–17.4). Planned folders are
-marked as such; router runtime behaviour (SPEC §6.3–6.4) is not implemented yet (step 2).
+Revision 4 — Stage 1 step 1 + fixes + follow-ups N2–N5 (accepted 2026-12-03).
+Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
+This document describes the **implemented** structure and fixes the binding source-folder
+layout (SPEC §17.3–17.4). Planned folders are marked as such; router runtime behaviour
+(SPEC §6.3–6.4) is not implemented yet (step 2).
 
 ## 1. Project file structure
 
@@ -67,24 +68,46 @@ Implemented today:
   into tracked Dart value classes `packages/aiui_sdk/lib/src/generated/packets.g.dart`
   (output passed through `dart format`, so Dart must be on PATH). Deterministic; `--check`
   verifies the tracked file is up to date. Not wired into `aiui.py sync` (the output is
-  tracked); regenerate explicitly after schema edits. `fromJson` validates types, required
-  fields, enums and consts; numeric bounds and cross-field rules are prose-only in the
-  schemas and belong to runtime validation (router, step 2).
+  tracked); regenerate explicitly after schema edits. Hardened: supported-keyword whitelist
+  (unsupported assertion keywords fail explicitly), centralized Dart string/doc-comment
+  escaping (`$` interpolation, quotes, newlines, U+2028/2029), complete reserved-word set,
+  strict `additionalProperties` validation. Generator tests: `test/gen_schema_test.py`
+  (stdlib unittest). `fromJson` validates types, required fields, enums and consts,
+  distinguishes absence from explicit null (explicit null rejected for non-nullable optional
+  fields; nullable `turn_id` presence preserved across round-trip — serialized iff the value
+  is non-null OR the presence flag is true, so a false flag never hides a value), and enforces
+  the documented cross-field rules declared via the language-neutral `x-checks` extension
+  (wire-name field paths; audio start/data/end rules). Rule paths are resolved per segment
+  against the generated class members; nesting is restricted to class-typed fields and
+  unknown members fail generation explicitly. Numeric bounds remain prose-only in the
+  schemas and belong to runtime validation (router, step 2), including programmatically
+  constructed packets.
 - **`packages/aiui_sdk`** — autonomy boundary for shared contracts. Implemented: `Packet`
-  common interface; generated `AudioPacket`/`EventPacket`/`AudioDescriptor`/attachments and
-  the informative event-kind catalog (`kind` is NOT enum-constrained: unknown event names
-  must be tolerated, SPEC §5); base `Node` contract (SPEC §6.1: multi-ports, supported
-  events, settings ref, capabilities, bounded-queue execution properties, async
-  `onPacket(packet, session)`); minimal `SessionHandle` (sid + epoch). Dependency-free pure
+  common interface with typed getters for ALL envelope correlation fields (event_id,
+  turn_id, response_id, segment_id, producer_id, revision, final, audio_span,
+  config_revision, command_id, correlation_id) — generic router/node code needs no
+  downcasting; generated `AudioPacket` (required `frame_ts`, top-level `stream_id` on
+  data/end, descriptor on start)/`EventPacket`/`AudioDescriptor`/attachments and the
+  informative event-kind catalog (`kind` is NOT enum-constrained: unknown event names must
+  be tolerated, SPEC §5); base `Node` contract (SPEC §6.1: multi-ports, supported events,
+  settings ref, capabilities, bounded-queue execution properties, async
+  `onPacket(packet, session)`); minimal `SessionHandle` (sid + epoch).
+  `PortSpec`/`SettingsRef`/`RetryPolicy`/`NodeExecution` validate invariants unconditionally
+  (ArgumentError via non-const validated factories; private const constructors preserve
+  defaults and `RetryPolicy.none`) — release-safe, not assert-only. Dependency-free pure
   Dart. Registry/hooks/slots arrive at SDK step 3.
 - **`packages/aiui_core`** — autonomy boundary for the runtime. Implemented: graph model and
   `loadGraphFromJson5` (SPEC §6.2) with a structured validation report — fatal errors
   (invalid JSON5, malformed root, duplicate node id) return no graph; connection errors
   (unknown node/port, type mismatch) reject the link but keep the graph; `supported_events`
   mismatch is a warning only (rule: source-declared events not declared by the destination;
-  empty source set is not compared). Subscriptions are stored in the inputs. JSON5 parsing
-  reuses the `aiset_core` public parser (path dependency). Router, session/context, tool
-  registry, task store: steps 2–4. Pure Dart; testable without Flutter.
+  empty source set is not compared). Exact-duplicate links (same from+to, compared
+  structurally by port-reference pairs, not display strings) collapse to the first
+  occurrence; distinct fan-in/fan-out is preserved. Subscriptions are stored in the
+  inputs. `NodeKindDescriptor` validates kind/port names unconditionally (nonempty,
+  dot-free, unique per direction). JSON5 parsing reuses the `aiset_core` public parser
+  (path dependency). Router, session/context, tool registry, task store: steps 2–4.
+  Pure Dart; testable without Flutter.
 - **App shell (`lib/main.dart`)** — Flutter entry (`hk.emertech.aiui`, display name "aiui"),
   placeholder page. Uses `package:flutter/material.dart` (deprecated in Flutter 3.50 in
   favour of `material_ui`) deliberately: `aiset_flutter` still imports `flutter/material`;
@@ -112,13 +135,19 @@ Implemented today:
   2020-12, `additionalProperties: true` — unknown fields preserved) →
   `python3 tool/gen_schema.py` → tracked `packets.g.dart` value classes with
   `fromJson`/`toJson` round-trip and unknown-field preservation; binary values are base64
-  strings mapping to `Uint8List`. The same schemas will generate Python classes for aiuisrv
-  (SPEC 4.5; compatibility required for serialized formats only).
+  strings mapping to `Uint8List`. `ts` is uniformly creation time (ms); audio packets carry
+  required `frame_ts` (ms from stream start) and top-level `stream_id` on data/end
+  (SPEC_.md amendment, implemented). Cross-field rules are declared in the schemas as
+  `x-checks` — a language-neutral extension with WIRE-name field paths (presence/equality
+  rules); each generator maps them to native identifiers (Dart today, Python later) and
+  generated `fromJson` enforces them. The same schemas will generate Python classes
+  for aiuisrv (SPEC 4.5; compatibility required for serialized formats only).
 - **Graph flow:** json5 text → `aiset_core` lossless parser → `loadGraphFromJson5` →
   `Graph` (nodes `{id, kind}`, links `{from, to}` as `node.port`; ids/port names contain no
   dot) + `GraphValidationReport` (errors/warnings, issue codes). Node kinds are validated
   against caller-supplied `NodeKindDescriptor`s until factories land (step 3). A graph may
-  omit `links` (empty); duplicate links are not deduplicated (multi-connections).
+  omit `links` (empty); exact-duplicate links are deduplicated structurally (first
+  occurrence kept).
 - **Settings data (smoke level):** JSON5 document → `aiset_core` lossless CST → descriptor
   validation → `AisetEditorController` draft/apply (verified by `test/aiset_connection_test.dart`
   and the Web compile probe). The real single `AppConfig` integration is SPEC §10, step 8.
@@ -131,7 +160,6 @@ Planned runtime flows (authoritative description: SPEC §3–6, §8–9; not imp
 router queue with immediate `cancel` handling, `ttl`/`epoch` runtime behaviour (step 2);
 ContextBuilder initial request; tool execution in the router; audio timeline mapping and
 converters. Packet classes and the graph exist; the loop that moves them does not yet.
-Open contract question RESOLVED (user decision 2026-12-03, recorded in `SPEC_.md`): `ts` is
-uniformly creation time (ms) for all packets; audio frame position moves to a new required
-per-packet field `frame_ts` (ms from stream start). Schema/generator alignment is in
-progress (step1-fixes); until it lands, the generated classes carry only the envelope `ts`.
+Contract amendment IMPLEMENTED (user decision 2026-12-03, `SPEC_.md`, State: implemented):
+`ts` is uniformly creation time (ms) for all packets; audio frame position is the required
+per-packet field `frame_ts` (ms from stream start, 0 on start).

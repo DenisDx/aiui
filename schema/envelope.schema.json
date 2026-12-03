@@ -86,7 +86,45 @@
           "type": "string",
           "description": "Free correlation key linking a command to its answer."
         }
-      }
+      },
+      "x-checks": [
+        {
+          "rule": "minimum",
+          "field": "ttl",
+          "value": 0,
+          "message": "ttl must not be negative"
+        },
+        {
+          "rule": "minimum",
+          "field": "epoch",
+          "value": 0,
+          "message": "epoch must not be negative"
+        },
+        {
+          "rule": "minimum",
+          "field": "seq",
+          "value": 0,
+          "message": "seq must not be negative"
+        },
+        {
+          "rule": "minimum",
+          "field": "ts",
+          "value": 0,
+          "message": "ts must not be negative"
+        },
+        {
+          "rule": "minimum",
+          "field": "revision",
+          "value": 0,
+          "message": "revision must not be negative"
+        },
+        {
+          "rule": "minimum",
+          "field": "config_revision",
+          "value": 0,
+          "message": "config_revision must not be negative"
+        }
+      ]
     },
     "audio_span": {
       "type": "object",
@@ -102,7 +140,21 @@
           "type": "integer",
           "description": "Exclusive end offset in milliseconds."
         }
-      }
+      },
+      "x-checks": [
+        {
+          "rule": "minimum",
+          "field": "start_ms",
+          "value": 0,
+          "message": "start_ms must not be negative"
+        },
+        {
+          "rule": "minimum",
+          "field": "end_ms",
+          "value": 0,
+          "message": "end_ms must not be negative"
+        }
+      ]
     }
   }
 }

@@ -6,7 +6,7 @@
   "$defs": {
     "attachment": {
       "type": "object",
-      "description": "A file, photo or video carried inside an event. Exactly one of `uri` and `data` is expected; large content is referenced by `uri`.",
+      "description": "A file, photo or video carried inside an event. Exactly one of `uri` and `data` is required; large content is referenced by `uri`.",
       "additionalProperties": true,
       "required": ["id", "mime", "size"],
       "properties": {
@@ -31,7 +31,20 @@
           "format": "byte",
           "description": "Inline content, base64-encoded in JSON."
         }
-      }
+      },
+      "x-checks": [
+        {
+          "rule": "exactlyOne",
+          "fields": ["uri", "data"],
+          "message": "exactly one of `uri` and `data` is required"
+        },
+        {
+          "rule": "minimum",
+          "field": "size",
+          "value": 0,
+          "message": "size must not be negative"
+        }
+      ]
     },
     "event_packet": {
       "type": "object",

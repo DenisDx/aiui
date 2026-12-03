@@ -63,11 +63,19 @@
           "type": "integer",
           "description": "Optional bitrate in bits per second (Opus and other compressed codecs)."
         }
-      }
+      },
+      "x-checks": [
+        {
+          "rule": "minimum",
+          "field": "bitrate",
+          "value": 0,
+          "message": "bitrate must not be negative"
+        }
+      ]
     },
     "audio_packet": {
       "type": "object",
-      "description": "One audio frame or stream boundary. `descriptor` is required when kind is `start`; `data` and `end` carry a top-level `stream_id`, and when both `stream_id` and `descriptor.stream_id` occur they must agree. `frame_ts` is required on every packet. These cross-field rules are enforced by the generated `fromJson` (`x-dart-checks`).",
+      "description": "One audio frame or stream boundary. `descriptor` is required when kind is `start`; `data` and `end` carry a top-level `stream_id`, and when both `stream_id` and `descriptor.stream_id` occur they must agree. `frame_ts` is required on every packet. These cross-field rules are declared language-neutrally as `x-checks` using wire field names and enforced by the generated `validate()` (called by `fromJson` and by runtime validation of programmatically constructed packets).",
       "allOf": [
         {
           "$ref": "envelope.schema.json#/$defs/envelope"
@@ -111,10 +119,10 @@
           }
         }
       ],
-      "x-dart-checks": [
+      "x-checks": [
         {
           "rule": "presence",
-          "field": "streamId",
+          "field": "stream_id",
           "when": {
             "field": "kind",
             "in": ["data", "end"]
@@ -132,19 +140,25 @@
         },
         {
           "rule": "equal",
-          "left": "streamId",
-          "right": "descriptor.streamId",
+          "left": "stream_id",
+          "right": "descriptor.stream_id",
           "message": "top-level stream_id must equal descriptor.stream_id"
         },
         {
           "rule": "equals",
-          "field": "frameTs",
+          "field": "frame_ts",
           "when": {
             "field": "kind",
             "in": ["start"]
           },
           "value": 0,
           "message": "frame_ts must be 0 on the audio start packet"
+        },
+        {
+          "rule": "minimum",
+          "field": "frame_ts",
+          "value": 0,
+          "message": "frame_ts must not be negative"
         }
       ],
       "x-dart-class": "AudioPacket",

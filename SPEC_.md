@@ -10,7 +10,7 @@ provisions remain effective. This file is not a development plan.
 Affected: SPEC.md §4.1 (envelope field `ts`), §4.2 (per-packet fields)
 Approval: user decision 2026-12-03 — explicit answer to the coordinator's question resolving
 the §4.1/§4.2 ambiguity (chosen option: "ts = creation, отдельное поле фрейма")
-State: confirmed requirement (not yet implemented)
+State: implemented
 Change: `ts` in the packet envelope is the packet **creation time in milliseconds** for all
 packet types, including `audio`. The §4.2 per-packet definition "`ts` (start of frame in
 samples or ms from stream start — needed for AEC and playback accounting)" is replaced: the

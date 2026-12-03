@@ -18,7 +18,9 @@ import 'graph.dart';
 ///   link warns when the source declares event kinds that the destination does
 ///   not declare, and an empty source set is not compared;
 /// * every input accepts many connections; subscriptions are stored in the
-///   inputs, so an input holds the list of outputs it listens to.
+///   inputs, so an input holds the list of outputs it listens to;
+/// * exact duplicate links (the same `from` and `to`) are collapsed to their
+///   first occurrence; distinct fan-in and fan-out connections are preserved.
 ///
 /// Fatal structure errors (invalid JSON5, malformed root, duplicate node ids)
 /// return a result with a `null` graph. Referential and connection errors keep
@@ -142,6 +144,9 @@ GraphLoadResult loadGraphFromJson5(
   }
 
   final connections = <GraphConnection>[];
+  // Structural identity of a link: two distinct links can share one display
+  // string (`from -> to`) when identifiers contain arrows.
+  final seenLinks = <(GraphPortRef, GraphPortRef)>{};
   for (var index = 0; index < linksValue.length; index++) {
     final entry = linksValue[index];
     if (entry is! Map) {
@@ -176,6 +181,10 @@ GraphLoadResult loadGraphFromJson5(
           link: link,
         ),
       );
+      continue;
+    }
+    // Exact duplicates are one connection; distinct fan-in/fan-out is kept.
+    if (!seenLinks.add((from, to))) {
       continue;
     }
 

@@ -41,16 +41,36 @@ This file tracks only the current actionable state; it does not duplicate the SP
       position → new required `frame_ts` (ms from stream start). Recorded in `SPEC_.md`
       (confirmed requirement); implementation in step1-fixes.
 
+- [x] **step1-fixes** (accepted 2026-12-03, independently re-verified): R1–R4, C1–C4, T1 fixed
+      with regression tests + SPEC_.md ts amendment implemented (uniform ts=creation ms;
+      required audio `frame_ts`; top-level `stream_id` on data/end; x-dart-checks cross-field
+      rules enforced in fromJson). Checks: gen --check ok (sha 1541c804…), generator Python
+      tests 16/16, analyze clean, flutter 4/4, sdk 33/33, core 21/21. SPEC_.md State →
+      implemented; ARCHITECTURE rev 3. API note: PortSpec/SettingsRef/RetryPolicy/NodeExecution
+      now non-const validated factories (ArgumentError). User commit cfacb41 «skeleton»
+      contains part of the tree; the rest of step1-fixes awaits the user's commit.
+
+- [x] **step1-refix-review** (accepted 2026-12-03): verdict **ready_for_router_step_2**; R1–R4,
+      C1–C4, T1 re-verified fixed. New non-blocking findings: N1 (attachment uri/data
+      exactly-one not machine-declared → explicit in step-2 acceptance), N2 (x-dart-checks
+      paths use Dart names → neutral wire names + x-checks before Python generation),
+      N3 (dedup display-string key collision), N4 (nested check-path member validation),
+      N5 (turnIdPresent=false can hide a value). N2–N5 → step1-followups; N1 → step 2.
+
+- [x] **step1-followups** (accepted 2026-12-03, independently re-verified): N2 `x-checks` with
+      wire-name paths (old keyword rejected), N3 structural dedup key, N4 per-segment path
+      validation (class-typed nesting only), N5 turn_id non-hiding serialization + presence
+      matrix. Checks: gen --check ok (sha e14d565b…), Python 21/21, analyze clean,
+      flutter 4/4, sdk 36/36, core 22/22. ARCHITECTURE rev 4.
+
 ## In progress
 
-- [ ] **step1-fixes** (coder): R1–R4, C1–C4, T1 + `SPEC_.md` ts amendment (schema/generator/
-      tests). One fix round; coordinator re-verification + targeted re-review afterwards.
+- [ ] **step2-router** (coder): SPEC §15 step 2 — router queue, primary check, ttl, epoch,
+      cancel; session registry; bounded per-input delivery with overflow + stale-epoch drop;
+      N1 attachment uri/data exactly-one (shared x-checks rule + wire + programmatic
+      enforcement). Acceptance A-12 + §6.3 behaviours.
 
 ## Next (SPEC §15 order)
-- [ ] Step 2: Router — queue, primary check, ttl, epoch, cancel; unit tests (SPEC §6.3).
-      Dispatch after step1-fixes acceptance and targeted re-review. Must enforce bounds and
-      cross-field rules (start/data/end, attachment uri/data exclusivity) before queueing,
-      for programmatically constructed packets too (step1-review remaining; core-step1 F3).
 - [ ] Step 3: Plugin SDK skeleton — registry, hooks, overrides, full `tool/aiui.py` (SPEC §11).
 - [ ] Steps 4–11 per SPEC §15 (tools/MCP/task store → ContextBuilder → local_chat/qwenaudio →
       local_sound → aiset settings UI + save/load menu → presentation/theme/l10n → demo plugin →
@@ -68,4 +88,4 @@ This file tracks only the current actionable state; it does not duplicate the SP
 
 - Commits are made **only by the user** (instruction 2026-12-02). Agents never commit/push.
 - `ARCHITECTURE.md` (binding source-folder layout, SPEC §17.3–17.4) is maintained by the
-  coordinator; current revision 2 (step 1).
+  coordinator; current revision 3 (step 1 + fixes).

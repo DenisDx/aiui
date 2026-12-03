@@ -178,9 +178,14 @@ final class GraphConnection {
 /// Declared ports and events of one node kind.
 ///
 /// Until the node factory is registered (SPEC 15 step 3), the graph is
-/// validated structurally against these descriptors.
+/// validated structurally against these descriptors. Construction validates
+/// the kind and port names in every build mode: names are non-empty and
+/// dot-free, and port names are unique within each direction.
 final class NodeKindDescriptor {
   /// Creates a descriptor for [kind].
+  ///
+  /// Throws [ArgumentError] when [kind] is empty or contains a dot, or when a
+  /// port name is invalid or duplicated within its direction.
   NodeKindDescriptor({
     required this.kind,
     List<PortSpec> inputs = const <PortSpec>[],
@@ -188,7 +193,17 @@ final class NodeKindDescriptor {
     Set<String> supportedEvents = const <String>{},
   }) : inputs = List<PortSpec>.unmodifiable(inputs),
        outputs = List<PortSpec>.unmodifiable(outputs),
-       supportedEvents = Set<String>.unmodifiable(supportedEvents);
+       supportedEvents = Set<String>.unmodifiable(supportedEvents) {
+    if (kind.isEmpty || kind.contains('.')) {
+      throw ArgumentError.value(
+        kind,
+        'kind',
+        'node kind must be non-empty and dot-free',
+      );
+    }
+    _validatePorts(inputs, 'input', kind);
+    _validatePorts(outputs, 'output', kind);
+  }
 
   /// Node kind, for example `local_sound`.
   final String kind;
@@ -284,4 +299,25 @@ final class GraphLoadResult {
 
   /// The loaded graph, or `null` when the structure could not be read.
   final Graph? graph;
+}
+
+/// Rejects invalid or duplicate port names of one direction.
+void _validatePorts(List<PortSpec> ports, String direction, String kind) {
+  final seen = <String>{};
+  for (final port in ports) {
+    final name = port.name;
+    if (name.isEmpty || name.contains('.')) {
+      throw ArgumentError.value(
+        name,
+        'ports',
+        'node kind "$kind" $direction port names must be non-empty and '
+            'dot-free',
+      );
+    }
+    if (!seen.add(name)) {
+      throw ArgumentError(
+        'node kind "$kind" declares duplicate $direction port "$name"',
+      );
+    }
+  }
 }

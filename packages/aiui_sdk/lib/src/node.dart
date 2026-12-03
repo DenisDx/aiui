@@ -32,10 +32,29 @@ enum PortType {
 ///
 /// Every input accepts many connections and every output may feed many
 /// listeners (SPEC 1.5 decision 1); there is no per-port multiplicity flag.
+///
+/// Construction validates the name in every build mode (not only asserts):
+/// names are non-empty and dot-free because graph links use ``node.port``.
+/// The validated constructor is a factory, so instances are not `const`.
 final class PortSpec {
+  const PortSpec._(this.name, this.type, {this.tag});
+
   /// Creates a port with a [name], a base [type] and an optional [tag].
-  const PortSpec(this.name, this.type, {this.tag})
-    : assert(name.length > 0, 'port name must not be empty');
+  ///
+  /// Throws [ArgumentError] when [name] is empty or contains a dot.
+  factory PortSpec(String name, PortType type, {String? tag}) {
+    if (name.isEmpty) {
+      throw ArgumentError.value(name, 'name', 'port name must not be empty');
+    }
+    if (name.contains('.')) {
+      throw ArgumentError.value(
+        name,
+        'name',
+        'port names must not contain a dot (graph links use node.port)',
+      );
+    }
+    return PortSpec._(name, type, tag: tag);
+  }
 
   /// Port name, unique within its direction for a node kind.
   final String name;
@@ -61,9 +80,25 @@ final class PortSpec {
 }
 
 /// Reference to the settings branch that configures a node.
+///
+/// Construction validates the path in every build mode; the validated
+/// constructor is a factory, so instances are not `const`.
 final class SettingsRef {
+  const SettingsRef._(this.path);
+
   /// Creates a reference to the settings branch at [path].
-  const SettingsRef(this.path) : assert(path.length > 0);
+  ///
+  /// Throws [ArgumentError] when [path] is empty.
+  factory SettingsRef(String path) {
+    if (path.isEmpty) {
+      throw ArgumentError.value(
+        path,
+        'path',
+        'settings path must not be empty',
+      );
+    }
+    return SettingsRef._(path);
+  }
 
   /// Configuration path of the branch, for example `nodes.qwenaudio`.
   final String path;
@@ -94,7 +129,8 @@ enum ExecutionLocation {
 ///
 /// A service name is not a capability: distinct functions are separate
 /// capabilities, and a missing capability is never compensated by another
-/// function of the same provider. Empty sets mean "not declared".
+/// function of the same provider. Empty sets (and a null [maxDuration]) mean
+/// the capability is undeclared.
 final class NodeCapabilities {
   /// Creates a capability declaration.
   const NodeCapabilities({
@@ -122,7 +158,7 @@ final class NodeCapabilities {
   /// Accepted channel counts.
   final Set<int> channels;
 
-  /// Supported language tags; empty means unrestricted or undeclared.
+  /// Supported language tags; empty means undeclared.
   final Set<String> languages;
 
   /// The node consumes a stream while it is being produced.
@@ -166,17 +202,52 @@ enum QueueOverflowPolicy {
 }
 
 /// Retry policy of a node operation (SPEC 6.1).
+///
+/// Construction validates its bounds in every build mode (not only asserts);
+/// the validated constructor is a factory, so instances are not `const`.
 final class RetryPolicy {
+  const RetryPolicy._({
+    required this.maxAttempts,
+    required this.initialDelay,
+    required this.backoffFactor,
+  });
+
   /// Creates a retry policy.
-  const RetryPolicy({
-    this.maxAttempts = 1,
-    this.initialDelay = Duration.zero,
-    this.backoffFactor = 1.0,
-  }) : assert(maxAttempts >= 1, 'maxAttempts must be at least 1'),
-       assert(backoffFactor >= 1.0, 'backoffFactor must be at least 1');
+  ///
+  /// Throws [ArgumentError] when [maxAttempts] is below 1 or
+  /// [backoffFactor] is below 1.
+  factory RetryPolicy({
+    int maxAttempts = 1,
+    Duration initialDelay = Duration.zero,
+    double backoffFactor = 1.0,
+  }) {
+    if (maxAttempts < 1) {
+      throw ArgumentError.value(
+        maxAttempts,
+        'maxAttempts',
+        'maxAttempts must be at least 1',
+      );
+    }
+    if (!(backoffFactor >= 1.0)) {
+      throw ArgumentError.value(
+        backoffFactor,
+        'backoffFactor',
+        'backoffFactor must be at least 1',
+      );
+    }
+    return RetryPolicy._(
+      maxAttempts: maxAttempts,
+      initialDelay: initialDelay,
+      backoffFactor: backoffFactor,
+    );
+  }
 
   /// No retries.
-  static const RetryPolicy none = RetryPolicy();
+  static const RetryPolicy none = RetryPolicy._(
+    maxAttempts: 1,
+    initialDelay: Duration.zero,
+    backoffFactor: 1.0,
+  );
 
   /// Total attempts, the first one included.
   final int maxAttempts;
@@ -195,16 +266,46 @@ final class RetryPolicy {
 ///
 /// Unbounded queues are forbidden: [queueSize] is always positive, so an
 /// overloaded analysis branch cannot delay capture, AEC or playback.
+///
+/// Construction validates [queueSize] in every build mode (not only asserts);
+/// the validated constructor is a factory, so instances are not `const`.
 final class NodeExecution {
+  const NodeExecution._({
+    required this.required,
+    required this.timeout,
+    required this.queueSize,
+    required this.overflowPolicy,
+    required this.retry,
+    required this.fallbackNodeId,
+  });
+
   /// Creates the execution properties of one input.
-  const NodeExecution({
-    this.required = false,
-    this.timeout,
-    this.queueSize = 16,
-    this.overflowPolicy = QueueOverflowPolicy.dropOldest,
-    this.retry = RetryPolicy.none,
-    this.fallbackNodeId,
-  }) : assert(queueSize > 0, 'unbounded queues are forbidden (SPEC 6.1)');
+  ///
+  /// Throws [ArgumentError] when [queueSize] is not positive.
+  factory NodeExecution({
+    bool required = false,
+    Duration? timeout,
+    int queueSize = 16,
+    QueueOverflowPolicy overflowPolicy = QueueOverflowPolicy.dropOldest,
+    RetryPolicy retry = RetryPolicy.none,
+    String? fallbackNodeId,
+  }) {
+    if (queueSize <= 0) {
+      throw ArgumentError.value(
+        queueSize,
+        'queueSize',
+        'unbounded queues are forbidden (SPEC 6.1)',
+      );
+    }
+    return NodeExecution._(
+      required: required,
+      timeout: timeout,
+      queueSize: queueSize,
+      overflowPolicy: overflowPolicy,
+      retry: retry,
+      fallbackNodeId: fallbackNodeId,
+    );
+  }
 
   /// Whether a failure of this node is a session error.
   ///
