@@ -1,0 +1,43 @@
+# aiui Roadmap
+
+Future directions and deferred work. Entries here are **not implementation authorization**.
+The binding Stage 1 requirements are in `SPEC.md`; the Stage 1 execution order is `SPEC.md` §15
+(tracked near-term in `TODO.md`). The full deferred-items register is `SPEC.md` Appendix B —
+it is authoritative and is not duplicated here.
+
+## Stage 1 (current) — aiui MVP
+
+Web-first Flutter client per `SPEC.md` v1.0.0: router/graph/packets, Qwen Audio Live voice
+dialog, text + attachments, codex, tools (Brave web_search/web_fetch, memory, MCP), barge-in,
+plugin SDK + demo plugin, aiset-flutter settings with json5 import/export, theming and
+four-language UI infrastructure. Acceptance: `SPEC.md` §14.
+
+## Stage 2 — ailang plugin (SPEC A.5, A.6 step 2)
+
+Language-learning application built as an aiui plugin (separate git project in `plugins/`).
+`ailang.md` is rewritten at the start of Stage 2. Word pools, exercises, pronunciation panel,
+own codex/tools/settings. Plugin additions sit on `event` links only; sound streams unchanged.
+Telegram/WhatsApp channels and proactive messages: Stage 2+.
+
+## Stage 3 — aiuisrv server + client mode (SPEC A.4, A.8)
+
+Python asyncio server sharing the envelope/event schemas (`schema/`): one working chain
+input → ContextBuilder → main LLM → outputs, user accounts/balances, secp256k1 auth,
+user storage, XiaoZhi/WebRTC/Asterisk endpoints. aiui gains `aiui_client`/`hybrid` execution
+modes (keys reserved in Stage 1, SPEC §19); `aiuisrv1` stub becomes a real node.
+
+## Stage 4 — bridge scheme (SPEC A.6 step 4)
+
+aiuisrv as backend for ailang: server-side inference, plugin-specific tools called back on the
+client; aiui↔aiuisrv protocol supports remote node/tool invocation (`call_id`, `sid` reserved).
+
+## Cross-cutting deferred directions (see SPEC Appendix B for the full register)
+
+- Wake phrases / continuous listening / activation state machine (A.7); `barge_in.trigger = wake_phrase`.
+- Classic STT → LLM → TTS pipeline nodes; parallel analyzers, several STTs, ResultResolver (A.9).
+- Context compression/update for non-self-managing models; artifact store.
+- Profiles and session overrides (A.11); `primary` settings flag and simple/advanced UI modes.
+- Platforms after Web: Android first (cross-platform code from day one), then iOS, possibly desktop (A.10).
+- Local STDIO MCP via native host/bridge; device-direct web_fetch fallback (explicitly not in v1).
+- Traditional Chinese locale, RTL; translation of configuration descriptors; ru/zh-Hans/yue quality review.
+- Diagnostics replay and per-platform numeric acceptance profiles (before release).

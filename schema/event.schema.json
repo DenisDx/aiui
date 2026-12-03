@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aiui.dev/schema/event.schema.json",
+  "title": "aiui event packets",
+  "description": "The `event` packet type, its attachments and the Stage 1 event catalog (SPEC 4.3, SPEC 5). Event payloads are kind-specific JSON objects; unknown event names and unknown fields are tolerated and never end a session.",
+  "$defs": {
+    "attachment": {
+      "type": "object",
+      "description": "A file, photo or video carried inside an event. Exactly one of `uri` and `data` is expected; large content is referenced by `uri`.",
+      "additionalProperties": true,
+      "required": ["id", "mime", "size"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Attachment id within the message."
+        },
+        "mime": {
+          "type": "string",
+          "description": "MIME type of the content."
+        },
+        "size": {
+          "type": "integer",
+          "description": "Content size in bytes."
+        },
+        "uri": {
+          "type": "string",
+          "description": "Reference to local or storage content."
+        },
+        "data": {
+          "type": "string",
+          "format": "byte",
+          "description": "Inline content, base64-encoded in JSON."
+        }
+      }
+    },
+    "event_packet": {
+      "type": "object",
+      "description": "All textual and structured data as JSON (analogue of OpenAI Realtime events).",
+      "allOf": [
+        {
+          "$ref": "envelope.schema.json#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["type", "kind"],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "event",
+              "description": "Packet type; always `event`."
+            },
+            "kind": {
+              "type": "string",
+              "description": "Event name from the catalog; unknown names are carried unchanged."
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": true,
+              "description": "Kind-specific JSON fields."
+            },
+            "attachments": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/attachment"
+              },
+              "description": "Files, photos and video carried inside the event."
+            }
+          }
+        }
+      ],
+      "x-dart-class": "EventPacket",
+      "x-dart-implements": ["Packet"]
+    },
+    "event_kinds": {
+      "type": "string",
+      "description": "Stage 1 event catalog (SPEC 5). MVP yes and reserved/roadmap names are listed together; the catalog is informative for sending code and is not enforced when receiving, because unknown event names must be tolerated.",
+      "enum": [
+        "session.started",
+        "session.error",
+        "session.ended",
+        "speech.started",
+        "speech.stopped",
+        "text.input",
+        "text.delta",
+        "text.final",
+        "transcript.partial",
+        "transcript.final",
+        "annotation",
+        "thinking",
+        "response.started",
+        "response.completed",
+        "response.cancelled",
+        "cancel",
+        "playback.progress",
+        "tool.call",
+        "tool.status",
+        "tool.result",
+        "confirmation.required",
+        "confirmation.response",
+        "task.started",
+        "task.progress",
+        "task.completed",
+        "task.failed",
+        "attachment.added",
+        "context.compacted",
+        "notice",
+        "config.changed",
+        "plugin.event",
+        "audio.gap",
+        "activation.detected",
+        "config.proposal"
+      ],
+      "x-dart-class": "EventKinds",
+      "x-dart-style": "constants"
+    }
+  }
+}

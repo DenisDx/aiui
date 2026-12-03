@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aiui.dev/schema/envelope.schema.json",
+  "title": "aiui packet envelope",
+  "description": "Common fields of every aiui packet (SPEC 4.1). The audio and event packet schemas compose this definition with allOf. Every object sets additionalProperties to true: unknown fields are preserved and ignored, and an unknown event name never ends a session (SPEC 4.1, SPEC 5).",
+  "$defs": {
+    "envelope": {
+      "type": "object",
+      "description": "Fields shared by all packet types.",
+      "additionalProperties": true,
+      "required": ["sid", "ttl", "epoch", "seq", "ts", "type", "kind", "src"],
+      "properties": {
+        "sid": {
+          "type": "string",
+          "description": "Session id; the router and every node use it to find the session."
+        },
+        "ttl": {
+          "type": "integer",
+          "description": "Decreasing loop counter. At 0 the packet is dropped and a warning is logged."
+        },
+        "epoch": {
+          "type": "integer",
+          "description": "Response generation; stale packets are dropped."
+        },
+        "seq": {
+          "type": "integer",
+          "description": "Sequence number within a stream."
+        },
+        "ts": {
+          "type": "integer",
+          "description": "Creation time in milliseconds; the same meaning for every packet type, including audio (SPEC_.md)."
+        },
+        "type": {
+          "type": "string",
+          "description": "Packet type: `audio` or `event`."
+        },
+        "kind": {
+          "type": "string",
+          "description": "Subtype: event name, or `start` / `data` / `end` for audio."
+        },
+        "src": {
+          "type": "string",
+          "description": "Source node."
+        },
+        "event_id": {
+          "type": "string",
+          "description": "Unique event id, used for deduplication on re-delivery."
+        },
+        "turn_id": {
+          "type": ["string", "null"],
+          "description": "User utterance and the dialogue operations tied to it; may be null before activation."
+        },
+        "response_id": {
+          "type": "string",
+          "description": "Response the packet belongs to."
+        },
+        "segment_id": {
+          "type": "string",
+          "description": "Stream segment the packet belongs to."
+        },
+        "producer_id": {
+          "type": "string",
+          "description": "Node or provider that produced the result."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "Monotonic revision of a result that is updated."
+        },
+        "final": {
+          "type": "boolean",
+          "description": "The producer has finished this result."
+        },
+        "audio_span": {
+          "$ref": "#/$defs/audio_span",
+          "description": "Interval on the source audio timeline."
+        },
+        "config_revision": {
+          "type": "integer",
+          "description": "Configuration revision the packet was produced under."
+        },
+        "command_id": {
+          "type": "string",
+          "description": "Command the packet answers."
+        },
+        "correlation_id": {
+          "type": "string",
+          "description": "Free correlation key linking a command to its answer."
+        }
+      }
+    },
+    "audio_span": {
+      "type": "object",
+      "description": "Interval on the source audio timeline in milliseconds.",
+      "additionalProperties": true,
+      "required": ["start_ms", "end_ms"],
+      "properties": {
+        "start_ms": {
+          "type": "integer",
+          "description": "Inclusive start offset in milliseconds."
+        },
+        "end_ms": {
+          "type": "integer",
+          "description": "Exclusive end offset in milliseconds."
+        }
+      }
+    }
+  }
+}

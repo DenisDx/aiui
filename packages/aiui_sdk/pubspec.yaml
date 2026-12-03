@@ -1,0 +1,13 @@
+name: aiui_sdk
+description: >-
+  Extension contracts for aiui: the plugin, registry and hook-point interfaces
+  shared by the application, its core and build-time plugins.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0

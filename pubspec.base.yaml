@@ -1,0 +1,56 @@
+# aiui — application pubspec TEMPLATE (SPEC 11.2, 17.3).
+#
+# The root pubspec.yaml is GENERATED from this file by tool/aiui.py and is
+# git-ignored; edit this template instead. `python tool/aiui.py sync` rewrites
+# the generated file, injects the path dependencies of plugins discovered under
+# plugins/, and runs `flutter pub get`.
+name: aiui
+description: "aiui — a voice-assistant client."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # aiui's own packages (SPEC 17.3).
+  aiui_sdk:
+    path: packages/aiui_sdk
+  aiui_core:
+    path: packages/aiui_core
+
+  # aiset-flutter is a separate clone in packages/aiset_flutter (SPEC 10).
+  # Its library packages resolve by path; the clone itself is read-only.
+  aiset_core:
+    path: packages/aiset_flutter/packages/aiset_core
+  aiset_flutter:
+    path: packages/aiset_flutter/packages/aiset_flutter
+  aiset_storage_web:
+    path: packages/aiset_flutter/packages/aiset_storage_web
+  aiset_storage_io:
+    path: packages/aiset_flutter/packages/aiset_storage_io
+
+  # Plugin path dependencies inserted here by tool/aiui.py.
+  # aiui:plugin-dependencies
+
+# aiset_flutter keeps a hosted constraint on aiset_core for publication, and
+# its own dependency_overrides are not applied to consumers. The aiui root
+# must therefore override it to the sibling clone (aiset-flutter
+# docs/integration.md, "inside this repository" note).
+dependency_overrides:
+  aiset_core:
+    path: packages/aiset_flutter/packages/aiset_core
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  # The package-local smoke tests under packages/*/test import package:test.
+  # The Flutter app itself uses flutter_test.
+  test: ^1.26.0
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

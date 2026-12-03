@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aiui.dev/schema/audio.schema.json",
+  "title": "aiui audio packets",
+  "description": "The `audio` packet type and its stream descriptor (SPEC 4.2). A stream descriptor is sent once in the first packet (kind = start); later packets carry only stream_id. In-process packets hold a reference to the descriptor. `ts` is the packet creation time in milliseconds for every packet (SPEC_.md); the frame position is `frame_ts`, integer milliseconds from stream start (0 on the start packet). Unknown fields are preserved and ignored.",
+  "$defs": {
+    "audio_descriptor": {
+      "type": "object",
+      "description": "Format and role of one audio stream within a session.",
+      "additionalProperties": true,
+      "required": [
+        "stream_id",
+        "role",
+        "codec",
+        "sample_rate",
+        "channels",
+        "frame_ms",
+        "framing"
+      ],
+      "properties": {
+        "stream_id": {
+          "type": "string",
+          "description": "Stream id within the session (microphone, TTS, echo reference for AEC)."
+        },
+        "role": {
+          "type": "string",
+          "description": "Stream role: mic, tts, ref, file, ..."
+        },
+        "codec": {
+          "type": "string",
+          "enum": [
+            "pcm_s16le",
+            "pcm_f32le",
+            "opus",
+            "mulaw",
+            "alaw",
+            "mp3",
+            "wav"
+          ],
+          "description": "Codec; bit depth and endianness are part of the name."
+        },
+        "sample_rate": {
+          "type": "integer",
+          "enum": [8000, 16000, 24000, 48000],
+          "description": "Sample rate in hertz."
+        },
+        "channels": {
+          "type": "integer",
+          "enum": [1, 2],
+          "description": "Number of channels."
+        },
+        "frame_ms": {
+          "type": "integer",
+          "enum": [10, 20, 40, 60],
+          "description": "Frame duration in milliseconds."
+        },
+        "framing": {
+          "type": "string",
+          "enum": ["raw", "ogg", "rtp"],
+          "description": "Framing used for compressed formats."
+        },
+        "bitrate": {
+          "type": "integer",
+          "description": "Optional bitrate in bits per second (Opus and other compressed codecs)."
+        }
+      }
+    },
+    "audio_packet": {
+      "type": "object",
+      "description": "One audio frame or stream boundary. `descriptor` is required when kind is `start`; `data` and `end` carry a top-level `stream_id`, and when both `stream_id` and `descriptor.stream_id` occur they must agree. `frame_ts` is required on every packet. These cross-field rules are enforced by the generated `fromJson` (`x-dart-checks`).",
+      "allOf": [
+        {
+          "$ref": "envelope.schema.json#/$defs/envelope"
+        },
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "required": ["type", "kind", "frame_ts"],
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "audio",
+              "description": "Packet type; always `audio`."
+            },
+            "kind": {
+              "type": "string",
+              "enum": ["start", "data", "end"],
+              "description": "Stream boundary or data frame."
+            },
+            "stream_id": {
+              "type": "string",
+              "description": "Top-level stream id; required on `data` and `end`. On `start` the descriptor carries it; when both occur they must agree."
+            },
+            "frame_ts": {
+              "type": "integer",
+              "description": "Frame position in milliseconds from stream start; 0 on the start packet. `ts` remains the packet creation time."
+            },
+            "descriptor": {
+              "$ref": "#/$defs/audio_descriptor",
+              "description": "Stream descriptor; required on the first (start) packet."
+            },
+            "speech": {
+              "type": "boolean",
+              "description": "Optional voice activity flag for this frame."
+            },
+            "data": {
+              "type": "string",
+              "format": "byte",
+              "description": "Frame payload, base64-encoded in JSON."
+            }
+          }
+        }
+      ],
+      "x-dart-checks": [
+        {
+          "rule": "presence",
+          "field": "streamId",
+          "when": {
+            "field": "kind",
+            "in": ["data", "end"]
+          },
+          "message": "stream_id is required on audio data and end packets"
+        },
+        {
+          "rule": "presence",
+          "field": "descriptor",
+          "when": {
+            "field": "kind",
+            "in": ["start"]
+          },
+          "message": "descriptor is required on the audio start packet"
+        },
+        {
+          "rule": "equal",
+          "left": "streamId",
+          "right": "descriptor.streamId",
+          "message": "top-level stream_id must equal descriptor.stream_id"
+        },
+        {
+          "rule": "equals",
+          "field": "frameTs",
+          "when": {
+            "field": "kind",
+            "in": ["start"]
+          },
+          "value": 0,
+          "message": "frame_ts must be 0 on the audio start packet"
+        }
+      ],
+      "x-dart-class": "AudioPacket",
+      "x-dart-implements": ["Packet"]
+    }
+  }
+}

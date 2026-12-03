@@ -1,0 +1,20 @@
+name: aiui_core
+description: >-
+  Pure-Dart core for aiui: router, session, context builder, tool registry and
+  task store (SPEC 17.3).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  aiui_sdk:
+    path: ../aiui_sdk
+  # Reused for JSON5 parsing (SPEC 6.2); aiset_core is pure Dart.
+  aiset_core:
+    path: ../aiset_flutter/packages/aiset_core
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0
