@@ -8,14 +8,21 @@ assembled at build time — and embeds the
 [aiset-flutter](https://github.com/DenisDx/aiset_flutter) settings library.
 Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 
-> **Status (2026-12-02): placeholder UI; core data contracts landed.** The
-> app builds and runs, but it is a placeholder Material shell — a single
-> page showing only the app title. The core data contracts now exist:
-> language-neutral packet schemas in `schema/`, generated Dart packet
-> classes, the base `Node` contract and the JSON5 graph loader with
-> validation. The router runtime, voice input/output, the Qwen Audio
-> connection, tools (web search, web fetch, MCP), the settings UI and plugin
-> registration are **not implemented yet**, and the app does not read
+> **Status (2026-12-03): placeholder UI; core data contracts, router and
+> plugin SDK landed.** The app builds and runs, but it is a placeholder
+> Material shell — a single page showing only the app title. The core
+> data contracts now exist: language-neutral packet schemas in `schema/`,
+> generated Dart packet classes, the base `Node` contract and the JSON5
+> graph loader with validation. The core router now exists — a packet
+> queue with primary checks on arrival, immediate cancel and epoch
+> handling, ttl loop protection, and bounded per-input delivery — pure
+> Dart, covered by unit tests; it is not yet wired into the app shell.
+> The plugin SDK (registry, hooks, service overrides, UI slots,
+> lifecycle) and the full build-time plugin assembly are implemented and
+> covered by tests; the app bootstrap runs the plugin lifecycle — no
+> plugins ship yet, so the shell stays a placeholder. Voice input/output,
+> the Qwen Audio connection, tools (web search, web fetch, MCP) and the
+> settings UI are **not implemented yet**, and the app does not read
 > `.env`. What works today: build-time assembly via `tool/aiui.py`, the
 > aiset-flutter dependency wiring, and the tests below.
 
@@ -72,7 +79,9 @@ Stage 1 platform; an Android platform shell is included.
 ```sh
 flutter test               # project root: app shell, aiset connection, package imports
 cd packages/aiui_sdk && dart test
-cd packages/aiui_core && dart test
+cd packages/aiui_core && dart test    # includes the router tests
+python3 test/aiui_test.py             # assembly tool: manifests, ordering, generation
+python3 test/gen_schema_test.py       # schema generator
 ```
 
 Optionally, the aiset Web wiring can be compile-checked with
@@ -100,14 +109,20 @@ python3 tool/gen_schema.py --check   # verify the generated file is up to date
 | `tool/aiui.py` | build-time assembly: `sync`, `run`, `build` |
 | `tool/gen_schema.py` | generates the tracked Dart packet classes from `schema/` |
 | `lib/main.dart` | placeholder app shell (`hk.emertech.aiui`) |
-| `packages/aiui_sdk` | pure-Dart `Packet`/`Node` contracts, generated packet classes |
-| `packages/aiui_core` | pure-Dart JSON5 graph loader with validation; router comes next |
+| `lib/app/bootstrap.dart` | app bootstrap: plugin registry, generated registrations, lifecycle |
+| `packages/aiui_sdk` | pure-Dart packet/Node contracts, generated packet classes, plugin SDK (registry, hooks, service overrides, UI slots, lifecycle) |
+| `packages/aiui_core` | pure-Dart JSON5 graph loader with validation + router; tools/context next |
 | `packages/aiset_flutter/` | external aiset clone (read-only, git-ignored) |
-| `plugins/` | plugin projects, each a separate git repository (git-ignored) — **planned** |
+| `plugins/` | plugin projects, each a separate git repository (git-ignored) — none ship yet |
 
-Plugins are **compile-time**: `tool/aiui.py` discovers
-`plugins/*/plugin.yaml`, validates the manifests and generates the
-dependency and registration code. Registration itself is not implemented
-yet — until the plugin SDK step lands, a non-empty `plugins/` list stops
-the build with an explicit error. The planned mechanism is specified in
-`SPEC.md` §11; the full folder layout is described in `ARCHITECTURE.md`.
+Plugins are **compile-time**: separate git projects cloned into
+`plugins/`. `tool/aiui.py` discovers `plugins/*/plugin.yaml`, validates
+the manifests — unique Dart-style ids, `api_version`, package names,
+`requires` topological order — and generates the dependency and
+registration code (`pubspec.yaml` and `lib/generated/plugins.g.dart`);
+duplicate ids, `requires` cycles or other invalid manifests fail the
+build with a clear error. At app start the bootstrap registers the
+generated plugins and runs the plugin lifecycle. No plugins ship with
+aiui yet; the demo plugin is planned (`SPEC.md` §12), and the mechanism
+is specified in `SPEC.md` §11. The full folder layout is described in
+`ARCHITECTURE.md`.

@@ -8,11 +8,12 @@ import 'dart:collection';
 import 'package:aiui_sdk/aiui_sdk.dart';
 
 import '../graph/graph.dart';
+import '../tools/tool_runtime.dart';
 import 'diagnostics.dart';
+import 'identifiers.dart';
 import 'session.dart';
 
-/// Source id of packets the router produces itself.
-const String routerSourceId = 'router';
+export 'identifiers.dart' show routerSourceId;
 
 /// Returns the current time in milliseconds.
 typedef RouterClock = int Function();
@@ -247,6 +248,17 @@ final class _Delivery {
 /// Result of offering a value to a bounded queue.
 enum _OfferOutcome { accepted, replacedOldest, droppedNewest, rejected }
 
+/// Outcome of one `_BoundedQueue.offer`, including the evicted item.
+final class _OfferResult<T> {
+  const _OfferResult(this.outcome, [this.evicted]);
+
+  /// What happened at the bound.
+  final _OfferOutcome outcome;
+
+  /// Item removed from the queue by `dropOldest`, or `null`.
+  final T? evicted;
+}
+
 /// A bounded FIFO queue with an overflow policy.
 final class _BoundedQueue<T> {
   _BoundedQueue({required this.capacity, required this.policy})
@@ -261,20 +273,23 @@ final class _BoundedQueue<T> {
   bool get isNotEmpty => _items.isNotEmpty;
 
   /// Adds [item]; returns what happened at the bound.
-  _OfferOutcome offer(T item) {
+  ///
+  /// For `dropOldest` the result carries the evicted item so callers can
+  /// attribute the loss to the packet that was actually dropped.
+  _OfferResult<T> offer(T item) {
     if (_items.length < capacity) {
       _items.add(item);
-      return _OfferOutcome.accepted;
+      return _OfferResult<T>(_OfferOutcome.accepted);
     }
     switch (policy) {
       case QueueOverflowPolicy.dropOldest:
-        _items.removeFirst();
+        final evicted = _items.removeFirst();
         _items.add(item);
-        return _OfferOutcome.replacedOldest;
+        return _OfferResult<T>(_OfferOutcome.replacedOldest, evicted);
       case QueueOverflowPolicy.dropNewest:
-        return _OfferOutcome.droppedNewest;
+        return _OfferResult<T>(_OfferOutcome.droppedNewest);
       case QueueOverflowPolicy.reject:
-        return _OfferOutcome.rejected;
+        return _OfferResult<T>(_OfferOutcome.rejected);
     }
   }
 
@@ -297,7 +312,7 @@ final class _InputChannel {
     required this.queue,
   });
 
-  final Router router;
+  final RouterImpl router;
   final Node node;
   final PortSpec port;
   final _BoundedQueue<_Delivery> queue;
@@ -306,51 +321,122 @@ final class _InputChannel {
   int get depth => queue.length;
 
   /// Offers [delivery] and starts the pump when it was enqueued.
-  _OfferOutcome offer(_Delivery delivery) {
-    final outcome = queue.offer(delivery);
-    if (outcome == _OfferOutcome.accepted ||
-        outcome == _OfferOutcome.replacedOldest) {
+  _OfferResult<_Delivery> offer(_Delivery delivery) {
+    final result = queue.offer(delivery);
+    if (result.outcome == _OfferOutcome.accepted ||
+        result.outcome == _OfferOutcome.replacedOldest) {
       startIfNeeded();
     }
-    return outcome;
+    return result;
   }
 
   int removeWhere(bool Function(_Delivery delivery) test) =>
       queue.removeWhere(test);
 
   /// Starts the branch pump when work is waiting.
+  ///
+  /// The pump is always scheduled asynchronously: `receive` (including a
+  /// synchronous `cancel`) never runs node code before it returns
+  /// (step2-review R3).
   void startIfNeeded() {
     if (_pumping || queue.isEmpty) return;
     _pumping = true;
     router._beginWork();
-    unawaited(_pump());
+    router._scheduleInputTurn(this);
   }
 
-  Future<void> _pump() async {
+  /// Processes one bounded pump turn, then yields to the event loop before
+  /// continuing with the rest of the queue (step2-review H1).
+  Future<void> pump() async {
     try {
-      while (queue.isNotEmpty) {
+      var processed = 0;
+      while (queue.isNotEmpty && processed < RouterImpl._pumpQuantum) {
         final delivery = queue.removeFirst();
+        processed++;
+        router._noteWork();
         final session = delivery.session;
         if (!session.isOpen) continue;
         if (delivery.packet.epoch < session.epoch) {
           router._recordStaleAtNode(this, delivery);
           continue;
         }
+        router._beginHandler(session);
         try {
           await node.onPacket(delivery.packet, session);
           router._recordHandled();
         } catch (error) {
           router._recordNodeError(this, delivery, error);
+        } finally {
+          router._endHandler(session);
         }
       }
     } finally {
-      _pumping = false;
-      router._endWork();
+      if (queue.isNotEmpty) {
+        router._scheduleInputTurn(this);
+      } else {
+        _pumping = false;
+        router._endWork();
+      }
     }
   }
 }
 
-/// The aiui router runtime.
+/// The router runtime contract (SPEC 6.3, SPEC 17.2).
+///
+/// [Router] is a replaceable application-scope service (SPEC 11.6–11.7): the
+/// core obtains it from the registry and a plugin may wrap or replace it with
+/// `overrideService<Router>`. The production implementation is [RouterImpl];
+/// the redirecting factory keeps `Router(...)` source-compatible for callers
+/// that build the standard runtime directly.
+abstract interface class Router {
+  /// Creates the standard [RouterImpl] (source-compatible shortcut).
+  factory Router({
+    required Graph graph,
+    required Node Function(String nodeId) nodeProvider,
+    RouterClock? clock,
+    RouterDiagnosticSink? diagnostics,
+    RouterConfig? config,
+    ToolRuntime? toolRuntime,
+  }) = RouterImpl;
+
+  /// Current counters snapshot.
+  RouterMetrics get metrics;
+
+  /// Whether the router has no queued or running work.
+  bool get isIdle;
+
+  /// Publishes an event produced by core code (not a graph node).
+  ///
+  /// The router stamps the current session epoch and the next outbound
+  /// sequence number, then delivers the event to nodes that declare its kind
+  /// (internal kinds) or to every event input (other kinds). Returns `false`
+  /// when the session is unknown or closed, when the event id is a duplicate,
+  /// or when the event cannot be delivered.
+  bool publishEvent(EventPacket event);
+
+  /// Opens (or reopens) a session and returns its handle.
+  RouterSession openSession(String sid, {int epoch = 0});
+
+  /// Waits until every node handler started for a closed [sid] has finished.
+  Future<void> waitForSessionDrain(String sid);
+
+  /// Returns the open session with [sid], or `null`.
+  RouterSession? session(String sid);
+
+  /// Snapshots of the currently open sessions.
+  List<RouterSession> get sessions;
+
+  /// Closes [sid] and purges its queued packets.
+  bool closeSession(String sid);
+
+  /// Performs the primary check on arrival and queues or executes [packet].
+  RouterIngressResult receive(Packet packet, {String? fromPort});
+
+  /// Waits until the arrival queue is empty and every node branch is idle.
+  Future<void> flush();
+}
+
+/// The aiui router runtime implementation (SPEC 6.3).
 ///
 /// The router owns the session registry, the arrival queue, the primary check
 /// (before queueing), immediate `cancel` handling, epoch adoption and stale
@@ -364,10 +450,23 @@ final class _InputChannel {
 /// receive concurrent `onPacket` calls; a node that needs strict ordering
 /// provides that serialization itself.
 ///
+/// Pumps are always scheduled asynchronously: [receive] (including the
+/// synchronous `cancel` path) never executes node code before it returns.
+/// Each pump turn processes a bounded number of work units and then yields to
+/// the event loop before continuing, so a re-entrant producer cannot starve
+/// timers or other microtasks (step2-review R3, H1).
+///
 /// Decisions made here:
 ///
 /// * an unknown or closed `sid` is dropped with a warning, never thrown: a
 ///   stale or foreign packet must not take the runtime down;
+/// * a closed session incarnation with an in-flight handler is tracked as
+///   draining; [openSession] throws for that sid until [waitForSessionDrain]
+///   completes, so output of the old incarnation cannot enter a replacement
+///   session with the same sid (step2-review R2). The gate counts a handler as
+///   in flight from before `Node.onPacket` is called until its future
+///   completes; a node must not report completion before its work for the
+///   packet is finished;
 /// * `response.started` is the only packet that adopts a newer epoch, and
 ///   adoption is monotonic (a late older event never moves it back);
 /// * `cancel` increments the epoch, purges old-epoch packets from the router
@@ -380,43 +479,51 @@ final class _InputChannel {
 ///   per-session cache; an event dropped as stale or invalid is not recorded;
 /// * an unknown event kind is never an error: it is routed to subscribers or
 ///   ignored with a debug diagnostic (SPEC 5).
-final class Router {
+final class RouterImpl implements Router {
   /// Creates a router over [graph].
   ///
   /// [nodeProvider] is called once per graph node and must return an instance
   /// whose id matches the graph node and whose ports cover the ports of the
   /// node kind descriptor. A registry-backed provider replaces the test/fake
-  /// provider at SDK step 3 without changing the router shape.
+  /// provider through the plugin registry without changing the router shape.
   ///
   /// Throws [ArgumentError] or [StateError] when the graph, a node instance or
   /// a node kind descriptor is inconsistent: the router never silently drops
   /// an invalid wiring.
-  factory Router({
+  factory RouterImpl({
     required Graph graph,
     required Node Function(String nodeId) nodeProvider,
     RouterClock? clock,
     RouterDiagnosticSink? diagnostics,
     RouterConfig? config,
-  }) => Router._(
+    ToolRuntime? toolRuntime,
+  }) => RouterImpl._(
     graph: graph,
     nodeProvider: nodeProvider,
     clock: clock ?? _systemClock,
     diagnostics: diagnostics ?? const NullRouterDiagnosticSink(),
     config: config ?? RouterConfig(),
+    toolRuntime: toolRuntime,
   );
 
-  Router._({
+  RouterImpl._({
     required Graph graph,
     required Node Function(String nodeId) nodeProvider,
     required this._clock,
     required this._diagnostics,
     required RouterConfig config,
+    required ToolRuntime? toolRuntime,
   }) : _graph = graph,
        _config = config,
+       _toolRuntime = toolRuntime,
        _queue = _BoundedQueue<_QueuedIngress>(
          capacity: config.queueSize,
          policy: config.queueOverflowPolicy,
        ) {
+    toolRuntime?.attachEventSink(_dispatchRouterEvent);
+    toolRuntime?.attachNodeKindResolver(
+      (nodeId) => _graph.descriptorOf(nodeId)?.kind,
+    );
     for (final spec in graph.nodes) {
       final descriptor = graph.kinds[spec.kind];
       if (descriptor == null) {
@@ -457,6 +564,7 @@ final class Router {
   final RouterClock _clock;
   final RouterDiagnosticSink _diagnostics;
   final RouterConfig _config;
+  final ToolRuntime? _toolRuntime;
   final _BoundedQueue<_QueuedIngress> _queue;
   final Map<String, _NodeRuntime> _nodes = <String, _NodeRuntime>{};
   final Map<String, RouterSession> _sessions = <String, RouterSession>{};
@@ -468,8 +576,29 @@ final class Router {
   bool _pumpScheduled = false;
   final List<Completer<void>> _idleWaiters = <Completer<void>>[];
 
+  /// Maximum work units processed before a pump yields to the event loop.
+  static const int _pumpQuantum = 16;
+
+  /// Work units processed since the last event-loop yield.
+  int _workUnits = 0;
+
+  /// Whether the next scheduled pump turn must use a macrotask.
+  bool _yieldBeforeNextTurn = false;
+
+  /// In-flight node handlers per session incarnation.
+  final Map<RouterSession, int> _sessionHandlers = <RouterSession, int>{};
+
+  /// Closed sessions that still have in-flight node handlers, by sid.
+  final Map<String, RouterSession> _drainingSessions =
+      <String, RouterSession>{};
+
+  /// Callers waiting for a closed session's handlers to finish, by sid.
+  final Map<String, List<Completer<void>>> _drainWaiters =
+      <String, List<Completer<void>>>{};
+
   static const Set<String> _internalEventKinds = <String>{
     EventKinds.toolCall,
+    EventKinds.toolStatus,
     EventKinds.toolResult,
     EventKinds.confirmationRequired,
     EventKinds.confirmationResponse,
@@ -480,6 +609,7 @@ final class Router {
   };
 
   /// Current counters snapshot.
+  @override
   RouterMetrics get metrics => RouterMetrics(
     received: _counters.received,
     accepted: _counters.accepted,
@@ -509,17 +639,36 @@ final class Router {
   );
 
   /// Whether the router has no queued or running work.
+  @override
   bool get isIdle => _isIdle;
 
   /// Opens (or reopens) a session and returns its handle.
   ///
   /// Opening an open sid returns the existing session and adopts [epoch] when
   /// it is newer. A previously closed sid starts a fresh session.
+  ///
+  /// A closed session may still have a node handler in flight that was started
+  /// before it closed. Its output can never enter a replacement session: while
+  /// any such handler is active the router refuses to create the replacement
+  /// and throws [StateError]. Use [waitForSessionDrain] and reopen after it
+  /// completes (step2-review R2).
+  ///
+  /// Throws [StateError] when the same sid is still draining in-flight
+  /// handlers.
+  @override
   RouterSession openSession(String sid, {int epoch = 0}) {
     final existing = _sessions[sid];
     if (existing != null && existing.isOpen) {
       existing.adoptEpoch(epoch);
       return existing;
+    }
+    final draining = _drainingSessions[sid];
+    if (draining != null) {
+      throw StateError(
+        'session "$sid" still has ${_sessionHandlers[draining] ?? 0} '
+        'in-flight node handler(s); await waitForSessionDrain("$sid") before '
+        'reopening it',
+      );
     }
     final session = RouterSession(
       sid: sid,
@@ -536,7 +685,27 @@ final class Router {
     return session;
   }
 
+  /// Waits until every node handler started for a closed [sid] has finished.
+  ///
+  /// Returns an already completed future when the session is open or no
+  /// handler of the closed incarnation is in flight. The router-side reopen
+  /// gate uses the same condition, so awaiting this future makes
+  /// [openSession] safe for the sid (step2-review R2).
+  ///
+  /// Do not await the drain of your own session from one of its handlers: the
+  /// handler is itself part of what the drain waits for, so the future never
+  /// completes and the session deadlocks. The lifecycle order for a caller
+  /// outside the handlers is close → await drain → reopen.
+  @override
+  Future<void> waitForSessionDrain(String sid) {
+    if (!_drainingSessions.containsKey(sid)) return Future<void>.value();
+    final completer = Completer<void>();
+    (_drainWaiters[sid] ??= <Completer<void>>[]).add(completer);
+    return completer.future;
+  }
+
   /// Returns the open session with [sid], or `null`.
+  @override
   RouterSession? session(String sid) {
     final session = _sessions[sid];
     if (session == null || !session.isOpen) return null;
@@ -544,20 +713,26 @@ final class Router {
   }
 
   /// Snapshots of the currently open sessions.
+  @override
   List<RouterSession> get sessions =>
       List<RouterSession>.unmodifiable(_sessions.values);
 
   /// Closes [sid] and purges its queued packets.
   ///
-  /// A node handler that is already running is not cancelled; it observes a
-  /// closed session and must discard its result. Queued packets of the
-  /// session are removed from the router queue and from node input queues.
+  /// A node handler that is already running is not cancelled; the session is
+  /// marked closed and its queued packets are removed from the router queue
+  /// and from node input queues. Output produced by such a handler while the
+  /// sid is closed is dropped as an unknown session. The closed incarnation is
+  /// tracked as draining until its last handler finishes, so [openSession]
+  /// cannot replace it with a contaminated session (step2-review R2).
   ///
   /// Returns `false` when no open session has this id.
+  @override
   bool closeSession(String sid) {
     final session = _sessions.remove(sid);
     if (session == null) return false;
     session.markClosed();
+    _toolRuntime?.onSessionClosed(session);
     var purged = 0;
     final before = _queue.length;
     _queue.removeWhere((entry) => entry.packet.sid == sid);
@@ -570,6 +745,9 @@ final class Router {
       }
     }
     _counters.purgedOnSessionClose += purged;
+    if ((_sessionHandlers[session] ?? 0) > 0) {
+      _drainingSessions[sid] = session;
+    }
     _emit(
       RouterDiagnosticLevel.info,
       RouterDiagnosticCodes.sessionClosed,
@@ -590,6 +768,7 @@ final class Router {
   /// [fromPort] names the source output. When omitted, the packet is routed
   /// along every output of `packet.src` whose base type equals `packet.type`
   /// (the Stage 1 nodes declare one output per type).
+  @override
   RouterIngressResult receive(Packet packet, {String? fromPort}) {
     _counters.received++;
 
@@ -720,6 +899,29 @@ final class Router {
       session.adoptEpoch(packet.epoch);
     }
 
+    if (packet is EventPacket &&
+        packet.kind == EventKinds.confirmationResponse &&
+        _toolRuntime != null) {
+      final confirmationEventId = packet.eventId;
+      if (confirmationEventId != null &&
+          session.isDuplicateEvent(confirmationEventId)) {
+        _counters.droppedDuplicate++;
+        _emit(
+          RouterDiagnosticLevel.warning,
+          RouterDiagnosticCodes.duplicateEvent,
+          'duplicate confirmation response "$confirmationEventId" ignored',
+          session: session,
+          packet: packet,
+        );
+        return const RouterIngressResult(
+          RouterIngressStatus.duplicate,
+          RouterDiagnosticCodes.duplicateEvent,
+        );
+      }
+      _toolRuntime.handleConfirmationResponse(session, packet);
+      return const RouterIngressResult(RouterIngressStatus.accepted, null);
+    }
+
     final eventId = packet is EventPacket ? packet.eventId : null;
     final isCancel = packet is EventPacket && packet.kind == EventKinds.cancel;
     if (isCancel) {
@@ -772,8 +974,8 @@ final class Router {
       );
     }
 
-    final outcome = _queue.offer(_QueuedIngress(packet, fromPort));
-    switch (outcome) {
+    final queued = _queue.offer(_QueuedIngress(packet, fromPort));
+    switch (queued.outcome) {
       case _OfferOutcome.accepted:
         _counters.accepted++;
         _schedulePump();
@@ -781,12 +983,14 @@ final class Router {
       case _OfferOutcome.replacedOldest:
         _counters.accepted++;
         _counters.routerQueueDropped++;
+        final evicted = queued.evicted!;
         _emit(
           RouterDiagnosticLevel.warning,
           RouterDiagnosticCodes.routerQueueOverflow,
-          'router queue full (depth ${_queue.length}): the oldest packet was dropped',
-          session: session,
-          packet: packet,
+          'router queue full (depth ${_queue.length}): evicted the oldest '
+          'packet sid="${evicted.packet.sid}" epoch=${evicted.packet.epoch} '
+          'seq=${evicted.packet.seq}',
+          packet: evicted.packet,
         );
         _schedulePump();
         return const RouterIngressResult(RouterIngressStatus.accepted, null);
@@ -820,6 +1024,7 @@ final class Router {
   }
 
   /// Waits until the arrival queue is empty and every node branch is idle.
+  @override
   Future<void> flush() {
     if (_isIdle) return Future<void>.value();
     final completer = Completer<void>();
@@ -832,6 +1037,61 @@ final class Router {
     }
     _maybeCompleteIdle();
     return completer.future;
+  }
+
+  /// Delivers an event produced by core code (SPEC 11.5, F-01).
+  ///
+  /// The router stamps [routerSourceId] as `src`, the current epoch and the
+  /// next outbound sequence number, fills an absent TTL and validates the
+  /// normalized packet. Duplicate event ids are ignored. The return value is
+  /// the actual dispatch outcome: `false` when the session is unknown or
+  /// closed, when the packet is invalid or duplicate, or when no event input
+  /// accepted the event (delivery overflow included). The caller must not
+  /// treat `false` as a fatal error (step4a-review R4-07).
+  @override
+  bool publishEvent(EventPacket event) {
+    final session = _sessions[event.sid];
+    if (session == null || !session.isOpen) {
+      _emit(
+        RouterDiagnosticLevel.warning,
+        RouterDiagnosticCodes.unknownSid,
+        'core event "${event.kind}" for an unknown or closed session',
+        packet: event,
+      );
+      return false;
+    }
+    final normalized = event.copyWith(
+      src: routerSourceId,
+      epoch: session.epoch,
+      seq: session.nextOutboundSeq(),
+      ttl: event.ttl <= 0 ? _config.defaultTtl : event.ttl,
+    );
+    try {
+      normalized.validate();
+    } on FormatException catch (error) {
+      _counters.rejectedInvalid++;
+      _emit(
+        RouterDiagnosticLevel.warning,
+        RouterDiagnosticCodes.invalidPacket,
+        'core event rejected: ${error.message}',
+        session: session,
+        packet: normalized,
+      );
+      return false;
+    }
+    final eventId = normalized.eventId;
+    if (eventId != null && session.isDuplicateEvent(eventId)) {
+      _counters.droppedDuplicate++;
+      _emit(
+        RouterDiagnosticLevel.warning,
+        RouterDiagnosticCodes.duplicateEvent,
+        'duplicate core event "$eventId" ignored',
+        session: session,
+        packet: normalized,
+      );
+      return false;
+    }
+    return _dispatchRouterEvent(session, normalized);
   }
 
   bool _isValidSourcePort(
@@ -849,6 +1109,7 @@ final class Router {
   void _handleCancel(RouterSession session, EventPacket cancel) {
     final oldEpoch = session.epoch;
     session.advanceEpoch();
+    _toolRuntime?.onCancel(session, cancelledEpoch: oldEpoch);
     final purged = _purgeStale(session);
     _counters.purgedOnCancel += purged;
     _counters.cancelled++;
@@ -907,14 +1168,16 @@ final class Router {
     if (_pumpScheduled || _queue.isEmpty) return;
     _pumpScheduled = true;
     _beginWork();
-    scheduleMicrotask(_runPump);
+    _scheduleWork(_runPump);
   }
 
   void _runPump() {
-    _pumpScheduled = false;
     try {
-      while (_queue.isNotEmpty) {
+      var processed = 0;
+      while (_queue.isNotEmpty && processed < _pumpQuantum) {
         final entry = _queue.removeFirst();
+        processed++;
+        _noteWork();
         try {
           _dispatch(entry);
         } catch (error) {
@@ -927,12 +1190,70 @@ final class Router {
         }
       }
     } finally {
-      _endWork();
+      if (_queue.isEmpty) {
+        _pumpScheduled = false;
+        _endWork();
+      } else {
+        _scheduleWork(_runPump);
+      }
+    }
+  }
+
+  /// Schedules one pump turn.
+  ///
+  /// Turns run as microtasks while the work budget lasts; after
+  /// [_pumpQuantum] work units the next turn is a macrotask (a timer), so a
+  /// re-entrant producer cannot starve timers such as a scheduled `cancel`
+  /// (step2-review H1).
+  void _scheduleWork(void Function() callback) {
+    if (_yieldBeforeNextTurn) {
+      _yieldBeforeNextTurn = false;
+      Timer.run(callback);
+    } else {
+      scheduleMicrotask(callback);
+    }
+  }
+
+  void _scheduleInputTurn(_InputChannel channel) {
+    _scheduleWork(() => unawaited(channel.pump()));
+  }
+
+  /// Counts one unit of router work toward the pump quantum.
+  void _noteWork() {
+    _workUnits++;
+    if (_workUnits >= _pumpQuantum) {
+      _workUnits = 0;
+      _yieldBeforeNextTurn = true;
+    }
+  }
+
+  void _beginHandler(RouterSession session) {
+    _sessionHandlers.update(session, (count) => count + 1, ifAbsent: () => 1);
+  }
+
+  void _endHandler(RouterSession session) {
+    final remaining = (_sessionHandlers[session] ?? 0) - 1;
+    if (remaining > 0) {
+      _sessionHandlers[session] = remaining;
+      return;
+    }
+    _sessionHandlers.remove(session);
+    if (_drainingSessions[session.sid] != session) return;
+    _drainingSessions.remove(session.sid);
+    final waiters = _drainWaiters.remove(session.sid);
+    if (waiters == null) return;
+    for (final waiter in waiters) {
+      if (!waiter.isCompleted) waiter.complete();
     }
   }
 
   /// Routes one packet along the graph subscriptions (SPEC 6.1: an input
   /// holds the list of outputs it listens to).
+  ///
+  /// Internal event kinds (`tool.*`, `confirmation.*`, `task.*`) are offered
+  /// only to destination nodes that declare the kind in `supportedEvents`
+  /// (SPEC 5). Other unsupported kinds are still delivered: a mismatch is a
+  /// warning at connection time, not a prohibition.
   void _dispatch(_QueuedIngress entry) {
     final packet = entry.packet;
     final session = _sessions[packet.sid];
@@ -962,6 +1283,17 @@ final class Router {
       return;
     }
 
+    if (packet is EventPacket &&
+        packet.kind == EventKinds.toolCall &&
+        _toolRuntime != null) {
+      _noteWork();
+      _beginWork();
+      unawaited(
+        _toolRuntime.handleToolCall(session, packet).whenComplete(_endWork),
+      );
+      return;
+    }
+
     final outputs = <GraphPortRef>[];
     if (entry.fromPort != null) {
       outputs.add(GraphPortRef(packet.src, entry.fromPort!));
@@ -986,12 +1318,25 @@ final class Router {
     }
 
     final forwarded = _decrementTtl(packet);
+    final internalKind =
+        packet is EventPacket && _internalEventKinds.contains(packet.kind)
+        ? packet.kind
+        : null;
     var hasSubscriber = false;
     for (final output in outputs) {
       final subscribers = _outputSubscribers[output];
       if (subscribers == null) continue;
       for (final input in subscribers) {
         hasSubscriber = true;
+        if (internalKind != null) {
+          final runtime = _nodes[input.nodeId];
+          if (runtime != null &&
+              !runtime.node.supportedEvents.contains(internalKind)) {
+            // Internal router events reach only nodes that declare them
+            // (SPEC 5); other events stay warning-only.
+            continue;
+          }
+        }
         _deliverToInput(session, input, forwarded);
       }
     }
@@ -1043,20 +1388,25 @@ final class Router {
   }
 
   bool _offerToChannel(_InputChannel channel, _Delivery delivery) {
-    final outcome = channel.offer(delivery);
-    switch (outcome) {
+    final result = channel.offer(delivery);
+    switch (result.outcome) {
       case _OfferOutcome.accepted:
         _counters.delivered++;
         return true;
       case _OfferOutcome.replacedOldest:
         _counters.delivered++;
         _counters.overflowDropped++;
+        final evicted = result.evicted!;
         _emit(
           RouterDiagnosticLevel.warning,
           RouterDiagnosticCodes.inputQueueOverflow,
-          'input queue full (depth ${channel.depth}): the oldest packet was dropped',
-          session: delivery.session,
-          packet: delivery.packet,
+          'input queue full (depth ${channel.depth}): evicted the oldest '
+          'packet sid="${evicted.packet.sid}" epoch=${evicted.packet.epoch} '
+          'seq=${evicted.packet.seq}',
+          // The evicted packet, not the session, is the subject of this
+          // record: its epoch may be older than the session's current epoch
+          // (step2-refix-review F2-01).
+          packet: evicted.packet,
           nodeId: channel.node.id,
           port: channel.port.name,
         );
@@ -1088,12 +1438,30 @@ final class Router {
     }
   }
 
-  /// Broadcasts a router-produced event.
+  /// Broadcasts a router-produced event and reports whether any input
+  /// accepted it.
   ///
   /// Router events are not graph traffic: they have no source output. An
   /// internal event (`tool.*`, `confirmation.*`, `task.*`) reaches only nodes
   /// that declare it (SPEC 5); other router events reach every event input.
-  void _dispatchRouterEvent(RouterSession session, EventPacket event) {
+  /// An event whose epoch is older than the session epoch is dropped by the
+  /// generic stale-epoch check: late `execute`/`task` results and errors are
+  /// recorded in the context/store but never delivered or used for generation
+  /// (step4a-review C4-01).
+  bool _dispatchRouterEvent(RouterSession session, EventPacket event) {
+    if (!session.isOpen) return false;
+    if (event.epoch < session.epoch) {
+      _counters.droppedStale++;
+      _emit(
+        RouterDiagnosticLevel.warning,
+        RouterDiagnosticCodes.staleEpoch,
+        'router event "${event.kind}" of epoch ${event.epoch} is older than '
+        'session epoch ${session.epoch}; not delivered',
+        session: session,
+        packet: event,
+      );
+      return false;
+    }
     final internal = _internalEventKinds.contains(event.kind);
     var delivered = false;
     for (final runtime in _nodes.values) {
@@ -1117,6 +1485,7 @@ final class Router {
         packet: event,
       );
     }
+    return delivered;
   }
 
   void _recordStaleAtNode(_InputChannel channel, _Delivery delivery) {
@@ -1192,6 +1561,9 @@ final class Router {
         sid: session?.sid ?? packet?.sid,
         epoch: session?.epoch ?? packet?.epoch,
         seq: packet?.seq,
+        turnId: packet?.turnId,
+        responseId: packet?.responseId,
+        configRevision: packet?.configRevision,
         nodeId: nodeId,
         port: port,
       ),

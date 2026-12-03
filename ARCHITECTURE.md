@@ -1,10 +1,11 @@
 # aiui Architecture
 
-Revision 4 — Stage 1 step 1 + fixes + follow-ups N2–N5 (accepted 2026-12-03).
+Revision 9 — Stage 1 step 4a + safety fixes (step4a-fixes accepted 2026-12-03).
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
-layout (SPEC §17.3–17.4). Planned folders are marked as such; router runtime behaviour
-(SPEC §6.3–6.4) is not implemented yet (step 2).
+layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem core is
+implemented (step 4a); built-in tools (Brave/memory), MCP, ContextBuilder and real nodes
+are not implemented yet (steps 4b–7).
 
 ## 1. Project file structure
 
@@ -23,19 +24,23 @@ aiui/
 ├── schema/                 # language-neutral JSON Schemas (SPEC 4.5): envelope,
 │                           #   audio descriptor/packet, event packet/attachments
 ├── packages/
-│   ├── aiui_sdk/           # pure Dart, dependency-free: packet contracts (generated
+│   ├── aiui_sdk/           # pure Dart, Flutter-free: packet contracts (generated
 │   │                       #   src/generated/packets.g.dart — TRACKED), base Node,
-│   │                       #   SessionHandle; registry/hooks/slots at SDK step 3
-│   ├── aiui_core/          # pure Dart: graph loader + validation (implemented);
-│   │                       #   router, session, context, tools at steps 2–4;
-│   │                       #   reuses aiset_core JSON5 parser (path dep)
+│   │                       #   SessionHandle; plugin SDK: registry, hooks, service
+│   │                       #   overrides/slots/scopes, freeze, lifecycle (SPEC 11);
+│   │                       #   UI contracts carry opaque Object content (see §2)
+│   ├── aiui_core/          # pure Dart: graph loader + validation; router (queue, sessions,
+│   │                       #   cancel/epoch/ttl, bounded delivery) + diagnostics;
+│   │                       #   tool subsystem (registry/runtime/task store); context step 5;
+│   │                       #   reuses aiset_core JSON5 parser
 │   └── aiset_flutter/      # EXTERNAL clone (github.com/DenisDx/aiset_flutter),
 │                           #   read-only, git-ignored; settings library (SPEC 10)
 ├── lib/
 │   ├── main.dart           # app entry; placeholder Material shell (hk.emertech.aiui)
+│   ├── app/bootstrap.dart  # AiuiRuntime: registry + generated plugins + lifecycle
 │   ├── generated/          # GENERATED plugins.g.dart (git-ignored)
-│   ├── app/ presentation/ nodes/ tools/ audio/ providers/ protocols/
-│                           # planned per SPEC 17.3 (bootstrap/shell; state/commands/
+│   ├── presentation/ nodes/ tools/ audio/ providers/ protocols/
+│                           # planned per SPEC 17.3 (state/commands/
 │                           #   layouts/theme/l10n; graph nodes; built-in tools + MCP;
 │                           #   audio engine/AEC/VAD/converters; provider adapters;
 │                           #   protocol adapters)
@@ -61,9 +66,17 @@ Implemented today:
   generates root `pubspec.yaml` from `pubspec.base.yaml` (plugin path deps injected at the
   `# aiui:plugin-dependencies` marker) and `lib/generated/plugins.g.dart`, then runs
   `flutter pub get`. `run`/`build` sync first and forward arguments to Flutter. Generation is
-  deterministic; unsupported YAML or any invalid manifest fails explicitly. Real plugin
-  registration is emitted only once `aiui_sdk` provides the registry contract (SDK step 3);
-  until then a non-empty plugin list fails with a clear error.
+  deterministic; unsupported YAML or any invalid manifest fails explicitly. Full SPEC 11.2
+  algorithm implemented: manifest + plugin pubspec validation (unique Dart-style ids and
+  package names, integer `api_version: 1`, `requires` topological order with cycle rejection,
+  entrypoint relative to the plugin `lib/` ending `.dart`, normalized POSIX containment,
+  rejection of backslashes/URI-string metacharacters/control chars and Dart reserved factory
+  names), plugin path deps at the marker,
+  `plugins.g.dart` with real imports and factory calls in the fixed order
+  (topological by `requires`, then alphabetical by id) via
+  `registerGeneratedPlugins(AiuiRegistry)`; generated registration validates the manifest
+  id against the plugin instance id and fails startup clearly on mismatch. Python tests:
+  `test/aiui_test.py` (temp-dir fixture plugins, incl. a compiled two-plugin assembly).
 - **Schema generator (`tool/gen_schema.py`, Python stdlib).** Renders `schema/*.schema.json`
   into tracked Dart value classes `packages/aiui_sdk/lib/src/generated/packets.g.dart`
   (output passed through `dart format`, so Dart must be on PATH). Deterministic; `--check`
@@ -79,9 +92,11 @@ Implemented today:
   the documented cross-field rules declared via the language-neutral `x-checks` extension
   (wire-name field paths; audio start/data/end rules). Rule paths are resolved per segment
   against the generated class members; nesting is restricted to class-typed fields and
-  unknown members fail generation explicitly. Numeric bounds remain prose-only in the
-  schemas and belong to runtime validation (router, step 2), including programmatically
-  constructed packets.
+  unknown members fail generation explicitly. Numeric bounds are declared as `x-checks`
+  `minimum` rules (envelope ttl/epoch/seq/ts/revision/config_revision, audio frame_ts,
+  attachment size, descriptor bitrate, audio_span offsets). The generator emits a reusable
+  instance `validate()` used by BOTH `fromJson` (wire path) and the router (programmatic
+  path) — the schema is the single source of truth for semantic rules.
 - **`packages/aiui_sdk`** — autonomy boundary for shared contracts. Implemented: `Packet`
   common interface with typed getters for ALL envelope correlation fields (event_id,
   turn_id, response_id, segment_id, producer_id, revision, final, audio_span,
@@ -94,8 +109,32 @@ Implemented today:
   `onPacket(packet, session)`); minimal `SessionHandle` (sid + epoch).
   `PortSpec`/`SettingsRef`/`RetryPolicy`/`NodeExecution` validate invariants unconditionally
   (ArgumentError via non-const validated factories; private const constructors preserve
-  defaults and `RetryPolicy.none`) — release-safe, not assert-only. Dependency-free pure
-  Dart. Registry/hooks/slots arrive at SDK step 3.
+  defaults and `RetryPolicy.none`) — release-safe, not assert-only. **Plugin SDK implemented**
+  (SPEC §11): `AiuiPlugin` lifecycle contract; `AiuiRegistry` (hooks with typed immutable
+  inputs/`copyWith` and `next` chains, service overrides with base chains, UI slots,
+  node/tool/settings/screen/menu/theme/localization/event/provider/codex registrations);
+  priorities (higher = outer, core innermost; ties by plugin order then registration order);
+  hook exception/timeout (default 5 s, per-point configurable) → reported with plugin id,
+  skipped, chain continues (already-run lower chain result reused, no double execution);
+  app/session service scopes with lazy creation and disposal; freeze gate (registration
+  after freeze throws `StateError`; `services.get` BEFORE freeze is also rejected — chains
+  are complete only after registration); lifecycle runner register→freeze→startAll→
+  disposeAll (dispose LIFO), exception-safe: failed start cleans up already-started plugins
+  and services; dispose attempts every disposer and aggregates errors. Core/direct
+  registrations carry a core-origin sentinel and are ALWAYS innermost (SPEC 11.4),
+  regardless of timing or priority. `AiuiToolCatalog.resolvedTools` is the public
+  deduplicated tool-discovery view (replacement order; enabled filtering belongs to step 4).
+  `ToolCallResult` is sealed (allowed/refused variants); nullable `copyWith` uses sentinels
+  and can clear fields to null. `ToolCall` carries optional `epoch` + cooperative
+  `cancellation` (request-mode barge-in; runtime restores them so hooks cannot weaken
+  cancellation). Hook timeouts cover the whole invocation including awaited
+  `next`, but downstream/core failures are tagged and attributed downstream (core timeout:
+  origin=standard) — pass-through plugins are not blamed. `RegistryError` carries optional
+  sid/epoch/seq invocation metadata (never raw inputs) for `session.error` wiring at step 4
+  via the injected error reporter. ARB/route collision detection lands with the demo plugin
+  (step 10). **aiui_sdk stays Flutter-free** (aiui_core must remain pure Dart for
+  `dart test`): UI slot/screen/menu contracts carry opaque `Object` content plus typed
+  metadata; the app layer supplies Flutter Widgets (revisit typing at the presentation step).
 - **`packages/aiui_core`** — autonomy boundary for the runtime. Implemented: graph model and
   `loadGraphFromJson5` (SPEC §6.2) with a structured validation report — fatal errors
   (invalid JSON5, malformed root, duplicate node id) return no graph; connection errors
@@ -106,12 +145,92 @@ Implemented today:
   occurrence; distinct fan-in/fan-out is preserved. Subscriptions are stored in the
   inputs. `NodeKindDescriptor` validates kind/port names unconditionally (nonempty,
   dot-free, unique per direction). JSON5 parsing reuses the `aiset_core` public parser
-  (path dependency). Router, session/context, tool registry, task store: steps 2–4.
-  Pure Dart; testable without Flutter.
-- **App shell (`lib/main.dart`)** — Flutter entry (`hk.emertech.aiui`, display name "aiui"),
-  placeholder page. Uses `package:flutter/material.dart` (deprecated in Flutter 3.50 in
-  favour of `material_ui`) deliberately: `aiset_flutter` still imports `flutter/material`;
-  migrate together when the library does.
+  (path dependency). **Router implemented** (`lib/src/router/{router,session,diagnostics}.dart`,
+  SPEC §6.3): per-sid session registry (open/close; reopening a sid whose closed
+  incarnation still has in-flight handlers throws `StateError` — the router-enforced gate;
+  `Future<void> waitForSessionDrain(sid)` completes when the old incarnation's last handler
+  finishes, after which reopen is safe; a handler must NOT await the drain of its own
+  session — that self-await deadlocks; lifecycle order is close → await drain → reopen);
+  synchronous primary check on arrival
+  BEFORE queueing (validity via `Packet.validate()`, known type, sid, ttl; unknown sid →
+  drop + warning); immediate `cancel` (epoch increment, purge of old-epoch packets from the
+  router queue and node input queues, `response.cancelled` broadcast with payload reason;
+  cancel itself is not delivered to nodes); monotonic epoch adoption only via
+  `response.started`; stale-epoch drops in the router queue and node input pumps; ttl
+  decrement per forwarding hop, drop + warning at 0; per-session FIFO event_id dedup
+  (default 256, recorded on acceptance); routing along graph subscriptions (optional
+  `fromPort`, type-based fan-out otherwise; internal kinds tool.*/confirmation.*/task.*
+  are filtered by destination `supportedEvents` on BOTH the normal graph delivery path and
+  router-produced events; non-internal unsupported kinds keep warning-only delivery);
+  bounded per-input queues with independent pumps honoring dropOldest/dropNewest/reject —
+  pumps are always scheduled asynchronously (no node code executes inside `receive()`),
+  with a bounded quantum (16 work units) per turn and a Timer macrotask yield against
+  event-loop starvation; overflow diagnostics attribute the EVICTED packet; node handler
+  exceptions caught → diagnostics (with optional turnId/responseId/configRevision
+  correlation, no payload), session continues. Constructor-injected dependencies (graph, nodeProvider, clock,
+  diagnostics sink, config). Router is an `abstract interface class` + `RouterImpl`
+  (redirecting factory preserves `Router(...)` ergonomics; externally implementable and
+  overridable via `overrideService<Router>`); bootstrap registers it as the standard
+  app-scope service (lazy: returns an injected instance until full graph wiring at step 4,
+  otherwise a clear `StateError`). ToolRegistry/TaskStore standard services are registered;
+  full Router graph wiring completes at the step 5/6 composition root.
+  Deferred (tracked in TODO):
+  NodeExecution required/timeout/retry/fallback semantics and `session.error` emission;
+  `audio.gap` events (step 7); priority delivery for control events under multi-session
+  saturation. **Tool subsystem implemented** (`lib/src/tools/`): `ToolRegistry`
+  (abstract interface + impl; resolves SDK catalog + provider seams; injected
+  `ToolEnabledState` for `tools.<name>.enabled`, default true — disabled tools absent,
+  TOOL-01); `TaskStore` (**async** abstract interface: init/save/find/records/
+  pendingNotifications/markArchived/markNotificationDelivered/flush; in-memory impl;
+  store failures → correlated `store_error` tool.result / handled task.failed; bootstrap
+  awaits init; persistent adapter at 4b/8); `ToolRuntime` execution pipeline (arguments
+  deep-frozen via `json_value.dart` — JSON-compatibility, cycle and depth-64 checks;
+  validation, confirmation snapshot and handler share ONE immutable snapshot; schema
+  validation via a documented JSON Schema subset with a recursive fail-closed declaration
+  pass; beforeCall hook → confirmation → execute → afterCall hook → tool.result; defaults:
+  30 s call timeout, 60 s confirmation timeout, no task timeout, 1 MiB result cap,
+  8 concurrent calls/session). Safety contracts: confirmation responders authorized via
+  injected `ToolConfirmationTrust` (trusted node ids/kinds; default kind `local_chat`;
+  router attaches a kind resolver; real config step 8) — forged responses rejected
+  (`tool_confirmation_forbidden`); beforeCall may modify arguments but retargeting to a
+  different mode OR confirmation policy is rejected (`retarget_rejected`); duplicate active
+  sid+call_id rejected (`duplicate_call`); model-supplied task parent must exist in the same
+  session (`invalid_parent`); child tasks keep events/store records but append NO context
+  notifications; enabled state re-checked immediately before handler execution;
+  `confirmation.required.target` via `ToolSpec.target` extractor (fallback: tool name +
+  obvious key argument) with the exact frozen arguments. Router intercepts
+  `tool.call`/`confirmation.response`, emits `tool.status`/`tool.result`/
+  `confirmation.required`/`task.*` to declaring nodes (tool.status is internal-filtered);
+  modes: request cooperative-cancelled on barge-in (handler raced against cancellation +
+  cancellable timer; result discarded), execute/task protected from the moment ToolRuntime
+  ACCEPTS the call (before hooks/confirmation) and never cancelled once started.
+  **Stale-delivery contract (binding):** late execute/task results/errors keep the ORIGINAL
+  epoch in the envelope, are written to the session context log and TaskStore, and the
+  generic stale-epoch check suppresses node delivery/generation (payload.stale is
+  diagnostic); tool.status/confirmation.required keep the current epoch so protected calls
+  can still be confirmed after barge-in. Queued old-epoch tool.call packets purged by
+  cancel (§6.3/§6.4/§7.9 interpretation, SPEC-consistent per review). Session context log
+  (`SessionContextKinds.toolResult/taskCompleted/taskFailed`) feeds ContextBuilder (step 5).
+  `RegistryErrorSessionReporter` bridges registry hook failures to non-fatal `session.error`
+  via `Router.publishEvent` (F-01 closed; summaries omit exception text/inputs).
+  `Router.publishEvent(EventPacket)` (replaceable interface; plugin wrappers must delegate)
+  normalizes, validates, deduplicates, stamps src=routerSourceId + current epoch/seq/ttl and
+  returns the ACTUAL dispatch result (false for unknown/closed session, invalid/duplicate
+  packet, or no accepting input); the bridge logs undelivered session.error honestly.
+  ContextBuilder: step 5. PLG-08 (core never
+  constructs replaceable types directly) is enforced by a resolved-AST scan in tests
+  (`package:analyzer` dev dependency; construction inside constructor/factory bodies is the
+  allowed implementation declaration point). Pure Dart; testable without Flutter.
+- **App shell (`lib/main.dart` + `lib/app/bootstrap.dart`)** — Flutter entry
+  (`hk.emertech.aiui`, display name "aiui"), placeholder page. Bootstrap builds
+  `AiuiRuntime`: registry → `registerGeneratedPlugins` → freeze → start plugins; the shell
+  disposes the runtime (plugins LIFO, then app-scope services) on shutdown. Bootstrap
+  registers Router (lazy injected), ToolRegistry and TaskStore as standard app-scope
+  services and wires the registry-error → session.error reporter; ToolRuntime construction/
+  disposal attaches at the step 5/6 composition root. Uses
+  `package:flutter/material.dart` (deprecated in Flutter 3.50 in favour of `material_ui`)
+  deliberately: `aiset_flutter` still imports `flutter/material`; migrate together when the
+  library does.
 - **aiset-flutter boundary** — settings library consumed as path dependencies
   (`aiset_core`, `aiset_flutter`, `aiset_storage_web`, `aiset_storage_io`) plus a root
   `dependency_overrides: aiset_core → clone path` (required: `aiset_flutter` keeps a hosted
@@ -137,7 +256,9 @@ Implemented today:
   `fromJson`/`toJson` round-trip and unknown-field preservation; binary values are base64
   strings mapping to `Uint8List`. `ts` is uniformly creation time (ms); audio packets carry
   required `frame_ts` (ms from stream start) and top-level `stream_id` on data/end
-  (SPEC_.md amendment, implemented). Cross-field rules are declared in the schemas as
+  (SPEC_.md amendment, implemented). `Packet` also declares `validate()` (implemented by
+  generated classes from `x-checks`) so wire and programmatic packets share one validator.
+  Cross-field rules are declared in the schemas as
   `x-checks` — a language-neutral extension with WIRE-name field paths (presence/equality
   rules); each generator maps them to native identifiers (Dart today, Python later) and
   generated `fromJson` enforces them. The same schemas will generate Python classes
@@ -156,10 +277,37 @@ Implemented today:
   `.env` by itself yet; runtime injection comes with the settings layer. No secrets in
   tracked files or logs.
 
-Planned runtime flows (authoritative description: SPEC §3–6, §8–9; not implemented):
-router queue with immediate `cancel` handling, `ttl`/`epoch` runtime behaviour (step 2);
-ContextBuilder initial request; tool execution in the router; audio timeline mapping and
-converters. Packet classes and the graph exist; the loop that moves them does not yet.
-Contract amendment IMPLEMENTED (user decision 2026-12-03, `SPEC_.md`, State: implemented):
-`ts` is uniformly creation time (ms) for all packets; audio frame position is the required
-per-packet field `frame_ts` (ms from stream start, 0 on start).
+- **Tool execution flow (implemented):** model node `event/tool.call` → router interception
+  → duplicate-call_id guard → ToolRegistry lookup (enabled check) → arguments deep-frozen →
+  schema validation → `tool.beforeCall` hook (allow/modify/refuse; same-mode+policy retarget
+  only; re-freeze/re-validation after modification) → confirmation if required
+  (`confirmation.required` with extractor target + exact frozen arguments; TRUSTED responder
+  only, correlated by call_id; timeout = refusal) → enabled re-check → async handler
+  execution (request raced against cancellation; execute/task protected from acceptance) →
+  `tool.afterCall` hook → `tool.result` appended to the session context log; delivery to
+  declaring nodes for current-epoch results, late execute/task results keep the original
+  epoch and are suppressed by stale checks (context/store still written); `tool.status`
+  for the UI; task mode: immediate task_id + `task.started`, completion →
+  `task.completed`/`task.failed` + async TaskStore record; parentless tasks append a
+  pending ContextBuilder notification, child tasks do not.
+- **Plugin assembly/lifecycle flow (implemented):** `plugins/*/plugin.yaml` + plugin
+  pubspecs → `tool/aiui.py` validation/ordering → generated `pubspec.yaml` +
+  `plugins.g.dart` → at app start `registerGeneratedPlugins(registry)` (synchronous,
+  deterministic order) → registry freeze → `startAll(AiuiContext)` → on shutdown
+  `disposeAll` (LIFO) + app-scope service disposal. Plugin settings will live at
+  `plugins.<id>.enabled/settings` (aiset integration, step 8).
+- **Router packet flow (implemented):** node/user ingress → `Router.receive(packet,
+  {fromPort})` → synchronous primary check (validate/type/sid/ttl; cancel handled right
+  there) → bounded router arrival queue (global, `RouterConfig`) → dispatch along graph
+  subscriptions with ttl decrement → bounded per-input queues → sequential pumps →
+  `Node.onPacket(packet, session)`; stale epochs dropped at queue and input levels;
+  diagnostics counters/metrics via the injected sink. `flush()` drains queued work for
+  tests/shutdown. Pump scheduling is asynchronous with a bounded work quantum and
+  macrotask yield; close/reopen is gated by handler drain (`waitForSessionDrain`).
+
+Planned runtime flows (authoritative description: SPEC §7–9; not implemented):
+built-in tools + MCP (steps 4b–4c), ContextBuilder initial request (step 5),
+real nodes local_chat/qwenaudio/local_sound (steps 6–7), audio timeline mapping and
+converters. Contract amendment IMPLEMENTED (user decision 2026-12-03, `SPEC_.md`,
+State: implemented): `ts` is uniformly creation time (ms) for all packets; audio frame
+position is the required per-packet field `frame_ts` (ms from stream start, 0 on start).

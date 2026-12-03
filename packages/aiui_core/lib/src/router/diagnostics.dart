@@ -69,6 +69,74 @@ abstract final class RouterDiagnosticCodes {
 
   /// A cancel command was executed (SPEC 6.3.3).
   static const String cancelAccepted = 'cancel_accepted';
+
+  /// A `tool.call` names a tool the registry does not know.
+  static const String toolUnknown = 'tool_unknown';
+
+  /// A `tool.call` names a disabled tool (SPEC 7.7, TOOL-01).
+  static const String toolDisabled = 'tool_disabled';
+
+  /// A `tool.call` payload is malformed.
+  static const String toolCallInvalid = 'tool_call_invalid';
+
+  /// Tool arguments do not satisfy the tool's JSON Schema (SPEC 7.10).
+  static const String toolArgumentsInvalid = 'tool_arguments_invalid';
+
+  /// The tool schema uses a construct the validator does not support; the call
+  /// is refused instead of being executed without validation (SPEC 7.10).
+  static const String toolSchemaUnsupported = 'tool_schema_unsupported';
+
+  /// A `tool.beforeCall` hook refused the call (SPEC 11.8).
+  static const String toolRefused = 'tool_refused';
+
+  /// A dangerous tool awaits `confirmation.response` (SPEC 7.8).
+  static const String toolConfirmationRequired = 'tool_confirmation_required';
+
+  /// The user rejected a dangerous tool call; nothing was executed.
+  static const String toolConfirmationRejected = 'tool_confirmation_rejected';
+
+  /// The confirmation timed out; it counts as a refusal (SPEC 7.8).
+  static const String toolConfirmationTimeout = 'tool_confirmation_timeout';
+
+  /// A confirmation response came from an untrusted source and was rejected
+  /// (SPEC 7.10, step4a-review R4-01).
+  static const String toolConfirmationForbidden = 'tool_confirmation_forbidden';
+
+  /// A `tool.beforeCall` hook tried to change the cancellation mode or the
+  /// confirmation policy (step4a-review R4-02).
+  static const String toolRetargetRejected = 'tool_retarget_rejected';
+
+  /// The task store failed to persist or read a record (step4a-review C4-02).
+  static const String taskStoreError = 'task_store_error';
+
+  /// A tool handler failed or exceeded its time limit (SPEC 7.10).
+  static const String toolExecutionError = 'tool_execution_error';
+
+  /// A tool handler exceeded the per-call timeout (SPEC 7.10).
+  static const String toolTimeout = 'tool_timeout';
+
+  /// The tool returned a value that is not JSON-compatible or exceeds the
+  /// result size limit (SPEC 7.10).
+  static const String toolResultInvalid = 'tool_result_invalid';
+
+  /// A `request` call was cancelled by barge-in or session close (SPEC 7.3).
+  static const String toolCancelled = 'tool_cancelled';
+
+  /// The per-session concurrent call limit was exceeded (SPEC 7.10).
+  static const String toolLimitExceeded = 'tool_limit_exceeded';
+
+  /// A task started (SPEC 7.4).
+  static const String taskStarted = 'task_started';
+
+  /// A task completed and its result was stored (SPEC 7.4).
+  static const String taskCompleted = 'task_completed';
+
+  /// A task failed (SPEC 7.4).
+  static const String taskFailed = 'task_failed';
+
+  /// A plugin hook failed and was published as a non-fatal `session.error`
+  /// (SPEC 11.5, PLG-07).
+  static const String registryHookFailure = 'registry_hook_failure';
 }
 
 /// One structured diagnostic record.
@@ -84,8 +152,12 @@ final class RouterDiagnostic {
     this.sid,
     this.epoch,
     this.seq,
+    this.turnId,
+    this.responseId,
+    this.configRevision,
     this.nodeId,
     this.port,
+    this.callId,
   });
 
   /// Severity of the diagnostic.
@@ -106,11 +178,25 @@ final class RouterDiagnostic {
   /// Packet sequence number, when applicable.
   final int? seq;
 
+  /// User utterance / dialogue turn the record belongs to, when the packet
+  /// carries one (SPEC 13).
+  final String? turnId;
+
+  /// Response the record belongs to, when the packet carries one (SPEC 13).
+  final String? responseId;
+
+  /// Configuration revision the packet was produced under, when present
+  /// (SPEC 13).
+  final int? configRevision;
+
   /// Node the diagnostic belongs to, when applicable.
   final String? nodeId;
 
   /// Port the diagnostic belongs to, when applicable.
   final String? port;
+
+  /// Tool call id the diagnostic belongs to, when applicable (SPEC 13).
+  final String? callId;
 
   @override
   String toString() => '${level.name} $code: $message';

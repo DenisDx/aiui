@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import re
 import shlex
 import shutil
@@ -47,6 +48,28 @@ _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _PACKAGE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 _INTEGER = re.compile(r"^-?\d+$")
 _MANIFEST_KEY = re.compile(r"^([A-Za-z_][A-Za-z0-9_-]*):(?:[ ](.*))?$")
+
+# Dart reserved words and standalone built-in identifiers that cannot be used
+# as an unqualified function name in generated code (P3-08).
+DART_RESERVED_WORDS = frozenset(
+    {
+        "abstract", "as", "assert", "async", "await", "base", "break",
+        "case", "catch", "class", "const", "continue", "covariant",
+        "default", "deferred", "do", "dynamic", "else", "enum", "export",
+        "extends", "extension", "external", "factory", "false", "final",
+        "finally", "for", "Function", "get", "hide", "if", "implements",
+        "import", "in", "interface", "is", "late", "library", "mixin", "new",
+        "null", "of", "on", "operator", "part", "required", "rethrow",
+        "return", "sealed", "set", "show", "static", "super", "switch",
+        "sync", "this", "throw", "true", "try", "type", "typedef", "var",
+        "void", "when", "while", "with", "yield",
+    }
+)
+
+# Characters that must never appear in an entrypoint path: they are either
+# path separators on another platform, URI delimiters or Dart string
+# delimiters/interpolation markers (P3-08, N3-01).
+_ENTRYPOINT_FORBIDDEN = set("\\'\"?#%$")
 
 MANIFEST_KEYS = frozenset({"id", "api_version", "entrypoint", "factory", "requires"})
 
@@ -257,6 +280,62 @@ def _require_string(manifest: dict[str, object], key: str, path: Path) -> str:
     return value
 
 
+def validate_entrypoint(manifest_path: Path, folder: Path, entrypoint: str) -> str:
+    """Validate and normalize a manifest entrypoint (SPEC 11.2, P3-08).
+
+    The entrypoint is a *relative POSIX* path inside the plugin's ``lib/``.
+    Backslashes, control characters, whitespace and URI/string metacharacters
+    are rejected explicitly; the normalized path must resolve under ``lib/``.
+    Returns the normalized POSIX path used in generated imports.
+    """
+    if "\\" in entrypoint:
+        raise AssemblyError(
+            f"{manifest_path}: entrypoint must use '/' separators, got "
+            f"{entrypoint!r}"
+        )
+    for character in entrypoint:
+        if (
+            character in _ENTRYPOINT_FORBIDDEN
+            or character.isspace()
+            or ord(character) < 0x20
+            or ord(character) == 0x7F
+        ):
+            raise AssemblyError(
+                f"{manifest_path}: entrypoint contains a forbidden character "
+                f"{character!r}: {entrypoint!r}"
+            )
+    if posixpath.isabs(entrypoint) or entrypoint.startswith("/"):
+        raise AssemblyError(
+            f"{manifest_path}: entrypoint must be a relative path inside the "
+            f"plugin lib/, got {entrypoint!r}"
+        )
+    normalized = posixpath.normpath(entrypoint)
+    if normalized in {".", ".."} or normalized.startswith("../"):
+        raise AssemblyError(
+            f"{manifest_path}: entrypoint must stay inside the plugin lib/, "
+            f"got {entrypoint!r}"
+        )
+    if not normalized.endswith(".dart"):
+        raise AssemblyError(
+            f"{manifest_path}: entrypoint must name a Dart file ending in "
+            f"'.dart', got {entrypoint!r}"
+        )
+    lib_root = (folder / "lib").resolve()
+    target = (folder / "lib" / normalized).resolve()
+    if target != lib_root and lib_root not in target.parents:
+        raise AssemblyError(
+            f"{manifest_path}: entrypoint resolves outside the plugin lib/: "
+            f"{entrypoint!r}"
+        )
+    # Dart package entrypoints live under lib/ (SPEC 11.2 layout:
+    # `myplugin/lib/plugin.dart` with `entrypoint: plugin.dart`).
+    if not target.is_file():
+        raise AssemblyError(
+            f"{manifest_path}: entrypoint lib/{normalized} does not exist"
+        )
+    return normalized
+
+
 def _load_plugin(manifest_path: Path) -> Plugin:
     """Read and structurally validate one ``plugin.yaml`` and its pubspec."""
     folder = manifest_path.parent
@@ -283,29 +362,29 @@ def _load_plugin(manifest_path: Path) -> Plugin:
         )
 
     api_version = manifest["api_version"]
-    if api_version != PLUGIN_API_VERSION:
+    if (
+        isinstance(api_version, bool)
+        or not isinstance(api_version, int)
+        or api_version != PLUGIN_API_VERSION
+    ):
         raise AssemblyError(
             f"{manifest_path}: unsupported api_version {api_version!r}; this "
             f"aiui build implements API version {PLUGIN_API_VERSION}"
         )
 
     entrypoint = _require_string(manifest, "entrypoint", manifest_path)
-    entrypoint_path = Path(entrypoint)
-    if entrypoint_path.is_absolute() or ".." in entrypoint_path.parts:
-        raise AssemblyError(
-            f"{manifest_path}: entrypoint must be a relative path inside the "
-            f"plugin project, got {entrypoint!r}"
-        )
-    if not (folder / entrypoint_path).is_file():
-        raise AssemblyError(
-            f"{manifest_path}: entrypoint {entrypoint!r} does not exist"
-        )
+    entrypoint = validate_entrypoint(manifest_path, folder, entrypoint)
 
     factory = _require_string(manifest, "factory", manifest_path)
-    if not _IDENTIFIER.match(factory):
+    if (
+        not _IDENTIFIER.match(factory)
+        or factory.startswith("_")
+        or factory in DART_RESERVED_WORDS
+    ):
         raise AssemblyError(
-            f"{manifest_path}: invalid factory {factory!r}; expected a Dart "
-            "identifier"
+            f"{manifest_path}: invalid factory {factory!r}; expected a public "
+            "Dart identifier that is not a reserved word (library-private "
+            "factory names starting with '_' cannot be imported)"
         )
 
     requires = manifest["requires"]
@@ -429,42 +508,75 @@ def render_pubspec(base_text: str, ordered: list[Plugin], root: Path) -> str:
     return header + "".join(lines[:index] + generated + lines[index + 1 :])
 
 
+def _dart_import_path(plugin: Plugin) -> str:
+    """Return the package import of a plugin's Dart entrypoint."""
+    entrypoint = plugin.entrypoint.replace("\\", "/")
+    return f"package:{plugin.package}/{entrypoint}"
+
+
 def render_plugins_dart(ordered: list[Plugin]) -> str:
     """Generate ``lib/generated/plugins.g.dart`` (SPEC 11.2, 11.3).
 
-    Plugin registration code is emitted in the deterministic registration
-    order. Until ``aiui_sdk`` defines ``AiuiRegistry`` (implementation order
-    step 3), a non-empty plugin list is refused explicitly instead of writing
-    a file that would silently register nothing.
+    The output imports every plugin entrypoint and calls its factory in the
+    deterministic registration order. Plugins are handed to the registry
+    through ``aiuiRegisterPlugin``; the lifecycle runner then calls
+    ``register``, freezes the registry and starts the plugins.
     """
+    lines: list[str] = [
+        "// GENERATED CODE - DO NOT MODIFY BY HAND.\n",
+        "//\n",
+        "// Generated by tool/aiui.py from plugins/*/plugin.yaml.\n",
+        "// Reproduce with: python tool/aiui.py sync\n",
+        "//\n",
+        "// Registration order (SPEC 11.3): topological by `requires`,\n",
+        "// then alphabetical by `id`.\n",
+        "\n",
+        "import 'package:aiui_sdk/aiui_sdk.dart';\n",
+    ]
+    for index, plugin in enumerate(ordered):
+        lines.append(f"import '{_dart_import_path(plugin)}' as plugin_{index};\n")
+
+    lines.append("\n/// Plugin ids in the generated registration order.\n")
     if ordered:
-        names = ", ".join(plugin.id for plugin in ordered)
-        raise AssemblyError(
-            "plugin code generation is not implemented yet: aiui_sdk does not "
-            "define the AiuiRegistry contract (SPEC 11.2, 11.5), so "
-            f"lib/generated/plugins.g.dart cannot register {names}. Implement "
-            "the SDK registry first or remove the plugins."
+        ids = ", ".join(f"'{plugin.id}'" for plugin in ordered)
+        lines.append(f"const List<String> generatedPluginIds = <String>[{ids}];\n")
+    else:
+        lines.append("const List<String> generatedPluginIds = <String>[];\n")
+
+    lines.append(
+        "\n/// Creates the build-time plugins in the generated registration order.\n"
+    )
+    if ordered:
+        lines.append("List<AiuiPlugin> createGeneratedPlugins() => <AiuiPlugin>[\n")
+        for index, plugin in enumerate(ordered):
+            source = _dart_import_path(plugin)
+            lines.append(
+                f"  aiuiExpectPluginId(\n"
+                f"    plugin_{index}.{plugin.factory}(),\n"
+                f"    expectedId: '{plugin.id}',\n"
+                f"    source: '{source}',\n"
+                f"  ),\n"
+            )
+        lines.append("];\n")
+    else:
+        lines.append(
+            "List<AiuiPlugin> createGeneratedPlugins() => <AiuiPlugin>[];\n"
         )
 
-    return (
-        "// GENERATED CODE - DO NOT MODIFY BY HAND.\n"
-        "//\n"
-        "// Generated by tool/aiui.py from plugins/*/plugin.yaml.\n"
-        "// Reproduce with: python tool/aiui.py sync\n"
-        "//\n"
-        "// Registration order (SPEC 11.3): topological by `requires`,\n"
-        "// then alphabetical by `id`.\n"
-        "\n"
-        "/// Plugin ids in the generated registration order.\n"
-        "const List<String> generatedPluginIds = <String>[];\n"
-        "\n"
-        "/// Registers the build-time plugins with the application registry.\n"
-        "///\n"
-        "/// No plugins are configured in this build, so registration is empty.\n"
-        "void registerGeneratedPlugins() {\n"
-        "  // Plugin factories are called here in the generated order.\n"
-        "}\n"
+    lines.append(
+        "\n/// Adds the build-time plugins to [registry] in the generated order.\n"
     )
+    lines.append("void registerGeneratedPlugins(AiuiRegistry registry) {\n")
+    if ordered:
+        lines.append(
+            "  for (final plugin in createGeneratedPlugins()) {\n"
+            "    aiuiRegisterPlugin(registry, plugin);\n"
+            "  }\n"
+        )
+    else:
+        lines.append("  // No plugins are configured in this build.\n")
+    lines.append("}\n")
+    return "".join(lines)
 
 
 def write_if_changed(path: Path, content: str) -> bool:

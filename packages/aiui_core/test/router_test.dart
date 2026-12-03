@@ -191,9 +191,11 @@ EventPacket _event({
   int epoch = 0,
   int seq = 1,
   String? eventId,
+  String? turnId,
+  String? responseId,
+  int? configRevision,
   Map<String, Object?>? payload,
   List<Attachment>? attachments,
-  String? responseId,
 }) => EventPacket(
   sid: sid,
   ttl: ttl,
@@ -203,9 +205,11 @@ EventPacket _event({
   src: src,
   kind: kind,
   eventId: eventId,
+  turnId: turnId,
+  responseId: responseId,
+  configRevision: configRevision,
   payload: payload,
   attachments: attachments,
-  responseId: responseId,
 );
 
 AudioPacket _audioStart({
@@ -339,26 +343,30 @@ void main() {
       expect(harness.router.metrics.queueDepth, 0);
     });
 
-    test('closing a session purges its queues and rejects later packets', () {
-      final harness = _Harness.create(
-        nodes: [_source('a'), _sink('b')],
-        links: const [_Link('a', 'event_out', 'b', 'event_in')],
-      );
-      harness.router.openSession('s1');
-      harness.router.receive(_event(seq: 1));
-      harness.router.receive(_event(seq: 2));
-      expect(harness.router.metrics.queueDepth, 2);
+    test(
+      'closing a session purges its queues and rejects later packets',
+      () async {
+        final harness = _Harness.create(
+          nodes: [_source('a'), _sink('b')],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        harness.router.openSession('s1');
+        harness.router.receive(_event(seq: 1));
+        harness.router.receive(_event(seq: 2));
+        expect(harness.router.metrics.queueDepth, 2);
 
-      expect(harness.router.closeSession('s1'), isTrue);
-      expect(harness.router.metrics.queueDepth, 0);
-      expect(harness.router.metrics.purgedOnSessionClose, 2);
-      expect(harness.router.session('s1'), isNull);
-      expect(harness.router.closeSession('s1'), isFalse);
+        expect(harness.router.closeSession('s1'), isTrue);
+        expect(harness.router.metrics.queueDepth, 0);
+        expect(harness.router.metrics.purgedOnSessionClose, 2);
+        expect(harness.router.session('s1'), isNull);
+        expect(harness.router.closeSession('s1'), isFalse);
 
-      final later = harness.router.receive(_event(seq: 3));
-      expect(later.status, RouterIngressStatus.dropped);
-      expect(later.reason, RouterDiagnosticCodes.unknownSid);
-    });
+        final later = harness.router.receive(_event(seq: 3));
+        expect(later.status, RouterIngressStatus.dropped);
+        expect(later.reason, RouterDiagnosticCodes.unknownSid);
+        await harness.router.flush();
+      },
+    );
 
     test('a packet from a node outside the graph is rejected', () {
       final harness = _Harness.create(nodes: [_source('a')]);
@@ -963,7 +971,7 @@ void main() {
       expect(harness.router.metrics.queueDepth, 0);
     });
 
-    test('a valid attachment passes both paths', () {
+    test('a valid attachment passes both paths', () async {
       final harness = _Harness.create(nodes: [_source('a'), _sink('b')]);
       harness.router.openSession('s1');
 
@@ -982,6 +990,780 @@ void main() {
         harness.router.receive(packet).status,
         RouterIngressStatus.accepted,
       );
+      await harness.router.flush();
+    });
+  });
+
+  group('internal event filtering (SPEC 5)', () {
+    const internalKinds = <String>[
+      EventKinds.toolCall,
+      EventKinds.toolStatus,
+      EventKinds.toolResult,
+      EventKinds.confirmationRequired,
+      EventKinds.confirmationResponse,
+      EventKinds.taskStarted,
+      EventKinds.taskProgress,
+      EventKinds.taskCompleted,
+      EventKinds.taskFailed,
+    ];
+
+    for (final kind in internalKinds) {
+      test('$kind reaches a declaring destination only', () async {
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink('plain'),
+            _sink('declared', supportedEvents: <String>{kind}),
+          ],
+          links: const [
+            _Link('a', 'event_out', 'plain', 'event_in'),
+            _Link('a', 'event_out', 'declared', 'event_in'),
+          ],
+        );
+        harness.router.openSession('s1');
+
+        expect(
+          harness.router.receive(_event(kind: kind)).status,
+          RouterIngressStatus.accepted,
+        );
+        await harness.router.flush();
+
+        expect(
+          harness.node('plain').received,
+          isEmpty,
+          reason: 'an undeclared internal event must be skipped',
+        );
+        expect(harness.node('declared').received.single.kind, kind);
+      });
+    }
+
+    test(
+      'an unsupported non-internal event is still delivered (warning only)',
+      () async {
+        final harness = _Harness.create(
+          nodes: [_source('a'), _sink('plain')],
+          links: const [_Link('a', 'event_out', 'plain', 'event_in')],
+        );
+        harness.router.openSession('s1');
+
+        harness.router.receive(_event(kind: 'plugin.custom'));
+        await harness.router.flush();
+
+        expect(harness.node('plain').received.single.kind, 'plugin.custom');
+        expect(harness.router.metrics.droppedUnrouted, 0);
+      },
+    );
+  });
+
+  group('session incarnation isolation (R2)', () {
+    test(
+      'a replacement session cannot be created while an old handler runs',
+      () async {
+        final gate = Completer<void>();
+        final started = Completer<void>();
+        late Router router;
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink(
+              'b',
+              handler: (packet, session) async {
+                if (!started.isCompleted) started.complete();
+                await gate.future;
+                // Produced by the closed incarnation of s1.
+                router.receive(_event(seq: 99));
+              },
+            ),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        router = harness.router;
+        final old = router.openSession('s1');
+        router.receive(_event(seq: 1));
+        await started.future;
+
+        expect(router.closeSession('s1'), isTrue);
+        expect(
+          () => router.openSession('s1'),
+          throwsStateError,
+          reason: 'the old handler is still in flight',
+        );
+        expect(
+          router.session('s1'),
+          isNull,
+          reason: 'the refused reopen must not create a session',
+        );
+
+        gate.complete();
+        await router.waitForSessionDrain('s1');
+        await router.flush();
+
+        expect(
+          harness.router.metrics.droppedUnknownSid,
+          1,
+          reason: 'output of the closed incarnation is dropped while closed',
+        );
+
+        final replacement = router.openSession('s1');
+        expect(replacement, isNot(same(old)));
+        await router.flush();
+
+        final seqs = harness
+            .node('b')
+            .received
+            .cast<EventPacket>()
+            .map((packet) => packet.seq)
+            .toList();
+        expect(seqs, <int>[
+          1,
+        ], reason: 'the old output must not enter the replacement session');
+      },
+    );
+
+    test('a closed idle session can be reopened immediately', () async {
+      final harness = _Harness.create(
+        nodes: [_source('a'), _sink('b')],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      final first = harness.router.openSession('s1');
+      harness.router.receive(_event(seq: 1));
+      await harness.router.flush();
+      expect(harness.router.closeSession('s1'), isTrue);
+
+      final second = harness.router.openSession('s1');
+      expect(second, isNot(same(first)));
+      harness.router.receive(_event(seq: 2));
+      await harness.router.flush();
+      expect(
+        harness.node('b').received.cast<EventPacket>().map((p) => p.seq),
+        <int>[1, 2],
+      );
+    });
+  });
+
+  group('async pump boundary and quantum (R3, H1)', () {
+    test('no node code runs before receive(cancel) returns', () async {
+      var receiveReturned = false;
+      final ranBeforeReturn = <bool>[];
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink(
+            'b',
+            handler: (packet, session) async {
+              ranBeforeReturn.add(!receiveReturned);
+            },
+          ),
+        ],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      harness.router.openSession('s1');
+
+      final result = harness.router.receive(
+        _event(kind: EventKinds.cancel, seq: 1),
+      );
+      receiveReturned = true;
+
+      expect(result.status, RouterIngressStatus.cancelled);
+      expect(
+        ranBeforeReturn,
+        isEmpty,
+        reason: 'the input pump must be scheduled, not run inline',
+      );
+
+      await harness.router.flush();
+      expect(ranBeforeReturn, <bool>[false]);
+      expect(
+        harness.node('b').received.single.kind,
+        EventKinds.responseCancelled,
+      );
+    });
+
+    test(
+      'a scheduled cancel is not starved by a re-entrant producer',
+      () async {
+        late Router router;
+        const budget = 400;
+        var produced = 0;
+        int? producedWhenCancelRan;
+        final cancelRan = Completer<void>();
+        late _FakeNode relay;
+        relay = _FakeNode(
+          id: 'r',
+          inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
+          outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
+          handler: (packet, session) async {
+            if (produced >= budget) return;
+            produced++;
+            // Fresh ttl on every hop: no A-12 loop termination.
+            router.receive(
+              EventPacket(
+                sid: 's1',
+                ttl: 5,
+                epoch: 0,
+                seq: produced,
+                ts: 1000,
+                src: 'r',
+                kind: 'text.delta',
+              ),
+            );
+          },
+        );
+        final harness = _Harness.create(
+          nodes: [relay],
+          links: const [_Link('r', 'event_out', 'r', 'event_in')],
+        );
+        router = harness.router;
+        final session = router.openSession('s1');
+
+        Timer.run(() {
+          producedWhenCancelRan = produced;
+          router.receive(
+            _event(
+              src: 'r',
+              kind: EventKinds.cancel,
+              epoch: session.epoch,
+              seq: 999999,
+            ),
+          );
+          if (!cancelRan.isCompleted) cancelRan.complete();
+        });
+
+        router.receive(_event(src: 'r', seq: 0, epoch: 0));
+
+        await cancelRan.future.timeout(const Duration(seconds: 10));
+        expect(producedWhenCancelRan, isNotNull);
+        expect(
+          producedWhenCancelRan,
+          lessThan(budget),
+          reason:
+              'the cancel timer must run before the microtask producer '
+              'exhausts its budget',
+        );
+
+        await harness.router.flush();
+        expect(produced, lessThan(budget));
+      },
+    );
+
+    test('flush drains a producer chain spanning several quanta', () async {
+      late Router router;
+      const total = 200;
+      var handled = 0;
+      late _FakeNode relay;
+      relay = _FakeNode(
+        id: 'r',
+        inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
+        outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
+        handler: (packet, session) async {
+          handled++;
+          final event = packet as EventPacket;
+          if (event.seq < total) {
+            router.receive(
+              _event(src: 'r', seq: event.seq + 1, ttl: 5, epoch: 0),
+            );
+          }
+        },
+      );
+      final harness = _Harness.create(
+        nodes: [relay],
+        links: const [_Link('r', 'event_out', 'r', 'event_in')],
+      );
+      router = harness.router;
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(src: 'r', seq: 1));
+      await harness.router.flush();
+
+      expect(handled, total);
+      expect(harness.router.isIdle, isTrue);
+    });
+  });
+
+  group('diagnostic correlation (R4)', () {
+    test(
+      'turn, response and config revision are copied from the packet',
+      () async {
+        final harness = _Harness.create(nodes: [_source('a')]);
+        harness.router.openSession('s1');
+
+        harness.router.receive(
+          _event(
+            kind: 'plugin.custom',
+            seq: 5,
+            turnId: 'turn-1',
+            responseId: 'resp-1',
+            configRevision: 7,
+            payload: <String, Object?>{'secret': 'super-secret-payload-value'},
+          ),
+        );
+        await harness.router.flush();
+
+        final diagnostic = harness.sink.diagnostics.singleWhere(
+          (item) => item.code == RouterDiagnosticCodes.unroutedEvent,
+        );
+        expect(diagnostic.sid, 's1');
+        expect(diagnostic.seq, 5);
+        expect(diagnostic.turnId, 'turn-1');
+        expect(diagnostic.responseId, 'resp-1');
+        expect(diagnostic.configRevision, 7);
+        expect(
+          diagnostic.toString(),
+          isNot(contains('super-secret-payload-value')),
+          reason: 'diagnostics must never copy payload data',
+        );
+      },
+    );
+
+    test('correlation fields are absent when the packet has none', () async {
+      final harness = _Harness.create(nodes: [_source('a')]);
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(kind: 'plugin.custom', seq: 6));
+      await harness.router.flush();
+
+      final diagnostic = harness.sink.diagnostics.singleWhere(
+        (item) => item.code == RouterDiagnosticCodes.unroutedEvent,
+      );
+      expect(diagnostic.turnId, isNull);
+      expect(diagnostic.responseId, isNull);
+      expect(diagnostic.configRevision, isNull);
+    });
+  });
+
+  group('overflow attribution (R5)', () {
+    test('input overflow names the evicted packet, not the arrival', () async {
+      final gate = Completer<void>();
+      final started = Completer<void>();
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink(
+            'b',
+            execution: NodeExecution(
+              queueSize: 1,
+              overflowPolicy: QueueOverflowPolicy.dropOldest,
+            ),
+            handler: (packet, session) async {
+              if (!started.isCompleted) started.complete();
+              if (!gate.isCompleted) await gate.future;
+            },
+          ),
+        ],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      harness.router.openSession('s1');
+      harness.router.openSession('s2');
+
+      harness.router.receive(_event(sid: 's1', seq: 11));
+      await started.future;
+      harness.router.receive(_event(sid: 's1', seq: 12));
+      // The s2 arrival overflows the single slot and evicts s1/12.
+      harness.router.receive(_event(sid: 's2', seq: 21));
+
+      gate.complete();
+      await harness.router.flush();
+
+      final overflow = harness.sink.diagnostics.singleWhere(
+        (item) =>
+            item.code == RouterDiagnosticCodes.inputQueueOverflow &&
+            item.nodeId == 'b',
+      );
+      expect(overflow.sid, 's1');
+      expect(overflow.seq, 12);
+      expect(overflow.epoch, 0);
+
+      final delivered = harness
+          .node('b')
+          .received
+          .cast<EventPacket>()
+          .map((packet) => '${packet.sid}:${packet.seq}')
+          .toList();
+      expect(delivered, <String>['s1:11', 's2:21']);
+    });
+
+    test(
+      'input overflow derives sid, epoch and seq from the evicted packet',
+      () async {
+        final gate = Completer<void>();
+        final started = Completer<void>();
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink(
+              'b',
+              execution: NodeExecution(
+                queueSize: 1,
+                overflowPolicy: QueueOverflowPolicy.dropOldest,
+              ),
+              handler: (packet, session) async {
+                if (!started.isCompleted) started.complete();
+                if (!gate.isCompleted) await gate.future;
+              },
+            ),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        final session = harness.router.openSession('s1');
+
+        harness.router.receive(_event(seq: 11, epoch: 0));
+        await started.future;
+        harness.router.receive(_event(seq: 12, epoch: 0));
+        // Let the router dispatch seq 12 into the blocked input queue.
+        await Future<void>.delayed(Duration.zero);
+        // The session moves to a newer epoch while the epoch-0 packet is still
+        // waiting in the input queue.
+        session.adoptEpoch(1);
+        harness.router.receive(_event(seq: 21, epoch: 1));
+
+        gate.complete();
+        await harness.router.flush();
+
+        final overflow = harness.sink.diagnostics.singleWhere(
+          (item) =>
+              item.code == RouterDiagnosticCodes.inputQueueOverflow &&
+              item.nodeId == 'b',
+        );
+        expect(overflow.sid, 's1');
+        expect(
+          overflow.epoch,
+          0,
+          reason:
+              'the diagnostic must describe the evicted packet, whose '
+              'epoch is older than the session epoch',
+        );
+        expect(overflow.seq, 12);
+      },
+    );
+
+    test('router queue overflow names the evicted packet', () async {
+      final harness = _Harness.create(
+        nodes: [_source('a'), _sink('b')],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        config: RouterConfig(
+          queueSize: 1,
+          queueOverflowPolicy: QueueOverflowPolicy.dropOldest,
+        ),
+      );
+      harness.router.openSession('s1');
+      harness.router.openSession('s2');
+
+      harness.router.receive(_event(sid: 's1', seq: 11));
+      harness.router.receive(_event(sid: 's2', seq: 21));
+
+      final overflow = harness.sink.diagnostics.singleWhere(
+        (item) => item.code == RouterDiagnosticCodes.routerQueueOverflow,
+      );
+      expect(overflow.sid, 's1');
+      expect(overflow.seq, 11);
+
+      await harness.router.flush();
+      final delivered = harness
+          .node('b')
+          .received
+          .cast<EventPacket>()
+          .map((packet) => '${packet.sid}:${packet.seq}')
+          .toList();
+      expect(delivered, <String>['s2:21']);
+    });
+  });
+
+  group('router arrival queue policies (T1)', () {
+    test('dropOldest accepts the arrival and drops the oldest', () async {
+      final harness = _Harness.create(
+        nodes: [_source('a'), _sink('b')],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        config: RouterConfig(
+          queueSize: 1,
+          queueOverflowPolicy: QueueOverflowPolicy.dropOldest,
+        ),
+      );
+      harness.router.openSession('s1');
+
+      expect(
+        harness.router.receive(_event(seq: 1)).status,
+        RouterIngressStatus.accepted,
+      );
+      expect(
+        harness.router.receive(_event(seq: 2)).status,
+        RouterIngressStatus.accepted,
+      );
+      expect(harness.router.metrics.routerQueueDropped, 1);
+
+      await harness.router.flush();
+      expect(
+        harness.node('b').received.cast<EventPacket>().map((p) => p.seq),
+        <int>[2],
+      );
+    });
+
+    test('dropNewest keeps the queued packet', () async {
+      final harness = _Harness.create(
+        nodes: [_source('a'), _sink('b')],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        config: RouterConfig(
+          queueSize: 1,
+          queueOverflowPolicy: QueueOverflowPolicy.dropNewest,
+        ),
+      );
+      harness.router.openSession('s1');
+
+      expect(
+        harness.router.receive(_event(seq: 1)).status,
+        RouterIngressStatus.accepted,
+      );
+      final second = harness.router.receive(_event(seq: 2));
+      expect(second.status, RouterIngressStatus.dropped);
+      expect(second.reason, RouterDiagnosticCodes.routerQueueOverflow);
+      expect(harness.router.metrics.routerQueueDropped, 1);
+
+      await harness.router.flush();
+      expect(
+        harness.node('b').received.cast<EventPacket>().map((p) => p.seq),
+        <int>[1],
+      );
+    });
+
+    test('reject refuses the packet that does not fit', () async {
+      final harness = _Harness.create(
+        nodes: [_source('a'), _sink('b')],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        config: RouterConfig(
+          queueSize: 1,
+          queueOverflowPolicy: QueueOverflowPolicy.reject,
+        ),
+      );
+      harness.router.openSession('s1');
+
+      expect(
+        harness.router.receive(_event(seq: 1)).status,
+        RouterIngressStatus.accepted,
+      );
+      final second = harness.router.receive(_event(seq: 2));
+      expect(second.status, RouterIngressStatus.rejected);
+      expect(second.reason, RouterDiagnosticCodes.routerQueueOverflow);
+      expect(harness.router.metrics.routerQueueDropped, 1);
+
+      await harness.router.flush();
+      expect(
+        harness.node('b').received.cast<EventPacket>().map((p) => p.seq),
+        <int>[1],
+      );
+    });
+
+    test('an evicted old event id stays deduplicated', () async {
+      final harness = _Harness.create(
+        nodes: [_source('a'), _sink('b')],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        config: RouterConfig(
+          queueSize: 1,
+          queueOverflowPolicy: QueueOverflowPolicy.dropOldest,
+        ),
+      );
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 1, eventId: 'e1'));
+      harness.router.receive(_event(seq: 2, eventId: 'e2'));
+      await harness.router.flush();
+
+      final retry = harness.router.receive(_event(seq: 3, eventId: 'e1'));
+      expect(retry.status, RouterIngressStatus.duplicate);
+      expect(retry.reason, RouterDiagnosticCodes.duplicateEvent);
+      expect(harness.router.metrics.droppedDuplicate, 1);
+    });
+
+    test('a dropped new event id stays deduplicated', () async {
+      final harness = _Harness.create(
+        nodes: [_source('a'), _sink('b')],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        config: RouterConfig(
+          queueSize: 1,
+          queueOverflowPolicy: QueueOverflowPolicy.dropNewest,
+        ),
+      );
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 1, eventId: 'e1'));
+      final dropped = harness.router.receive(_event(seq: 2, eventId: 'e2'));
+      expect(dropped.reason, RouterDiagnosticCodes.routerQueueOverflow);
+      await harness.router.flush();
+
+      final retry = harness.router.receive(_event(seq: 3, eventId: 'e2'));
+      expect(retry.status, RouterIngressStatus.duplicate);
+      expect(harness.router.metrics.droppedDuplicate, 1);
+    });
+
+    test('event id deduplication is isolated between sessions', () async {
+      final harness = _Harness.create(
+        nodes: [_source('a'), _sink('b')],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      harness.router.openSession('s1');
+      harness.router.openSession('s2');
+
+      expect(
+        harness.router
+            .receive(_event(sid: 's1', seq: 1, eventId: 'shared'))
+            .status,
+        RouterIngressStatus.accepted,
+      );
+      expect(
+        harness.router
+            .receive(_event(sid: 's2', seq: 1, eventId: 'shared'))
+            .status,
+        RouterIngressStatus.accepted,
+      );
+
+      await harness.router.flush();
+      final delivered = harness
+          .node('b')
+          .received
+          .cast<EventPacket>()
+          .map((packet) => '${packet.sid}:${packet.seq}')
+          .toList();
+      expect(delivered, <String>['s1:1', 's2:1']);
+    });
+  });
+
+  group('R4-07 publishEvent', () {
+    test('stamps the core source, epoch, sequence and TTL', () async {
+      final harness = _Harness.create(
+        nodes: [
+          _sink('ui', supportedEvents: <String>{EventKinds.toolStatus}),
+        ],
+      );
+      harness.router.openSession('s1');
+
+      final published = harness.router.publishEvent(
+        _event(
+          sid: 's1',
+          src: 'forged',
+          kind: EventKinds.toolStatus,
+          epoch: 7,
+          seq: 0,
+          ttl: 0,
+          payload: const <String, Object?>{'state': 'running'},
+        ),
+      );
+
+      expect(published, isTrue);
+      await harness.router.flush();
+      final received = harness.node('ui').received.single as EventPacket;
+      expect(received.src, routerSourceId);
+      expect(received.epoch, 0);
+      expect(received.seq, 1);
+      expect(received.ttl, 16);
+    });
+
+    test('returns false when no input accepts the event', () async {
+      final harness = _Harness.create(nodes: [_source('a')]);
+      harness.router.openSession('s1');
+
+      expect(
+        harness.router.publishEvent(
+          _event(
+            sid: 's1',
+            kind: EventKinds.toolStatus,
+            payload: const <String, Object?>{'state': 'running'},
+          ),
+        ),
+        isFalse,
+      );
+      expect(harness.router.metrics.droppedUnrouted, 1);
+    });
+
+    test('rejects an invalid packet instead of throwing', () async {
+      final harness = _Harness.create(
+        nodes: [
+          _sink('ui', supportedEvents: <String>{EventKinds.toolStatus}),
+        ],
+      );
+      harness.router.openSession('s1');
+
+      final invalid = EventPacket(
+        sid: 's1',
+        ttl: 5,
+        epoch: 0,
+        seq: 1,
+        ts: -1,
+        src: 'x',
+        kind: EventKinds.toolStatus,
+      );
+
+      expect(harness.router.publishEvent(invalid), isFalse);
+      expect(harness.sink.hasCode(RouterDiagnosticCodes.invalidPacket), isTrue);
+      expect(harness.node('ui').received, isEmpty);
+    });
+
+    test('returns false when the only input queue overflows', () async {
+      final gate = Completer<void>();
+      final harness = _Harness.create(
+        nodes: [
+          _sink(
+            'ui',
+            supportedEvents: <String>{EventKinds.toolStatus},
+            execution: NodeExecution(
+              queueSize: 1,
+              overflowPolicy: QueueOverflowPolicy.dropNewest,
+            ),
+            handler: (packet, session) => gate.future,
+          ),
+        ],
+      );
+      harness.router.openSession('s1');
+
+      EventPacket status(int n) => _event(
+        sid: 's1',
+        kind: EventKinds.toolStatus,
+        payload: <String, Object?>{'state': 'running', 'n': n},
+      );
+
+      expect(harness.router.publishEvent(status(1)), isTrue);
+      expect(harness.router.publishEvent(status(2)), isFalse);
+
+      gate.complete();
+      await harness.router.flush();
+      expect(harness.node('ui').received, hasLength(1));
+    });
+
+    test('re-entrant publication is queued and does not deadlock', () async {
+      late Router router;
+      var republished = false;
+      final node = _sink(
+        'ui',
+        supportedEvents: <String>{EventKinds.toolStatus},
+        handler: (packet, session) async {
+          if (republished) return;
+          republished = true;
+          expect(
+            router.publishEvent(
+              _event(
+                sid: 's1',
+                kind: EventKinds.toolStatus,
+                payload: const <String, Object?>{'state': 'again'},
+              ),
+            ),
+            isTrue,
+          );
+        },
+      );
+      final harness = _Harness.create(nodes: [node]);
+      router = harness.router;
+      router.openSession('s1');
+
+      expect(
+        router.publishEvent(
+          _event(
+            sid: 's1',
+            kind: EventKinds.toolStatus,
+            payload: const <String, Object?>{'state': 'first'},
+          ),
+        ),
+        isTrue,
+      );
+      await router.flush();
+
+      expect(node.received, hasLength(2));
     });
   });
 }
