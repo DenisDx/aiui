@@ -33,6 +33,10 @@ dependencies:
   aiset_storage_io:
     path: packages/aiset_flutter/packages/aiset_storage_io
 
+  # Browser bindings for the Web file dialog (the same package the aiset
+  # IndexedDB adapter uses). It is not used on native builds.
+  web: ^1.1.0
+
   # Plugin path dependencies inserted here by tool/aiui.py.
   # aiui:plugin-dependencies
 

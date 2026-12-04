@@ -174,12 +174,74 @@ typedef NodeFactoryFn = Node Function(String nodeId);
 
 /// A settings branch contributed to the settings UI (SPEC 11.9).
 ///
-/// The contract is opaque in the SDK: the aiset-flutter adapter (SPEC 15
-/// step 8) will define the concrete descriptor type without adding an aiset
-/// dependency to this package.
+/// The contract is opaque in the SDK: the aiset-flutter adapter defines the
+/// concrete descriptor type without adding an aiset dependency to this
+/// package. A plugin that also contributes a descriptor fragment, default
+/// values or migrations registers a [SettingsContribution].
 abstract interface class SettingsBranch {
   /// Configuration path of the branch, for example `plugins.demo.settings`.
   String get path;
+}
+
+/// One descriptor fragment contributed by a plugin (SPEC §10.1, §11.9).
+///
+/// [source] is a descriptor document with a `root` node; [mount] is the
+/// descriptor pointer where the root is attached (the aiset-flutter
+/// `DescriptorFragment` contract, kept dependency-free here).
+final class SettingsFragment {
+  /// Creates a fragment.
+  const SettingsFragment({required this.source, required this.mount});
+
+  /// The descriptor document text.
+  final String source;
+
+  /// Descriptor pointer where the root node mounts.
+  final String mount;
+}
+
+/// One schema migration step contributed by a plugin (SPEC §10.4).
+///
+/// [fromVersion] is the source version; [step] returns the document text of
+/// `fromVersion + 1`. The host applies version gate and mandatory backup
+/// exactly as it does for its own steps.
+final class SettingsMigration {
+  /// Creates a migration step.
+  const SettingsMigration({required this.fromVersion, required this.step});
+
+  /// Source version this step migrates from.
+  final int fromVersion;
+
+  /// Produces the next version's document text.
+  final String Function(String sourceText) step;
+}
+
+/// A settings contribution of one plugin (SPEC §10.1, §11.9).
+///
+/// The plugin registers this through `AiuiRegistry.registerSettings`. The
+/// registry supplies the owner id, so a contribution carries only its branch
+/// path and data. [defaults] is a branch-shaped map applied as an update layer:
+/// the main document and user values win (the main configuration is the base).
+/// Nothing in [defaults] is materialized into the stored document.
+final class SettingsContribution implements SettingsBranch {
+  /// Creates a contribution.
+  const SettingsContribution({
+    required this.path,
+    this.fragments = const <SettingsFragment>[],
+    this.defaults = const <String, Object?>{},
+    this.migrations = const <SettingsMigration>[],
+  });
+
+  @override
+  final String path;
+
+  /// Descriptor fragments declared by the plugin.
+  final List<SettingsFragment> fragments;
+
+  /// Branch-shaped defaults; the update layer below user values.
+  final Map<String, Object?> defaults;
+
+  /// Plugin migration steps, applied when their version is reached.
+  final List<SettingsMigration> migrations;
 }
 
 /// Context passed to a registered screen builder.

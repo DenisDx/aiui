@@ -341,6 +341,25 @@ abstract interface class SessionHandle {
   int get epoch;
 }
 
+/// Output-emission seam of a router-backed node (SPEC 6.1, SPEC 17.2).
+///
+/// A [HostedNode] receives one host from the router and emits packets through
+/// it; the node never calls the router or knows its internals. The host stamps
+/// the node's own [Node.id] as `src`, so a packet built by the node can never
+/// impersonate another graph source, then validates and queues it through the
+/// same ingress path as any incoming packet.
+abstract interface class NodeHost {
+  /// Routes [packet] as output [fromPort] of the bound node.
+  ///
+  /// The host replaces the packet source with the bound node's id and hands it
+  /// to the router ingress, which applies the regular checks (schema,
+  /// session, epoch, `ttl`, deduplication) and bounded delivery. [fromPort]
+  /// names the declared output; when omitted, routing follows the packet's
+  /// base type (Stage 1 nodes declare one output per type). An invalid port is
+  /// rejected by the router, exactly as for an external packet.
+  void emit(Packet packet, {String? fromPort});
+}
+
 /// The common ancestor of every graph object (SPEC 6.1).
 ///
 /// Nodes describe their ports, the events they understand, their settings
@@ -373,4 +392,19 @@ abstract interface class Node {
 
   /// Handles one packet addressed to this node.
   Future<void> onPacket(Packet packet, SessionHandle session);
+}
+
+/// A [Node] that emits outbound packets through a router-bound [NodeHost].
+///
+/// This is an additive capability: [Node] keeps its contract, so existing and
+/// external implementers stay valid. A node that implements this interface is
+/// detected by the standard router when it provides the node and receives a
+/// host through [bindHost] once, before any packet is delivered. A node
+/// without this capability cannot emit and is otherwise unaffected.
+abstract interface class HostedNode implements Node {
+  /// Binds the host that routes this node's outbound packets.
+  ///
+  /// Called once by the router composition; the node uses [NodeHost.emit]
+  /// afterwards. The node must not depend on the router implementation.
+  void bindHost(NodeHost host);
 }

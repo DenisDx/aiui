@@ -8,26 +8,54 @@ assembled at build time — and embeds the
 [aiset-flutter](https://github.com/DenisDx/aiset_flutter) settings library.
 Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 
-> **Status (2026-12-04): placeholder UI; core data contracts, router,
-> plugin SDK, built-in tools, MCP client and ContextBuilder landed.**
-> The app builds and runs, but it is a placeholder Material shell — a
-> single page showing only the app title. Implemented and covered by
-> unit tests: the packet schemas in `schema/` with generated Dart
-> classes, the JSON5 graph loader with validation, the core router
-> (arrival checks, immediate cancel, epoch handling, ttl loop
-> protection, bounded per-input delivery), the plugin SDK with the
-> build-time plugin assembly, and the tool subsystem — built-in tools
-> (Brave `web_search`/`web_fetch`, `memory_read`/`memory_write`),
-> persistent task and memory stores (native files / Web IndexedDB),
-> and the MCP client (Streamable HTTP transport, startup tool
-> discovery with namespaced registration and allow-lists) with the
-> Web same-origin preset — all wired by the app bootstrap. The
-> session-scoped ContextBuilder now builds the initial context once
-> at session start (codex + enabled tools + memory + pending task
-> notifications), and the bootstrap owns the composition root that
-> wires the tool runtime lifecycle. The router, tools and context are
-> still not connected to a model or UI, so nothing in the running app
-> calls them; no plugins ship yet, so the shell stays a placeholder.
+> **Status (2026-12-04): prepared chat demo; core data contracts,
+> router, plugin SDK, built-in tools, MCP client, ContextBuilder,
+> local_chat, the qwenaudio and local_sound nodes, audio converters,
+> the settings/configuration foundation and the settings UI landed.**
+> The app builds and runs; the shell home is the prepared-state chat
+> demo — the full chat UI driven by a scripted stand-in for the model
+> node, with no microphone or model connection. Implemented and covered by unit
+> tests: the packet schemas in `schema/` with generated Dart classes,
+> the JSON5 graph loader with validation, the core router (arrival
+> checks, immediate cancel, epoch handling, ttl loop protection,
+> bounded per-input delivery), the plugin SDK with the build-time
+> plugin assembly, and the tool subsystem — built-in tools (Brave
+> `web_search`/`web_fetch`, `memory_read`/`memory_write`), persistent
+> task and memory stores (native files / Web IndexedDB), and the MCP
+> client (Streamable HTTP transport, startup tool discovery with
+> namespaced registration and allow-lists) with the Web same-origin
+> preset — all wired by the app bootstrap. The session-scoped
+> ContextBuilder now builds the initial context once at session start
+> (codex + enabled tools + memory + pending task notifications), and
+> the bootstrap owns the composition root that wires the tool runtime
+> lifecycle. The `local_chat` node with the chat presentation
+> (composer, attachments, confirmation dialog) is implemented, and
+> the `qwenaudio` node speaks the Qwen Audio Live dialect behind the
+> `qwenConfig` seam — native direct WSS with Bearer auth, on the Web
+> via a same-origin WS auth proxy (the reference proxy server itself
+> is a follow-up). The qwenaudio node is **not yet live-wired to the
+> shell**, so the running demo remains the local_chat prepared demo —
+> its scripted backend bypasses the router, tools and context; no
+> plugins ship yet. The `local_sound` node (full-duplex capture with
+> VAD and barge-in) is implemented together with the audio converters
+> and the Web capture/playback backend (compile-verified;
+> browser-runtime verification is pending, and native audio is an
+> explicit unavailable stub). The settings/configuration foundation is
+> implemented: one `aiui.config` document (typed schema, defaults,
+> validation, version-gated migration) with platform storage,
+> env/`.env` secret resolution, a headless save/load controller
+> (export, import review, revision-checked commit) and injectable
+> file-picker seams; the bootstrap derives tool enablement, the
+> built-in tool config, Qwen config, MCP discovery and the secret
+> provider from it. On top of it the settings UI has landed: the
+> main menu offers Settings… (the generated settings tree), Save
+> configuration… (json5 export labelled secret-stripped, with the
+> stored/applied status reported), Load configuration… (preview →
+> diff/review → confirm → commit) and MCP servers… — imported
+> servers start unapproved and are approved there, while the
+> same-origin Web `origin` preset is approved and active by
+> default. Native file dialogs are implemented on Android; desktop
+> is out of Stage 1.
 >
 > Platform policy for the web tools (user decision 2026-12-03,
 > `SPEC_.md`): the Brave tools are **native-only** — in the Web build
@@ -41,14 +69,15 @@ Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 > fake server plus a read-only live smoke; browser-runtime verification
 > is still pending. Imported MCP servers never connect before user
 > approval (SAFE-01; the shipped `origin` preset is an approved
-> default, and the approval UI lands with the settings step).
+> default — servers imported through the configuration stay
+> unapproved until approved on the MCP servers screen, which
+> landed in step 8b).
 >
-> Also **not implemented yet**: the Qwen Audio model connection, voice
-> input/output, the chat/settings UI, and the real graph nodes
-> (local_chat, qwenaudio, local_sound). The app does not read `.env`
-> (runtime key injection arrives with the settings step). What works
+> Also **not implemented yet**: theming/l10n and runtime tool-budget
+> enforcement (step 9), and the demo plugin (step 10). What works
 > today: build-time assembly via `tool/aiui.py`, the aiset-flutter
-> dependency wiring, and the tests below.
+> dependency wiring, the interactive prepared chat demo, the
+> settings UI, and the tests below.
 
 ## Prerequisites
 
@@ -71,20 +100,32 @@ cp .env.example .env
 - The aiset-flutter clone lives **inside** the project as a read-only
   dependency. It is git-ignored: never modify it or commit it to the aiui
   repository.
-- Fill `.env` with your own keys:
+- Fill `.env` with your own keys (or export them in the environment):
   - `BRAVE_API_KEY` — used by the built-in Brave `web_search`/`web_fetch`
     tools (native platforms only; see the status note above);
-  - `DASHSCOPE_API_KEY` — for the upcoming Qwen Audio model connection.
-- The app does **not** read `.env` yet — the keys reach the app with the
-  settings step. Until then the Brave tools see an empty key and fail at
-  call time with a clear error, never at startup. `.env` is git-ignored —
-  never commit real keys.
-- **Data location.** On native platforms the persistent task and memory
-  stores are files under the platform data directory; set
-  `AIUI_TASK_STORE_DIR` / `AIUI_MEMORY_STORE_DIR` to override (without a
-  data directory the temporary directory is used, which is not durable).
-  The Web build stores both in the browser's IndexedDB (compile-verified
-  so far; browser verification lands with the UI).
+  - `DASHSCOPE_API_KEY` — used by the `qwenaudio` node (Qwen Audio
+    Live dialect; see the status note above).
+- On native platforms the app reads these keys from the process
+  environment plus an optional `.env` file (path via `AIUI_ENV_FILE`,
+  default `.env` in the working directory; environment values win over
+  file values). A missing key never breaks startup — the affected tool
+  fails with a clear error at call time. Key values are never logged and
+  never exported with the configuration. `.env` is git-ignored — never
+  commit real keys.
+- The Web build holds no secrets by policy: the same-origin
+  proxy/server supplies them, so there is nothing to fill in for the
+  browser.
+- **Configuration and data location.** The configuration is one
+  `aiui.config` document. On native platforms it is stored as
+  `settings.json5` in the platform's app-private data directory
+  (override with `AIUI_CONFIG_FILE`; the file is created on the first
+  save, with backup/last-known-good handling by the storage adapter).
+  The same app-private directory hosts the persistent task and memory
+  stores (`AIUI_TASK_STORE_DIR` / `AIUI_MEMORY_STORE_DIR` remain as
+  overrides). The Web build keeps the configuration, tasks and memory
+  in the browser's IndexedDB (compile-verified; a real-browser
+  session passed in step 8b — full browser verification is still
+  pending).
 
 ## Build and run
 
@@ -109,7 +150,7 @@ Stage 1 platform; an Android platform shell is included.
 ## Tests
 
 ```sh
-flutter test               # project root: app shell, bootstrap, built-in tools, MCP client, HTTP port, aiset connection, package imports
+flutter test               # project root: app shell + chat demo, chat UI and nodes (local_chat, qwenaudio, local_sound), audio converters/backend, built-in tools, MCP client, HTTP port, settings foundation and UI, aiset connection, package imports
 cd packages/aiui_sdk && dart test
 cd packages/aiui_core && dart test    # includes the router tests
 python3 test/aiui_test.py             # assembly tool: manifests, ordering, generation
@@ -140,10 +181,14 @@ python3 tool/gen_schema.py --check   # verify the generated file is up to date
 | `schema/` | language-neutral JSON Schemas for packets (envelope, audio, event) |
 | `tool/aiui.py` | build-time assembly: `sync`, `run`, `build` |
 | `tool/gen_schema.py` | generates the tracked Dart packet classes from `schema/` |
-| `lib/main.dart` | placeholder app shell (`hk.emertech.aiui`) |
-| `lib/app/bootstrap.dart` | app bootstrap: plugin registry and lifecycle, built-in tools, MCP discovery, platform task/memory stores |
+| `lib/main.dart` | app entry; shell home is the prepared chat demo (`hk.emertech.aiui`) |
+| `lib/app/bootstrap.dart` | app bootstrap: plugin registry and lifecycle, the single `aiui.config` settings document, router composition root, built-in tools, MCP discovery, platform task/memory stores |
+| `lib/settings/` | settings foundation: single `aiui.config` (schema, defaults, validation, migration), storage (native file / Web IndexedDB), env/`.env` secrets, save/load controller, file pickers (Web browser dialogs, native Android handler) |
 | `lib/tools/` | built-in tools: Brave `web_search`/`web_fetch` (native only), `memory_read`/`memory_write`; `mcp/` — MCP client (Streamable HTTP) + Web `origin` preset |
-| `lib/storage/` | platform store adapters: file (native), IndexedDB (Web) |
+| `lib/storage/` | platform store adapters: file (native, app-private data dir), IndexedDB (Web) |
+| `lib/nodes/` | graph nodes: `local_chat` (chat commands, owned confirmations), `qwenaudio` (Qwen Audio Live adapter + transports), `local_sound` (capture/playback over the platform audio backend) |
+| `lib/audio/` | audio converters (PCM formats, mono, windowed-sinc resampling) |
+| `lib/presentation/` | chat UI: backend, presentation model, chat page, prepared demo page; app-shell menu, settings page, MCP-servers page (theming/l10n at step 9) |
 | `packages/aiui_sdk` | pure-Dart packet/Node contracts, generated packet classes, plugin SDK (registry, hooks, service overrides, UI slots, lifecycle) |
 | `packages/aiui_core` | pure-Dart JSON5 graph loader + validation, router, tool subsystem (registry, runtime, task/memory stores), session-scoped ContextBuilder |
 | `packages/aiset_flutter/` | external aiset clone (read-only, git-ignored) |

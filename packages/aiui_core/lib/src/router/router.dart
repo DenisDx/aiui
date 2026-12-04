@@ -258,10 +258,54 @@ final class _QueuedIngress {
 
 /// One packet queued for a node input.
 final class _Delivery {
-  const _Delivery(this.session, this.packet);
+  const _Delivery(
+    this.session,
+    this.packet, {
+    this.fallbackTrail = const <String>{},
+  });
 
   final RouterSession session;
   final Packet packet;
+
+  /// Nodes this packet already reached through a fallback hop.
+  ///
+  /// A fallback is one hop away, so the trail makes a
+  /// fallback chain that returns to an already served node fail
+  /// explicitly instead of looping (SPEC 6.1). Graph traffic starts with
+  /// an empty trail; `ttl` still bounds the total trip (A-12).
+  final Set<String> fallbackTrail;
+}
+
+/// Routes a hosted node's outbound packets through the standard ingress path.
+///
+/// The host forces the bound node's id as `src`, so a node cannot emit under
+/// another node's identity, then calls [RouterImpl.receive] with the declared
+/// output port. Validation, session/epoch checks, deduplication, `ttl` and the
+/// bounded per-input queues are therefore the same as for an external packet.
+final class _RouterNodeHost implements NodeHost {
+  const _RouterNodeHost(this._router, this._nodeId);
+
+  final RouterImpl _router;
+  final String _nodeId;
+
+  @override
+  void emit(Packet packet, {String? fromPort}) {
+    final Packet sourced;
+    if (packet is EventPacket) {
+      sourced = packet.copyWith(src: _nodeId);
+    } else if (packet is AudioPacket) {
+      sourced = packet.copyWith(src: _nodeId);
+    } else {
+      // Only the SDK packet types can be re-stamped; emitting an unknown
+      // implementation would bypass the source guarantee.
+      throw ArgumentError.value(
+        packet,
+        'packet',
+        'node output packets must be EventPacket or AudioPacket',
+      );
+    }
+    _router.receive(sourced, fromPort: fromPort);
+  }
 }
 
 /// Result of offering a value to a bounded queue.
@@ -384,12 +428,52 @@ final class _InputChannel {
           router._recordHandled();
           continue;
         }
-        router._reportNodeFailure(this, delivery, failure);
+        router._counters.nodeOperationFailures++;
+        if (!session.isOpen) {
+          // The session closed while the operation ran: publishing into
+          // a closed incarnation would race the reopen gate, so the failure
+          // stays a diagnostic (step2-review R2).
+          router._emit(
+            RouterDiagnosticLevel.warning,
+            RouterDiagnosticCodes.sessionErrorSuppressed,
+            'node "${node.id}" failure is not reported: its session closed '
+            'during the operation',
+            packet: delivery.packet,
+            nodeId: node.id,
+            port: port.name,
+          );
+          continue;
+        }
+        if (delivery.packet.epoch < session.epoch) {
+          // A barge-in interrupted this operation's generation while it ran:
+          // the failure belongs to a superseded epoch, so it is neither handed
+          // to a fallback nor reported as a session error. The drop is
+          // recorded, never silent (SPEC 6.3.4, step4a-review C4-01).
+          router._recordStaleAtNode(this, delivery);
+          continue;
+        }
+        final packet = delivery.packet;
+        if (packet is EventPacket && packet.kind == EventKinds.sessionError) {
+          // A node that fails on an error report must not be
+          // fed another one, and it must not forward the
+          // error to its fallback either: both would amplify a single
+          // failure into a loop. The failure stays a diagnostic (SPEC 13).
+          router._emit(
+            RouterDiagnosticLevel.warning,
+            RouterDiagnosticCodes.sessionErrorSuppressed,
+            'node "${node.id}" failed while handling session.error; the '
+            'failure is recorded without publishing another error',
+            session: session,
+            packet: packet,
+            nodeId: node.id,
+            port: port.name,
+          );
+          continue;
+        }
         // A declared fallback keeps the route alive, so the failure is
         // reported to the session only when nothing else can take the packet.
-        if (!router._tryFallback(this, delivery, failure)) {
-          router._publishNodeError(this, delivery, failure);
-        }
+        if (router._tryFallback(this, delivery, failure)) continue;
+        router._publishNodeError(this, delivery, failure);
       }
     } finally {
       if (queue.isNotEmpty) {
@@ -401,97 +485,117 @@ final class _InputChannel {
     }
   }
 
-  PLACEHOLDER
+  /// Runs the node operation for [delivery] under the node's execution
+  /// properties and returns the failure that ended it, or `null` when the
+  /// operation completed (SPEC 6.1).
+  ///
+  /// One invocation is one operation: it is bounded by
+  /// [NodeExecution.timeout] and repeated under [NodeExecution.retry], where
+  /// [RetryPolicy.maxAttempts] counts the first attempt ([RetryPolicy.none],
+  /// the default, never repeats it).
+  ///
+  /// A timeout abandons the operation: the pump takes the next packet and the
+  /// late outcome of the handler is ignored, so a slow or hung node can never
+  /// block its own branch or the router (SPEC 13). This is why a node with
+  /// side effects must keep [RetryPolicy.none]: the router never repeats an
+  /// operation whose outcome is unknown (SPEC 7.10).
+  ///
+  /// Limitation of Stage 1: an abandoned handler cannot be recalled, because
+  /// [Node] declares no cancellation seam. The router stops waiting for it and
+  /// stops counting it as an in-flight handler, so the packets such work still
+  /// sends are subject only to the generic checks (open session, epoch,
+  /// `ttl`). Node kinds that must not emit after being
+  /// abandoned declare [NodeExecution.timeout] `null` and cancel their own
+  /// work inside the handler.
+  Future<_NodeFailure?> _invoke(_Delivery delivery) async {
     final execution = node.execution;
+    // A declared timeout always bounds the operation: a zero or negative limit
+    // can never be met, so the operation fails explicitly instead of being
+    // treated as unbounded (SPEC 6.1).
+    final limit = execution.timeout;
     final maxAttempts = execution.retry.maxAttempts < 1
         ? 1
         : execution.retry.maxAttempts;
-    final timeout = execution.timeout;
-    final bounded = timeout != null && timeout > Duration.zero;
-    final epoch = delivery.packet.epoch;
     var delay = execution.retry.initialDelay;
     Object? lastError;
     var timedOut = false;
 
-    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
-      if (attempt > 1) {
-        router._counters.nodeRetries++;
-        _emit(
-          RouterDiagnosticLevel.warning,
-          RouterDiagnosticCodes.nodeRetry,
-          'node operation retried (attempt $attempt of $maxAttempts)',
-          delivery: delivery,
-        );
-        if (delay > Duration.zero) {
-          await Future<void>.delayed(delay);
-          delay *= execution.retry.backoffFactor;
+    // The whole operation, its backoff pauses included, counts as one
+    // in-flight handler of the session incarnation, so the close/drain gate
+    // cannot let a new incarnation start while a retry is still due.
+    router._beginHandler(delivery.session);
+    try {
+      for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (attempt > 1) {
+          router._counters.nodeRetries++;
+          _emit(
+            RouterDiagnosticLevel.warning,
+            RouterDiagnosticCodes.nodeRetry,
+            'node operation retried (attempt $attempt of $maxAttempts)',
+            delivery: delivery,
+          );
+          if (delay > Duration.zero) {
+            await Future<void>.delayed(delay);
+            delay = _scaledDelay(delay, execution.retry.backoffFactor);
+          }
         }
+        final failure = await _attempt(delivery, limit: limit);
+        if (failure == null) return null;
+        lastError = failure.error;
+        timedOut = failure.timedOut;
       }
-      router._beginHandler(delivery.session);
-      final pending = _invokeOnce(delivery.packet, delivery.session);
-      final Object? outcome;
+      return _NodeFailure(
+        error: lastError,
+        timedOut: timedOut,
+        attempts: maxAttempts,
+      );
+    } finally {
+      // A timed-out attempt may still be running, but the router stops
+      // counting it as a handler of this session: late work of an abandoned
+      // operation must not keep a closed session in the drain gate forever.
+      router._endHandler(delivery.session);
+    }
+  }
+
+  /// Runs one attempt of the node operation, bounded by [limit] when set.
+  ///
+  /// Returns `null` when the handler completed, otherwise the failure and
+  /// whether it was a timeout. It never rethrows: a handler error and an
+  /// exceeded timeout are both reported so that the pump can continue
+  /// (SPEC 13). Handler accounting belongs to [_invoke], which owns the whole
+  /// operation including its backoff pauses.
+  Future<_NodeFailure?> _attempt(
+    _Delivery delivery, {
+    required Duration? limit,
+  }) async {
+    try {
+      final operation = node.onPacket(delivery.packet, delivery.session);
+      if (limit == null) {
+        await operation;
+        return null;
+      }
       try {
-        outcome = await (bounded ? pending.timeout(timeout) : pending);
+        await operation.timeout(limit);
+        return null;
       } on TimeoutException {
-        // Keep the abandoned future's error from becoming an uncaught
-        // asynchronous error; its value is deliberately ignored.
-        unawaited(pending.catchError((Object _) {}));
-        timedOut = true;
+        // The handler is still running: its late result or error is
+        // deliberately ignored and must never surface as an uncaught
+        // asynchronous error (SPEC 6.1).
+        unawaited(operation.catchError((Object _) {}));
         router._counters.nodeTimeouts++;
-        router._noteTimedOutNode(node.id, epoch);
-        lastError = _NodeTimeout(timeout);
         _emit(
           RouterDiagnosticLevel.error,
           RouterDiagnosticCodes.nodeTimeout,
-          'node operation exceeded its ${timeout.inMilliseconds} ms timeout; '
+          'node operation exceeded its ${limit.inMilliseconds} ms timeout; '
           'its late outcome is ignored',
           delivery: delivery,
         );
-      } catch (error) {
-        timedOut = false;
-        lastError = error;
-        router._recordNodeError(this, delivery, error);
-      } finally {
-        // A timed-out operation may still be running, but the router stops
-        // counting it as a handler of the session: late output of an
-        // abandoned operation must not hold a closed session open.
-        router._endHandler(delivery.session);
+        return const _NodeFailure(timedOut: true);
       }
-      if (outcome == _OperationResult.succeeded) return null;
-      if (!router._isTimedOutNode(node.id, epoch)) {
-        // This attempt's failure is final for the current epoch: an
-        // epoch barrier (barge-in) would have invalidated the operation
-        // anyway, so a timeout racing a cancel never becomes a session
-        // error (SPEC 6.4).
-        return _NodeFailure(
-          error: lastError,
-          timedOut: timedOut,
-          attempts: attempt,
-        );
-      }
+    } catch (error) {
+      router._recordNodeError(this, delivery, error);
+      return _NodeFailure(error: error);
     }
-
-    // The last allowed attempt was abandoned by a timeout whose record is still
-    // in effect. Retrying is impossible by policy and reporting the
-    // failure now would be wrong for a superseded epoch, so the
-    // loss is recorded and the failure is left to the node's next operation.
-    _emit(
-      RouterDiagnosticLevel.warning,
-      RouterDiagnosticCodes.lateWork,
-      'node operation failed by timeout during an epoch barrier '
-      '(epoch $epoch); no further attempt is allowed',
-      delivery: delivery,
-    );
-    return null;
-  }
-
-  /// Runs one handler call and reports whether the operation completed.
-  Future<_OperationResult> _invokeOnce(
-    Packet packet,
-    SessionHandle session,
-  ) async {
-    await node.onPacket(packet, session);
-    return _OperationResult.succeeded;
   }
 
   void _emit(
@@ -512,37 +616,36 @@ final class _InputChannel {
   }
 }
 
-/// Outcome of one attempted node operation.
-enum _OperationResult { succeeded }
+/// Multiply a retry delay by its backoff factor as whole microseconds.
+Duration _scaledDelay(Duration delay, double factor) {
+  if (!(factor > 1.0)) return delay;
+  return Duration(microseconds: (delay.inMicroseconds * factor).round());
+}
 
-/// Description of a node operation that could not be completed (SPEC 6.1).
+/// One node operation failure after the last allowed attempt (SPEC 6.1).
 final class _NodeFailure {
-  const _NodeFailure({
-    required this.error,
-    required this.timedOut,
-    required this.attempts,
-  });
+  const _NodeFailure({this.error, this.timedOut = false, this.attempts = 1});
 
-  /// Last failure of the operation, when the node reported one.
+  /// Failure reported by the node handler, when it threw.
   final Object? error;
 
   /// Whether the last attempt ended by exceeding the timeout.
   final bool timedOut;
 
-  /// How many attempts were made before the failure was accepted.
+  /// Attempts made before the failure was accepted.
   final int attempts;
-}
 
-/// Failure marker of an operation abandoned by its timeout: it carries no
-/// node-supplied text, only the limit that was exceeded.
-final class _NodeTimeout implements Exception {
-  const _NodeTimeout(this.limit);
+  /// Stable, secret-free code of the failure for `session.error` (SPEC 5).
+  String get code => timedOut
+      ? RouterDiagnosticCodes.nodeTimeout
+      : RouterDiagnosticCodes.nodeError;
 
-  /// Configured timeout of one operation.
-  final Duration limit;
-
-  @override
-  String toString() => 'node operation timed out after ${limit.inMilliseconds} ms';
+  /// Compact failure text for `session.error`: the exceeded limit for a
+  /// timeout, otherwise only the failure's runtime type. Exception messages
+  /// stay out, because a node error can carry user text or secrets (SPEC 13).
+  String get text => timedOut
+      ? 'operation exceeded its timeout'
+      : 'node handler failed (${error.runtimeType})';
 }
 
 /// Late composition-root wiring accepted by the standard router.
@@ -653,6 +756,10 @@ abstract interface class Router {
 ///   in flight from before `Node.onPacket` is called until its future
 ///   completes; a node must not report completion before its work for the
 ///   packet is finished;
+/// * a node that implements [HostedNode] receives a [NodeHost] at construction;
+///   its emissions re-enter through [receive] with the node's own id as `src`,
+///   so a node cannot emit under another source and its output is validated,
+///   deduplicated and queued exactly like incoming traffic;
 /// * `response.started` is the only packet that adopts a newer epoch, and
 ///   adoption is monotonic (a late older event never moves it back);
 /// * `cancel` increments the epoch, purges old-epoch packets from the router
@@ -663,8 +770,23 @@ abstract interface class Router {
 ///   destination inputs, so a looping packet loses one per hop (A-12);
 /// * event ids are recorded when an event is accepted, in a FIFO-bounded
 ///   per-session cache; an event dropped as stale or invalid is not recorded;
-/// * an unknown event kind is never an error: it is routed to subscribers or
-///   ignored with a debug diagnostic (SPEC 5).
+/// * an unknown event kind is never an error: it is routed to subscribers
+///   or ignored with a debug diagnostic (SPEC 5);
+/// * one `Node.onPacket` call is one operation, run under the node's
+///   [NodeExecution]: bounded by [NodeExecution.timeout] (a late
+///   outcome of an abandoned handler is ignored) and repeated under
+///   [NodeExecution.retry] ([RetryPolicy.maxAttempts] counts the first
+///   attempt, so the default [RetryPolicy.none] never repeats);
+/// * an operation that fails for good is handed to
+///   [NodeExecution.fallbackNodeId] when that node exists, has an input of the
+///   packet type and accepts the packet; the hand-over is one hop with the
+///   packet's visited-node trail, so a fallback chain cannot loop;
+/// * a failure that no fallback absorbed is published as `session.error`:
+///   `fatal` equals the node's [NodeExecution.required], and the router and
+///   the other branches continue in both cases (SPEC 13). Failures of a
+///   superseded epoch or of a closed session, and a failure while
+///   handling a `session.error`, are never reported that way,
+///   because each would either blame the new generation or loop.
 final class RouterImpl implements Router, ComposableRouter {
   /// Creates a router over [graph].
   ///
@@ -746,6 +868,14 @@ final class RouterImpl implements Router, ComposableRouter {
       (_outputSubscribers[connection.from] ??= <GraphPortRef>[]).add(
         connection.to,
       );
+    }
+    // Bind hosts only after the whole graph is wired: a hosted node may emit
+    // as soon as it has a host, and its output must already be routable.
+    for (final runtime in _nodes.values) {
+      final node = runtime.node;
+      if (node is HostedNode) {
+        node.bindHost(_RouterNodeHost(this, node.id));
+      }
     }
   }
 
@@ -1880,6 +2010,184 @@ final class RouterImpl implements Router, ComposableRouter {
       session: delivery.session,
       packet: delivery.packet,
       nodeId: channel.node.id,
+      port: channel.port.name,
+    );
+  }
+
+  /// Offers [delivery]'s packet to the fallback input declared
+  /// by the failed node; reports whether it was accepted (SPEC 6.1).
+  ///
+  /// A fallback is ONE hop away: the packet goes to the first input of
+  /// [NodeExecution.fallbackNodeId] whose type matches the packet, exactly as
+  /// a graph link would deliver it. Loop protection is a visited set carried
+  /// on the delivery, so a fallback chain can never re-enter a node that
+  /// already handled this packet; `ttl` still bounds the total trip
+  /// (A-12).
+  ///
+  /// Every rejection is explicit and diagnosed: an unknown node, no
+  /// input of the packet type, an internal event kind the fallback does not
+  /// declare (SPEC 5), an exhausted `ttl`, or an overflow at the fallback
+  /// queue. In each case the caller reports the failure to the
+  /// session instead of losing the packet in silence.
+  bool _tryFallback(
+    _InputChannel source,
+    _Delivery delivery,
+    _NodeFailure failure,
+  ) {
+    final fallbackId = source.node.execution.fallbackNodeId;
+    if (fallbackId == null) return false;
+    final packet = delivery.packet;
+
+    bool unavailable(String reason) {
+      _emit(
+        RouterDiagnosticLevel.warning,
+        RouterDiagnosticCodes.nodeFallbackUnavailable,
+        'fallback "$fallbackId" of node "${source.node.id}" cannot take the '
+        'packet: $reason; the node failure is reported instead',
+        session: delivery.session,
+        packet: packet,
+        nodeId: source.node.id,
+        port: source.port.name,
+      );
+      return false;
+    }
+
+    final runtime = _nodes[fallbackId];
+    if (runtime == null) {
+      return unavailable('it is not a node of the graph');
+    }
+    if (delivery.fallbackTrail.contains(fallbackId)) {
+      return unavailable('it already received this packet (fallback loop)');
+    }
+    if (packet.ttl <= 0) {
+      _counters.droppedTtl++;
+      return unavailable('its ttl reached 0');
+    }
+    final internalKind =
+        packet is EventPacket && _internalEventKinds.contains(packet.kind)
+        ? packet.kind
+        : null;
+    if (internalKind != null &&
+        !runtime.node.supportedEvents.contains(internalKind)) {
+      // Internal router events reach only nodes that declare them, and
+      // a fallback is not an exception (SPEC 5).
+      return unavailable(
+        'it does not declare the internal kind "$internalKind"',
+      );
+    }
+    _InputChannel? target;
+    for (final port in runtime.node.inputs) {
+      if (port.type.wireName != packet.type) continue;
+      final channel = runtime.inputs[port.name];
+      if (channel != null) {
+        target = channel;
+        break;
+      }
+    }
+    if (target == null) {
+      return unavailable('it has no "${packet.type}" input');
+    }
+    final forwarded = _decrementTtl(packet);
+    final handedOver = _offerToChannel(
+      target,
+      _Delivery(
+        delivery.session,
+        forwarded,
+        fallbackTrail: <String>{
+          ...delivery.fallbackTrail,
+          source.node.id,
+          fallbackId,
+        },
+      ),
+    );
+    if (!handedOver) {
+      // `_offerToChannel` diagnosed the overflow; the packet
+      // is still lost, so the failure must reach the session.
+      return false;
+    }
+    _counters.nodeFallbacks++;
+    _emit(
+      RouterDiagnosticLevel.warning,
+      RouterDiagnosticCodes.nodeFallback,
+      'packet handed from "${source.node.id}" to its fallback '
+      '"$fallbackId.${target.port.name}" after ${failure.code}',
+      session: delivery.session,
+      packet: packet,
+      nodeId: source.node.id,
+      port: source.port.name,
+    );
+    return true;
+  }
+
+  /// Publishes the `session.error` of an unrecovered node failure (SPEC 5, 13).
+  ///
+  /// A required node's failure is fatal, an optional node's is not, and
+  /// in both cases the router and the other nodes keep
+  /// working: the failure never propagates out of the pump. Restarting
+  /// the node by policy is not possible yet — node factories
+  /// arrive with the real nodes — so the event is the actionable report.
+  ///
+  /// The payload carries identifiers only (code, compact text, failing node
+  /// and its kind, attempt count, correlation of the packet), never
+  /// an exception message or a payload (SPEC 13).
+  void _publishNodeError(
+    _InputChannel channel,
+    _Delivery delivery,
+    _NodeFailure failure,
+  ) {
+    final session = delivery.session;
+    if (!session.isOpen) return;
+    final packet = delivery.packet;
+    final node = channel.node;
+    final reported = publishEvent(
+      EventPacket(
+        sid: session.sid,
+        ttl: _config.defaultTtl,
+        epoch: session.epoch,
+        seq: 0,
+        ts: _clock(),
+        src: routerSourceId,
+        kind: EventKinds.sessionError,
+        turnId: packet.turnId,
+        responseId: packet.responseId,
+        correlationId: packet.eventId,
+        payload: <String, Object?>{
+          'code': failure.code,
+          'text': failure.text,
+          'fatal': node.execution.required,
+          'node_id': node.id,
+          'node_kind': _graph.descriptorOf(node.id)?.kind ?? node.kind,
+          'port': channel.port.name,
+          'attempts': failure.attempts,
+          'epoch': packet.epoch,
+          'seq': packet.seq,
+        },
+      ),
+    );
+    if (!reported) {
+      // Nothing accepted the report: the failure is
+      // lost to the nodes and must be recorded as lost, never
+      // presented as reported (SPEC 13).
+      _emit(
+        RouterDiagnosticLevel.error,
+        RouterDiagnosticCodes.sessionErrorUndelivered,
+        'node "${node.id}" failure could not be reported: '
+        'session.error was not accepted by any input',
+        session: session,
+        packet: packet,
+        nodeId: node.id,
+        port: channel.port.name,
+      );
+      return;
+    }
+    _emit(
+      RouterDiagnosticLevel.error,
+      RouterDiagnosticCodes.sessionErrorPublished,
+      'node "${node.id}" failure reported to the session as session.error '
+      '(cause ${failure.code}, required ${node.execution.required})',
+      session: session,
+      packet: packet,
+      nodeId: node.id,
       port: channel.port.name,
     );
   }

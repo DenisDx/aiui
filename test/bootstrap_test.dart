@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:aiui/app/bootstrap.dart';
+import 'package:aiui/settings/app_config_runtime.dart';
+import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/storage/memory_store_factory.dart';
 import 'package:aiui/storage/task_store_factory.dart';
 import 'package:aiui/tools/builtin_tools.dart';
 import 'package:aiui/tools/http_client.dart';
 import 'package:aiui/tools/mcp/mcp.dart';
+import 'package:aiui/tools/secrets.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_core/io.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
@@ -553,6 +556,7 @@ void main() {
     'bootstrap assembles the generated plugin build and freezes the registry',
     () async {
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         taskStore: InMemoryTaskStore(),
         memoryStore: InMemoryMemoryStore(),
@@ -569,6 +573,7 @@ void main() {
 
   test('the Router service is registered and resolving it without wiring fails clearly', () async {
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       taskStore: InMemoryTaskStore(),
       memoryStore: InMemoryMemoryStore(),
@@ -599,6 +604,7 @@ void main() {
       nodeProvider: (id) => throw UnimplementedError(),
     );
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       router: router,
       taskStore: InMemoryTaskStore(),
@@ -615,6 +621,7 @@ void main() {
     final tasks = InMemoryTaskStore();
     final memory = InMemoryMemoryStore();
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       taskStore: tasks,
       memoryStore: memory,
@@ -649,6 +656,7 @@ void main() {
       final tools = ToolRegistryImpl(catalog: registry);
       final tasks = InMemoryTaskStore();
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         toolRegistry: tools,
         taskStore: tasks,
@@ -675,6 +683,7 @@ void main() {
     () async {
       var factoryCalls = 0;
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         taskStore: InMemoryTaskStore(),
         memoryStore: InMemoryMemoryStore(),
@@ -698,6 +707,7 @@ void main() {
 
   test('built-in tools honour the injected enable state (TOOL-01)', () async {
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       taskStore: InMemoryTaskStore(),
       memoryStore: InMemoryMemoryStore(),
@@ -721,6 +731,7 @@ void main() {
 
     await expectLater(
       bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         taskStore: store,
         memoryStore: InMemoryMemoryStore(),
@@ -741,6 +752,7 @@ void main() {
 
     await expectLater(
       bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         taskStore: store,
         memoryStore: InMemoryMemoryStore(),
@@ -756,6 +768,7 @@ void main() {
     final store = _ProbeTaskStore();
     final plugin = _TaskStoreOverridePlugin(store);
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       memoryStore: InMemoryMemoryStore(),
       plugins: <AiuiPlugin>[plugin],
@@ -772,6 +785,7 @@ void main() {
   test('dispose awaits a delayed save through flush', () async {
     final store = _ProbeTaskStore(saveDelay: const Duration(milliseconds: 40));
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       taskStore: store,
       memoryStore: InMemoryMemoryStore(),
@@ -790,6 +804,7 @@ void main() {
     final store = _ProbeTaskStore(flushHangs: true);
     final plugin = _DisposeProbePlugin();
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       taskStore: store,
       memoryStore: InMemoryMemoryStore(),
@@ -815,6 +830,7 @@ void main() {
       final buffered = _BufferedTaskStore(FileTaskStore(directory));
       final plugin = _DisposeWritingPlugin();
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         taskStore: buffered,
         memoryStore: InMemoryMemoryStore(),
@@ -833,6 +849,7 @@ void main() {
 
   test('Web-mode registration excludes Brave tools and keeps memory', () async {
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       taskStore: InMemoryTaskStore(),
       memoryStore: InMemoryMemoryStore(),
@@ -854,6 +871,7 @@ void main() {
 
   test('native-mode registration includes all four built-ins', () async {
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       taskStore: InMemoryTaskStore(),
       memoryStore: InMemoryMemoryStore(),
@@ -876,6 +894,7 @@ void main() {
     () async {
       final overridden = InMemoryMemoryStore();
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         taskStore: InMemoryTaskStore(),
         memoryStore: InMemoryMemoryStore(),
@@ -910,6 +929,7 @@ void main() {
       nodeProvider: (id) => throw UnimplementedError(id),
     );
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       router: router,
       taskStore: InMemoryTaskStore(),
@@ -964,6 +984,7 @@ void main() {
       final session = router.openSession('s1');
 
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         router: router,
         taskStore: InMemoryTaskStore(),
@@ -1006,6 +1027,63 @@ void main() {
   );
 
   test(
+    'the central MCP redaction set includes the DashScope key (R6C-05)',
+    () async {
+      const dashscopeKey = 'dashscope-secret-not-a-real-key';
+      final probe = _SessionErrorProbeNode();
+      final graph = Graph(
+        nodes: <GraphNodeSpec>[const GraphNodeSpec(id: 'ui', kind: 'probe')],
+        connections: const <GraphConnection>[],
+        kinds: <String, NodeKindDescriptor>{
+          'probe': NodeKindDescriptor(
+            kind: 'probe',
+            inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
+            supportedEvents: <String>{EventKinds.sessionError},
+          ),
+        },
+        subscriptions: const <String, Map<String, List<GraphPortRef>>>{
+          'ui': <String, List<GraphPortRef>>{'event_in': <GraphPortRef>[]},
+        },
+      );
+      final router = Router(graph: graph, nodeProvider: (id) => probe);
+      router.openSession('s1');
+
+      final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
+        locale: 'en',
+        router: router,
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        braveToolsEnabled: false,
+        secrets: MapSecretsProvider(<String, String>{
+          SecretNames.dashscopeApiKey: dashscopeKey,
+        }),
+        mcpServers: <McpServerConfig>[
+          McpServerConfig(
+            id: 'reflecting',
+            host: '127.0.0.1',
+            port: 1,
+            path: '/mcp',
+            approval: McpApprovalState.approved,
+          ),
+        ],
+        mcpClientFactory: (_) =>
+            throw McpProtocolException('reflected $dashscopeKey'),
+      );
+      addTearDown(runtime.dispose);
+
+      await router.flush();
+
+      expect(probe.errors, hasLength(1));
+      final message = probe.errors.single.payload!['message']! as String;
+      expect(message, isNot(contains(dashscopeKey)));
+      expect(message, contains('[redacted]'));
+
+      router.closeSession('s1');
+    },
+  );
+
+  test(
     'a wrapping Router replacement is the final one and is composed',
     () async {
       final base = Router(
@@ -1019,6 +1097,7 @@ void main() {
       );
       late final _WrappingRouter replacement;
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         router: base,
         taskStore: InMemoryTaskStore(),
@@ -1059,6 +1138,7 @@ void main() {
       );
       late final _FullComposableRouter replacement;
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         router: base,
         taskStore: InMemoryTaskStore(),
@@ -1093,6 +1173,7 @@ void main() {
 
       await expectLater(
         bootstrapAiui(
+          appConfigOptions: const AppConfigBootstrapOptions.memory(),
           locale: 'en',
           router: base,
           taskStore: InMemoryTaskStore(),
@@ -1124,6 +1205,7 @@ void main() {
       nodeProvider: (id) => throw UnimplementedError(id),
     );
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       router: base,
       taskStore: InMemoryTaskStore(),
@@ -1154,6 +1236,7 @@ void main() {
         nodeProvider: (id) => throw UnimplementedError(id),
       );
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         router: base,
         taskStore: InMemoryTaskStore(),
@@ -1186,6 +1269,7 @@ void main() {
       nodeProvider: (id) => throw UnimplementedError(id),
     );
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       router: base,
       taskStore: InMemoryTaskStore(),
@@ -1251,6 +1335,7 @@ void main() {
     );
     final router = _ThrowingDrainRouter(base);
     final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       router: router,
       taskStore: InMemoryTaskStore(),
@@ -1276,6 +1361,7 @@ void main() {
     'dispose is idempotent and disposes application services once',
     () async {
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         taskStore: InMemoryTaskStore(),
         memoryStore: InMemoryMemoryStore(),
@@ -1288,6 +1374,26 @@ void main() {
       await first;
       await runtime.dispose();
       expect(runtime.registry.isFrozen, isTrue);
+    },
+  );
+  test(
+    'bootstrap registers the qwenaudio node factory when configured',
+    () async {
+      final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
+        locale: 'en',
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        braveToolsEnabled: false,
+        qwenConfig: QwenConfig(workspaceId: 'ws-1'),
+      );
+      addTearDown(runtime.dispose);
+
+      final factory = runtime.registry.nodeFactory('qwenaudio');
+      expect(factory, isNotNull);
+      final node = factory!('qwen');
+      expect(node.kind, 'qwenaudio');
+      expect(node.id, 'qwen');
     },
   );
 }

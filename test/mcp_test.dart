@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:aiui/app/bootstrap.dart';
+import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/tools/http_client.dart';
 import 'package:aiui/tools/http_client_io.dart';
 import 'package:aiui/tools/mcp/mcp.dart';
@@ -2268,6 +2269,7 @@ void main() {
       ];
 
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         taskStore: InMemoryTaskStore(),
         memoryStore: InMemoryMemoryStore(),
@@ -2294,6 +2296,7 @@ void main() {
         final sink = _CollectingSink();
 
         final runtime = await bootstrapAiui(
+          appConfigOptions: const AppConfigBootstrapOptions.memory(),
           locale: 'en',
           taskStore: InMemoryTaskStore(),
           memoryStore: InMemoryMemoryStore(),
@@ -2340,6 +2343,7 @@ void main() {
       final sink = _CollectingSink();
 
       final runtime = await bootstrapAiui(
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
         taskStore: InMemoryTaskStore(),
         memoryStore: InMemoryMemoryStore(),
@@ -2372,6 +2376,7 @@ void main() {
         final sink = _CollectingSink();
 
         final runtime = await bootstrapAiui(
+          appConfigOptions: const AppConfigBootstrapOptions.memory(),
           locale: 'en',
           taskStore: InMemoryTaskStore(),
           memoryStore: InMemoryMemoryStore(),

@@ -5,7 +5,20 @@ library;
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 
+import '../audio/platform_audio_backend.dart';
+import '../audio/platform_audio_backend_factory.dart';
 import '../generated/plugins.g.dart';
+import '../nodes/qwen/qwen_adapter.dart';
+import '../nodes/qwen/qwen_config.dart';
+import '../nodes/qwen/qwen_initial_context.dart';
+import '../nodes/qwen/qwen_ws_transport.dart';
+import '../nodes/qwenaudio_node.dart';
+import '../presentation/chat_backend.dart';
+import '../presentation/settings_page.dart';
+import '../settings/app_config_runtime.dart';
+import '../settings/app_config_schema.dart';
+import '../settings/app_config_tools.dart';
+import '../settings/settings_file_picker.dart';
 import '../storage/memory_store_factory.dart';
 import '../storage/task_store_factory.dart';
 import '../tools/builtin_tools.dart';
@@ -31,6 +44,9 @@ final class AiuiRuntime {
     required this.memoryStore,
     required this.mcpProvider,
     required this.toolRuntime,
+    required this.appConfig,
+    required this.configFilePicker,
+    this.chatFilePicker,
     this.router,
     this.storageTimeout = const Duration(seconds: 10),
     this.shutdownDrainTimeout = const Duration(seconds: 2),
@@ -67,6 +83,19 @@ final class AiuiRuntime {
   /// running tasks interrupted and cancels every timer before plugins and the
   /// stores are torn down, so a late result cannot write after the flush.
   final ToolRuntime toolRuntime;
+
+  /// The single main `AppConfig` runtime (SPEC §10).
+  ///
+  /// It holds the only persistent settings document. The main configuration is
+  /// the base and plugin defaults are the update layer; plugin settings live at
+  /// `plugins.<id>.settings`, never in a second store.
+  final AppConfigRuntime appConfig;
+
+  /// The platform configuration open/save dialog.
+  final AppConfigFilePicker configFilePicker;
+
+  /// The platform chat attachment dialog, or `null` when unavailable.
+  final ChatFilePicker? chatFilePicker;
 
   /// Deadline for task/memory-store initialization and shutdown flush.
   final Duration storageTimeout;
@@ -161,6 +190,11 @@ final class AiuiRuntime {
       errors.add(_DisposalFailure(error, stackTrace));
     }
     try {
+      await appConfig.dispose();
+    } catch (error, stackTrace) {
+      errors.add(_DisposalFailure(error, stackTrace));
+    }
+    try {
       registry.dispose();
     } catch (error, stackTrace) {
       errors.add(_DisposalFailure(error, stackTrace));
@@ -224,8 +258,13 @@ final class _DisposalFailure {
 /// and [ContextMode.continuousSession].
 ///
 /// [MemoryStore] is registered the same way (SPEC 11.7) and is initialized
-/// before plugins start. The built-in tools are registered as core standard
-/// tools before freeze, so plugins may replace any of them. Per the approved
+/// before plugins start. A [PlatformAudioBackend] is registered as a LAZY
+/// standard service for the `local_sound` composition seam (step 7b-2): Web
+/// resolves the browser backend, other targets an explicit unavailable stub,
+/// and [platformAudioBackend] wins when injected. Nothing resolves it at
+/// startup, so the shell does not open a microphone. The built-in tools are
+/// registered as core standard tools before freeze, so plugins may replace any
+/// of them. Per the approved
 /// platform policy (SPEC_.md), the Brave `web_search`/`web_fetch` built-ins are
 /// registered on native platforms only; on Web they are absent (no settings, no
 /// call-time error) and search/fetch are provided by the same-origin MCP preset
@@ -244,6 +283,7 @@ Future<AiuiRuntime> bootstrapAiui({
   ToolRegistry? toolRegistry,
   TaskStore? taskStore,
   MemoryStore? memoryStore,
+  PlatformAudioBackend? platformAudioBackend,
   ToolRuntime? toolRuntime,
   ToolEnabledState? toolEnabled,
   CodexProvider? codexProvider,
@@ -252,12 +292,21 @@ Future<AiuiRuntime> bootstrapAiui({
   HttpClientPort? httpClient,
   HttpClientPort Function()? httpClientFactory,
   SecretsProvider? secrets,
+  AppConfigRuntime? appConfig,
+  AppConfigBootstrapOptions? appConfigOptions,
+  AppConfigFilePicker? configFilePicker,
+  ChatFilePicker? chatFilePicker,
   BuiltinToolsConfig? builtinToolsConfig,
   bool? braveToolsEnabled,
   McpConfigProvider? mcpConfig,
   List<McpServerConfig>? mcpServers,
   Uri? webMcpOrigin,
   McpClient Function(McpServerConfig config)? mcpClientFactory,
+  QwenConfig? qwenConfig,
+  QwenSessionContextProvider? qwenContextProvider,
+  QwenRealtimeAdapter? qwenAdapter,
+  QwenWsTransportFactory? qwenTransportFactory,
+  bool? qwenUseWebProxy,
   RouterDiagnosticSink? diagnostics,
   List<AiuiPlugin> plugins = const <AiuiPlugin>[],
   Duration storageTimeout = const Duration(seconds: 10),
@@ -294,12 +343,128 @@ Future<AiuiRuntime> bootstrapAiui({
   );
   final registry = AiuiRegistryImpl(errorReporter: errorReporter.call);
   registryRef = registry;
+  // Register the build-time plugins BEFORE the main configuration is opened.
+  // Their settings contributions (descriptor fragments, defaults and
+  // migrations) and registered tool names decide the descriptor and mount
+  // layers the document is loaded against (SPEC §10.1, §11.9, R8A-01).
+  final host = AiuiPluginHost(registry);
+  for (final plugin in plugins) {
+    registry.addPlugin(plugin);
+  }
+  registerGeneratedPlugins(registry);
+  host.registerAll();
+  final pluginContributions = <AppConfigPluginContribution>[];
+  for (final registration in registry.settingsBranchRegistrations) {
+    final branch = registration.branch;
+    if (branch is! SettingsContribution) continue;
+    pluginContributions.add(
+      AppConfigPluginContribution(
+        pluginId: registration.pluginId,
+        path: branch.path,
+        fragments: <AppConfigPluginFragment>[
+          for (final fragment in branch.fragments)
+            AppConfigPluginFragment(
+              source: fragment.source,
+              mount: fragment.mount,
+            ),
+        ],
+        defaults: branch.defaults,
+        migrations: <AppConfigPluginMigration>[
+          for (final migration in branch.migrations)
+            AppConfigPluginMigration(
+              fromVersion: migration.fromVersion,
+              step: migration.step,
+            ),
+        ],
+      ),
+    );
+  }
   // The platform HTTP client is created LAZILY on first use. A memory-only
   // build (Web, or an explicit `braveToolsEnabled: false`) and an MCP-less
   // native build therefore never touch the platform backend (N4B-03); the
   // Brave tools and the MCP client share it when they actually send. On a
   // platform without a backend the failure is deferred to send time.
-  final resolvedSecrets = secrets ?? const EmptySecretsProvider();
+  final baseSecrets = secrets ?? createPlatformSecretsProvider();
+  // Open the ONE main AppConfig before services are frozen (SPEC §10). The
+  // platform default is an explicit IndexedDB/native-file choice; a host may
+  // inject a runtime or in-memory options instead. A failed initial load is
+  // reported on the runtime and does not stop the application: defaults stay
+  // active and an invalid stored document is never overwritten.
+  final settingsOptions =
+      (appConfigOptions ?? const AppConfigBootstrapOptions.platform())
+          .withPlugins(
+            contributions: pluginContributions,
+            registeredToolNames: <String>[
+              for (final registration in registry.resolvedTools)
+                registration.spec.name,
+            ],
+          );
+  final resolvedConfigFilePicker =
+      configFilePicker ?? createPlatformAppConfigFilePicker();
+  final resolvedChatFilePicker =
+      chatFilePicker ?? createPlatformChatFilePicker();
+  AppConfigRuntime resolvedAppConfig;
+  if (appConfig != null) {
+    resolvedAppConfig = appConfig;
+  } else {
+    try {
+      resolvedAppConfig = await AppConfigRuntime.open(settingsOptions);
+    } on Object catch (error) {
+      resolvedAppConfig = AppConfigRuntime.unavailable(
+        options: settingsOptions,
+        documentId: appConfigDocumentId,
+        descriptorSource: AppConfigSchema.descriptorSource(
+          includeBraveTools: settingsOptions.braveToolsIncluded,
+          pluginIds: <String>[
+            for (final contribution in settingsOptions.pluginContributions)
+              contribution.pluginId,
+          ],
+          toolNames: settingsOptions.toolNames,
+        ),
+        storageLabel: 'unavailable',
+        failureCode: 'settings_bootstrap_error',
+        failureMessage:
+            'The main configuration could not be opened '
+            '(${error.runtimeType}).',
+      );
+    }
+  }
+  final settingsValues = resolvedAppConfig.values;
+  // `credential_ref` names in AppConfig map the canonical built-in secret names
+  // to the configured references; the values still come from the platform
+  // source and are never written into the document.
+  final resolvedSecrets = CredentialRefSecretsProvider(
+    baseSecrets,
+    settingsValues.credentialRefs,
+  );
+  registry.registerStandardService<AppConfigRuntime>(() => resolvedAppConfig);
+  registry.registerSettings(resolvedAppConfig.branch);
+  // The `settings.page` slot (SPEC §11.8/§11.9): the core default renders the
+  // generated tree editor, and a plugin override may wrap it. The runtime is
+  // passed by the shell so the slot builder does not capture a stale future.
+  registry.registerStandardSlot(SlotNames.settingsPage, (context, base) {
+    final runtime = context.arguments['appConfig'];
+    final picker = context.arguments['filePicker'];
+    return runtime is AppConfigRuntime
+        ? SettingsEditorView(
+            appConfig: runtime,
+            filePicker: picker is AppConfigFilePicker ? picker : null,
+          )
+        : base;
+  });
+  final effectiveToolEnabled =
+      toolEnabled ??
+      (resolvedAppConfig.available
+          ? toolEnabledStateFrom(settingsValues)
+          : null);
+  final effectiveBuiltinConfig =
+      builtinToolsConfig ?? builtinToolsConfigFrom(settingsValues);
+  final effectiveQwenConfig = qwenConfig ?? qwenConfigFrom(settingsValues);
+  final effectiveMcpConfig =
+      mcpConfig ??
+      (resolvedAppConfig.available
+          ? AppConfigMcpConfigProvider(() => resolvedAppConfig.values)
+          : null);
   final braveEnabled = braveToolsEnabled ?? braveBuiltinsEnabled;
   final resolvedHttpClient =
       httpClient ??
@@ -354,10 +519,13 @@ Future<AiuiRuntime> bootstrapAiui({
     secrets: resolvedSecrets,
     clientFactory: mcpClientFactory,
     onError: reportMcpFailure,
-    // Redact the other configured application secret as well: any server text
-    // could reflect it, and MCP failure messages must be secret-free (R4C-02).
+    // Redact the other configured application secrets as well: any server
+    // text could reflect them, and MCP failure messages must be secret-free
+    // (R4C-02, R6C-05). The DashScope key is read through the same
+    // [SecretsProvider] the Qwen adapter uses at connect time.
     additionalRedactedSecrets: <String>[
       ?resolvedSecrets.lookup(SecretNames.braveApiKey),
+      ?resolvedSecrets.lookup(SecretNames.dashscopeApiKey),
     ],
   );
   registry.registerStandardService<ToolRegistry>(
@@ -365,7 +533,7 @@ Future<AiuiRuntime> bootstrapAiui({
         toolRegistry ??
         ToolRegistryImpl(
           catalog: registry,
-          enabled: toolEnabled,
+          enabled: effectiveToolEnabled,
           providers: <ToolProvider>[mcpProvider],
         ),
   );
@@ -374,6 +542,11 @@ Future<AiuiRuntime> bootstrapAiui({
   );
   registry.registerStandardService<MemoryStore>(
     () => memoryStore ?? createPlatformMemoryStore(),
+  );
+  // Lazy composition seam for `local_sound`: the shell never resolves it, so a
+  // Web AudioContext/microphone is not created during bootstrap.
+  registry.registerStandardService<PlatformAudioBackend>(
+    () => createPlatformAudioBackend(override: platformAudioBackend),
   );
   registry.registerStandardService<ToolRuntime>(
     () =>
@@ -407,21 +580,38 @@ Future<AiuiRuntime> bootstrapAiui({
     }
     return instance;
   });
-  for (final plugin in plugins) {
-    registry.addPlugin(plugin);
-  }
-  registerGeneratedPlugins(registry);
   registerBuiltinTools(
     registry,
     httpClient: resolvedHttpClient,
     secrets: resolvedSecrets,
     memoryStore: () => registry.services.get<MemoryStore>(),
-    config: builtinToolsConfig,
+    config: effectiveBuiltinConfig,
     webToolsEnabled: braveEnabled,
   );
+  if (effectiveQwenConfig != null) {
+    // The Web build presets the same-origin auth proxy (SPEC_.md); a caller
+    // may still inject an explicit origin. Native builds have no Web origin.
+    final origin = effectiveQwenConfig.proxyOrigin ?? defaultWebOrigin;
+    final resolvedQwenConfig = origin == null
+        ? effectiveQwenConfig
+        : effectiveQwenConfig.copyWith(proxyOrigin: origin);
+    final provider =
+        qwenContextProvider ??
+        ((sid) => _loadQwenSessionContext(registry, router, sid));
+    registry.registerNode(
+      'qwenaudio',
+      (id) => QwenAudioNode(
+        id: id,
+        config: resolvedQwenConfig,
+        secrets: resolvedSecrets,
+        contextProvider: provider,
+        adapter: qwenAdapter,
+        transportFactory: qwenTransportFactory,
+        useWebProxy: qwenUseWebProxy,
+      ),
+    );
+  }
 
-  final host = AiuiPluginHost(registry);
-  host.registerAll();
   host.freeze();
 
   // Resolve the FINAL registry Router service immediately after freeze, so a
@@ -501,7 +691,7 @@ Future<AiuiRuntime> bootstrapAiui({
     var servers = const <McpServerConfig>[];
     try {
       servers = await _resolveMcpServers(
-        config: mcpConfig,
+        config: effectiveMcpConfig,
         servers: mcpServers,
         webOrigin: webMcpOrigin,
       );
@@ -574,9 +764,85 @@ Future<AiuiRuntime> bootstrapAiui({
     memoryStore: resolvedMemoryStore,
     mcpProvider: mcpProvider,
     toolRuntime: resolvedToolRuntime,
+    appConfig: resolvedAppConfig,
+    configFilePicker: resolvedConfigFilePicker,
+    chatFilePicker: resolvedChatFilePicker,
     storageTimeout: storageTimeout,
     shutdownDrainTimeout: shutdownDrainTimeout,
   );
+}
+
+/// Loads the context of [sid] for the Qwen node.
+///
+/// The final registry Router is resolved at call time so a plugin replacement
+/// is honoured. The mapping is deliberately done here, at the application
+/// boundary: the node receives a neutral snapshot and never imports the core
+/// session type.
+Future<QwenInitialContextSnapshot> _loadQwenSessionContext(
+  AiuiRegistryImpl registry,
+  Router? fallback,
+  String sid,
+) async {
+  Router? target = fallback;
+  if (registry.isFrozen) {
+    try {
+      target = registry.services.get<Router>();
+    } on StateError {
+      target = fallback;
+    }
+  }
+  final session = target?.session(sid);
+  if (session == null) {
+    return const QwenInitialContextSnapshot(
+      contextError: 'session_unavailable',
+    );
+  }
+  final context = await session.contextReady;
+  final contextError = session.initialContextError;
+  if (contextError != null) {
+    return QwenInitialContextSnapshot(
+      contextError: contextError.runtimeType.toString(),
+    );
+  }
+  final entries = session.contextEntries;
+  final codexInstructions = context?.selectedCodex?.systemInstructions;
+  final systemInstructions =
+      codexInstructions != null && codexInstructions.trim().isNotEmpty
+      ? codexInstructions
+      : (context?.systemInstructions != null &&
+                context!.systemInstructions.trim().isNotEmpty
+            ? context.systemInstructions
+            : context?.system);
+  return QwenInitialContextSnapshot(
+    systemInstructions: systemInstructions,
+    tools: context?.tools ?? const <ToolSpec>[],
+    memoryNotes: <String>[
+      for (final item in context?.memory ?? const <Object?>[])
+        ?_memoryNote(item),
+    ],
+    notifications: context?.notifications ?? const <ContextTaskNotification>[],
+    sessionLog: <QwenSessionLogEntry>[
+      for (final entry in entries)
+        QwenSessionLogEntry(
+          kind: entry.kind,
+          taskId: entry.taskId,
+          callId: entry.callId,
+          tool: entry.tool,
+          data: entry.data,
+          isError: entry.isError,
+          stale: entry.stale,
+        ),
+    ],
+  );
+}
+
+String? _memoryNote(Object? value) {
+  if (value is MemoryRecord) return value.text;
+  if (value is Map) {
+    final text = value['text'];
+    if (text is String) return text;
+  }
+  return value?.toString();
 }
 
 Future<List<McpServerConfig>> _resolveMcpServers({

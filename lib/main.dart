@@ -7,12 +7,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'app/bootstrap.dart';
+import 'presentation/aiui_shell.dart';
 
 /// Entry point of the aiui client.
 ///
-/// Stage 1 skeleton (SPEC 15): the build-time plugin assembly runs at startup
-/// and the shell exists so the assembly and the aiset-flutter path
-/// dependencies can be verified; feature screens arrive with later steps.
+/// Stage 1: the build-time plugin assembly runs at startup and the shell shows
+/// the prepared-state chat demo (SPEC §13, §15 step 6b). Real node graph wiring
+/// to the model and sound nodes arrives with steps 6c–7.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final runtime = await bootstrapAiui();
@@ -46,21 +47,7 @@ class _AiuiAppState extends State<AiuiApp> {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF365FDB)),
       ),
-      home: const AiuiPlaceholderPage(),
-    );
-  }
-}
-
-/// Placeholder home screen until the presentation layer is implemented.
-class AiuiPlaceholderPage extends StatelessWidget {
-  /// Creates the placeholder screen.
-  const AiuiPlaceholderPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('aiui')),
-      body: const Center(child: Text('aiui')),
+      home: AiuiShell(runtime: widget.runtime),
     );
   }
 }

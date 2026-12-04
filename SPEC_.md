@@ -58,12 +58,17 @@ Approval: user decisions 2026-12-04 — transport option «Same-origin WS proxy 
 chosen; region «selectable, default Singapore»; key-handling design proposed by the user
 (client-held key passed to a transparent proxy, not stored server-side) and confirmed by
 the coordinator with the security caveats below.
-State: confirmed requirement (not yet implemented)
+State: partially implemented (2026-12-04: Live-dialect adapter + qwenaudio node + native
+Bearer WSS + Web same-origin proxy CLIENT transport, region default Singapore, local
+cancel — step6c-qwenaudio; the reference WS proxy for dev/acceptance and the Realtime
+fallback dialect remain follow-ups)
 Change:
 - Model/protocol (§20.1 resolved by research 2026-12-04): service `qwen-audio-3.1-live` at
   `/api-ws/v1/live` on workspace domains `{WorkspaceId}.{region}.maas.aliyuncs.com`;
-  frontend `session.model` = `qwen-audio-4.0-realtime-preview` (default) or
-  `qwen-audio-3.1-realtime-flash`; `turn_detection: duplex`, `delegation: client`.
+  frontend `session.model` = `qwen-audio-4.0-realtime-preview` (default and the ONLY
+  frontend model verified for Stage 1; `qwen-audio-3.1-realtime-flash` is rejected as
+  unverified until validated live — coordinator decision 2026-12-04, H6C-01);
+  `turn_detection: duplex`, `delegation: client`.
   The adapter is protocol-agnostic and also supports the `qwen-audio-3.1-realtime-*`
   dialect at `/api-ws/v1/realtime` (OpenAI-shaped events) as a fallback.
 - Native targets: direct WSS with the `Authorization: Bearer` handshake header.
@@ -85,3 +90,69 @@ Change:
   are derived by documented heuristics.
 Reference: qwen-protocol-research 2026-12-04 (official Alibaba Model Studio docs; full
 report in session ses_dbfaeb778ffecn4yxgnhzCZGfZ); implementation: step 6c.
+
+## aiui services v1: server-hosted Web client, first-run wizard, server-executed graph with client tool relay
+
+Affected: SPEC.md §1.2–1.3 (scope), §18 S9/S10, A.6/A.8, §19 (`execution.mode`
+reservation — Stage 1 was «standalone only»)
+Approval: user instruction 2026-12-04 (message defining the server-hosted Web mode,
+wizard, relay, MCP token provisioning, proxy and balance screen)
+State: confirmed requirement (not yet implemented)
+Change:
+- The server serves the Flutter Web app; the app source is added to the server's source
+  tree as a separate git.
+- First-run wizard: when the app runs in a browser and finds no local configuration store,
+  it switches to a setup wizard with multilingual explanatory text (localization resources)
+  that explains the system and offers to configure it or accept the defaults («OK»).
+  On OK a default configuration is created, preconfigured to work through the server the
+  app was loaded from: the GRAPH runs on the SERVER (microphone audio is sent straight to
+  the server, which returns the audio stream); TOOL calls are relayed to the CLIENT (the
+  client holds a connection to the server and executes server-issued tool calls); search
+  tools are served by the server's MCP (the token is obtained from the server during
+  setup, and other tools also arrive through that MCP).
+- This introduces the connected (`aiui_client`/hybrid) mode into the first
+  aiui + aiui-services version for the server-hosted Web build, extending the §19
+  reservation accordingly (the standalone native mode remains for local operation).
+Reference: `aiui_services_request.md` (requests/contracts channel) + server repo
+`/workspace/aiui_services/` (separate development); client wizard/relay to be scheduled in
+the aiui plan.
+
+## Server proxy for model and Brave calls + key-disclosure contract
+
+Affected: SPEC.md §7.5 (web_search/web_fetch), §9.3 (qwenaudio/model calls), new section
+Approval: user instruction 2026-12-04 (server proxy endpoint; client passes target +
+token; explicit key-disclosure obligation)
+State: confirmed requirement (not yet implemented)
+Change:
+- The server exposes a proxy endpoint. When the app is loaded from the server (CORS
+  allowed), a request carrying the model request and the token is proxied to DashScope
+  (the target DashScope endpoint is also supplied by the client). The same endpoint can
+  proxy Brave search/fetch requests. The proxy call contract (wire format, auth, target
+  selection, error mapping) must be specified and agreed.
+- Disclosure obligation (stated in the server specification AND in aiui for the user):
+  using this proxy requires the client to hand over the DashScope and Brave keys, and the
+  server proxy will see them. The proxy does NOT store them, but clients must trust the
+  operator.
+- In later versions the server will itself provide MCP websearch/fetch and a server-side
+  graph with model calls, removing the need for this proxy; in the FIRST aiui + aiui
+  services version the Web client uses exactly this proxy, with the stated consequences.
+Reference: `aiui_services_request.md` §3.3 (proxy contract draft); server repo
+`/workspace/aiui_services/`.
+
+## Balance screen and spending package
+
+Affected: SPEC.md §18 (new scenario), new section (user accounts/billing surfaced to the
+client)
+Approval: user instruction 2026-12-04 (balance screen gated on server connection; package
+exposes balance + per-tool/model spending; mobile top-up via Google/Apple)
+State: confirmed requirement (not yet implemented)
+Change:
+- A balance screen is available ONLY when the client is connected to an aiui-compatible
+  server.
+- A package (provided by the server in a future version) exposes: the current balance in
+  conventional dollars, and the breakdown of spending by tools and models.
+- The screen exists in both the mobile and the Web build. Both provide a top-up button;
+  on mobile platforms it opens platform billing (Google Play / Apple App Store) in strict
+  compliance with the referenced billing policy «§3.3.1» (source document to be supplied).
+Reference: `aiui_services_request.md` §2.7/§3.5 (balance package contract); billing policy
+«§3.3.1» source to be supplied by the server team; implementation to be scheduled.

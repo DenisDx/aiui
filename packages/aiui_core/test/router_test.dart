@@ -66,6 +66,49 @@ final class _FakeNode implements Node {
   }
 }
 
+/// Fake node that declares the standard output seam ([HostedNode]).
+final class _HostedNode implements Node, HostedNode {
+  _HostedNode({required this.id, required List<PortSpec> outputs})
+    : kind = 'kind_$id',
+      outputs = List<PortSpec>.unmodifiable(outputs);
+
+  @override
+  final String id;
+
+  @override
+  final String kind;
+
+  @override
+  final List<PortSpec> outputs;
+
+  @override
+  List<PortSpec> get inputs => const <PortSpec>[];
+
+  @override
+  Set<String> get supportedEvents => const <String>{};
+
+  @override
+  SettingsRef get settings => SettingsRef('nodes.$id');
+
+  @override
+  NodeCapabilities get capabilities => const NodeCapabilities();
+
+  @override
+  NodeExecution get execution => NodeExecution();
+
+  int bindCount = 0;
+  NodeHost? host;
+
+  @override
+  void bindHost(NodeHost host) {
+    bindCount++;
+    this.host = host;
+  }
+
+  @override
+  Future<void> onPacket(Packet packet, SessionHandle session) async {}
+}
+
 /// Context builder whose disposer always throws (R5-04).
 final class _ThrowingDisposeBuilder implements ContextBuilder {
   _ThrowingDisposeBuilder(this.sid);
@@ -154,10 +197,45 @@ final class _Harness {
   final _FakeClock clock;
 
   _FakeNode node(String id) => nodes.firstWhere((node) => node.id == id);
+
+  /// Packets delivered to [nodeId] whose kind is not [filter].
+  List<Packet> received(String nodeId, {String? filter}) =>
+      node(nodeId).received.where((packet) => packet.kind != filter).toList();
+
+  /// `session.error` packets delivered to [nodeId].
+  List<EventPacket> errorsFor(String nodeId) =>
+      node(nodeId).received
+          .whereType<EventPacket>()
+          .where((packet) => packet.kind == EventKinds.sessionError)
+          .toList();
+
+  /// Distinct `session.error` reports the router published.
+  ///
+  /// A router event reaches every event input, so the deliveries are
+  /// collapsed by their stamped sequence number: one entry per
+  /// publication.
+  List<EventPacket> publishedErrors() {
+    final bySeq = <int, EventPacket>{};
+    for (final entry in nodes) {
+      for (final packet in entry.received.whereType<EventPacket>()) {
+        if (packet.kind != EventKinds.sessionError) continue;
+        if (packet.src != routerSourceId) continue;
+        bySeq[packet.seq] = packet;
+      }
+    }
+    return bySeq.values.toList();
+  }
+
+  /// Payload of [packet]; fails when it carries none.
+  static Map<String, Object?> payload(Packet packet) {
+    final payload = (packet as EventPacket).payload;
+    expect(payload, isNotNull, reason: 'session.error must carry a payload');
+    return payload!;
+  }
 }
 
-Graph _buildGraph(List<_FakeNode> nodes, List<_Link> links) {
-  final byId = <String, _FakeNode>{for (final node in nodes) node.id: node};
+Graph _buildGraph(List<Node> nodes, List<_Link> links) {
+  final byId = <String, Node>{for (final node in nodes) node.id: node};
   final kinds = <String, NodeKindDescriptor>{
     for (final node in nodes)
       node.kind: NodeKindDescriptor(
@@ -281,10 +359,16 @@ AudioDescriptor _descriptor() => const AudioDescriptor(
 );
 
 /// Waits until [predicate] holds, yielding between checks.
-Future<void> _waitFor(bool Function() predicate) async {
+///
+/// [step] is the pause between checks: [Duration.zero] drains microtasks,
+/// a positive duration also lets real timers (a node timeout) elapse.
+Future<void> _waitFor(
+  bool Function() predicate, {
+  Duration step = Duration.zero,
+}) async {
   for (var attempt = 0; attempt < 200; attempt++) {
     if (predicate()) return;
-    await Future<void>.delayed(Duration.zero);
+    await Future<void>.delayed(step);
   }
   fail('condition was not met');
 }
@@ -425,6 +509,7 @@ void main() {
           _sink(
             'b',
             handler: (packet, session) async {
+              if (packet.kind == EventKinds.sessionError) return;
               calls++;
               if (calls == 1) throw StateError('fake failure');
             },
@@ -439,8 +524,10 @@ void main() {
       await harness.router.flush();
 
       expect(harness.router.metrics.nodeErrors, 1);
-      expect(harness.router.metrics.handled, 1);
-      expect(harness.node('b').received, hasLength(2));
+      expect(harness.router.metrics.handled, 2);
+      // The third delivery is the non-fatal `session.error` the
+      // router published for the failure (SPEC 5, 13).
+      expect(harness.node('b').received, hasLength(3));
       expect(
         harness.sink.diagnostics
             .where((item) => item.code == RouterDiagnosticCodes.nodeError)
@@ -1900,7 +1987,873 @@ void main() {
       },
     );
   });
+
+  group('node execution semantics (SPEC 6.1, 13)', () {
+    test('an optional node failure is a non-fatal session.error and other '
+        'deliveries continue', () async {
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink('b', handler: _throwing()),
+          _sink('c'),
+        ],
+        links: const [
+          _Link('a', 'event_out', 'b', 'event_in'),
+          _Link('a', 'event_out', 'c', 'event_in'),
+        ],
+      );
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 1, turnId: 't1', responseId: 'r1'));
+      await harness.router.flush();
+
+      final error = harness.publishedErrors().single;
+      final payload = _Harness.payload(error);
+      expect(error.src, routerSourceId);
+      expect(payload['fatal'], isFalse);
+      expect(payload['code'], RouterDiagnosticCodes.nodeError);
+      expect(payload['node_id'], 'b');
+      expect(payload['node_kind'], 'kind_b');
+      expect(payload['port'], 'event_in');
+      expect(payload['attempts'], 1);
+      // Only the failure type is exposed: exception text can carry user
+      // content or secrets (SPEC 13).
+      expect(payload['text'], contains('StateError'));
+      expect(payload['text'], isNot(contains('fake failure')));
+      // The report keeps the correlation of the packet that failed: the
+      // dialogue identifiers in the envelope, the cause in the
+      // payload (SPEC 5).
+      expect(error.turnId, 't1');
+      expect(error.responseId, 'r1');
+      expect(payload['seq'], 1);
+
+      // The router survives and every other branch keeps working.
+      expect(harness.router.metrics.nodeErrors, 1);
+      expect(harness.router.metrics.nodeOperationFailures, 1);
+      expect(harness.router.isIdle, isTrue);
+      expect(
+        harness
+            .received('b', filter: EventKinds.sessionError)
+            .map((packet) => packet.seq)
+            .toList(),
+        <int>[1],
+      );
+      expect(
+        harness
+            .received('c', filter: EventKinds.sessionError)
+            .map((packet) => packet.seq)
+            .toList(),
+        <int>[1],
+      );
+      // The published report also reaches the other declared inputs.
+      expect(harness.errorsFor('c'), hasLength(1));
+    });
+
+    test('a required node failure is a fatal session.error', () async {
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink(
+            'b',
+            execution: NodeExecution(required: true),
+            handler: _throwing(),
+          ),
+        ],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 1));
+      await harness.router.flush();
+
+      final payload = _Harness.payload(harness.publishedErrors().single);
+      expect(payload['fatal'], isTrue);
+      expect(payload['code'], RouterDiagnosticCodes.nodeError);
+      expect(payload['node_id'], 'b');
+      // A required failure never takes the router or the session down
+      // (SPEC 13): the session stays open and the next packet is
+      // still delivered and handled without another report.
+      expect(harness.router.session('s1'), isNotNull);
+      harness.router.receive(_event(seq: 2));
+      await harness.router.flush();
+      expect(
+        harness
+            .received('b', filter: EventKinds.sessionError)
+            .map((packet) => packet.seq)
+            .toList(),
+        <int>[1, 2],
+      );
+      expect(harness.publishedErrors(), hasLength(1));
+    });
+
+    test('a timeout bounds one operation, the pump continues, and the late '
+        'outcome of the abandoned operation is ignored', () async {
+      final release = Completer<void>();
+      var invocations = 0;
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink(
+            'b',
+            execution: NodeExecution(timeout: const Duration(milliseconds: 5)),
+            handler: (packet, session) async {
+              if (packet.kind == EventKinds.sessionError) return;
+              if (invocations++ == 0) {
+                await release.future;
+                // The abandoned operation fails late: the router must not
+                // let that outcome reach the session (SPEC 6.1).
+                throw StateError('late failure of abandoned work');
+              }
+            },
+          ),
+          _sink('c'),
+        ],
+        links: const [
+          _Link('a', 'event_out', 'b', 'event_in'),
+          _Link('a', 'event_out', 'c', 'event_in'),
+        ],
+      );
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 1));
+      await _waitFor(
+        () => harness.router.metrics.nodeTimeouts == 1,
+        step: _tick,
+      );
+
+      // The branch pump was not left stuck: the same input handles the
+      // next packet while the abandoned operation still runs,
+      // and another branch is unaffected.
+      harness.router.receive(_event(seq: 2));
+      await harness.router.flush();
+
+      expect(harness.router.metrics.nodeTimeouts, 1);
+      expect(harness.router.metrics.nodeOperationFailures, 1);
+      expect(
+        harness
+            .received('b', filter: EventKinds.sessionError)
+            .map((packet) => packet.seq)
+            .toList(),
+        <int>[1, 2],
+      );
+      expect(
+        harness
+            .received('c', filter: EventKinds.sessionError)
+            .map((packet) => packet.seq)
+            .toList(),
+        <int>[1, 2],
+      );
+      expect(harness.sink.hasCode(RouterDiagnosticCodes.nodeTimeout), isTrue);
+      expect(harness.router.isIdle, isTrue);
+
+      // One report for the one failed operation, naming the timeout cause.
+      final errors = harness.publishedErrors();
+      expect(errors, hasLength(1));
+      expect(
+        _Harness.payload(errors.single)['code'],
+        RouterDiagnosticCodes.nodeTimeout,
+      );
+      expect(_Harness.payload(errors.single)['fatal'], isFalse);
+
+      // Letting the abandoned work fail adds no further report: its late
+      // outcome is ignored (SPEC 6.1).
+      release.complete();
+      await harness.router.flush();
+      expect(harness.publishedErrors(), hasLength(1));
+      expect(harness.router.metrics.nodeErrors, 0);
+    });
+
+    test(
+      'retry succeeds on the second attempt and reports no failure',
+      () async {
+        var calls = 0;
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink(
+              'b',
+              execution: NodeExecution(
+                retry: RetryPolicy(
+                  maxAttempts: 3,
+                  initialDelay: const Duration(milliseconds: 2),
+                  backoffFactor: 2.0,
+                ),
+              ),
+              handler: (packet, session) async {
+                calls++;
+                if (calls == 1) throw StateError('transient');
+              },
+            ),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        harness.router.openSession('s1');
+
+        harness.router.receive(_event(seq: 1));
+        await harness.router.flush();
+
+        expect(calls, 2);
+        expect(harness.router.metrics.nodeRetries, 1);
+        expect(harness.router.metrics.nodeOperationFailures, 0);
+        // A retry re-invokes the handler with the SAME packet; the input
+        // queue is never fed a second copy of it (SPEC 6.1).
+        expect(harness.router.metrics.delivered, 1);
+        expect(harness.router.metrics.handled, 1);
+        expect(harness.node('b').received, hasLength(2));
+        expect(
+          identical(
+            harness.node('b').received[0],
+            harness.node('b').received[1],
+          ),
+          isTrue,
+        );
+        expect(harness.publishedErrors(), isEmpty);
+        expect(
+          harness.sink.diagnostics
+              .where((item) => item.code == RouterDiagnosticCodes.nodeRetry)
+              .single
+              .message,
+          contains('attempt 2 of 3'),
+        );
+      },
+    );
+
+    test('an exhausted retry policy ends in the failure path', () async {
+      var calls = 0;
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink(
+            'b',
+            execution: NodeExecution(
+              required: true,
+              retry: RetryPolicy(maxAttempts: 3),
+            ),
+            handler: (packet, session) async {
+              if (packet.kind == EventKinds.sessionError) return;
+              calls++;
+              throw StateError('persistent');
+            },
+          ),
+        ],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 1));
+      await harness.router.flush();
+
+      expect(calls, 3);
+      expect(harness.router.metrics.nodeRetries, 2);
+      expect(harness.router.metrics.nodeErrors, 3);
+      expect(harness.router.metrics.nodeOperationFailures, 1);
+      final payload = _Harness.payload(harness.publishedErrors().single);
+      expect(payload['fatal'], isTrue);
+      expect(payload['attempts'], 3);
+    });
+
+    test('the default policy never retries a failed operation', () async {
+      var calls = 0;
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink(
+            'b',
+            handler: (packet, session) async {
+              if (packet.kind == EventKinds.sessionError) return;
+              calls++;
+              throw StateError('boom');
+            },
+          ),
+        ],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 1));
+      await harness.router.flush();
+
+      expect(calls, 1);
+      expect(harness.router.metrics.nodeRetries, 0);
+      expect(harness.sink.hasCode(RouterDiagnosticCodes.nodeRetry), isFalse);
+    });
+
+    test('a failed operation hands the packet to its fallback input', () async {
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink(
+            'b',
+            execution: NodeExecution(fallbackNodeId: 'fb'),
+            handler: _throwing(),
+          ),
+          _sink('fb'),
+        ],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 7, eventId: 'e1'));
+      await harness.router.flush();
+
+      // One hop: the fallback receives the packet, with one additional ttl
+      // deduction for that hop (A-12) and its correlation intact.
+      final handed =
+          harness.received('fb', filter: EventKinds.sessionError).single
+              as EventPacket;
+      expect(handed.kind, 'text.delta');
+      expect(handed.seq, 7);
+      expect(handed.eventId, 'e1');
+      expect(handed.src, 'a');
+      expect(handed.ttl, 3);
+      expect(harness.router.metrics.nodeFallbacks, 1);
+      expect(harness.router.metrics.nodeOperationFailures, 1);
+      // The route survived, so the session is not errored.
+      expect(harness.publishedErrors(), isEmpty);
+      expect(
+        harness.sink.diagnostics
+            .where((item) => item.code == RouterDiagnosticCodes.nodeFallback)
+            .single
+            .message,
+        contains('fb.event_in'),
+      );
+    });
+
+    test(
+      'a fallback that fails too is reported once, without looping',
+      () async {
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink(
+              'b',
+              execution: NodeExecution(fallbackNodeId: 'fb'),
+              handler: _throwing(),
+            ),
+            _sink(
+              'fb',
+              // The fallback points back at the failing node: the visited set
+              // must stop the chain.
+              execution: NodeExecution(fallbackNodeId: 'b'),
+              handler: _throwing(),
+            ),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        harness.router.openSession('s1');
+
+        harness.router.receive(_event(seq: 1));
+        await harness.router.flush();
+
+        expect(
+          harness.received('fb', filter: EventKinds.sessionError),
+          hasLength(1),
+        );
+        expect(harness.router.metrics.nodeFallbacks, 1);
+        expect(
+          harness.router.metrics.nodeOperationFailures,
+          2,
+          reason: 'the primary failure and the fallback failure are counted',
+        );
+        expect(
+          harness.sink.diagnostics
+              .where(
+                (item) =>
+                    item.code == RouterDiagnosticCodes.nodeFallbackUnavailable,
+              )
+              .single
+              .message,
+          contains('fallback loop'),
+        );
+        // The report names the node that finally failed, once.
+        final payload = _Harness.payload(harness.publishedErrors().single);
+        expect(payload['node_id'], 'fb');
+      },
+    );
+
+    test('an unknown fallback node is reported as a failure', () async {
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink(
+            'b',
+            execution: NodeExecution(fallbackNodeId: 'ghost'),
+            handler: _throwing(),
+          ),
+        ],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 1));
+      await harness.router.flush();
+
+      expect(
+        harness.sink.diagnostics
+            .where(
+              (item) =>
+                  item.code == RouterDiagnosticCodes.nodeFallbackUnavailable,
+            )
+            .single
+            .message,
+        contains('not a node of the graph'),
+      );
+      expect(harness.router.metrics.nodeFallbacks, 0);
+      final payload = _Harness.payload(harness.publishedErrors().single);
+      expect(payload['fatal'], isFalse);
+      expect(payload['node_id'], 'b');
+    });
+
+    test(
+      'a fallback without an input of the packet type reports the failure',
+      () async {
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink(
+              'b',
+              execution: NodeExecution(fallbackNodeId: 'audio'),
+              handler: _throwing(),
+            ),
+            _FakeNode(
+              id: 'audio',
+              inputs: <PortSpec>[PortSpec('audio_in', PortType.audio)],
+              outputs: const <PortSpec>[],
+            ),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        harness.router.openSession('s1');
+
+        harness.router.receive(_event(seq: 1));
+        await harness.router.flush();
+
+        expect(
+          harness.sink.diagnostics
+              .where(
+                (item) =>
+                    item.code == RouterDiagnosticCodes.nodeFallbackUnavailable,
+              )
+              .single
+              .message,
+          contains('no "event" input'),
+        );
+        final payload = _Harness.payload(harness.publishedErrors().single);
+        expect(payload['node_id'], 'b');
+      },
+    );
+
+    test('an internal event kind is not handed to a fallback that '
+        'does not declare it', () async {
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink(
+            'b',
+            supportedEvents: <String>{EventKinds.toolResult},
+            execution: NodeExecution(fallbackNodeId: 'fb'),
+            handler: _throwing(),
+          ),
+          _sink('fb'),
+        ],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 1, kind: EventKinds.toolResult));
+      await harness.router.flush();
+
+      expect(harness.received('fb', filter: EventKinds.sessionError), isEmpty);
+      expect(
+        harness.sink.diagnostics
+            .where(
+              (item) =>
+                  item.code == RouterDiagnosticCodes.nodeFallbackUnavailable,
+            )
+            .single
+            .message,
+        contains('does not declare the internal kind'),
+      );
+      final payload = _Harness.payload(harness.publishedErrors().single);
+      expect(payload['node_id'], 'b');
+    });
+
+    test(
+      'a fallback with two matching inputs receives the packet once',
+      () async {
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink(
+              'b',
+              execution: NodeExecution(fallbackNodeId: 'fb'),
+              handler: _throwing(),
+            ),
+            _FakeNode(
+              id: 'fb',
+              inputs: <PortSpec>[
+                PortSpec('event_a', PortType.event),
+                PortSpec('event_b', PortType.event),
+              ],
+              outputs: const <PortSpec>[],
+            ),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        harness.router.openSession('s1');
+
+        harness.router.receive(_event(seq: 1));
+        await harness.router.flush();
+
+        // One fallback hop means one delivery into the first matching input,
+        // not a copy per input of the same type (SPEC 6.1).
+        expect(
+          harness.received('fb', filter: EventKinds.sessionError),
+          hasLength(1),
+        );
+        expect(harness.router.metrics.nodeFallbacks, 1);
+        expect(harness.publishedErrors(), isEmpty);
+      },
+    );
+
+    test(
+      'a node that also fails on session.error is not fed another report',
+      () async {
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink('b', handler: _alwaysFails),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        harness.router.openSession('s1');
+
+        harness.router.receive(_event(seq: 1));
+        await harness.router.flush();
+
+        // One report is delivered; the failure while handling it must not
+        // amplify into a second one (SPEC 13).
+        expect(harness.errorsFor('b'), hasLength(1));
+        expect(
+          harness.sink.hasCode(RouterDiagnosticCodes.sessionErrorSuppressed),
+          isTrue,
+        );
+        expect(harness.router.metrics.nodeOperationFailures, 2);
+        expect(harness.router.isIdle, isTrue);
+      },
+    );
+
+    test(
+      'a failure report that no input can take is recorded as lost',
+      () async {
+        final release = Completer<void>();
+        var blocked = false;
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            // One slot, strict rejection, and the handler is busy with the
+            // first packet: nothing can accept a report for the second.
+            _sink(
+              'b',
+              execution: NodeExecution(
+                queueSize: 1,
+                overflowPolicy: QueueOverflowPolicy.reject,
+              ),
+              handler: (packet, session) async {
+                if (packet.kind == EventKinds.sessionError) return;
+                if (!blocked) {
+                  blocked = true;
+                  await release.future;
+                  throw StateError('no room to report me');
+                }
+              },
+            ),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        harness.router.openSession('s1');
+
+        harness.router.receive(_event(seq: 1, eventId: 'e1'));
+        await _waitFor(() => blocked);
+        harness.router.receive(_event(seq: 2, eventId: 'e2'));
+        release.complete();
+        await harness.router.flush();
+
+        expect(harness.router.metrics.nodeOperationFailures, 1);
+        expect(
+          harness.sink.hasCode(RouterDiagnosticCodes.sessionErrorUndelivered),
+          isTrue,
+          reason: 'the report was lost, and that must be stated',
+        );
+        expect(harness.errorsFor('b'), isEmpty);
+      },
+    );
+
+    test('a failure of a superseded epoch is dropped, not reported', () async {
+      final release = Completer<void>();
+      var started = false;
+      final harness = _Harness.create(
+        nodes: [
+          _source('a'),
+          _sink(
+            'b',
+            handler: (packet, session) async {
+              if (!started) {
+                started = true;
+                await release.future;
+                throw StateError('interrupted work');
+              }
+            },
+          ),
+        ],
+        links: const [_Link('a', 'event_out', 'b', 'event_in')],
+      );
+      final session = harness.router.openSession('s1');
+
+      harness.router.receive(_event(seq: 1));
+      await _waitFor(() => started);
+      // Barge-in supersedes the epoch while the operation runs.
+      harness.router.receive(
+        _event(seq: 2, kind: EventKinds.cancel, eventId: 'c1'),
+      );
+      release.complete();
+      await harness.router.flush();
+
+      expect(session.epoch, 1);
+      expect(harness.router.metrics.nodeOperationFailures, 1);
+      expect(harness.sink.hasCode(RouterDiagnosticCodes.staleEpoch), isTrue);
+      expect(harness.publishedErrors(), isEmpty);
+    });
+
+    test(
+      'a failure whose session closed during the operation stays a diagnostic',
+      () async {
+        final release = Completer<void>();
+        var started = false;
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink(
+              'b',
+              handler: (packet, session) async {
+                if (!started) {
+                  started = true;
+                  await release.future;
+                  throw StateError('failed after close');
+                }
+              },
+            ),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        final router = harness.router;
+        router.openSession('s1');
+
+        router.receive(_event(seq: 1));
+        await _waitFor(() => started);
+        expect(router.closeSession('s1'), isTrue);
+        release.complete();
+        await router.flush();
+
+        expect(router.metrics.nodeOperationFailures, 1);
+        expect(
+          harness.sink.hasCode(RouterDiagnosticCodes.sessionErrorSuppressed),
+          isTrue,
+        );
+        // The abandoned operation stopped being counted as a handler, so the
+        // reopen gate is released (step2-review R2).
+        await router.waitForSessionDrain('s1');
+        expect(router.openSession('s1'), isNotNull);
+      },
+    );
+
+    test(
+      'an audio operation is bounded by the timeout and failed like an event',
+      () async {
+        final harness = _Harness.create(
+          nodes: [
+            _FakeNode(
+              id: 'snd',
+              inputs: const <PortSpec>[],
+              outputs: <PortSpec>[PortSpec('audio_out', PortType.audio)],
+            ),
+            _FakeNode(
+              id: 'qwen',
+              inputs: <PortSpec>[PortSpec('audio_in', PortType.audio)],
+              outputs: const <PortSpec>[],
+              execution: NodeExecution(
+                timeout: const Duration(milliseconds: 5),
+                required: true,
+              ),
+              handler: (packet, session) => Completer<void>().future,
+            ),
+            // A UI node receives the report: an audio-only graph has
+            // no event input to deliver it to.
+            _sink('ui'),
+          ],
+          links: const [_Link('snd', 'audio_out', 'qwen', 'audio_in')],
+        );
+        harness.router.openSession('s1');
+
+        harness.router.receive(
+          _audioStart(src: 'snd', descriptor: _descriptor()),
+        );
+        await _waitFor(
+          () => harness.router.metrics.nodeTimeouts == 1,
+          step: _tick,
+        );
+
+        final errors = harness.publishedErrors();
+        expect(errors, hasLength(1));
+        final payload = _Harness.payload(errors.single);
+        expect(payload['fatal'], isTrue);
+        expect(payload['code'], RouterDiagnosticCodes.nodeTimeout);
+        expect(payload['node_id'], 'qwen');
+        expect(payload['text'], contains('timeout'));
+      },
+    );
+
+    test(
+      'a non-positive timeout abandons the operation instead of ignoring it',
+      () async {
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink(
+              'b',
+              execution: NodeExecution(timeout: Duration.zero),
+              handler: (packet, session) {
+                // The handler never completes: a limit of zero
+                // can never be met, and the report itself must not
+                // hang the branch again.
+                if (packet.kind == EventKinds.sessionError) {
+                  return Future<void>.value();
+                }
+                return Completer<void>().future;
+              },
+            ),
+            _sink('ui'),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+        );
+        harness.router.openSession('s1');
+
+        harness.router.receive(_event(seq: 1));
+        await harness.router.flush();
+
+        // A limit of zero can never be met: the operation is abandoned and
+        // reported, never treated as silently unbounded (SPEC 6.1).
+        expect(harness.router.metrics.nodeTimeouts, 1);
+        expect(harness.router.metrics.nodeOperationFailures, 1);
+        final payload = _Harness.payload(harness.publishedErrors().single);
+        expect(payload['code'], RouterDiagnosticCodes.nodeTimeout);
+      },
+    );
+  });
+
+  group('standard node output seam (HostedNode)', () {
+    test(
+      'emission reaches the router with the node id and output port',
+      () async {
+        final hosted = _HostedNode(
+          id: 'chat',
+          outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
+        );
+        final sink = _sink('sink');
+        final router = Router(
+          graph: _buildGraph(
+            <Node>[hosted, sink],
+            const <_Link>[_Link('chat', 'event_out', 'sink', 'event_in')],
+          ),
+          nodeProvider: (id) => id == 'chat' ? hosted : sink,
+        );
+        router.openSession('s1');
+
+        expect(hosted.bindCount, 1, reason: 'the router binds the host once');
+        hosted.host!.emit(_event(src: 'forged'), fromPort: 'event_out');
+        await router.flush();
+
+        final delivered = sink.received.whereType<EventPacket>().single;
+        expect(delivered.src, 'chat', reason: 'the host stamps the node id');
+        expect(delivered.kind, EventKinds.textDelta);
+        expect(router.metrics.accepted, 1);
+
+        hosted.host!.emit(_event(), fromPort: 'missing');
+        await router.flush();
+        expect(router.metrics.rejectedUnknownPort, 1);
+        expect(sink.received, hasLength(1));
+
+        router.closeSession('s1');
+      },
+    );
+
+    test('emitted packets pass through the regular ingress checks', () async {
+      final hosted = _HostedNode(
+        id: 'chat',
+        outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
+      );
+      final sink = _sink('sink');
+      final router = Router(
+        graph: _buildGraph(
+          <Node>[hosted, sink],
+          const <_Link>[_Link('chat', 'event_out', 'sink', 'event_in')],
+        ),
+        nodeProvider: (id) => id == 'chat' ? hosted : sink,
+      );
+      router.openSession('s1');
+
+      hosted.host!.emit(_event(ttl: 0), fromPort: 'event_out');
+      await router.flush();
+
+      expect(sink.received, isEmpty);
+      expect(router.metrics.droppedTtl, 1);
+
+      router.closeSession('s1');
+    });
+
+    test('a node without the capability is unaffected', () async {
+      final source = _source('plain');
+      final sink = _sink('sink');
+      final router = Router(
+        graph: _buildGraph(
+          <Node>[source, sink],
+          const <_Link>[_Link('plain', 'event_out', 'sink', 'event_in')],
+        ),
+        nodeProvider: (id) => id == 'plain' ? source : sink,
+      );
+      router.openSession('s1');
+
+      expect(source, isNot(isA<HostedNode>()));
+      router.receive(_event(src: 'plain'));
+      await router.flush();
+
+      expect(sink.received.single.src, 'plain');
+      router.closeSession('s1');
+    });
+  });
 }
+
+/// Handler factory: throws once for the first packet that is not a
+/// `session.error` report, then succeeds.
+Future<void> Function(Packet, SessionHandle) _throwing() {
+  var failed = false;
+  return (packet, session) async {
+    if (packet.kind == EventKinds.sessionError) return;
+    if (!failed) {
+      failed = true;
+      throw StateError('fake failure');
+    }
+  };
+}
+
+/// Handler that fails for every packet it receives, reports included.
+Future<void> Function(Packet, SessionHandle) get _alwaysFails =>
+    (packet, session) async {
+      throw StateError('always failing');
+    };
+
+/// Shortest pause that lets a real timer (a node timeout) elapse.
+const Duration _tick = Duration(milliseconds: 2);
 
 Future<void> _runOverflowScenario(
   QueueOverflowPolicy policy, {

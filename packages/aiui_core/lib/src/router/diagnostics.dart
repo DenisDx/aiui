@@ -66,13 +66,29 @@ abstract final class RouterDiagnosticCodes {
   /// retry policy (SPEC 6.1).
   static const String nodeRetry = 'node_retry';
 
+  /// An unrecovered node failure was reported to the session as
+  /// `session.error`; the failing attempt itself carries the cause
+  /// code (SPEC 5, 13).
+  static const String sessionErrorPublished = 'session_error_published';
+
   /// A packet whose node operation failed was handed to the node's
   /// declared fallback input (SPEC 6.1).
   static const String nodeFallback = 'node_fallback';
 
-  /// The declared fallback node cannot take the packet: it is unknown, has no
-  /// input of the packet type, or would loop (SPEC 6.1).
+  /// The declared fallback node cannot take the packet: it is
+  /// unknown, has no input of the packet type, or would loop (SPEC 6.1).
   static const String nodeFallbackUnavailable = 'node_fallback_unavailable';
+
+  /// A node failure was not published as `session.error`, because
+  /// its session had closed or because the packet already was a
+  /// `session.error`: reporting it again would loop (SPEC 13).
+  static const String sessionErrorSuppressed = 'session_error_suppressed';
+
+  /// A `session.error` report of a node failure could not be delivered to
+  /// any input (closed session, invalid report, or every target
+  /// queue full). The failure is therefore lost to the nodes and is
+  /// recorded here instead of being reported as delivered (SPEC 13).
+  static const String sessionErrorUndelivered = 'session_error_undelivered';
 
   /// The router itself failed to dispatch a packet; the packet was dropped.
   static const String internalError = 'internal_error';

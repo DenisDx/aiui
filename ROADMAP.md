@@ -12,6 +12,21 @@ dialog, text + attachments, codex, tools (Brave web_search/web_fetch, memory, MC
 plugin SDK + demo plugin, aiset-flutter settings with json5 import/export, theming and
 four-language UI infrastructure. Acceptance: `SPEC.md` §14.
 
+## aiui + aiui services v1 — server-hosted Web mode (pulls forward parts of Stage 3)
+
+Confirmed requirements recorded in `SPEC_.md` (2026-12-04). The server hosts the Flutter
+Web app (app source as a separate git in the server tree) and the Web build runs a
+connected mode: first-run wizard → default config through the load-origin server; graph on
+the server with client tool relay; MCP (search + other tools) via a server-issued token; a
+server proxy endpoint for DashScope model calls and Brave search/fetch (client passes
+target + token; proxy sees but does not store keys — disclosure obligation stated to the
+user); a balance screen (server-connected only) with the server-provided spending package
+and mobile top-up via Google/Apple. This brings `aiui_client`/hybrid and the bridge into
+the first aiui+aiui-services version for the Web build; standalone native mode remains.
+Requests/contracts to the server team are exchanged via `aiui_services_request.md` (this
+repo) ↔ an answers file in the server source dir; the server is developed separately at
+`/workspace/aiui_services/`.
+
 ## Stage 2 — ailang plugin (SPEC A.5, A.6 step 2)
 
 Language-learning application built as an aiui plugin (separate git project in `plugins/`).

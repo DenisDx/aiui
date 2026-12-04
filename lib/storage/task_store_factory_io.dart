@@ -1,17 +1,19 @@
-/// Native default task store: a JSON file under the user's data directory.
+/// Native default task store: a JSON file under the app-private data directory.
 ///
-/// The application data location is resolved without a hosted plugin:
-/// `AIUI_TASK_STORE_DIR` wins, then the platform data directory. When none is
-/// available (for example a restricted embedded runtime) the temporary
-/// directory is used, which is **not** durable; a production host should set
-/// `AIUI_TASK_STORE_DIR` or inject a store. The settings step (SPEC 15 step 8)
-/// can replace this policy without changing the task store.
+/// `AIUI_TASK_STORE_DIR` wins. Otherwise the directory is resolved by
+/// [resolveAppDataSubdirectory] from the platform environment: the XDG data
+/// home / Application Support / `%APPDATA%` on desktop, the package-private
+/// `files` directory on Android, and the app-private home elsewhere. The
+/// temporary directory is never the destination. The settings step (SPEC 15
+/// step 8) moved this policy off the old systemTemp fallback.
 library;
 
 import 'dart:io';
 
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_core/io.dart';
+
+import 'app_data_directory.dart';
 
 /// Creates the native file store.
 TaskStore createPlatformTaskStore() =>
@@ -25,32 +27,22 @@ Directory defaultTaskStoreDirectory() {
   if (override != null && override.trim().isNotEmpty) {
     return Directory(override);
   }
-  final separator = Platform.pathSeparator;
-  if (Platform.isWindows) {
-    final appData = Platform.environment['APPDATA'];
-    if (appData != null && appData.isNotEmpty) {
-      return Directory('$appData${separator}aiui${separator}tasks');
-    }
-  } else if (Platform.isMacOS) {
-    final home = Platform.environment['HOME'];
-    if (home != null && home.isNotEmpty) {
-      return Directory(
-        '$home${separator}Library${separator}Application Support'
-        '${separator}aiui${separator}tasks',
-      );
-    }
-  } else {
-    final xdg = Platform.environment['XDG_DATA_HOME'];
-    if (xdg != null && xdg.isNotEmpty) {
-      return Directory('$xdg${separator}aiui${separator}tasks');
-    }
-    final home = Platform.environment['HOME'];
-    if (home != null && home.isNotEmpty) {
-      return Directory(
-        '$home$separator.local$separator.share$separator.aiui'
-        '${separator}tasks',
-      );
-    }
-  }
-  return Directory('${Directory.systemTemp.path}${separator}aiui-tasks');
+  return Directory(
+    resolveAppDataSubdirectory(
+      'tasks',
+      operatingSystem: Platform.operatingSystem,
+      environment: Platform.environment,
+      cacheDirectory: Directory.systemTemp.path,
+      homeDirectory: _homeDirectory,
+      currentDirectory: Directory.current.path,
+    ),
+  );
+}
+
+String? get _homeDirectory {
+  final home = Platform.environment['HOME'];
+  if (home != null && home.trim().isNotEmpty) return home;
+  final profile = Platform.environment['USERPROFILE'];
+  if (profile != null && profile.trim().isNotEmpty) return profile;
+  return null;
 }

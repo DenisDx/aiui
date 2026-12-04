@@ -8,8 +8,9 @@
 # --- Project-local meta files (kept out of version control by request) ---
 /memory/
 /AGENTS.md
-local_*
-# Specification draft and any other local override copies.
+local_*.md
+# Local replacement/correction documents are .md; narrowed from `local_*` so SPEC-named
+# node sources like lib/nodes/local_chat*.dart stay tracked.
 
 # --- OpenCode local state (the whole directory is excluded, including .opencode/agents/) ---
 .opencode/

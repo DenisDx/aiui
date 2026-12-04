@@ -883,6 +883,21 @@ final class AiuiRegistryImpl
         _settings.map((record) => record.branch),
       );
 
+  /// Settings branches with their owning plugin id, in registration order.
+  ///
+  /// The main configuration branch is registered by the host after the
+  /// settings runtime opens, so it is not present while plugins are being
+  /// collected before that open.
+  List<RegisteredSettingsBranch> get settingsBranchRegistrations =>
+      List<RegisteredSettingsBranch>.unmodifiable(
+        _settings.map(
+          (record) => RegisteredSettingsBranch(
+            pluginId: record.pluginId,
+            branch: record.branch,
+          ),
+        ),
+      );
+
   /// Screens in priority order.
   List<ScreenRegistration> get screens => List<ScreenRegistration>.unmodifiable(
     _screens.map((record) => ScreenRegistration(record.route, record.builder)),
@@ -1495,6 +1510,21 @@ final class _ToolRecord implements _Ordered {
 
   @override
   final int registrationOrder;
+}
+
+/// One registered settings branch and the plugin that registered it.
+final class RegisteredSettingsBranch {
+  /// Creates a registration view.
+  const RegisteredSettingsBranch({
+    required this.pluginId,
+    required this.branch,
+  });
+
+  /// Owning plugin id (`<core>` or `<direct>` for host registrations).
+  final String pluginId;
+
+  /// The registered branch.
+  final SettingsBranch branch;
 }
 
 final class _SettingsRecord implements _Ordered {

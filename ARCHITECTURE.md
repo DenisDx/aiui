@@ -1,12 +1,15 @@
 # aiui Architecture
 
-Revision 18 — Stage 1 step 6 phase-0: late-work fence + live archive (accepted 2026-12-04).
+Revision 31 — Stage 1 step 8b: settings UI + Save/Load + MCP approval UI (accepted 2026-12-04).
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
 built-in tools (Brave native-only, memory) and the MCP client with the Web same-origin
-preset are implemented (step 4) and ContextBuilder is implemented (step 5); real nodes
-are not implemented yet (steps 6–7).
+preset are implemented (step 4) and ContextBuilder is implemented (step 5); `local_chat`
+and the chat presentation are implemented (step 6b); `qwenaudio` (Live dialect) is
+implemented (step 6c); the `local_sound` node is implemented (step 7b-1); the Web
+capture/playback backend is implemented (step 7b-2, compile-verified; browser runtime
+pending uitester) and native is an explicit unavailable stub.
 
 ## 1. Project file structure
 
@@ -40,19 +43,38 @@ aiui/
 ├── lib/
 │   ├── main.dart           # app entry; placeholder Material shell (hk.emertech.aiui)
 │   ├── app/bootstrap.dart  # AiuiRuntime: registry + generated plugins + lifecycle
+│   ├── settings/           # SPEC §10 foundation: app_config_schema.dart (AppConfig
+│   │                       #   branches/defaults/descriptor/validation/migrations),
+│   │                       #   app_config_runtime.dart (headless export/import-review/
+│   │                       #   commit controller), app_config_storage{,_web,_io,_stub}.dart
+│   │                       #   (IndexedDB Web / native file + backup), settings_file_picker
+│   │                       #   {_web,_io,_stub}.dart (Web download/open, native MethodChannel),
+│   │                       #   app_config_tools.dart (tools→MCP/Qwen/budgets mapping)
 │   ├── storage/            # platform TaskStore adapters: IndexedDB (Web, js_interop),
-│   │                       #   file (native), conditional factory; injected wins
+│   │                       #   file (native), conditional factory; injected wins;
+│   │                       #   app_data_directory.dart (XDG/AppSupport/%APPDATA%/Android)
 │   ├── generated/          # GENERATED plugins.g.dart (git-ignored)
 │   ├── tools/              # built-in tools (SPEC 7.5): brave_client, builtin_tools
 │   │                       #   (web_search/web_fetch/memory_read/memory_write),
 │   │                       #   HTTP port (io/web/stub, lazy), secrets seam;
 │   │                       #   mcp/ — Streamable HTTP client, config/approval,
 │   │                       #   discovery provider, Web `origin` preset
-│   ├── presentation/ nodes/ audio/ providers/ protocols/
-│                           # planned per SPEC 17.3 (state/commands/
-│                           #   layouts/theme/l10n; graph nodes;
-│                           #   audio engine/AEC/VAD/converters; provider adapters;
-│                           #   protocol adapters)
+│   ├── nodes/              # local_chat node (kind `local_chat`, src stamping, owned
+│   │                       #   confirmation responses); qwenaudio (Live dialect) +
+│   │                       #   lib/nodes/qwen/ (adapter/transport/config); local_sound
+│   ├── presentation/       # chat: ChatBackend (commands+display stream),
+│   │                       #   ChatPresentationModel (sealed items), ChatPage (thin
+│   │                       #   Material), ChatPreparedDemoPage; aiui_shell.dart (menu:
+│   │                       #   Settings/Save/Load/MCP servers + plugin items), settings_page.dart
+│   │                       #   (aiset tree), mcp_servers_page.dart (approval); tokens/l10n step 9
+│   ├── audio/              # converters (pcm_converter.dart: PcmFormat, AudioConverter/
+│   │                       #   AudioConverterFactory, windowed-sinc resampler, s16le/f32le,
+│   │                       #   mono); PlatformAudioBackend + Vad seams (EnergyVad); Web
+│   │                       #   capture/playback backend (platform_audio_backend_web.dart,
+│   │                       #   js_interop getUserMedia + ScriptProcessorNode) + native stub
+│   │                       #   + conditional factory; web_audio_support.dart (pure logic)
+│   ├── providers/ protocols/
+│                           # planned per SPEC 17.3 (provider adapters; protocol adapters)
 ├── l10n/                   # planned: ARB bundles en, ru, zh-Hans, yue (SPEC 16.5)
 ├── plugins/                # EXTERNAL plugin clones, git-ignored (SPEC 11.2)
 ├── tool/
@@ -141,7 +163,14 @@ Implemented today:
   origin=standard) — pass-through plugins are not blamed. `RegistryError` carries optional
   sid/epoch/seq invocation metadata (never raw inputs) for `session.error` wiring at step 4
   via the injected error reporter. ARB/route collision detection lands with the demo plugin
-  (step 10). **aiui_sdk stays Flutter-free** (aiui_core must remain pure Dart for
+  (step 10). **Settings contributions (SPEC §10.1/§11.9, step8a-fixes):** `registerSettings`
+  accepts a `SettingsBranch`; plugins that contribute settings register a
+  `SettingsContribution` (path + `SettingsFragment[]` descriptor fragments + `defaults` update
+  layer + `SettingsMigration[]`), kept aiset-dependency-free (fragments carry source text +
+  mount pointer). The registry owner-tags each registration (`pluginId`/order) and exposes
+  `settingsBranchRegistrations`; bootstrap collects these BEFORE `AppConfigRuntime.open` and
+  mounts them through aiset `DescriptorFragment`/`MountLayer` (main doc = base, user wins).
+  **aiui_sdk stays Flutter-free** (aiui_core must remain pure Dart for
   `dart test`): UI slot/screen/menu contracts carry opaque `Object` content plus typed
   metadata; the app layer supplies Flutter Widgets (revisit typing at the presentation step).
 - **`packages/aiui_core`** — autonomy boundary for the runtime. Implemented: graph model and
@@ -350,6 +379,135 @@ Implemented today:
   bootstrap never touches the platform factory). Tool argument validator extended:
   allOf/anyOf/oneOf + local $ref/$defs (JSON Pointer); external/unresolved/cyclic refs and
   recursion > 256 fail closed; format annotation-only.
+- **`local_chat` node + chat presentation (implemented, SPEC §9.2):** `lib/nodes/
+  local_chat_node.dart` (kind `local_chat`; input `event_in`/output `event_out`; stamps its
+  own `src`, ignores model-supplied envelope sources, emits `confirmation.response` ONLY
+  for a pending confirmation it owns, correlated by call_id; `text.input` carries
+  attachments, `attachment.added` for attachment-only sends, `cancel` reason=user_stop).
+  Node output uses the standard SDK seam: `NodeHost.emit(packet, {fromPort})` +
+  `HostedNode.bindHost` (additive capability interface — external `Node` implementers
+  unaffected); RouterImpl binds a `_RouterNodeHost` at the end of construction that stamps
+  `src`=node id and re-enters `Router.receive` (validation/queues reused); a non-SDK
+  Packet restamp fails closed with ArgumentError. `lib/presentation/`: `ChatBackend`
+  (command sink + display stream), `ChatPresentationModel` (sealed ChatItem variants, no
+  widget/network/audio logic — SEP-01), thin `ChatPage` (list, composer, attach, stop,
+  non-dismissible confirmation dialog; Material defaults — tokens/l10n at step 9), and
+  `ChatPreparedDemoPage` (scripted fake-model backend + prepared states; the shell home
+  until real model wiring at 6c). Platform file picker deferred to step 8 (injected
+  `ChatFilePicker` seam).
+- **`qwenaudio` node + Qwen adapter (implemented, SPEC §9.3, `SPEC_.md` transport amendment):**
+  `lib/nodes/qwen/` — protocol-agnostic `QwenRealtimeAdapter`/`QwenRealtimeSession` +
+  `QwenLiveAdapter` (`/api-ws/v1/live`, workspace domains, `session.update` with
+  instructions+tools flat+duplex+delegation client+PCM 16k in/24k out; client events
+  `session.input_audio.append`/`session.item.create`(text/function_call_output)/
+  `session.commentary.append`/`session.close`; server events
+  `session.output_audio.delta`/`input_transcript.delta`/`output_transcript.delta`/
+  `session.event`(function_call)/`session.delegation.created`/`session.closed`/`error`).
+  Transports: native WSS with `Authorization: Bearer` (dart:io); Web WSS to the
+  same-origin `wss://{origin}/proxy/live` with auth as the FIRST message
+  `{type:auth,target,token}` (key never in the URL; HTTPS-only `wss`, a loopback
+  localhost/127.0.0.1 `http` exception exists for development with a loud non-fatal
+  warning); conditional factory + injectable
+  transport; secret `DASHSCOPE_API_KEY`, redacted errors. `lib/nodes/qwenaudio_node.dart`
+  (`Node`+`HostedNode`): lazy connect on first packet; canonical initial prompt merges
+  ContextResult.notifications + initial session-log entries (dedup by task id) + enabled
+  flat tools + memory; audio in mono PCM16LE (non-16 kHz input RESAMPLED to 16 kHz via
+  `lib/audio/` universal converters — windowed-sinc, speech-grade; unsupported codec/
+  channel fails explicitly) / out 24 kHz framed 20 ms; maps deltas → transcript.partial/
+  text.delta with LOCAL finals (Live has none — 800 ms pause/idle heuristics), first
+  output → response.started (new epoch) … response.completed; function_call →
+  tool.call → tool.result → function_call_output (call_id preserved, audio keeps
+  streaming); cancel → local response.cancelled (adapter.cancelResponse is a no-op on
+  Live), WS stays open (duplex), input not muted. Config seams: region default
+  ap-southeast-1, workspaceId, frontend model default
+  qwen-audio-4.0-realtime-preview (the ONLY verified frontend model — alternates are
+  rejected as unverified until live validation); post-barge-in suppression via ONE
+  unified invalidation gate (`_blocksModelEvent`) across audio/text/function/delegation —
+  every supplied provider response_id (wrapper→inner→item precedence) is retained for the
+  MODEL-SESSION lifetime and rejected after the lift (§6.4); provider event_id propagated
+  into outbound packets (injective length-prefixed encoding, namespaced by node id) +
+  bounded inbound dedup. Deferred (documented): Realtime dialect adapter,
+  reference WS proxy, browser-runtime Web proxy test, node disposal/lifecycle hook,
+  step-7 resamplers, attachments transport.
+- **`local_sound` node + audio backend/VAD seams (implemented, SPEC §9.1):**
+  `lib/nodes/local_sound_node.dart` (kind `local_sound`, `HostedNode`; input `audio_in`;
+  outputs `audio_out`/`event_out`) with an injectable `PlatformAudioBackend`
+  (`startCapture`/`stopCapture`/`play`/`stopPlayback` + echo-reference contract,
+  effective-vs-requested processing declaration) and `Vad` (default `EnergyVad`,
+  threshold + minSpeech/minSilence). Full-duplex: capture + VAD while playing; confirmed
+  speech → `cancel` (barge_in) + immediate stop + playback-buffer clear by epoch +
+  `playback.progress` for the actually-played part only; stale `audio_in` dropped; capture
+  forwarded with descriptor/`frame_ts` and an honest `audio_variant` (`raw` only if
+  effectively unprocessed; `inferred` when effective processing is unobservable but requested;
+  else `aec`/`ns`/`agc` joined); suspended/device-unavailable surfaced honestly; `audio.gap`
+  for overruns/backend gaps. Barge-in `playback.progress` is emitted in the
+  router-advanced (new) epoch with the played epoch in the payload (F7B1-02). No
+  `event_in` port (SPEC §9.1) — stop-button/device-loss cancel reaches the node via the
+  composition seam (`stopPlayback()`/`handleCancel()`); open decision F7B1-01. Backends:
+  Web — a pure `WebAudioBackend` state machine (`web_audio_support.dart`) over an injectable
+  `WebAudioDriver` (`platform_audio_backend_web.dart` is now only the thin js_interop driver):
+  getUserMedia + ScriptProcessorNode capture framed at the AudioContext rate and resampled;
+  AudioBufferSourceNode playback with context-clock progress (`AudioContext.currentTime` —
+  NOT device-verified audibility; H7B2-01 → uitester); `deviceUnavailable` on permission
+  denial/track end/device loss/suspension. Capture startup is generation-fenced (a stop/
+  dispose during the getUserMedia await supersedes the late stream; overlapping starts
+  supersede) and post-acquisition setup is fail-closed (any failure tears down the acquired
+  stream/graph). Terminal playback-context closure tears down timer/sources/timeline. Playback
+  is bounded: `scheduledUnplayedSamples` (backend) + pending queue are jointly admitted against
+  `maxPlaybackBufferMs` (overflow → drop-oldest + `audio.gap`). Stream end is DECOUPLED from
+  audio data: a zero-sample final marker (never dropped by overflow, never counted as played)
+  sets `finalSeen` and releases the timeline for every stream end (incl. empty model `end`);
+  `play` rolls back the timeline reservation atomically on a `schedulePlayback` failure (no
+  phantom backlog/progress), and a superseded capture surfaces `CaptureSupersededException`
+  (not the original error) after cleanup. Browser effective AEC is never
+  asserted (`effectiveInferred` marks inferred NS/AGC; `requestSatisfied` requires
+  `!effectiveInferred`; the signal is never `raw` when processing was requested); a secure
+  context (HTTPS/localhost) is required for getUserMedia. Native is
+  `platform_audio_backend_stub.dart` (explicit `deviceUnavailable`). Conditional factory +
+  lazy bootstrap service (no mic/AudioContext at startup).
+- **Settings foundation (implemented, SPEC §10, `lib/settings/`):** exactly ONE `AppConfig`
+  document (`id: aiui.config`, namespace `aiui`, schema_version 1) with the Stage-1 branches
+  `application`/`execution`/`providers`/`ui`/`audio`/`barge_in`/`activation`(reserved)/
+  `codices`/`dialogue`/`speech_output`/`tools`(incl. `tools.mcp.servers[]` + `tools.budgets`)/
+  `policies`/`diagnostics`/`plugins`; precedence built-in < plugin defaults (update) < main
+  document (base, user wins) — plugin settings contributions are collected from the registry
+  BEFORE `AppConfigRuntime.open` and mounted via aiset `DescriptorFragment`/`MountLayer`
+  (SDK seam `SettingsContribution`/`SettingsFragment`/`SettingsMigration` + owner-tagged
+  `registry.settingsBranchRegistrations`; plugin defaults are never materialized into the stored
+  source). First-run stores a container-only skeleton (no scalar defaults), so built-ins stay
+  distinguishable from user overrides. `app_config_schema.dart` = typed view + defaults +
+  English descriptors + cross-field validity rules + version-gated migration; stored-doc version
+  gate + mandatory backup wired into open (native backs up; Web/memory refuse migrations lacking
+  a backup; failures are value-free refusals). ONE effective-candidate validator
+  (`app_config_validation.dart`) is shared by startup, the editor pre-commit probe
+  (`onProbeChanges`) and import preview/commit — an invalid draft writes nothing. Storage:
+  IndexedDB (Web) via `aiset_storage_web`, native file `<app-data>/settings.json5`
+  (`AIUI_CONFIG_FILE` override) with backup/LKG via `app_config_storage{,_web,_io}.dart`; app
+  data dir resolver `lib/storage/app_data_directory.dart` (XDG/AppSupport/%APPDATA%/Android;
+  task/memory stores now use it, systemTemp no longer a destination). Secrets:
+  `credential_ref` → env/.env (`AIUI_ENV_FILE`) via `CredentialRefSecretsProvider`; never
+  exported (secret-stripped copy labelled); Web empty by proxy policy. Save/load:
+  `app_config_runtime.dart` headless controller — `export` (json5, comments preserved, secrets
+  excluded unless `policies.export_secrets`; returns saved/cancelled/failed), `previewBytes`
+  (size/UTF-8/JSON5/version/migrate/semantic validate) → `importDocument(dryRun,
+  ImportMode.replaceDocument)` diff/review → revision-checked `commit` (post-commit reload
+  result inspected; invalid/stale import stores nothing). Unknown extensions are preserved
+  inertly (`ImportUnknownNodes.keep`) and survive load/commit/export without execution. File
+  pickers (injectable, cancel-safe, `maxBytes` preflight): Web `<input type=file>`/Blob download,
+  native MethodChannel `aiui/file_picker` with an Android Kotlin handler (compile-verified; desktop
+  out of Stage 1). MCP approval: `tools.mcp.servers[].approved` (default false) persists in the ONE
+  AppConfig; import-safety resets an incoming `approved:true` to `false` before review/commit (only
+  re-encodes when changed, `${NAME}` placeholders preserved); the Web `origin` preset stays approved.
+  Bootstrap registers the single AppConfig and derives tool enablement (incl. plugin tools via
+  `tools.<name>.enabled`), built-in tool config, Qwen config, MCP discovery and secret provider
+  from it; Brave branches are absent on Web (platform policy). A failed/invalid stored doc yields an
+  unavailable-but-repairable runtime (`issues`/`canRepair`/`repairText`/`repairBytes`, revision-checked
+  write + reopen). Presentation (`lib/presentation/`): `aiui_shell.dart` menu (Settings…/Save
+  configuration…/Load configuration…/MCP servers… + plugin items), `settings_page.dart` renders the
+  aiset generated tree through the `settings.page` slot from `runtime.controller.editor`
+  (AisetEditorController), `mcp_servers_page.dart` edits `enabled`/`approved`/`allowed_tools` (imported
+  servers unapproved until approved; changes take effect at reload); Save/Load dialogs with
+  diff(review)/confirm/advisory apply-policy wording.
 - **App shell (`lib/main.dart` + `lib/app/bootstrap.dart`)** — Flutter entry
   (`hk.emertech.aiui`, display name "aiui"), placeholder page. Bootstrap builds
   `AiuiRuntime`: registry → `registerGeneratedPlugins` → freeze → start plugins; the shell
@@ -447,6 +605,12 @@ Implemented today:
   APPEND to the log, the initial part is never rebuilt. closeSession disposes the
   scope/builder with exception-safe cleanup. The model node will send the initial context
   via `session.update` (step 6).
+- **Chat/presentation flow (implemented):** user action → typed command (sendText/attach/
+  cancel/respondConfirmation) → `ChatBackend` (LocalChatNode) → event envelope with
+  src=node id → router → (future model node). Inbound model/router events → display
+  stream → `ChatPresentationModel` (sealed items) → `ChatPage`; `confirmation.required`
+  opens a dialog, `respondConfirmation` emits a correlated `confirmation.response`.
+  Prepared-state demo (ChatPreparedDemoPage) renders the page without a mic/model.
 - **MCP flow (implemented):** `mcp.servers[]` config (enabled+approved only) → startup
   discovery: initialize/negotiate → tools/list → allow-list → sanitized namespacing →
   registry provider registration (mode mapping, confirmation policy) → model initial
