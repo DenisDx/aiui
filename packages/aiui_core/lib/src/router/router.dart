@@ -7,7 +7,9 @@ import 'dart:collection';
 
 import 'package:aiui_sdk/aiui_sdk.dart';
 
+import '../context/context_builder.dart';
 import '../graph/graph.dart';
+import '../tools/task_store.dart';
 import '../tools/tool_runtime.dart';
 import 'diagnostics.dart';
 import 'identifiers.dart';
@@ -141,6 +143,10 @@ final class RouterMetrics {
     required this.purgedOnCancel,
     required this.purgedOnSessionClose,
     required this.nodeErrors,
+    required this.nodeOperationFailures,
+    required this.nodeRetries,
+    required this.nodeTimeouts,
+    required this.nodeFallbacks,
     required this.queueDepth,
     required this.inputQueueDepth,
   });
@@ -205,6 +211,19 @@ final class RouterMetrics {
 
   /// Node handler failures.
   final int nodeErrors;
+
+  /// Node operations that failed after the last allowed attempt: a thrown
+  /// handler or an exceeded timeout (SPEC 6.1).
+  final int nodeOperationFailures;
+
+  /// Extra node operation attempts started under a node's retry policy.
+  final int nodeRetries;
+
+  /// Node operations that exceeded their declared timeout.
+  final int nodeTimeouts;
+
+  /// Packets handed to a fallback node after a failed operation.
+  final int nodeFallbacks;
 
   /// Current router arrival queue depth.
   final int queueDepth;
@@ -360,14 +379,16 @@ final class _InputChannel {
           router._recordStaleAtNode(this, delivery);
           continue;
         }
-        router._beginHandler(session);
-        try {
-          await node.onPacket(delivery.packet, session);
+        final failure = await _invoke(delivery);
+        if (failure == null) {
           router._recordHandled();
-        } catch (error) {
-          router._recordNodeError(this, delivery, error);
-        } finally {
-          router._endHandler(session);
+          continue;
+        }
+        router._reportNodeFailure(this, delivery, failure);
+        // A declared fallback keeps the route alive, so the failure is
+        // reported to the session only when nothing else can take the packet.
+        if (!router._tryFallback(this, delivery, failure)) {
+          router._publishNodeError(this, delivery, failure);
         }
       }
     } finally {
@@ -379,6 +400,170 @@ final class _InputChannel {
       }
     }
   }
+
+  PLACEHOLDER
+    final execution = node.execution;
+    final maxAttempts = execution.retry.maxAttempts < 1
+        ? 1
+        : execution.retry.maxAttempts;
+    final timeout = execution.timeout;
+    final bounded = timeout != null && timeout > Duration.zero;
+    final epoch = delivery.packet.epoch;
+    var delay = execution.retry.initialDelay;
+    Object? lastError;
+    var timedOut = false;
+
+    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (attempt > 1) {
+        router._counters.nodeRetries++;
+        _emit(
+          RouterDiagnosticLevel.warning,
+          RouterDiagnosticCodes.nodeRetry,
+          'node operation retried (attempt $attempt of $maxAttempts)',
+          delivery: delivery,
+        );
+        if (delay > Duration.zero) {
+          await Future<void>.delayed(delay);
+          delay *= execution.retry.backoffFactor;
+        }
+      }
+      router._beginHandler(delivery.session);
+      final pending = _invokeOnce(delivery.packet, delivery.session);
+      final Object? outcome;
+      try {
+        outcome = await (bounded ? pending.timeout(timeout) : pending);
+      } on TimeoutException {
+        // Keep the abandoned future's error from becoming an uncaught
+        // asynchronous error; its value is deliberately ignored.
+        unawaited(pending.catchError((Object _) {}));
+        timedOut = true;
+        router._counters.nodeTimeouts++;
+        router._noteTimedOutNode(node.id, epoch);
+        lastError = _NodeTimeout(timeout);
+        _emit(
+          RouterDiagnosticLevel.error,
+          RouterDiagnosticCodes.nodeTimeout,
+          'node operation exceeded its ${timeout.inMilliseconds} ms timeout; '
+          'its late outcome is ignored',
+          delivery: delivery,
+        );
+      } catch (error) {
+        timedOut = false;
+        lastError = error;
+        router._recordNodeError(this, delivery, error);
+      } finally {
+        // A timed-out operation may still be running, but the router stops
+        // counting it as a handler of the session: late output of an
+        // abandoned operation must not hold a closed session open.
+        router._endHandler(delivery.session);
+      }
+      if (outcome == _OperationResult.succeeded) return null;
+      if (!router._isTimedOutNode(node.id, epoch)) {
+        // This attempt's failure is final for the current epoch: an
+        // epoch barrier (barge-in) would have invalidated the operation
+        // anyway, so a timeout racing a cancel never becomes a session
+        // error (SPEC 6.4).
+        return _NodeFailure(
+          error: lastError,
+          timedOut: timedOut,
+          attempts: attempt,
+        );
+      }
+    }
+
+    // The last allowed attempt was abandoned by a timeout whose record is still
+    // in effect. Retrying is impossible by policy and reporting the
+    // failure now would be wrong for a superseded epoch, so the
+    // loss is recorded and the failure is left to the node's next operation.
+    _emit(
+      RouterDiagnosticLevel.warning,
+      RouterDiagnosticCodes.lateWork,
+      'node operation failed by timeout during an epoch barrier '
+      '(epoch $epoch); no further attempt is allowed',
+      delivery: delivery,
+    );
+    return null;
+  }
+
+  /// Runs one handler call and reports whether the operation completed.
+  Future<_OperationResult> _invokeOnce(
+    Packet packet,
+    SessionHandle session,
+  ) async {
+    await node.onPacket(packet, session);
+    return _OperationResult.succeeded;
+  }
+
+  void _emit(
+    RouterDiagnosticLevel level,
+    String code,
+    String message, {
+    required _Delivery delivery,
+  }) {
+    router._emit(
+      level,
+      code,
+      message,
+      session: delivery.session,
+      packet: delivery.packet,
+      nodeId: node.id,
+      port: port.name,
+    );
+  }
+}
+
+/// Outcome of one attempted node operation.
+enum _OperationResult { succeeded }
+
+/// Description of a node operation that could not be completed (SPEC 6.1).
+final class _NodeFailure {
+  const _NodeFailure({
+    required this.error,
+    required this.timedOut,
+    required this.attempts,
+  });
+
+  /// Last failure of the operation, when the node reported one.
+  final Object? error;
+
+  /// Whether the last attempt ended by exceeding the timeout.
+  final bool timedOut;
+
+  /// How many attempts were made before the failure was accepted.
+  final int attempts;
+}
+
+/// Failure marker of an operation abandoned by its timeout: it carries no
+/// node-supplied text, only the limit that was exceeded.
+final class _NodeTimeout implements Exception {
+  const _NodeTimeout(this.limit);
+
+  /// Configured timeout of one operation.
+  final Duration limit;
+
+  @override
+  String toString() => 'node operation timed out after ${limit.inMilliseconds} ms';
+}
+
+/// Late composition-root wiring accepted by the standard router.
+///
+/// `Router` stays a minimal exchange contract, so adding a member to it would
+/// break external implementations (P3-01). Bootstrap resolves the FINAL
+/// registry `Router` service after freeze and wires the frozen application
+/// services and the tool runtime through this separate interface.
+///
+/// **Replacement contract.** A `Router` replacement must implement
+/// `ComposableRouter` itself or forward both methods to the wrapped `base`.
+/// Bootstrap fails explicitly when the final router does not support
+/// composition: it never silently leaves session contexts or tool execution
+/// unwired (R5-03).
+abstract interface class ComposableRouter {
+  /// Provides the frozen application services used to create session-scoped
+  /// services (the ContextBuilder, SPEC 8, 11.7).
+  void attachServices(AiuiServices services);
+
+  /// Attaches the tool runtime and its event sink (SPEC 7.1).
+  void attachToolRuntime(ToolRuntime runtime);
 }
 
 /// The router runtime contract (SPEC 6.3, SPEC 17.2).
@@ -397,6 +582,7 @@ abstract interface class Router {
     RouterDiagnosticSink? diagnostics,
     RouterConfig? config,
     ToolRuntime? toolRuntime,
+    AiuiServices? services,
   }) = RouterImpl;
 
   /// Current counters snapshot.
@@ -479,7 +665,7 @@ abstract interface class Router {
 ///   per-session cache; an event dropped as stale or invalid is not recorded;
 /// * an unknown event kind is never an error: it is routed to subscribers or
 ///   ignored with a debug diagnostic (SPEC 5).
-final class RouterImpl implements Router {
+final class RouterImpl implements Router, ComposableRouter {
   /// Creates a router over [graph].
   ///
   /// [nodeProvider] is called once per graph node and must return an instance
@@ -497,6 +683,7 @@ final class RouterImpl implements Router {
     RouterDiagnosticSink? diagnostics,
     RouterConfig? config,
     ToolRuntime? toolRuntime,
+    AiuiServices? services,
   }) => RouterImpl._(
     graph: graph,
     nodeProvider: nodeProvider,
@@ -504,6 +691,7 @@ final class RouterImpl implements Router {
     diagnostics: diagnostics ?? const NullRouterDiagnosticSink(),
     config: config ?? RouterConfig(),
     toolRuntime: toolRuntime,
+    services: services,
   );
 
   RouterImpl._({
@@ -513,6 +701,7 @@ final class RouterImpl implements Router {
     required this._diagnostics,
     required RouterConfig config,
     required ToolRuntime? toolRuntime,
+    required this._services,
   }) : _graph = graph,
        _config = config,
        _toolRuntime = toolRuntime,
@@ -564,7 +753,9 @@ final class RouterImpl implements Router {
   final RouterClock _clock;
   final RouterDiagnosticSink _diagnostics;
   final RouterConfig _config;
-  final ToolRuntime? _toolRuntime;
+  ToolRuntime? _toolRuntime;
+  AiuiServices? _services;
+  TaskStore? _taskStore;
   final _BoundedQueue<_QueuedIngress> _queue;
   final Map<String, _NodeRuntime> _nodes = <String, _NodeRuntime>{};
   final Map<String, RouterSession> _sessions = <String, RouterSession>{};
@@ -631,6 +822,10 @@ final class RouterImpl implements Router {
     purgedOnCancel: _counters.purgedOnCancel,
     purgedOnSessionClose: _counters.purgedOnSessionClose,
     nodeErrors: _counters.nodeErrors,
+    nodeOperationFailures: _counters.nodeOperationFailures,
+    nodeRetries: _counters.nodeRetries,
+    nodeTimeouts: _counters.nodeTimeouts,
+    nodeFallbacks: _counters.nodeFallbacks,
     queueDepth: _queue.length,
     inputQueueDepth: _nodes.values.fold<int>(
       0,
@@ -641,6 +836,30 @@ final class RouterImpl implements Router {
   /// Whether the router has no queued or running work.
   @override
   bool get isIdle => _isIdle;
+
+  /// Provides the frozen application services (composition root only).
+  @override
+  void attachServices(AiuiServices services) {
+    if (identical(_services, services)) return;
+    if (_services != null) {
+      throw StateError('the router already has application services');
+    }
+    _services = services;
+  }
+
+  /// Attaches [runtime] and wires its event sink and node-kind resolver.
+  @override
+  void attachToolRuntime(ToolRuntime runtime) {
+    if (identical(_toolRuntime, runtime)) return;
+    if (_toolRuntime != null) {
+      throw StateError('the router already has a tool runtime');
+    }
+    _toolRuntime = runtime;
+    runtime.attachEventSink(_dispatchRouterEvent);
+    runtime.attachNodeKindResolver(
+      (nodeId) => _graph.descriptorOf(nodeId)?.kind,
+    );
+  }
 
   /// Opens (or reopens) a session and returns its handle.
   ///
@@ -676,6 +895,32 @@ final class RouterImpl implements Router {
       dedupCacheSize: _config.dedupCacheSize,
     );
     _sessions[sid] = session;
+    final services = _services;
+    if (services != null) {
+      final scope = AiuiSessionScope(sid);
+      try {
+        final builder = services.get<ContextBuilder>(session: scope);
+        final ready = _buildInitialContext(session, builder);
+        session.bindContext(scope: scope, builder: builder, ready: ready);
+      } catch (error, stackTrace) {
+        // Rollback must not mask the original failure: drop the partial
+        // session first, then dispose whatever the scope created. A disposal
+        // error is reported, not substituted for the open failure (R5-04).
+        session.markClosed();
+        _sessions.remove(sid);
+        try {
+          scope.dispose();
+        } catch (disposeError) {
+          _emit(
+            RouterDiagnosticLevel.error,
+            RouterDiagnosticCodes.sessionCloseFailed,
+            'rollback of session "$sid" could not dispose its scope '
+            '(${disposeError.runtimeType})',
+          );
+        }
+        Error.throwWithStackTrace(error, stackTrace);
+      }
+    }
     _emit(
       RouterDiagnosticLevel.info,
       RouterDiagnosticCodes.sessionOpened,
@@ -683,6 +928,95 @@ final class RouterImpl implements Router {
       session: session,
     );
     return session;
+  }
+
+  /// Builds the initial context once and finalizes its task notifications.
+  ///
+  /// The initial part is never rebuilt afterwards (cache preservation,
+  /// SPEC 7.4/§8). A build failure is reported as a diagnostic and recorded on
+  /// the session; it does not close the session. If the session closed while
+  /// the build was running, its result is discarded and its session-scoped
+  /// services are already disposed.
+  ///
+  /// Task notifications are deduplicated by task id across the initial build
+  /// and live completion, and their durable records are archived only after the
+  /// session log was finalized, with one atomic update per record (R5-01,
+  /// R5-02). A notification dropped by a hook stays pending; an acknowledgement
+  /// failure is reported and also leaves the record pending for the next
+  /// session (at-least-once, never lost).
+  Future<ContextResult?> _buildInitialContext(
+    RouterSession session,
+    ContextBuilder builder,
+  ) async {
+    try {
+      final context = await builder.buildInitial(epoch: session.epoch);
+      if (!session.isOpen) return null;
+      final delivered = <String>{};
+      for (final notification in context.notifications) {
+        if (!delivered.add(notification.taskId)) continue;
+        if (!session.claimTaskNotification(notification.taskId)) continue;
+        session.appendContextEntry(_notificationEntry(notification));
+      }
+      await _archiveTaskNotifications(session, delivered);
+      return context;
+    } catch (error) {
+      if (!session.isOpen) return null;
+      _emit(
+        RouterDiagnosticLevel.error,
+        RouterDiagnosticCodes.contextBuildFailed,
+        'initial context build failed (${error.runtimeType})',
+        session: session,
+      );
+      rethrow;
+    }
+  }
+
+  SessionContextEntry _notificationEntry(
+    ContextTaskNotification notification,
+  ) => SessionContextEntry(
+    kind: notification.isError
+        ? SessionContextKinds.taskFailed
+        : SessionContextKinds.taskCompleted,
+    epoch: notification.epoch,
+    seq: 0,
+    ts: notification.updatedAt,
+    taskId: notification.taskId,
+    tool: notification.tool,
+    data: notification.isError ? notification.error : notification.result,
+    isError: notification.isError,
+  );
+
+  /// Archives delivered task notifications after the session log is final.
+  ///
+  /// [markArchived] clears both `archived` and `notificationPending` in one
+  /// durable update, so there is no intermediate state that could hide a
+  /// completion (R5-01). Each record is independent: a failure leaves that
+  /// record (and only that record) pending for the next session.
+  Future<void> _archiveTaskNotifications(
+    RouterSession session,
+    Iterable<String> taskIds,
+  ) async {
+    if (taskIds.isEmpty) return;
+    final TaskStore? store;
+    try {
+      store = _taskStore ??= _services?.get<TaskStore>();
+    } on StateError {
+      return;
+    }
+    if (store == null) return;
+    for (final taskId in taskIds) {
+      try {
+        await store.markArchived(taskId);
+      } catch (error) {
+        _emit(
+          RouterDiagnosticLevel.warning,
+          RouterDiagnosticCodes.taskStoreError,
+          'task notification "$taskId" could not be acknowledged '
+          '(${error.runtimeType}); it stays pending for the next session',
+          session: session,
+        );
+      }
+    }
   }
 
   /// Waits until every node handler started for a closed [sid] has finished.
@@ -731,9 +1065,22 @@ final class RouterImpl implements Router {
   bool closeSession(String sid) {
     final session = _sessions.remove(sid);
     if (session == null) return false;
-    session.markClosed();
-    _toolRuntime?.onSessionClosed(session);
+    // Cleanup is exception-safe (R5-04): cancellation, queue purging and the
+    // draining/reopen gate must run even when scope disposal or a tool-runtime
+    // callback throws. Failures are collected and reported after all cleanup.
+    final errors = <Object>[];
     var purged = 0;
+    session.markClosed();
+    try {
+      session.disposeContext();
+    } catch (error) {
+      errors.add(error);
+    }
+    try {
+      _toolRuntime?.onSessionClosed(session);
+    } catch (error) {
+      errors.add(error);
+    }
     final before = _queue.length;
     _queue.removeWhere((entry) => entry.packet.sid == sid);
     purged += before - _queue.length;
@@ -755,6 +1102,19 @@ final class RouterImpl implements Router {
       session: session,
     );
     _maybeCompleteIdle();
+    if (errors.isNotEmpty) {
+      _emit(
+        RouterDiagnosticLevel.error,
+        RouterDiagnosticCodes.sessionCloseFailed,
+        'session "$sid" cleanup reported ${errors.length} error(s); '
+        'cancellation, purging and the reopen gate still ran',
+        session: session,
+      );
+      throw AiuiLifecycleException(
+        'closing session "$sid" reported cleanup errors',
+        disposalErrors: errors,
+      );
+    }
     return true;
   }
 
@@ -918,7 +1278,7 @@ final class RouterImpl implements Router {
           RouterDiagnosticCodes.duplicateEvent,
         );
       }
-      _toolRuntime.handleConfirmationResponse(session, packet);
+      _toolRuntime?.handleConfirmationResponse(session, packet);
       return const RouterIngressResult(RouterIngressStatus.accepted, null);
     }
 
@@ -1283,13 +1643,14 @@ final class RouterImpl implements Router {
       return;
     }
 
+    final toolRuntime = _toolRuntime;
     if (packet is EventPacket &&
         packet.kind == EventKinds.toolCall &&
-        _toolRuntime != null) {
+        toolRuntime != null) {
       _noteWork();
       _beginWork();
       unawaited(
-        _toolRuntime.handleToolCall(session, packet).whenComplete(_endWork),
+        toolRuntime.handleToolCall(session, packet).whenComplete(_endWork),
       );
       return;
     }
@@ -1613,4 +1974,8 @@ final class _Counters {
   int purgedOnCancel = 0;
   int purgedOnSessionClose = 0;
   int nodeErrors = 0;
+  int nodeOperationFailures = 0;
+  int nodeRetries = 0;
+  int nodeTimeouts = 0;
+  int nodeFallbacks = 0;
 }

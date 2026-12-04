@@ -2135,9 +2135,24 @@ void main() {
       server.expireNextRequest = true;
       expect(harness.confirm('task_404', allow: true), isTrue);
       await pending;
+      await _waitFor(
+        () => harness.events.any(
+          (event) =>
+              event.kind == EventKinds.taskFailed &&
+              event.payload?['tool'] == 'srv_write',
+        ),
+      );
 
-      final error = harness.result!.payload!['error'] as Map<String, Object?>;
-      expect(error['code'], ToolErrorCodes.uncertainOutcome);
+      final failure =
+          harness.events
+                  .lastWhere(
+                    (event) =>
+                        event.kind == EventKinds.taskFailed &&
+                        event.payload?['tool'] == 'srv_write',
+                  )
+                  .payload!['error']
+              as Map<String, Object?>;
+      expect(failure['code'], ToolErrorCodes.uncertainOutcome);
       expect(server.requestsFor('tools/call'), hasLength(1));
       expect(
         server.toolInvocationCount,
@@ -2152,13 +2167,13 @@ void main() {
       final server = await _FakeMcpServer.start();
       addTearDown(server.close);
       final provider = _provider(
-        secrets: MapSecretsProvider(<String, String>{'SHORT': 'x'}),
+        secrets: MapSecretsProvider(<String, String>{'SHORT': 'z'}),
       );
       addTearDown(provider.dispose);
       await provider.discover(<McpServerConfig>[
         _serverConfig(server, tokenSecretName: 'SHORT'),
       ]);
-      final content = List<String>.filled(200000, 'x').join();
+      final content = List<String>.filled(200000, 'z').join();
       server.toolCallResult = <String, Object?>{
         'content': <Object?>[
           <String, Object?>{'type': 'text', 'text': content},
@@ -2173,7 +2188,7 @@ void main() {
       final text =
           ((result['content'] as List).single as Map)['text'] as String;
       expect(text.length, content.length, reason: 'redaction is non-expanding');
-      expect(text, isNot(contains('x')));
+      expect(text, isNot(contains('z')));
     });
 
     test(

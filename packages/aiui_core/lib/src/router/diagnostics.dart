@@ -58,6 +58,22 @@ abstract final class RouterDiagnosticCodes {
   /// A node handler threw; the router continued (SPEC 13).
   static const String nodeError = 'node_error';
 
+  /// A node operation exceeded its declared execution timeout; the router
+  /// treats it as a failure and ignores the abandoned operation (SPEC 6.1).
+  static const String nodeTimeout = 'node_timeout';
+
+  /// A node operation failed and will be attempted again under the node's
+  /// retry policy (SPEC 6.1).
+  static const String nodeRetry = 'node_retry';
+
+  /// A packet whose node operation failed was handed to the node's
+  /// declared fallback input (SPEC 6.1).
+  static const String nodeFallback = 'node_fallback';
+
+  /// The declared fallback node cannot take the packet: it is unknown, has no
+  /// input of the packet type, or would loop (SPEC 6.1).
+  static const String nodeFallbackUnavailable = 'node_fallback_unavailable';
+
   /// The router itself failed to dispatch a packet; the packet was dropped.
   static const String internalError = 'internal_error';
 
@@ -66,6 +82,10 @@ abstract final class RouterDiagnosticCodes {
 
   /// A session was closed.
   static const String sessionClosed = 'session_closed';
+
+  /// Closing a session (or rolling back a failed open) reported a cleanup
+  /// failure. The cleanup itself still ran (R5-04).
+  static const String sessionCloseFailed = 'session_close_failed';
 
   /// A cancel command was executed (SPEC 6.3.3).
   static const String cancelAccepted = 'cancel_accepted';
@@ -137,6 +157,9 @@ abstract final class RouterDiagnosticCodes {
   /// A plugin hook failed and was published as a non-fatal `session.error`
   /// (SPEC 11.5, PLG-07).
   static const String registryHookFailure = 'registry_hook_failure';
+
+  /// The initial session context could not be built (SPEC 8).
+  static const String contextBuildFailed = 'context_build_failed';
 }
 
 /// One structured diagnostic record.

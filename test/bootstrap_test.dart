@@ -6,6 +6,7 @@ import 'package:aiui/storage/memory_store_factory.dart';
 import 'package:aiui/storage/task_store_factory.dart';
 import 'package:aiui/tools/builtin_tools.dart';
 import 'package:aiui/tools/http_client.dart';
+import 'package:aiui/tools/mcp/mcp.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_core/io.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
@@ -216,6 +217,324 @@ final class _MemoryStoreOverridePlugin implements AiuiPlugin {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// A Router replacement that wraps the base and forwards composition (R5-03).
+final class _WrappingRouter implements Router, ComposableRouter {
+  _WrappingRouter(this.base);
+
+  final Router base;
+  bool servicesAttached = false;
+  bool toolRuntimeAttached = false;
+
+  ComposableRouter? get _composable =>
+      base is ComposableRouter ? base as ComposableRouter : null;
+
+  @override
+  void attachServices(AiuiServices services) {
+    servicesAttached = true;
+    _composable?.attachServices(services);
+  }
+
+  @override
+  void attachToolRuntime(ToolRuntime runtime) {
+    toolRuntimeAttached = true;
+    _composable?.attachToolRuntime(runtime);
+  }
+
+  @override
+  bool closeSession(String sid) => base.closeSession(sid);
+
+  @override
+  Future<void> flush() => base.flush();
+
+  @override
+  bool get isIdle => base.isIdle;
+
+  @override
+  RouterMetrics get metrics => base.metrics;
+
+  @override
+  RouterSession openSession(String sid, {int epoch = 0}) =>
+      base.openSession(sid, epoch: epoch);
+
+  @override
+  bool publishEvent(EventPacket event) => base.publishEvent(event);
+
+  @override
+  RouterIngressResult receive(Packet packet, {String? fromPort}) =>
+      base.receive(packet, fromPort: fromPort);
+
+  @override
+  RouterSession? session(String sid) => base.session(sid);
+
+  @override
+  List<RouterSession> get sessions => base.sessions;
+
+  @override
+  Future<void> waitForSessionDrain(String sid) => base.waitForSessionDrain(sid);
+}
+
+/// A full replacement that implements the composition contract itself (R5-03).
+final class _FullComposableRouter implements Router, ComposableRouter {
+  _FullComposableRouter(this.base);
+
+  final Router base;
+  AiuiServices? services;
+  ToolRuntime? runtime;
+
+  @override
+  void attachServices(AiuiServices services) => this.services = services;
+
+  @override
+  void attachToolRuntime(ToolRuntime runtime) => this.runtime = runtime;
+
+  @override
+  bool closeSession(String sid) => base.closeSession(sid);
+
+  @override
+  Future<void> flush() => base.flush();
+
+  @override
+  bool get isIdle => base.isIdle;
+
+  @override
+  RouterMetrics get metrics => base.metrics;
+
+  @override
+  RouterSession openSession(String sid, {int epoch = 0}) =>
+      base.openSession(sid, epoch: epoch);
+
+  @override
+  bool publishEvent(EventPacket event) => base.publishEvent(event);
+
+  @override
+  RouterIngressResult receive(Packet packet, {String? fromPort}) =>
+      base.receive(packet, fromPort: fromPort);
+
+  @override
+  RouterSession? session(String sid) => base.session(sid);
+
+  @override
+  List<RouterSession> get sessions => base.sessions;
+
+  @override
+  Future<void> waitForSessionDrain(String sid) => base.waitForSessionDrain(sid);
+}
+
+/// A full replacement that does NOT implement the composition contract (R5-03).
+final class _PlainRouter implements Router {
+  _PlainRouter(this.base);
+
+  final Router base;
+
+  @override
+  bool closeSession(String sid) => base.closeSession(sid);
+
+  @override
+  Future<void> flush() => base.flush();
+
+  @override
+  bool get isIdle => base.isIdle;
+
+  @override
+  RouterMetrics get metrics => base.metrics;
+
+  @override
+  RouterSession openSession(String sid, {int epoch = 0}) =>
+      base.openSession(sid, epoch: epoch);
+
+  @override
+  bool publishEvent(EventPacket event) => base.publishEvent(event);
+
+  @override
+  RouterIngressResult receive(Packet packet, {String? fromPort}) =>
+      base.receive(packet, fromPort: fromPort);
+
+  @override
+  RouterSession? session(String sid) => base.session(sid);
+
+  @override
+  List<RouterSession> get sessions => base.sessions;
+
+  @override
+  Future<void> waitForSessionDrain(String sid) => base.waitForSessionDrain(sid);
+}
+
+/// A router whose session drain fails with a non-timeout error (N5R-04).
+final class _ThrowingDrainRouter implements Router, ComposableRouter {
+  _ThrowingDrainRouter(this.base);
+
+  final Router base;
+
+  ComposableRouter get _composable => base as ComposableRouter;
+
+  @override
+  void attachServices(AiuiServices services) =>
+      _composable.attachServices(services);
+
+  @override
+  void attachToolRuntime(ToolRuntime runtime) =>
+      _composable.attachToolRuntime(runtime);
+
+  @override
+  bool closeSession(String sid) => base.closeSession(sid);
+
+  @override
+  Future<void> flush() => base.flush();
+
+  @override
+  bool get isIdle => base.isIdle;
+
+  @override
+  RouterMetrics get metrics => base.metrics;
+
+  @override
+  RouterSession openSession(String sid, {int epoch = 0}) =>
+      base.openSession(sid, epoch: epoch);
+
+  @override
+  bool publishEvent(EventPacket event) => base.publishEvent(event);
+
+  @override
+  RouterIngressResult receive(Packet packet, {String? fromPort}) =>
+      base.receive(packet, fromPort: fromPort);
+
+  @override
+  RouterSession? session(String sid) => base.session(sid);
+
+  @override
+  List<RouterSession> get sessions => base.sessions;
+
+  @override
+  Future<void> waitForSessionDrain(String sid) async {
+    throw StateError('simulated drain failure');
+  }
+}
+
+/// Replaces the Router service with the outcome of [factory].
+final class _RouterOverridePlugin implements AiuiPlugin {
+  _RouterOverridePlugin(this.factory);
+
+  final Router Function(Router base) factory;
+
+  @override
+  String get id => 'test_router_override';
+
+  @override
+  void register(AiuiRegistry registry) {
+    registry.overrideService<Router>((base) => factory(base));
+  }
+
+  @override
+  Future<void> start(AiuiContext context) async {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+/// Replaces the session ContextBuilder with a delegating wrapper.
+final class _BuilderOverridePlugin implements AiuiPlugin {
+  @override
+  String get id => 'test_context_builder_override';
+
+  @override
+  void register(AiuiRegistry registry) {
+    registry.overrideService<ContextBuilder>(
+      (base) => _BootstrapWrappingBuilder(base),
+    );
+  }
+
+  @override
+  Future<void> start(AiuiContext context) async {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+final class _BootstrapWrappingBuilder implements ContextBuilder {
+  _BootstrapWrappingBuilder(this._base);
+
+  final ContextBuilder _base;
+
+  @override
+  ContextMode get mode => _base.mode;
+
+  @override
+  ContextResult? get current => _base.current;
+
+  @override
+  bool get isInitialized => _base.isInitialized;
+
+  @override
+  Future<ContextResult> buildInitial({int epoch = 0}) async {
+    final context = await _base.buildInitial(epoch: epoch);
+    return context.copyWith(system: 'wrapped: ${context.system}');
+  }
+
+  @override
+  Future<ContextResult> update(ContextResult context, EventPacket event) =>
+      _base.update(context, event);
+
+  @override
+  Future<ContextResult> compress(ContextResult context) =>
+      _base.compress(context);
+
+  @override
+  void dispose() => _base.dispose();
+}
+
+/// A task tool whose handler waits until the test releases [gate].
+final class _SlowTaskPlugin implements AiuiPlugin {
+  final Completer<void> gate = Completer<void>();
+
+  @override
+  String get id => 'test_slow_task';
+
+  @override
+  void register(AiuiRegistry registry) {
+    registry.registerTool(
+      const ToolSpec(
+        name: 'slow_task',
+        description: 'slow',
+        mode: ToolMode.task,
+      ),
+      (call) async {
+        await gate.future;
+        return 'slow-result';
+      },
+    );
+  }
+
+  @override
+  Future<void> start(AiuiContext context) async {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+/// Memory store whose [records] never completes (an in-flight initial build).
+final class _HangingMemoryStore implements MemoryStore {
+  final InMemoryMemoryStore _inner = InMemoryMemoryStore();
+  final Completer<void> recordsGate = Completer<void>();
+
+  @override
+  Future<void> init() => _inner.init();
+
+  @override
+  Future<void> save(MemoryRecord record) => _inner.save(record);
+
+  @override
+  Future<MemoryRecord?> find(String id) => _inner.find(id);
+
+  @override
+  Future<List<MemoryRecord>> records() async {
+    await recordsGate.future;
+    return _inner.records();
+  }
+
+  @override
+  Future<void> flush() => _inner.flush();
 }
 
 TaskRecord _record(String id) => TaskRecord(
@@ -579,6 +898,380 @@ void main() {
     },
   );
 
+  test('bootstrap wires the session ContextBuilder and ToolRuntime into the '
+      'injected router', () async {
+    final router = Router(
+      graph: Graph(
+        nodes: const <GraphNodeSpec>[],
+        connections: const <GraphConnection>[],
+        kinds: const <String, NodeKindDescriptor>{},
+        subscriptions: const <String, Map<String, List<GraphPortRef>>>{},
+      ),
+      nodeProvider: (id) => throw UnimplementedError(id),
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      router: router,
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+    );
+    addTearDown(runtime.dispose);
+
+    expect(
+      runtime.registry.services.get<ToolRuntime>(),
+      same(runtime.toolRuntime),
+    );
+
+    final session = router.openSession('s1');
+    final context = await session.contextReady;
+
+    expect(context, isNotNull);
+    expect(session.contextBuilder, isA<ContextBuilderImpl>());
+    expect(
+      context!.tools.map((tool) => tool.name),
+      containsAll(<String>['memory_read', 'memory_write']),
+    );
+    expect(context.systemInstructions, contains('aiui'));
+
+    router.closeSession('s1');
+  });
+
+  test(
+    'MCP startup discovery failure publishes a non-fatal session.error while a '
+    'session is open (MCP-04)',
+    () async {
+      final closed = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final closedPort = closed.port;
+      await closed.close();
+
+      final probe = _SessionErrorProbeNode();
+      final graph = Graph(
+        nodes: <GraphNodeSpec>[const GraphNodeSpec(id: 'ui', kind: 'probe')],
+        connections: const <GraphConnection>[],
+        kinds: <String, NodeKindDescriptor>{
+          'probe': NodeKindDescriptor(
+            kind: 'probe',
+            inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
+            supportedEvents: <String>{EventKinds.sessionError},
+          ),
+        },
+        subscriptions: const <String, Map<String, List<GraphPortRef>>>{
+          'ui': <String, List<GraphPortRef>>{'event_in': <GraphPortRef>[]},
+        },
+      );
+      final router = Router(graph: graph, nodeProvider: (id) => probe);
+      final session = router.openSession('s1');
+
+      final runtime = await bootstrapAiui(
+        locale: 'en',
+        router: router,
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        braveToolsEnabled: false,
+        mcpServers: <McpServerConfig>[
+          McpServerConfig(
+            id: 'down',
+            host: '127.0.0.1',
+            port: closedPort,
+            path: '/mcp',
+            approval: McpApprovalState.approved,
+            timeout: const Duration(milliseconds: 200),
+          ),
+        ],
+      );
+      addTearDown(runtime.dispose);
+
+      await router.flush();
+
+      expect(probe.errors, hasLength(1));
+      final error = probe.errors.single;
+      expect(error.kind, EventKinds.sessionError);
+      expect(error.sid, session.sid);
+      expect(error.producerId, 'down');
+      expect(error.correlationId, 'down');
+      expect(error.payload!['fatal'], isFalse);
+      expect(error.payload!['server_id'], 'down');
+      expect(error.payload!['code'], 'mcp_server_unavailable');
+      expect(
+        runtime.registry.services.get<ToolRegistry>().specs.map(
+          (spec) => spec.name,
+        ),
+        contains('memory_read'),
+        reason: 'a failing MCP server must not break the other tools',
+      );
+
+      router.closeSession('s1');
+    },
+  );
+
+  test(
+    'a wrapping Router replacement is the final one and is composed',
+    () async {
+      final base = Router(
+        graph: Graph(
+          nodes: const <GraphNodeSpec>[],
+          connections: const <GraphConnection>[],
+          kinds: const <String, NodeKindDescriptor>{},
+          subscriptions: const <String, Map<String, List<GraphPortRef>>>{},
+        ),
+        nodeProvider: (id) => throw UnimplementedError(id),
+      );
+      late final _WrappingRouter replacement;
+      final runtime = await bootstrapAiui(
+        locale: 'en',
+        router: base,
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        braveToolsEnabled: false,
+        plugins: <AiuiPlugin>[
+          _RouterOverridePlugin(
+            (router) => replacement = _WrappingRouter(router),
+          ),
+        ],
+      );
+      addTearDown(runtime.dispose);
+
+      expect(runtime.router, same(replacement));
+      expect(runtime.registry.services.get<Router>(), same(replacement));
+      expect(replacement.servicesAttached, isTrue);
+      expect(replacement.toolRuntimeAttached, isTrue);
+
+      final session = runtime.router!.openSession('s1');
+      final context = await session.contextReady;
+      expect(context, isNotNull);
+      expect(session.contextBuilder, isA<ContextBuilderImpl>());
+      runtime.router!.closeSession('s1');
+    },
+  );
+
+  test(
+    'a full Router replacement implementing ComposableRouter is composed',
+    () async {
+      final base = Router(
+        graph: Graph(
+          nodes: const <GraphNodeSpec>[],
+          connections: const <GraphConnection>[],
+          kinds: const <String, NodeKindDescriptor>{},
+          subscriptions: const <String, Map<String, List<GraphPortRef>>>{},
+        ),
+        nodeProvider: (id) => throw UnimplementedError(id),
+      );
+      late final _FullComposableRouter replacement;
+      final runtime = await bootstrapAiui(
+        locale: 'en',
+        router: base,
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        braveToolsEnabled: false,
+        plugins: <AiuiPlugin>[
+          _RouterOverridePlugin(
+            (router) => replacement = _FullComposableRouter(router),
+          ),
+        ],
+      );
+      addTearDown(runtime.dispose);
+
+      expect(runtime.router, same(replacement));
+      expect(replacement.services, same(runtime.registry.services));
+      expect(replacement.runtime, same(runtime.toolRuntime));
+    },
+  );
+
+  test(
+    'a full Router replacement without ComposableRouter fails bootstrap',
+    () async {
+      final base = Router(
+        graph: Graph(
+          nodes: const <GraphNodeSpec>[],
+          connections: const <GraphConnection>[],
+          kinds: const <String, NodeKindDescriptor>{},
+          subscriptions: const <String, Map<String, List<GraphPortRef>>>{},
+        ),
+        nodeProvider: (id) => throw UnimplementedError(id),
+      );
+
+      await expectLater(
+        bootstrapAiui(
+          locale: 'en',
+          router: base,
+          taskStore: InMemoryTaskStore(),
+          memoryStore: InMemoryMemoryStore(),
+          braveToolsEnabled: false,
+          plugins: <AiuiPlugin>[
+            _RouterOverridePlugin((router) => _PlainRouter(router)),
+          ],
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            contains('ComposableRouter'),
+          ),
+        ),
+      );
+    },
+  );
+
+  test('a plugin ContextBuilder override builds the session context', () async {
+    final base = Router(
+      graph: Graph(
+        nodes: const <GraphNodeSpec>[],
+        connections: const <GraphConnection>[],
+        kinds: const <String, NodeKindDescriptor>{},
+        subscriptions: const <String, Map<String, List<GraphPortRef>>>{},
+      ),
+      nodeProvider: (id) => throw UnimplementedError(id),
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      router: base,
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      plugins: <AiuiPlugin>[_BuilderOverridePlugin()],
+    );
+    addTearDown(runtime.dispose);
+
+    final session = runtime.router!.openSession('s1');
+    final context = await session.contextReady;
+    expect(session.contextBuilder, isA<_BootstrapWrappingBuilder>());
+    expect(context!.system, startsWith('wrapped: '));
+    runtime.router!.closeSession('s1');
+  });
+
+  test(
+    'dispose closes open sessions, including an in-flight initial build',
+    () async {
+      final memory = _HangingMemoryStore();
+      final base = Router(
+        graph: Graph(
+          nodes: const <GraphNodeSpec>[],
+          connections: const <GraphConnection>[],
+          kinds: const <String, NodeKindDescriptor>{},
+          subscriptions: const <String, Map<String, List<GraphPortRef>>>{},
+        ),
+        nodeProvider: (id) => throw UnimplementedError(id),
+      );
+      final runtime = await bootstrapAiui(
+        locale: 'en',
+        router: base,
+        taskStore: InMemoryTaskStore(),
+        memoryStore: memory,
+        braveToolsEnabled: false,
+        shutdownDrainTimeout: const Duration(milliseconds: 50),
+      );
+
+      final session = runtime.router!.openSession('s1');
+      final scope = session.sessionScope!;
+
+      await runtime.dispose();
+
+      expect(runtime.router!.sessions, isEmpty);
+      expect(session.isOpen, isFalse);
+      expect(scope.isDisposed, isTrue);
+      memory.recordsGate.complete();
+    },
+  );
+
+  test('dispose bounds a slow task and marks it interrupted (R5-05)', () async {
+    final plugin = _SlowTaskPlugin();
+    final base = Router(
+      graph: Graph(
+        nodes: const <GraphNodeSpec>[],
+        connections: const <GraphConnection>[],
+        kinds: const <String, NodeKindDescriptor>{},
+        subscriptions: const <String, Map<String, List<GraphPortRef>>>{},
+      ),
+      nodeProvider: (id) => throw UnimplementedError(id),
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      router: base,
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      shutdownDrainTimeout: const Duration(milliseconds: 60),
+      plugins: <AiuiPlugin>[plugin],
+    );
+
+    final session = runtime.router!.openSession('s1');
+    await session.contextReady;
+    await runtime.toolRuntime.handleToolCall(
+      session,
+      EventPacket(
+        sid: 's1',
+        ttl: 16,
+        epoch: 0,
+        seq: 1,
+        ts: 1,
+        src: 'model',
+        kind: EventKinds.toolCall,
+        payload: const <String, Object?>{
+          'name': 'slow_task',
+          'arguments': <String, Object?>{},
+          'call_id': 'slow-1',
+        },
+      ),
+    );
+    expect(runtime.toolRuntime.backgroundTasks, 1);
+
+    await runtime.dispose();
+
+    final record = (await runtime.taskStore.records()).single;
+    expect(record.state, TaskState.error);
+    expect(record.error, contains('interrupted'));
+    expect(record.notificationPending, isTrue);
+    expect(runtime.toolRuntime.activeTimers, 0);
+
+    // A handler that finishes after the bound must not overwrite the record.
+    plugin.gate.complete();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(
+      (await runtime.taskStore.find(record.taskId))!.state,
+      TaskState.error,
+    );
+    expect(
+      session.contextEntries.where(
+        (entry) => entry.kind == SessionContextKinds.taskCompleted,
+      ),
+      isEmpty,
+    );
+  });
+
+  test('a non-timeout router drain failure is reported in the disposal errors (N5R-04)', () async {
+    final base = Router(
+      graph: Graph(
+        nodes: const <GraphNodeSpec>[],
+        connections: const <GraphConnection>[],
+        kinds: const <String, NodeKindDescriptor>{},
+        subscriptions: const <String, Map<String, List<GraphPortRef>>>{},
+      ),
+      nodeProvider: (id) => throw UnimplementedError(id),
+    );
+    final router = _ThrowingDrainRouter(base);
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      router: router,
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      shutdownDrainTimeout: const Duration(milliseconds: 50),
+    );
+    router.openSession('s1');
+
+    await expectLater(
+      runtime.dispose(),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('simulated drain failure'),
+        ),
+      ),
+    );
+  });
+
   test(
     'dispose is idempotent and disposes application services once',
     () async {
@@ -597,4 +1290,38 @@ void main() {
       expect(runtime.registry.isFrozen, isTrue);
     },
   );
+}
+
+/// Minimal graph node that records `session.error` events.
+final class _SessionErrorProbeNode implements Node {
+  final List<EventPacket> errors = <EventPacket>[];
+
+  @override
+  String get id => 'ui';
+
+  @override
+  String get kind => 'probe';
+
+  @override
+  List<PortSpec> get inputs => <PortSpec>[PortSpec('event_in', PortType.event)];
+
+  @override
+  List<PortSpec> get outputs => const <PortSpec>[];
+
+  @override
+  Set<String> get supportedEvents => <String>{EventKinds.sessionError};
+
+  @override
+  SettingsRef get settings => SettingsRef('probe');
+
+  @override
+  NodeCapabilities get capabilities => const NodeCapabilities();
+
+  @override
+  NodeExecution get execution => NodeExecution();
+
+  @override
+  Future<void> onPacket(Packet packet, SessionHandle session) async {
+    if (packet is EventPacket) errors.add(packet);
+  }
 }

@@ -17,9 +17,10 @@ import '../tools/secrets.dart';
 
 /// The assembled application runtime.
 ///
-/// It owns the registry, the plugin host and the resolved task/memory stores so
-/// the shell can dispose them on shutdown. Feature services are added to the
-/// registry by later steps.
+/// It owns the registry, the plugin host, the final Router (when one is
+/// configured), the resolved task/memory stores, the tool runtime and the MCP
+/// provider so the shell can dispose them on shutdown. Feature services are
+/// added to the registry by later steps.
 final class AiuiRuntime {
   /// Creates a runtime from an already started assembly.
   AiuiRuntime({
@@ -29,7 +30,10 @@ final class AiuiRuntime {
     required this.taskStore,
     required this.memoryStore,
     required this.mcpProvider,
+    required this.toolRuntime,
+    this.router,
     this.storageTimeout = const Duration(seconds: 10),
+    this.shutdownDrainTimeout = const Duration(seconds: 2),
   });
 
   /// The application registry.
@@ -41,6 +45,13 @@ final class AiuiRuntime {
   /// Read-only context given to plugins at start.
   final AiuiContext context;
 
+  /// The FINAL registry Router service (possibly plugin-replaced), or `null`
+  /// when no router is configured.
+  ///
+  /// Shutdown closes its open sessions before plugins and stores are torn down
+  /// (R5-03, R5-05).
+  final Router? router;
+
   /// The final (possibly plugin-overridden) task store.
   final TaskStore taskStore;
 
@@ -50,25 +61,78 @@ final class AiuiRuntime {
   /// MCP tool provider; owns the server sessions created at startup.
   final McpToolProvider mcpProvider;
 
+  /// The tool runtime attached to the router (application-scope service).
+  ///
+  /// Shutdown drains its active work for the configured bound, marks still
+  /// running tasks interrupted and cancels every timer before plugins and the
+  /// stores are torn down, so a late result cannot write after the flush.
+  final ToolRuntime toolRuntime;
+
   /// Deadline for task/memory-store initialization and shutdown flush.
   final Duration storageTimeout;
 
+  /// Bound on the shutdown drain of open sessions and `execute`/`task` work.
+  ///
+  /// When it expires, still-running task records are marked interrupted and
+  /// their late results are ignored; shutdown never waits indefinitely (R5-05).
+  final Duration shutdownDrainTimeout;
+
   Future<void>? _disposeFuture;
 
-  /// Disposes plugins first, then flushes the task and memory stores, then
-  /// disposes application-scope services.
+  /// Closes sessions and drains work, then disposes plugins, flushes the task
+  /// and memory stores, and finally disposes application-scope services.
   ///
   /// Idempotent: repeated calls return the same future. Every step is attempted
-  /// even when an earlier one throws; failures are aggregated. Plugin disposers
-  /// may still write through the stores, so the bounded flush runs AFTER plugin
-  /// disposal: writes queued during shutdown are durable (R4B-05). The flushes
-  /// are awaited under [storageTimeout]; a hung store cannot block shutdown
-  /// indefinitely (step4a-review N4-03).
+  /// even when an earlier one throws; failures are aggregated. Open sessions are
+  /// closed first and their `execute`/`task` work is drained for at most
+  /// [shutdownDrainTimeout]; a still-running task is then marked interrupted.
+  /// Plugin disposers may still write through the stores, so the bounded flush
+  /// runs AFTER plugin disposal: writes queued during shutdown are durable
+  /// (R4B-05). The flushes are awaited under [storageTimeout]; a hung store
+  /// cannot block shutdown indefinitely (step4a-review N4-03).
   Future<void> dispose() => _disposeFuture ??= _disposeOnce();
 
   Future<void> _disposeOnce() async {
     final errors = <_DisposalFailure>[];
-    // Plugins stop producing writes first; then the stores are flushed while the
+    final stopwatch = Stopwatch()..start();
+    final finalRouter = router;
+    final sids = <String>[
+      if (finalRouter != null)
+        for (final session in finalRouter.sessions) session.sid,
+    ];
+    for (final sid in sids) {
+      try {
+        finalRouter!.closeSession(sid);
+      } catch (error, stackTrace) {
+        errors.add(_DisposalFailure(error, stackTrace));
+      }
+    }
+    if (finalRouter != null && sids.isNotEmpty) {
+      try {
+        await _bounded('drain router sessions', () async {
+          for (final sid in sids) {
+            await finalRouter.waitForSessionDrain(sid);
+          }
+        }, shutdownDrainTimeout);
+      } on TaskStoreTimeoutException {
+        // The bounded drain elapsed; the runtime teardown below proceeds.
+      } catch (error, stackTrace) {
+        // Any other drain failure is a real disposal error and is reported
+        // with the aggregated failures (N5R-04), never silently swallowed.
+        errors.add(_DisposalFailure(error, stackTrace));
+      }
+    }
+    try {
+      final remaining = shutdownDrainTimeout - stopwatch.elapsed;
+      // A task interrupted during the bounded drain must not survive into the
+      // store flush as a late write; shutdown also cancels its timers.
+      await toolRuntime.shutdown(
+        drainTimeout: remaining > Duration.zero ? remaining : Duration.zero,
+      );
+    } catch (error, stackTrace) {
+      errors.add(_DisposalFailure(error, stackTrace));
+    }
+    // Plugins stop producing writes next; then the stores are flushed while the
     // application services are still resolvable; only then are services closed.
     try {
       await host.disposePlugins();
@@ -145,6 +209,20 @@ final class _DisposalFailure {
 /// registry is disposed; startup does not continue with an unusable store
 /// (step4a-review N4-03).
 ///
+/// [ToolRuntime] is registered as an application-scope service and attached to
+/// the resolved composable router before plugins start, so tool calls execute
+/// instead of disappearing. On shutdown it is drained and disposed before the
+/// plugin disposal and the bounded store flush, so no late result writes into a
+/// torn-down store.
+///
+/// [ContextBuilder] is registered as a SESSION-scope standard service
+/// (SPEC 8, 11.7): each router session resolves its own builder through the
+/// registry, which builds the initial context once (codex + enabled tools +
+/// memory + pending task notifications) and runs the `context.build` hook
+/// (PLG-09, A-14). [codexProvider], [memoryEnabled] and [contextMode] are the
+/// settings seams; Stage 1 defaults to [DefaultCodexProvider], memory enabled
+/// and [ContextMode.continuousSession].
+///
 /// [MemoryStore] is registered the same way (SPEC 11.7) and is initialized
 /// before plugins start. The built-in tools are registered as core standard
 /// tools before freeze, so plugins may replace any of them. Per the approved
@@ -166,7 +244,11 @@ Future<AiuiRuntime> bootstrapAiui({
   ToolRegistry? toolRegistry,
   TaskStore? taskStore,
   MemoryStore? memoryStore,
+  ToolRuntime? toolRuntime,
   ToolEnabledState? toolEnabled,
+  CodexProvider? codexProvider,
+  bool memoryEnabled = true,
+  ContextMode contextMode = ContextMode.continuousSession,
   HttpClientPort? httpClient,
   HttpClientPort Function()? httpClientFactory,
   SecretsProvider? secrets,
@@ -179,12 +261,20 @@ Future<AiuiRuntime> bootstrapAiui({
   RouterDiagnosticSink? diagnostics,
   List<AiuiPlugin> plugins = const <AiuiPlugin>[],
   Duration storageTimeout = const Duration(seconds: 10),
+  Duration shutdownDrainTimeout = const Duration(seconds: 2),
 }) async {
   if (storageTimeout <= Duration.zero) {
     throw ArgumentError.value(
       storageTimeout,
       'storageTimeout',
       'the storage-operation timeout must be positive',
+    );
+  }
+  if (shutdownDrainTimeout <= Duration.zero) {
+    throw ArgumentError.value(
+      shutdownDrainTimeout,
+      'shutdownDrainTimeout',
+      'the shutdown drain timeout must be positive',
     );
   }
   AiuiRegistryImpl? registryRef;
@@ -246,6 +336,7 @@ Future<AiuiRuntime> bootstrapAiui({
           ts: DateTime.now().millisecondsSinceEpoch,
           src: routerSourceId,
           producerId: server.id,
+          correlationId: server.id,
           kind: EventKinds.sessionError,
           payload: <String, Object?>{
             'code': code,
@@ -284,6 +375,28 @@ Future<AiuiRuntime> bootstrapAiui({
   registry.registerStandardService<MemoryStore>(
     () => memoryStore ?? createPlatformMemoryStore(),
   );
+  registry.registerStandardService<ToolRuntime>(
+    () =>
+        toolRuntime ??
+        ToolRuntime(
+          registry: registry.services.get<ToolRegistry>(),
+          taskStore: registry.services.get<TaskStore>(),
+          hooks: registry,
+          diagnostics: diagnostics ?? const NullRouterDiagnosticSink(),
+        ),
+  );
+  registry.registerStandardSessionService<ContextBuilder>(
+    (session) => ContextBuilderImpl(
+      hooks: registry,
+      sid: session.sid,
+      toolRegistry: registry.services.get<ToolRegistry>(),
+      taskStore: registry.services.get<TaskStore>(),
+      memoryStore: registry.services.get<MemoryStore>(),
+      codexProvider: codexProvider,
+      memoryEnabled: memoryEnabled,
+      mode: contextMode,
+    ),
+  );
   registry.registerStandardService<Router>(() {
     final instance = router;
     if (instance == null) {
@@ -310,6 +423,42 @@ Future<AiuiRuntime> bootstrapAiui({
   final host = AiuiPluginHost(registry);
   host.registerAll();
   host.freeze();
+
+  // Resolve the FINAL registry Router service immediately after freeze, so a
+  // plugin replacement is what bootstrap wires instead of only the injected
+  // base (R5-03). A Router replacement must implement or forward
+  // ComposableRouter; otherwise bootstrap fails explicitly instead of leaving
+  // session contexts and tool execution silently unwired.
+  Router? finalRouter;
+  if (router != null) {
+    try {
+      finalRouter = registry.services.get<Router>();
+    } catch (error, stackTrace) {
+      try {
+        registry.dispose();
+      } catch (_) {
+        // The original resolution failure is the useful report.
+      }
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+  }
+  final ComposableRouter? composableRouter;
+  if (finalRouter == null) {
+    composableRouter = null;
+  } else if (finalRouter is ComposableRouter) {
+    composableRouter = finalRouter as ComposableRouter;
+  } else {
+    try {
+      registry.dispose();
+    } catch (_) {
+      // The composition-contract failure is the useful report.
+    }
+    throw StateError(
+      'the resolved Router service (${finalRouter.runtimeType}) does not '
+      'support composition; a Router replacement must implement or forward '
+      'ComposableRouter so session contexts and tool execution can be wired',
+    );
+  }
 
   final TaskStore resolvedTaskStore;
   try {
@@ -386,6 +535,22 @@ Future<AiuiRuntime> bootstrapAiui({
     }
   }
 
+  // Composition-root wiring (SPEC 15 step 5, step4a-3): the final Router was
+  // resolved and validated above; attach the frozen services and the runtime.
+  composableRouter?.attachServices(registry.services);
+  final ToolRuntime resolvedToolRuntime;
+  try {
+    resolvedToolRuntime = registry.services.get<ToolRuntime>();
+  } catch (error, stackTrace) {
+    try {
+      registry.dispose();
+    } catch (_) {
+      // The original tool-runtime failure is the useful report.
+    }
+    Error.throwWithStackTrace(error, stackTrace);
+  }
+  composableRouter?.attachToolRuntime(resolvedToolRuntime);
+
   final context = AiuiContextImpl(services: registry.services, locale: locale);
   try {
     await host.startAll(context);
@@ -404,10 +569,13 @@ Future<AiuiRuntime> bootstrapAiui({
     registry: registry,
     host: host,
     context: context,
+    router: finalRouter,
     taskStore: resolvedTaskStore,
     memoryStore: resolvedMemoryStore,
     mcpProvider: mcpProvider,
+    toolRuntime: resolvedToolRuntime,
     storageTimeout: storageTimeout,
+    shutdownDrainTimeout: shutdownDrainTimeout,
   );
 }
 

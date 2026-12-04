@@ -306,17 +306,91 @@ This file tracks only the current actionable state; it does not duplicate the SP
       redaction claim softened to current truth. After round 2: coordinator verification;
       remaining blockers → escalate to user (two-round limit).
 
+- [x] **step4c-fixes2** (accepted 2026-12-04, independently re-verified; final default round):
+      N4C-01…06 closed with genuine regressions (app 105→124, core 192→195). Declaration-tree
+      redaction complete (inputSchema keys/name/target; raw name only in closure; collision
+      checks on redacted name); integer-only JSON-RPC codes; raw+trimmed secret forms;
+      MCP result shapes enforced (content required, boolean isError, resource_link name,
+      outputSchema root object → discovery-time server failure, explicit null rejected);
+      shape-aware response matching; CR/LF/CRLF SSE; handler-code allowlist; non-expanding
+      redaction + 1 MiB post-redaction bound. Checks: analyze clean, flutter 124/124,
+      sdk 98/98, core 195/195, Python 27+26, sync hashes unchanged, build web OK.
+      ARCHITECTURE rev 15 (full redaction claim restored). User commit 5548fc5 «4b/4c»
+      captured the code; final test tweaks uncommitted. **Step 4 fully closed pending
+      final verification.**
+
+- [x] **step4c-final-verify** (accepted 2026-12-04): N4C-01…06 all CLOSED with genuine
+      regressions; ARCHITECTURE rev 15 verified, no overstatement; NO new blockers,
+      no escalation. **STEP 4 FULLY CLOSED** (MCP-01…04, SAFE-01, TOOL-01, A-08, A-10
+      event level; live A-04/A-05/A-06 pending keys).
+
+- [x] **step5-context** (accepted 2026-12-04, independently re-verified): session-scoped
+      ContextBuilder (initial once; codex+enabled tools+memory+pending notifications;
+      context.build hook; update/compress explicit UnsupportedError; modes enum);
+      CodexSpec §8 complete (H3-02 CLOSED); PLG-09 REAL mappings CLOSED (router session
+      scope via registry); ToolRuntime composition-root lifecycle CLOSED (step4a-3);
+      MCP-04 open-session bridge test CLOSED; ComposableRouter (public Router unchanged);
+      interrupted-answer fields. Checks: analyze clean, flutter 126/126, sdk 104/104,
+      core 207/207, Python 27+26, sync hashes unchanged, build web OK. ARCHITECTURE rev 16.
+      Known narrow edge (documented): session close during in-flight initial build can
+      archive consumed notifications before append — optional hardening test.
+
+- [x] **docs-readme-8** (accepted 2026-12-04): README статус — ContextBuilder в landed-списке,
+      composition root описан, not-implemented = Qwen Audio/voice/chat-settings UI/real nodes;
+      строка aiui_core исправлена («context next» убрано).
+
+- [x] **step5-review** (accepted 2026-12-04): verdict **fix round before step 6**. A-14/PLG-09
+      genuine; positives confirmed. Confirmed: R5-01 (high) notification ack two-write crash
+      window + ack-before-finalization (loses completions, §7.4/A-09), R5-02 (race) duplicate
+      task notification (live append vs initial build), R5-03 (high) bootstrap never resolves
+      final registry Router (plugin full replacement unwired), R5-04 (high) closeSession
+      disposal-before-cleanup breaks reopen gate on disposer failure (R2 class), R5-05
+      shutdown doesn't close sessions / drain execute-task / track all timers, C5-01
+      ContextResult drops CodexSpec metadata (step 6 needs it), T5-01 test gaps.
+      → **step5-fixes**.
+
+- [x] **step5-fixes** (accepted 2026-12-04, independently re-verified): R5-01…05 + C5-01 +
+      T5-01 fixed with regressions (app 126→132, sdk 104→105, core 207→221). Mechanisms:
+      atomic post-finalization markArchived (at-least-once, failure leaves pending) +
+      session task-id claim dedup; bootstrap resolves FINAL Router after freeze, requires
+      ComposableRouter else explicit StateError; exception-safe closeSession (finally-style
+      cleanup, reopen gate always entered) + open rollback; shutdown closes sessions →
+      bounded shared 2 s drain (interrupted marking, late results fenced) → plugins → flush
+      → MCP → services; ALL runtime timers tracked/cancelled; ContextResult.selectedCodex.
+      Checks: analyze clean, flutter 132/132, sdk 105/105, core 221/221, Python 27+26,
+      sync hashes unchanged, build web OK. ARCHITECTURE rev 17. Accepted residual:
+      live-delivered completions keep notificationPending (at-least-once cross-session;
+      reviewer to assess).
+
+- [x] **step5-refix-review** (accepted 2026-12-04): R5-01…04/C5-01 re-verified fixed.
+      Verdict: step 6 allowed ONLY after a bounded phase-0 patch. N5R-01 (high, OPEN):
+      execute pipelines paused in beforeCall/afterCall can invoke handlers/create timers
+      after drain expiry/dispose (fence missing). N5R-02 (low, recommended): live-delivered
+      completions keep notificationPending → cross-session duplicate; prefer atomic
+      post-append markArchived. N5R-03 (low, ACCEPTED limitation): claim set grows
+      O(notifications) per session — documented, no naive LRU. N5R-04 (low): router-drain
+      catch swallows non-timeout errors. → **step6-phase0** (N5R-01/02/04), then nodes.
+
+- [x] **step6-phase0** (accepted 2026-12-04, independently re-verified): N5R-01 late-work
+      fence (`_fenced` set on drain expiry BEFORE interruption + in dispose; guards at
+      every await boundary; pending confirmations resolved correlated; only interruption
+      store ops bypass), N5R-02 live parentless append-then-archive (no cross-session
+      duplicates; failure leaves pending), N5R-04 drain catch aggregates non-timeout
+      errors. N5R-03 accepted limitation (documented). Checks: analyze clean,
+      flutter 133/133, sdk 105/105, core 227/227, Python 27+26, sync hashes unchanged,
+      build web OK. ARCHITECTURE rev 18. Test adjustments to live-archive semantics
+      reported and accepted.
+
 ## In progress
 
-- [ ] **step4c-fixes2** (coder): N4C-01…06 with genuine regressions. Step 5 must not consume
-      raw MCP declarations until N4C-01 closes.
+- [ ] **step6a-nodeexec** (coder, RE-DISPATCHED 2026-12-04 after local-LLM recovery):
+      required/timeout/retry/fallback + session.error (SPEC §6.1/§13, closes step2-F3).
+      Previous attempt failed on infrastructure timeout (no code changes); server healthy
+      again (stream probe 200, first byte 0.27 s). Then 6b local_chat + UI, 6c qwenaudio.
+      Coder model: local-llm/local-model (user instruction) — tasks kept smaller/explicit.
 
 ## Tracked gaps (accepted deferrals, with deadlines)
 
-- [ ] ToolRuntime construction/disposal + router sink attachment (step4a-3) — at the step 5/6
-      composition root; no runtime instance leaks timers meanwhile.
-- [ ] JSON Schema validator subset extension for MCP tool schemas (step4a-4) — at 4c;
-      unsupported constructs must keep failing explicitly.
 - [ ] Full tool rate/volume budgets beyond concurrency/timeouts/result-size (SPEC 7.10) —
       with the settings/limits layer (step 8). Step 8 must ALSO omit Brave tool settings
       on Web (platform policy, SPEC_.md) and wire real secrets/.env, enable state,
@@ -326,10 +400,8 @@ This file tracks only the current actionable state; it does not duplicate the SP
 - [ ] Opaque UI contract typing revisit (step3 F-03; H3-03) — presentation step 9: ONE
       checked Widget adapter + builder-error handling, not scattered casts.
 - [ ] Contract completeness (step3-review H3-02): SettingsBranch schema/defaults/descriptors/
-      validation/migrations (step 8), CodexSpec §8 fields (step 5), ProviderFactoryFn typing
-      (provider steps) — before claiming full SPEC support / demo plugin.
-- [ ] PLG-09 end-to-end with REAL service mappings (ContextBuilder per session, MemoryStore
-      app) + Router-owned session scopes — when those services land (steps 4–5).
+      validation/migrations (step 8), ProviderFactoryFn typing (provider steps) — before
+      claiming full SPEC support / demo plugin. (CodexSpec §8 fields DONE at step 5.)
 - [ ] NodeExecution required/timeout/retry/fallback semantics + `session.error` emission on
       node failure (SPEC §13; step2 F3) — due BEFORE real nodes (steps 6–7); address in
       step 4 or a dedicated node-execution task.
@@ -354,12 +426,12 @@ This file tracks only the current actionable state; it does not duplicate the SP
       enforces single-writer ownership; revision-checked merging or cross-instance locking
       later (roadmap candidate).
 - [ ] App-exit flush: main.dart dispose is unawaited; process exit can cut flush short —
-      lifecycle/observer hook at the step 5/6 composition root.
+      app-lifecycle observer hook (composition root now exists; step 6 wiring).
+- [ ] Optional context hardening test (step5 assumption): session close during an in-flight
+      initial build (consumed notifications archived before append). Low priority.
 - [ ] IndexedDB task/memory stores browser runtime verification (compile-only so far) —
       uitester / Playwright pass when UI lands (step 6+). Same for WebHttpClient SSE/header
       parsing and the Web `origin` preset end-to-end.
-- [ ] MCP-04 session.error bridge test with an open session (startup currently reports via
-      diagnostics; step4c N1) — when Router graph wiring lands (steps 5/6).
 
 ## Next (SPEC §15 order)
 - [ ] Step 4c: MCP client (Streamable HTTP, tools/list, allow-lists, namespacing, import

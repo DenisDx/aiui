@@ -1,12 +1,12 @@
 # aiui Architecture
 
-Revision 14 — Stage 1 step 4c fixes: MCP safety/protocol hardening (accepted 2026-12-03).
+Revision 18 — Stage 1 step 6 phase-0: late-work fence + live archive (accepted 2026-12-04).
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
 built-in tools (Brave native-only, memory) and the MCP client with the Web same-origin
-preset are implemented (step 4); ContextBuilder and real nodes are not implemented yet
-(steps 5–7).
+preset are implemented (step 4) and ContextBuilder is implemented (step 5); real nodes
+are not implemented yet (steps 6–7).
 
 ## 1. Project file structure
 
@@ -32,7 +32,8 @@ aiui/
 │   │                       #   UI contracts carry opaque Object content (see §2)
 │   ├── aiui_core/          # pure Dart: graph loader + validation; router (queue, sessions,
 │   │                       #   cancel/epoch/ttl, bounded delivery) + diagnostics;
-│   │                       #   tool subsystem (registry/runtime/task store); context step 5;
+│   │                       #   tool subsystem (registry/runtime/task store);
+│   │                       #   ContextBuilder (session-scoped, initial context);
 │   │                       #   reuses aiset_core JSON5 parser
 │   └── aiset_flutter/      # EXTERNAL clone (github.com/DenisDx/aiset_flutter),
 │                           #   read-only, git-ignored; settings library (SPEC 10)
@@ -249,7 +250,23 @@ Implemented today:
   normalizes, validates, deduplicates, stamps src=routerSourceId + current epoch/seq/ttl and
   returns the ACTUAL dispatch result (false for unknown/closed session, invalid/duplicate
   packet, or no accepting input); the bridge logs undelivered session.error honestly.
-  ContextBuilder: step 5. PLG-08 (core never
+  **ContextBuilder implemented** (`lib/src/context/`, SPEC §8): session-scoped replaceable
+  service; `buildInitial` runs ONCE at session start — codex (injected `CodexProvider`;
+  documented Stage-1 default placeholder until aiset step 8) + ENABLED resolved tool
+  declarations + memory records (if enabled) + pending task notifications (consumed only
+  if present in the final hook result — a plugin replacement dropping them leaves them
+  pending; acknowledgment = ONE atomic `markArchived` per record AFTER session-log
+  finalization, at-least-once: ack failure leaves that record pending; live parentless
+  completions ALSO append-then-archive (no cross-session re-notification of delivered
+  results); session-level `claimTaskNotification` dedups task ids across initial-build
+  and live-completion paths);
+  `context.build` hook with sid/epoch; result (incl. the full `selectedCodex` CodexSpec)
+  stored on the session (`contextReady`, `initialContextError`) for the future model node.
+  `update`/`compress` reserved — explicit `UnsupportedError` if invoked (Qwen Audio manages
+  its own context, decision 4); `context.update` hook unused. Context modes enum
+  (turnBased/speculative/continuousSession; continuous_session default). Session context
+  entries carry interrupted/generatedText/sentToTtsText/playedEstimate fields (producers
+  at steps 6–7). PLG-08 (core never
   constructs replaceable types directly) is enforced by a resolved-AST scan in tests
   (`package:analyzer` dev dependency; construction inside constructor/factory bodies is the
   allowed implementation declaration point). Pure Dart; testable without Flutter.
@@ -299,12 +316,23 @@ Implemented today:
   re-initialize, then automatic replay ONLY for read-only/request operations (exactly
   once; a second 404 fails); execute/task calls are NEVER replayed — they return an
   explicit `uncertain_outcome` error (deliberate retry only); transport failure → one
-  retry ONLY for read-only tools; re-discovery is explicit. **Secret hygiene:** server-originated
-  content, diagnostics and error text pass a central `McpSecretRedactor` against EVERY
-  configured server token + BRAVE_API_KEY; JSON-RPC protocol errors expose numeric codes
-  only. Declaration-tree redaction (inputSchema/name/target) is being hardened
-  (step4c-fixes2, review N4C-01) — until it lands, raw server schema/name text can reach
-  the tool catalog.
+  retry ONLY for read-only tools; re-discovery is explicit. **Secret hygiene (complete):**
+  ALL server-originated model/UI/diagnostic text passes the central `McpSecretRedactor`
+  against EVERY configured server token (incl. disabled/unapproved) + BRAVE_API_KEY, in
+  raw AND trimmed (transmitted) forms: declaration trees (inputSchema keys/descriptions/
+  defaults/enums), redacted local tool name + confirmation target (raw remote name only
+  in the private invocation closure; collision checks on the redacted name), content,
+  structuredContent, error summaries. JSON-RPC error codes: integers only (else
+  «unknown»). Redaction is non-expanding (equal-length mask for short secrets) with a
+  1 MiB post-redaction result bound (`invalid_result` on overflow). Result shapes
+  enforced per MCP 2025-06-18: content required; isError boolean when present;
+  resource_link requires uri+name; declared outputSchema root must be type object
+  (malformed declaration fails that server at discovery, non-fatal); explicit
+  structuredContent:null rejected (absence accepted). JSON-RPC response matching is
+  shape-aware (id + no method + result/error member); SSE handles CR/LF/CRLF
+  incrementally. Handler-selectable `ToolExecutionException` codes are allowlisted
+  (execution_error / invalid_result / uncertain_outcome; anything else →
+  execution_error).
   **Transport limits:** streaming reads with a raw byte cap (default 4 MiB, per-server
   `maxResponseBytes`), abort on overflow; a request completes as soon as its matching
   JSON-RPC id arrives even if the SSE stream stays open (io + web). `tools/list` is sent
@@ -313,7 +341,7 @@ Implemented today:
   Result validation: outputSchema retained; structuredContent must be a JSON object and
   is validated against outputSchema when declared; known content variants type-checked
   (text; image/audio data+mimeType; resource uri + exactly one of text/blob, mimeType
-  optional per MCP; resource_link uri); unknown types preserved; failures →
+  optional per MCP; resource_link uri+name); unknown types preserved; failures →
   `invalid_result` error. **Web preset
   (SPEC_.md, implemented):** approved server id `origin` at the app load origin
   (Uri.base / injectable seam), endpoint `/mcp`, allow-list empty; native has no preset;
@@ -326,9 +354,28 @@ Implemented today:
   (`hk.emertech.aiui`, display name "aiui"), placeholder page. Bootstrap builds
   `AiuiRuntime`: registry → `registerGeneratedPlugins` → freeze → start plugins; the shell
   disposes the runtime (plugins LIFO, then app-scope services) on shutdown. Bootstrap
-  registers Router (lazy injected), ToolRegistry and TaskStore as standard app-scope
-  services and wires the registry-error → session.error reporter; ToolRuntime construction/
-  disposal attaches at the step 5/6 composition root. Uses
+  registers ToolRegistry, TaskStore, MemoryStore and ToolRuntime as standard services,
+  wires the registry-error → session.error reporter, and owns the composition root:
+  after freeze it RESOLVES the final registry Router (plugin overrides win) and requires
+  it to implement/forward `ComposableRouter` — otherwise bootstrap fails with an explicit
+  `StateError` (never silently unwired); `AiuiRuntime.router` holds that final instance.
+  Shutdown order: close ALL open sessions → bounded drain (shared `shutdownDrainTimeout`,
+  default 2 s) → plugins → bounded store flush → MCP sessions → services; non-timeout
+  drain failures are aggregated into disposal errors. **Late-work fence (implemented):**
+  `_fenced` is set WHEN THE DRAIN EXPIRES (before interruption marking) and in dispose;
+  guards before handler start, confirmation registration, afterCall entry, task start/
+  completion and every normal terminal/context/store write (also re-checked after each
+  pipeline await); pending confirmations are resolved with a correlated execution_error
+  (never left hanging); only interruption-store operations bypass the fence
+  (`allowAfterFence`); expired tasks marked error/interrupted with pending notification;
+  no late timers armed. ToolRuntime tracks confirmation/invocation/storage timers and
+  cancels them on dispose. Session task-id claim sets grow O(notifications) per open
+  session — accepted Stage-1 limitation (N5R-03; no naive LRU without re-checking
+  completion races).
+  Session close is exception-safe: cancellation/purge/drain-gate registration always run
+  (finally-style), disposal errors aggregated afterward (`session_close_failed`);
+  open-failure rollback preserves the original error. MCP startup failures publish
+  non-fatal session.error to OPEN sessions with correlation (MCP-04). Uses
   `package:flutter/material.dart` (deprecated in Flutter 3.50 in favour of `material_ui`)
   deliberately: `aiset_flutter` still imports `flutter/material`; migrate together when the
   library does.
@@ -391,6 +438,15 @@ Implemented today:
   for the UI; task mode: immediate task_id + `task.started`, completion →
   `task.completed`/`task.failed` + async TaskStore record; parentless tasks append a
   pending ContextBuilder notification, child tasks do not.
+- **Context flow (implemented, SPEC §8 Stage 1):** router openSession → session scope
+  created → ContextBuilder resolved via registry (plugin overrides win) → buildInitial
+  (codex + enabled tools + memory + pending task notifications) → `context.build` hook →
+  result stored on the session (`contextReady`) → consumed notifications appended to the
+  session log FIRST, then one atomic archived-ack per task id (failure leaves pending);
+  session-level task-id claims dedup initial vs live delivery; tool results/task events
+  APPEND to the log, the initial part is never rebuilt. closeSession disposes the
+  scope/builder with exception-safe cleanup. The model node will send the initial context
+  via `session.update` (step 6).
 - **MCP flow (implemented):** `mcp.servers[]` config (enabled+approved only) → startup
   discovery: initialize/negotiate → tools/list → allow-list → sanitized namespacing →
   registry provider registration (mode mapping, confirmation policy) → model initial
@@ -413,8 +469,7 @@ Implemented today:
   tests/shutdown. Pump scheduling is asynchronous with a bounded work quantum and
   macrotask yield; close/reopen is gated by handler drain (`waitForSessionDrain`).
 
-Planned runtime flows (authoritative description: SPEC §8–9; not implemented):
-ContextBuilder initial request (step 5),
+Planned runtime flows (authoritative description: SPEC §9; not implemented):
 real nodes local_chat/qwenaudio/local_sound (steps 6–7), audio timeline mapping and
 converters. Contract amendment IMPLEMENTED (user decision 2026-12-03, `SPEC_.md`,
 State: implemented): `ts` is uniformly creation time (ms) for all packets; audio frame

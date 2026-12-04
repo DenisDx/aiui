@@ -396,7 +396,37 @@ final class AiuiRegistryImpl
     if (_serviceDefinitions.containsKey(T)) {
       throw StateError('the standard $T service is already registered');
     }
-    _serviceDefinitions[T] = _ServiceDefinition(factory: factory, scope: scope);
+    _serviceDefinitions[T] = _ServiceDefinition(
+      factory: (_) => factory(),
+      scope: scope,
+    );
+  }
+
+  /// Registers a session-scoped standard service that receives its scope.
+  ///
+  /// The factory is called once per session when the service is first resolved
+  /// through [AiuiServices.get] with that [AiuiSessionScope] (SPEC 11.7). The
+  /// scope gives the service its session id and lets it observe disposal.
+  /// Plugin overrides registered with [overrideService] still wrap the
+  /// standard object and win (PLG-06).
+  void registerStandardSessionService<T>(
+    T Function(AiuiSessionScope session) factory,
+  ) {
+    _ensureMutable('register the standard session-scoped $T service');
+    if (_serviceDefinitions.containsKey(T)) {
+      throw StateError('the standard $T service is already registered');
+    }
+    _serviceDefinitions[T] = _ServiceDefinition(
+      factory: (session) {
+        if (session == null) {
+          throw StateError(
+            'the $T service is session-scoped; a session scope is required',
+          );
+        }
+        return factory(session);
+      },
+      scope: ServiceScope.session,
+    );
   }
 
   /// Registers the core default builder of a UI slot.
@@ -635,7 +665,7 @@ final class AiuiRegistryImpl
       case ServiceScope.app:
         final existing = _appServices[T];
         if (existing != null) return existing as T;
-        final created = _createService<T>(definition);
+        final created = _createService<T>(definition, null);
         _appServices[T] = created;
         return created;
       case ServiceScope.session:
@@ -652,7 +682,7 @@ final class AiuiRegistryImpl
         }
         final existing = session._instances[T];
         if (existing != null) return existing as T;
-        final created = _createService<T>(definition);
+        final created = _createService<T>(definition, session);
         session._instances[T] = created;
         return created;
     }
@@ -953,8 +983,11 @@ final class AiuiRegistryImpl
 
   int _nextRegistrationOrder() => _registrationOrder++;
 
-  T _createService<T>(_ServiceDefinition definition) {
-    var current = definition.factory() as T;
+  T _createService<T>(
+    _ServiceDefinition definition,
+    AiuiSessionScope? session,
+  ) {
+    var current = definition.factory(session) as T;
     final overrides = _serviceOverrides[T];
     if (overrides == null) return current;
     for (final record in overrides.reversed) {
@@ -1358,7 +1391,7 @@ final class _HookRecord<I, O> implements _Ordered {
 final class _ServiceDefinition {
   _ServiceDefinition({required this.factory, required this.scope});
 
-  final Object? Function() factory;
+  final Object? Function(AiuiSessionScope? session) factory;
   final ServiceScope scope;
 }
 

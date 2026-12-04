@@ -8,22 +8,26 @@ assembled at build time — and embeds the
 [aiset-flutter](https://github.com/DenisDx/aiset_flutter) settings library.
 Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 
-> **Status (2026-12-03): placeholder UI; core data contracts, router,
-> plugin SDK, built-in tools and the MCP client landed.** The app
-> builds and runs, but it is a placeholder Material shell — a single
-> page showing only the app title. Implemented and covered by unit
-> tests: the packet schemas in `schema/` with generated Dart classes,
-> the JSON5 graph loader with validation, the core router (arrival
-> checks, immediate cancel, epoch handling, ttl loop protection,
-> bounded per-input delivery), the plugin SDK with the build-time
-> plugin assembly, and the tool subsystem — built-in tools (Brave
-> `web_search`/`web_fetch`, `memory_read`/`memory_write`), persistent
-> task and memory stores (native files / Web IndexedDB), and the MCP
-> client (Streamable HTTP transport, startup tool discovery with
-> namespaced registration and allow-lists) with the Web same-origin
-> preset — all wired by the app bootstrap. The router and tools are
-> not yet wired to a model or UI, so nothing in the running app calls
-> them; no plugins ship yet, so the shell stays a placeholder.
+> **Status (2026-12-04): placeholder UI; core data contracts, router,
+> plugin SDK, built-in tools, MCP client and ContextBuilder landed.**
+> The app builds and runs, but it is a placeholder Material shell — a
+> single page showing only the app title. Implemented and covered by
+> unit tests: the packet schemas in `schema/` with generated Dart
+> classes, the JSON5 graph loader with validation, the core router
+> (arrival checks, immediate cancel, epoch handling, ttl loop
+> protection, bounded per-input delivery), the plugin SDK with the
+> build-time plugin assembly, and the tool subsystem — built-in tools
+> (Brave `web_search`/`web_fetch`, `memory_read`/`memory_write`),
+> persistent task and memory stores (native files / Web IndexedDB),
+> and the MCP client (Streamable HTTP transport, startup tool
+> discovery with namespaced registration and allow-lists) with the
+> Web same-origin preset — all wired by the app bootstrap. The
+> session-scoped ContextBuilder now builds the initial context once
+> at session start (codex + enabled tools + memory + pending task
+> notifications), and the bootstrap owns the composition root that
+> wires the tool runtime lifecycle. The router, tools and context are
+> still not connected to a model or UI, so nothing in the running app
+> calls them; no plugins ship yet, so the shell stays a placeholder.
 >
 > Platform policy for the web tools (user decision 2026-12-03,
 > `SPEC_.md`): the Brave tools are **native-only** — in the Web build
@@ -39,12 +43,12 @@ Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 > approval (SAFE-01; the shipped `origin` preset is an approved
 > default, and the approval UI lands with the settings step).
 >
-> Also **not implemented yet**: the ContextBuilder, the Qwen Audio
-> model connection, voice input/output, and the chat/settings UI. The
-> app does not read `.env` (runtime key injection arrives with the
-> settings step). What works today: build-time assembly via
-> `tool/aiui.py`, the aiset-flutter dependency wiring, and the tests
-> below.
+> Also **not implemented yet**: the Qwen Audio model connection, voice
+> input/output, the chat/settings UI, and the real graph nodes
+> (local_chat, qwenaudio, local_sound). The app does not read `.env`
+> (runtime key injection arrives with the settings step). What works
+> today: build-time assembly via `tool/aiui.py`, the aiset-flutter
+> dependency wiring, and the tests below.
 
 ## Prerequisites
 
@@ -141,7 +145,7 @@ python3 tool/gen_schema.py --check   # verify the generated file is up to date
 | `lib/tools/` | built-in tools: Brave `web_search`/`web_fetch` (native only), `memory_read`/`memory_write`; `mcp/` — MCP client (Streamable HTTP) + Web `origin` preset |
 | `lib/storage/` | platform store adapters: file (native), IndexedDB (Web) |
 | `packages/aiui_sdk` | pure-Dart packet/Node contracts, generated packet classes, plugin SDK (registry, hooks, service overrides, UI slots, lifecycle) |
-| `packages/aiui_core` | pure-Dart JSON5 graph loader + validation, router, tool subsystem (registry, runtime, task/memory stores); context next |
+| `packages/aiui_core` | pure-Dart JSON5 graph loader + validation, router, tool subsystem (registry, runtime, task/memory stores), session-scoped ContextBuilder |
 | `packages/aiset_flutter/` | external aiset clone (read-only, git-ignored) |
 | `plugins/` | plugin projects, each a separate git repository (git-ignored) — none ship yet |
 

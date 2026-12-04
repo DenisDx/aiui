@@ -1009,11 +1009,9 @@ void main() {
         final record = (await harness.taskStore.find(taskId))!;
         expect(record.state, TaskState.complete);
         expect(record.result, 'task-result');
-        expect(record.notificationPending, isTrue);
-        expect(
-          (await harness.taskStore.pendingNotifications()).single.taskId,
-          taskId,
-        );
+        expect(record.archived, isTrue);
+        expect(record.notificationPending, isFalse);
+        expect(await harness.taskStore.pendingNotifications(), isEmpty);
         final notification = harness.session.contextEntries
             .where((entry) => entry.kind == SessionContextKinds.taskCompleted)
             .single;
@@ -1108,10 +1106,11 @@ void main() {
         final record = (await harness.taskStore.find(taskId))!;
         expect(record.state, TaskState.complete);
         expect(record.sid, 's1');
-        expect(record.notificationPending, isTrue);
+        expect(record.archived, isTrue);
+        expect(record.notificationPending, isFalse);
         expect(
           await harness.taskStore.pendingNotifications(sid: 's1'),
-          hasLength(1),
+          isEmpty,
         );
         expect(
           harness.session.contextEntries.where(
@@ -1148,7 +1147,9 @@ void main() {
       final record = (await harness.taskStore.find(taskId))!;
       expect(record.state, TaskState.error);
       expect(record.error, contains('StateError'));
-      expect(record.notificationPending, isTrue);
+      expect(record.archived, isTrue);
+      expect(record.notificationPending, isFalse);
+      expect(await harness.taskStore.pendingNotifications(), isEmpty);
       expect(
         harness.session.contextEntries
             .where((entry) => entry.kind == SessionContextKinds.taskFailed)
@@ -2992,6 +2993,380 @@ void main() {
       expect(secondCalls, 0);
     });
   });
+
+  group('N5R-01 late-work fence', () {
+    test(
+      'a call paused in beforeCall never starts its handler after shutdown',
+      () async {
+        final hookEntered = Completer<void>();
+        final hookGate = Completer<void>();
+        var afterCallHooks = 0;
+        var handlerCalls = 0;
+        final built = _buildDirectRuntime(
+          spec: _spec('write', mode: ToolMode.execute),
+          handler: (call) async {
+            handlerCalls++;
+            return 'late';
+          },
+          configure: (registry) {
+            registry.hook(HookPoints.toolBeforeCall, (input, next) async {
+              if (!hookEntered.isCompleted) hookEntered.complete();
+              await hookGate.future;
+              return next(input);
+            });
+            registry.hook(HookPoints.toolAfterCall, (input, next) async {
+              afterCallHooks++;
+              return next(input);
+            });
+          },
+        );
+        final runtime = built.runtime;
+        final session = built.session;
+        addTearDown(runtime.dispose);
+
+        final future = runtime.handleToolCall(
+          session,
+          _event(
+            kind: EventKinds.toolCall,
+            src: 'model',
+            payload: const <String, Object?>{
+              'name': 'write',
+              'arguments': <String, Object?>{},
+              'call_id': 'c-before',
+            },
+          ),
+        );
+        await hookEntered.future;
+
+        await runtime.shutdown(drainTimeout: const Duration(milliseconds: 20));
+        expect(runtime.activeTimers, 0);
+
+        hookGate.complete();
+        await future;
+        await Future<void>.delayed(Duration.zero);
+
+        expect(handlerCalls, 0, reason: 'no handler may start after the fence');
+        expect(afterCallHooks, 0, reason: 'no hook may start after the fence');
+        expect(runtime.activeTimers, 0);
+        expect(runtime.activeCalls, 0);
+        expect(session.contextEntries, isEmpty);
+        expect(await built.store.records(), isEmpty);
+      },
+    );
+
+    test(
+      'a running execute released after shutdown does not enter afterCall',
+      () async {
+        final handlerEntered = Completer<void>();
+        final handlerGate = Completer<void>();
+        final events = <EventPacket>[];
+        var afterCallHooks = 0;
+        final built = _buildDirectRuntime(
+          spec: _spec('write', mode: ToolMode.execute),
+          handler: (call) async {
+            if (!handlerEntered.isCompleted) handlerEntered.complete();
+            await handlerGate.future;
+            return 'late';
+          },
+          configure: (registry) {
+            registry.hook(HookPoints.toolAfterCall, (input, next) async {
+              afterCallHooks++;
+              return next(input);
+            });
+          },
+        );
+        final runtime = built.runtime;
+        final session = built.session;
+        addTearDown(runtime.dispose);
+        runtime.attachEventSink((session, event) => events.add(event));
+
+        final future = runtime.handleToolCall(
+          session,
+          _event(
+            kind: EventKinds.toolCall,
+            src: 'model',
+            payload: const <String, Object?>{
+              'name': 'write',
+              'arguments': <String, Object?>{},
+              'call_id': 'c-running',
+            },
+          ),
+        );
+        await handlerEntered.future;
+
+        await runtime.shutdown(drainTimeout: const Duration(milliseconds: 20));
+        final eventsAfterFence = events.length;
+
+        handlerGate.complete();
+        await future;
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          afterCallHooks,
+          0,
+          reason: 'afterCall is not entered after the fence',
+        );
+        expect(runtime.activeTimers, 0);
+        expect(runtime.activeCalls, 0);
+        expect(session.contextEntries, isEmpty);
+        expect(
+          events
+              .skip(eventsAfterFence)
+              .where((event) => event.kind == EventKinds.toolResult),
+          isEmpty,
+          reason: 'no late tool.result may be emitted after the fence',
+        );
+        expect(await built.store.records(), isEmpty);
+      },
+    );
+
+    test(
+      'a confirmation pending at shutdown is resolved with a correlated result',
+      () async {
+        var handlerCalls = 0;
+        final built = _buildDirectRuntime(
+          spec: _spec(
+            'danger',
+            mode: ToolMode.execute,
+            confirmation: ToolConfirmationPolicy.required,
+          ),
+          handler: (call) async {
+            handlerCalls++;
+            return 'executed';
+          },
+        );
+        final runtime = built.runtime;
+        final session = built.session;
+        addTearDown(runtime.dispose);
+
+        final future = runtime.handleToolCall(
+          session,
+          _event(
+            kind: EventKinds.toolCall,
+            src: 'model',
+            payload: const <String, Object?>{
+              'name': 'danger',
+              'arguments': <String, Object?>{},
+              'call_id': 'c-confirm',
+            },
+          ),
+        );
+        await _waitFor(() => runtime.pendingConfirmations == 1);
+
+        await runtime.shutdown(drainTimeout: const Duration(milliseconds: 20));
+        await future;
+
+        expect(runtime.pendingConfirmations, 0);
+        expect(runtime.activeCalls, 0);
+        expect(handlerCalls, 0);
+        final entry = session.contextEntries.singleWhere(
+          (item) => item.kind == SessionContextKinds.toolResult,
+        );
+        expect(entry.callId, 'c-confirm');
+        expect(entry.isError, isTrue);
+        expect(
+          (entry.data! as Map<String, Object?>)['message'],
+          contains('shut down'),
+        );
+      },
+    );
+
+    test('interruption-store writes still succeed after the fence', () async {
+      final started = Completer<void>();
+      final gate = Completer<void>();
+      final store = InMemoryTaskStore();
+      final built = _buildDirectRuntime(
+        spec: _spec('job', mode: ToolMode.task),
+        handler: (call) async {
+          if (!started.isCompleted) started.complete();
+          await gate.future;
+          return 'late';
+        },
+        taskStore: store,
+      );
+      final runtime = built.runtime;
+      final session = built.session;
+      addTearDown(runtime.dispose);
+
+      await runtime.handleToolCall(
+        session,
+        _event(
+          kind: EventKinds.toolCall,
+          src: 'model',
+          payload: const <String, Object?>{
+            'name': 'job',
+            'arguments': <String, Object?>{},
+            'call_id': 'c-task-fence',
+          },
+        ),
+      );
+      await started.future;
+      await _waitFor(() => runtime.backgroundTasks == 1);
+
+      await runtime.shutdown(drainTimeout: const Duration(milliseconds: 10));
+
+      final record = (await store.records()).single;
+      expect(record.state, TaskState.error);
+      expect(record.error, contains('interrupted'));
+      expect(record.notificationPending, isTrue);
+      expect(runtime.activeTimers, 0);
+
+      gate.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        (await store.find(record.taskId))!.state,
+        TaskState.error,
+        reason: 'a late handler result must not overwrite the interruption',
+      );
+    });
+  });
+
+  group('N5R-02 live-completion archive', () {
+    test(
+      'a live completion appends once and is not re-notified next session',
+      () async {
+        final store = InMemoryTaskStore();
+        final built = _buildDirectRuntime(
+          spec: _spec('job', mode: ToolMode.task),
+          handler: (call) async => 'done',
+          taskStore: store,
+        );
+        final runtime = built.runtime;
+        addTearDown(runtime.dispose);
+
+        await runtime.handleToolCall(
+          built.session,
+          _event(
+            kind: EventKinds.toolCall,
+            src: 'model',
+            payload: const <String, Object?>{
+              'name': 'job',
+              'arguments': <String, Object?>{},
+              'call_id': 'c-live',
+            },
+          ),
+        );
+        await runtime.waitForIdle();
+
+        final entries = built.session.contextEntries
+            .where((entry) => entry.kind == SessionContextKinds.taskCompleted)
+            .toList();
+        expect(entries, hasLength(1));
+        final record = (await store.records()).single;
+        expect(entries.single.taskId, record.taskId);
+        expect(record.archived, isTrue);
+
+        final builder = ContextBuilderImpl(
+          hooks: built.registry,
+          sid: 's1',
+          toolRegistry: ToolRegistryImpl(catalog: built.registry),
+          taskStore: store,
+          memoryStore: InMemoryMemoryStore(),
+        );
+        final next = await builder.buildInitial();
+        expect(next.notifications, isEmpty);
+        expect(await store.pendingNotifications(), isEmpty);
+      },
+    );
+
+    test('an archive failure keeps the live completion pending', () async {
+      final store = _ArchiveFailTaskStore();
+      final built = _buildDirectRuntime(
+        spec: _spec('job', mode: ToolMode.task),
+        handler: (call) async => 'done',
+        taskStore: store,
+      );
+      final runtime = built.runtime;
+      addTearDown(runtime.dispose);
+
+      await runtime.handleToolCall(
+        built.session,
+        _event(
+          kind: EventKinds.toolCall,
+          src: 'model',
+          payload: const <String, Object?>{
+            'name': 'job',
+            'arguments': <String, Object?>{},
+            'call_id': 'c-archive-fail',
+          },
+        ),
+      );
+      await runtime.waitForIdle();
+
+      expect(
+        built.session.contextEntries.where(
+          (entry) => entry.kind == SessionContextKinds.taskCompleted,
+        ),
+        hasLength(1),
+      );
+      final record = (await store.records()).single;
+      expect(record.archived, isFalse);
+      expect(record.notificationPending, isTrue);
+      expect(built.sink.hasCode(RouterDiagnosticCodes.taskStoreError), isTrue);
+      expect(
+        (await store.pendingNotifications(sid: 's1')).single.taskId,
+        record.taskId,
+      );
+
+      final builder = ContextBuilderImpl(
+        hooks: built.registry,
+        sid: 's1',
+        toolRegistry: ToolRegistryImpl(catalog: built.registry),
+        taskStore: store,
+        memoryStore: InMemoryMemoryStore(),
+      );
+      final next = await builder.buildInitial();
+      expect(next.notifications.single.taskId, record.taskId);
+    });
+  });
+}
+
+/// Direct (router-free) ToolRuntime harness for the fence regressions.
+final class _DirectRuntime {
+  _DirectRuntime({
+    required this.registry,
+    required this.runtime,
+    required this.session,
+    required this.sink,
+    required this.store,
+  });
+
+  final AiuiRegistryImpl registry;
+  final ToolRuntime runtime;
+  final RouterSession session;
+  final _CollectingSink sink;
+  final TaskStore store;
+}
+
+_DirectRuntime _buildDirectRuntime({
+  required ToolSpec spec,
+  required ToolHandler handler,
+  void Function(AiuiRegistryImpl registry)? configure,
+  TaskStore? taskStore,
+}) {
+  final sink = _CollectingSink();
+  final registry = AiuiRegistryImpl(logChains: false);
+  registry.registerTool(spec, handler);
+  configure?.call(registry);
+  registry.freeze();
+  final store = taskStore ?? InMemoryTaskStore();
+  final runtime = ToolRuntime(
+    registry: ToolRegistryImpl(catalog: registry),
+    taskStore: store,
+    hooks: registry,
+    diagnostics: sink,
+    config: ToolRuntimeConfig(
+      callTimeout: const Duration(seconds: 30),
+      confirmationTimeout: const Duration(seconds: 30),
+    ),
+  );
+  return _DirectRuntime(
+    registry: registry,
+    runtime: runtime,
+    session: RouterSession(sid: 's1', dedupCacheSize: 8),
+    sink: sink,
+    store: store,
+  );
 }
 
 final class _MutableToolEnabled implements ToolEnabledState {
@@ -3033,6 +3408,41 @@ final class _FailingTaskStore implements TaskStore {
 
   @override
   Future<bool> markArchived(String taskId) => _inner.markArchived(taskId);
+
+  @override
+  Future<bool> markNotificationDelivered(String taskId) =>
+      _inner.markNotificationDelivered(taskId);
+
+  @override
+  Future<void> flush() => _inner.flush();
+}
+
+final class _ArchiveFailTaskStore implements TaskStore {
+  final InMemoryTaskStore _inner = InMemoryTaskStore();
+
+  @override
+  Future<void> init() => _inner.init();
+
+  @override
+  Future<void> save(TaskRecord record) => _inner.save(record);
+
+  @override
+  Future<void> discard(String taskId) => _inner.discard(taskId);
+
+  @override
+  Future<TaskRecord?> find(String taskId) => _inner.find(taskId);
+
+  @override
+  Future<List<TaskRecord>> records() => _inner.records();
+
+  @override
+  Future<List<TaskRecord>> pendingNotifications({String? sid}) =>
+      _inner.pendingNotifications(sid: sid);
+
+  @override
+  Future<bool> markArchived(String taskId) async {
+    throw StateError('simulated archive failure');
+  }
 
   @override
   Future<bool> markNotificationDelivered(String taskId) =>

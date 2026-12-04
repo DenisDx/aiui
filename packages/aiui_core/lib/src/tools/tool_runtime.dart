@@ -346,7 +346,7 @@ final class ToolRuntimeConfig {
   final Duration storageTimeout;
 }
 
-enum _ConfirmationOutcome { allow, reject, timeout, cancelled }
+enum _ConfirmationOutcome { allow, reject, timeout, cancelled, interrupted }
 
 /// One unfinished tool call.
 final class _ActiveCall {
@@ -409,8 +409,17 @@ final class _ToolCancelled implements Exception {
   const _ToolCancelled();
 }
 
+/// Internal marker: the late-work fence stopped this pipeline step.
+///
+/// Raised instead of starting a handler, hook, confirmation, timer or normal
+/// store/context write after shutdown began (N5R-01). Explicit interruption
+/// store operations bypass the fence.
+final class _ToolFenced implements Exception {
+  const _ToolFenced();
+}
+
 /// Executes tool calls for the router (SPEC 7.1–7.3).
-final class ToolRuntime {
+final class ToolRuntime implements AiuiDisposable {
   /// Creates a runtime.
   ///
   /// [hooks] is the frozen plugin registry; it supplies the
@@ -454,13 +463,32 @@ final class ToolRuntime {
       <RouterSession, Set<_ActiveCall>>{};
   final Map<RouterSession, int> _activeCounts = <RouterSession, int>{};
   final Set<String> _activeCorrelationIds = <String>{};
+  final Set<_ActiveCall> _activeCalls = <_ActiveCall>{};
   final Map<String, _PendingConfirmation> _pendingConfirmations =
       <String, _PendingConfirmation>{};
   final List<Completer<void>> _idleWaiters = <Completer<void>>[];
+  final List<Completer<void>> _quiescenceWaiters = <Completer<void>>[];
+  final Set<Timer> _timers = <Timer>{};
 
   int _backgroundTasks = 0;
   int _anonymousIds = 0;
   bool _disposed = false;
+
+  /// Late-work fence (N5R-01).
+  ///
+  /// Set when the shutdown drain expires, before still-running tasks are marked
+  /// interrupted, and at the start of [dispose]. After it is set, no handler,
+  /// hook, confirmation, timer or normal context/store write may start; only the
+  /// explicit interruption-store operations and the fence's own correlated
+  /// confirmation results are allowed. [_disposed] additionally tears down
+  /// timers and waiters.
+  bool _fenced = false;
+  Future<void>? _shutdownFuture;
+
+  /// Message written to a running task that shutdown interrupts (R5-05).
+  static const String _shutdownInterruptedMessage =
+      'interrupted: the application shut down while the task was running; it '
+      'was not resumed';
 
   /// Number of unfinished calls, confirmations included.
   int get activeCalls =>
@@ -471,6 +499,12 @@ final class ToolRuntime {
 
   /// Number of tasks still running in the background.
   int get backgroundTasks => _backgroundTasks;
+
+  /// Number of invocation, confirmation and storage timers currently armed.
+  ///
+  /// Exposed so shutdown tests can prove that no framework timer outlives the
+  /// runtime (R5-05).
+  int get activeTimers => _timers.length;
 
   /// Attaches the router dispatch callback.
   void attachEventSink(ToolEventSink sink) {
@@ -498,7 +532,7 @@ final class ToolRuntime {
   /// state; `task` calls complete when the task started and continue in the
   /// background (see [waitForIdle]).
   Future<void> handleToolCall(RouterSession session, EventPacket event) async {
-    if (_disposed) return;
+    if (_fenced) return;
     try {
       await _handleToolCall(session, event);
     } catch (error) {
@@ -611,20 +645,87 @@ final class ToolRuntime {
     return completer.future;
   }
 
+  /// Waits until no call (request, execute or task) and no background
+  /// operation is unfinished.
+  ///
+  /// Confirmations are part of an active call, so this also waits for them
+  /// until [closeSession]/[dispose] refuses them.
+  Future<void> waitForQuiescence() {
+    if (_disposed || _isQuiescent) return Future<void>.value();
+    final completer = Completer<void>();
+    _quiescenceWaiters.add(completer);
+    return completer.future;
+  }
+
+  /// Shuts the runtime down with a bounded drain (R5-05).
+  ///
+  /// Waits up to [drainTimeout] for active `execute`/`task` calls and background
+  /// reconciliation to finish. When the bound expires, the late-work fence is
+  /// set BEFORE interruption handling (N5R-01): pending confirmations are
+  /// resolved with a correlated result, running task records are marked
+  /// [TaskState.error] with an explicit interruption reason and a pending
+  /// notification for the next session, and work that is still executing has
+  /// its late results ignored. The runtime is then disposed: all invocation,
+  /// confirmation and storage timers are cancelled and no further normal store
+  /// or context writes are made. Idempotent.
+  Future<void> shutdown({Duration drainTimeout = const Duration(seconds: 2)}) {
+    final existing = _shutdownFuture;
+    if (existing != null) return existing;
+    final completer = Completer<void>();
+    _shutdownFuture = completer.future;
+    Future<void>(() async {
+      Object? failure;
+      StackTrace? failureStack;
+      try {
+        var drained = false;
+        try {
+          await waitForQuiescence().timeout(drainTimeout);
+          drained = true;
+        } on TimeoutException {
+          drained = false;
+        }
+        if (!drained) {
+          // Fence FIRST: late pipeline continuations must not start handlers,
+          // hooks, confirmations, timers or normal writes while the
+          // interruption records are being written (N5R-01).
+          _fenceLateWork();
+          await _interruptOutstandingTasks();
+        }
+      } catch (error, stackTrace) {
+        failure = error;
+        failureStack = stackTrace;
+      } finally {
+        dispose();
+        if (!completer.isCompleted) {
+          if (failure != null) {
+            completer.completeError(failure, failureStack);
+          } else {
+            completer.complete();
+          }
+        }
+      }
+    });
+    return completer.future;
+  }
+
   /// Releases timers and waiters; safe to call more than once.
   ///
-  /// Pending confirmations are refused. `execute` work is never cancelled; a
-  /// task handler already started keeps running, but its result is still
-  /// stored if it completes.
+  /// The late-work fence is set first: pending confirmations are resolved as
+  /// interrupted (with a correlated best-effort result while the session is
+  /// still open) and no handler, hook, timer or normal context/store write can
+  /// start afterwards. Every tracked invocation, confirmation and storage timer
+  /// is cancelled. Results of handlers that still finish after disposal are
+  /// ignored: no session log or task-store write happens after this call
+  /// (R5-05, N5R-01).
+  @override
   void dispose() {
     if (_disposed) return;
+    _fenceLateWork();
     _disposed = true;
-    for (final pending in _pendingConfirmations.values.toList()) {
-      pending.timer?.cancel();
-      if (!pending.completer.isCompleted) {
-        pending.completer.complete(_ConfirmationOutcome.reject);
-      }
+    for (final timer in _timers.toList()) {
+      timer.cancel();
     }
+    _timers.clear();
     _pendingConfirmations.clear();
     for (final pending in _pendingRequestCalls.values) {
       for (final active in pending) {
@@ -635,6 +736,98 @@ final class ToolRuntime {
       if (!waiter.isCompleted) waiter.complete();
     }
     _idleWaiters.clear();
+    _completeQuiescenceWaiters();
+  }
+
+  /// Sets the fence and resolves confirmations pending at fence time.
+  ///
+  /// A call that waited for confirmation is completed with
+  /// [_ConfirmationOutcome.interrupted] and receives one correlated `tool.result`
+  /// error while its session is still open, so it can never stay hanging on
+  /// shutdown (N5R-01). The pipeline continuation returns silently for the
+  /// interrupted outcome; it does not start a handler or write again.
+  void _fenceLateWork() {
+    if (_fenced) return;
+    _fenced = true;
+    for (final key in _pendingConfirmations.keys.toList()) {
+      final pending = _pendingConfirmations.remove(key);
+      if (pending == null) continue;
+      _cancelTrackedTimer(pending.timer);
+      if (pending.completer.isCompleted) continue;
+      _emitTerminalError(
+        session: pending.call.session,
+        event: null,
+        active: pending.call,
+        tool: pending.call.tool,
+        mode: pending.call.mode,
+        correlationId: pending.call.correlationId,
+        code: ToolErrorCodes.executionError,
+        message:
+            'the application shut down while the call awaited confirmation; '
+            'it was not executed',
+        diagnosticCode: RouterDiagnosticCodes.toolExecutionError,
+        allowAfterFence: true,
+      );
+      pending.completer.complete(_ConfirmationOutcome.interrupted);
+    }
+  }
+
+  bool get _isQuiescent => _activeCalls.isEmpty && _backgroundTasks == 0;
+
+  void _completeQuiescenceWaiters() {
+    final waiters = List<Completer<void>>.of(_quiescenceWaiters);
+    _quiescenceWaiters.clear();
+    for (final waiter in waiters) {
+      if (!waiter.isCompleted) waiter.complete();
+    }
+  }
+
+  /// Marks task records of still-active calls as interrupted on shutdown.
+  ///
+  /// Uses the same bounded storage path as normal writes; these interruption
+  /// operations are explicitly allowed after the late-work fence (N5R-01). A
+  /// store failure is a diagnostic and leaves the record for the restart
+  /// interruption pass.
+  Future<void> _interruptOutstandingTasks() async {
+    if (_disposed) return;
+    for (final active in List<_ActiveCall>.of(_activeCalls)) {
+      final taskId = active.taskId;
+      if (taskId == null) continue;
+      try {
+        final record = await _storeOperation(
+          'find interrupted task record',
+          () => _taskStore.find(taskId),
+          allowAfterFence: true,
+        );
+        if (record == null ||
+            (record.state != TaskState.running &&
+                record.state != TaskState.newTask)) {
+          continue;
+        }
+        if (_disposed) return;
+        await _storeOperation(
+          'save interrupted task record',
+          () => _taskStore.save(
+            record.copyWith(
+              state: TaskState.error,
+              updatedAt: _clock(),
+              error: _shutdownInterruptedMessage,
+              notificationPending: record.parent == null && !record.archived,
+            ),
+          ),
+          allowAfterFence: true,
+        );
+      } catch (error) {
+        _diagnose(
+          RouterDiagnosticLevel.warning,
+          RouterDiagnosticCodes.taskStoreError,
+          'the running task "$taskId" could not be marked interrupted '
+          '(${_storeFailureText(error)})',
+          active.session,
+          callId: active.correlationId,
+        );
+      }
+    }
   }
 
   Future<void> _handleToolCall(RouterSession session, EventPacket event) async {
@@ -743,6 +936,7 @@ final class ToolRuntime {
           !await _validateParent(active)) {
         return;
       }
+      if (_fenced) return;
       if (!_validateArguments(active, registration.spec, arguments)) return;
 
       var effectiveCall = ToolCall(
@@ -777,6 +971,11 @@ final class ToolRuntime {
         );
         return;
       }
+
+      // The hook is an await point; shutdown may have begun while it ran.
+      // Never continue into confirmation, afterCall or a handler after the
+      // fence (N5R-01).
+      if (_fenced) return;
 
       if (decision.refused) {
         if (active.cancelled) {
@@ -926,6 +1125,8 @@ final class ToolRuntime {
           confirmationTarget,
         );
         if (outcome != _ConfirmationOutcome.allow) {
+          // The fence already emitted the correlated interruption result.
+          if (outcome == _ConfirmationOutcome.interrupted) return;
           if (active.cancelled) {
             _emitCancelled(active);
           } else if (outcome == _ConfirmationOutcome.cancelled) {
@@ -959,6 +1160,7 @@ final class ToolRuntime {
         }
       }
 
+      if (_fenced) return;
       if (active.cancelled) {
         _emitCancelled(active);
         return;
@@ -987,6 +1189,7 @@ final class ToolRuntime {
         return;
       }
 
+      if (_fenced) return;
       _emitStatus(active, ToolStatusStates.running);
       final Object? raw;
       try {
@@ -996,6 +1199,8 @@ final class ToolRuntime {
           _config.callTimeout,
           cancel: active.isRequest ? active.cancellationFuture : null,
         );
+      } on _ToolFenced {
+        return;
       } on _ToolCancelled {
         _emitCancelled(active);
         return;
@@ -1038,6 +1243,9 @@ final class ToolRuntime {
         return;
       }
 
+      // Shutdown may have begun while the handler ran: never enter afterCall or
+      // write a late result after the fence (N5R-01).
+      if (_fenced) return;
       await _finishCall(active, effectiveCall, raw);
     } finally {
       if (!active.background) _endActive(active);
@@ -1049,6 +1257,7 @@ final class ToolRuntime {
     ToolCall call,
     Object? raw,
   ) async {
+    if (_fenced) return;
     if (active.cancelled) {
       _emitCancelled(active);
       return;
@@ -1070,6 +1279,7 @@ final class ToolRuntime {
     }
 
     final output = await _runAfterCall(active, call, raw, false);
+    if (_fenced) return;
     if (active.cancelled) {
       _emitCancelled(active);
       return;
@@ -1154,6 +1364,7 @@ final class ToolRuntime {
         () => _taskStore.find(parentId),
       );
     } catch (error) {
+      if (_fenced) return false;
       _emitTerminalError(
         session: active.session,
         event: null,
@@ -1191,6 +1402,7 @@ final class ToolRuntime {
     ToolCall call,
     ToolRegistration registration,
   ) async {
+    if (_fenced) return;
     final String taskId;
     try {
       taskId = _taskIdGenerator();
@@ -1246,6 +1458,7 @@ final class ToolRuntime {
       );
     } catch (error) {
       active.taskId = null;
+      if (_fenced) return;
       // The caller stopped waiting, but the backend I/O may still complete. A
       // late success must not leave a phantom running task that would notify as
       // interrupted on restart. `discard` is ordered after the pending save and
@@ -1269,6 +1482,11 @@ final class ToolRuntime {
             'started',
         diagnosticCode: RouterDiagnosticCodes.taskStoreError,
       );
+      return;
+    }
+    if (_fenced) {
+      // The running record stays for the restart interruption pass; no event or
+      // background work may start after shutdown (R5-05, N5R-01).
       return;
     }
     _emit(active.session, EventKinds.taskStarted, <String, Object?>{
@@ -1309,6 +1527,7 @@ final class ToolRuntime {
     _ActiveCall active,
     String taskId,
   ) async {
+    if (_fenced) return;
     try {
       await _storeOperation(
         'discard abandoned task record',
@@ -1332,6 +1551,7 @@ final class ToolRuntime {
     ToolRegistration registration,
   ) async {
     try {
+      if (_fenced) return;
       if (!_registry.isEnabled(active.tool)) {
         await _failTask(
           active,
@@ -1346,12 +1566,15 @@ final class ToolRuntime {
         _config.taskTimeout,
         timeoutEnabled: _config.taskTimeout != null,
       );
+      if (_fenced) return;
       final problem = _resultProblem(raw);
       if (problem != null) {
         await _failTask(active, ToolErrorCodes.invalidResult, problem);
         return;
       }
+      if (_fenced) return;
       final output = await _runAfterCall(active, call, raw, false);
+      if (_fenced) return;
       if (output.isError) {
         await _failTask(
           active,
@@ -1387,6 +1610,8 @@ final class ToolRuntime {
           '(${_storeFailureText(error)})',
         );
       }
+    } on _ToolFenced {
+      return;
     } on _ToolTimeout {
       await _failTask(
         active,
@@ -1403,11 +1628,13 @@ final class ToolRuntime {
   }
 
   Future<void> _completeTask(_ActiveCall active, Object? result) async {
+    if (_fenced) return;
     final taskId = active.taskId!;
     final record = await _storeOperation(
       'find running task record',
       () => _taskStore.find(taskId),
     );
+    if (_fenced) return;
     if (record != null) {
       await _storeOperation(
         'save completed task record',
@@ -1420,6 +1647,7 @@ final class ToolRuntime {
           ),
         ),
       );
+      if (_fenced) return;
     }
     final stale = _isStale(active);
     _emit(
@@ -1436,8 +1664,13 @@ final class ToolRuntime {
       epoch: active.epoch,
     );
     // Only a top-level task notifies the ContextBuilder; a child task keeps
-    // its task event and store record (SPEC 7.4, step4a-review R4-04).
-    if (active.parent == null) {
+    // its task event and store record (SPEC 7.4, step4a-review R4-04). The
+    // session-level claim deduplicates a live completion against the initial
+    // context build (R5-02).
+    if (active.parent == null &&
+        !_fenced &&
+        active.session.isOpen &&
+        active.session.claimTaskNotification(taskId)) {
       active.session.appendContextEntry(
         SessionContextEntry(
           kind: SessionContextKinds.taskCompleted,
@@ -1451,6 +1684,9 @@ final class ToolRuntime {
           stale: stale,
         ),
       );
+      // The live context has the notification now: archive it so the NEXT
+      // session does not deliver it again (N5R-02).
+      await _archiveLiveNotification(active, taskId);
     }
     _emitStatus(active, ToolStatusStates.complete);
     _diagnose(
@@ -1467,12 +1703,14 @@ final class ToolRuntime {
     String code,
     String message,
   ) async {
+    if (_fenced) return;
     final taskId = active.taskId!;
     try {
       final record = await _storeOperation(
         'find task record before failure',
         () => _taskStore.find(taskId),
       );
+      if (_fenced) return;
       if (record != null) {
         await _storeOperation(
           'save failed task record',
@@ -1485,8 +1723,10 @@ final class ToolRuntime {
             ),
           ),
         );
+        if (_fenced) return;
       }
     } catch (error) {
+      if (_fenced) return;
       // The failure path itself must not throw: the model still receives the
       // task.failed event and the diagnostic (C4-02).
       _diagnose(
@@ -1513,7 +1753,10 @@ final class ToolRuntime {
       active,
       epoch: active.epoch,
     );
-    if (active.parent == null) {
+    if (active.parent == null &&
+        !_fenced &&
+        active.session.isOpen &&
+        active.session.claimTaskNotification(taskId)) {
       active.session.appendContextEntry(
         SessionContextEntry(
           kind: SessionContextKinds.taskFailed,
@@ -1528,6 +1771,8 @@ final class ToolRuntime {
           stale: stale,
         ),
       );
+      // The live context has the failure notification now (N5R-02).
+      await _archiveLiveNotification(active, taskId);
     }
     _emitStatus(active, ToolStatusStates.error);
     _diagnose(
@@ -1539,12 +1784,47 @@ final class ToolRuntime {
     );
   }
 
+  /// Archives a top-level completion that was delivered to the live session.
+  ///
+  /// The session-log append happens first; this is ONE atomic
+  /// [TaskStore.markArchived] afterwards (N5R-02). A failure leaves the record
+  /// notification-pending for the next session (at-least-once) and is reported
+  /// as a `task_store_error` diagnostic; it never turns a completed task into a
+  /// failure.
+  Future<void> _archiveLiveNotification(
+    _ActiveCall active,
+    String taskId,
+  ) async {
+    try {
+      await _storeOperation(
+        'archive delivered task notification',
+        () => _taskStore.markArchived(taskId),
+      );
+    } catch (error) {
+      _diagnose(
+        RouterDiagnosticLevel.warning,
+        RouterDiagnosticCodes.taskStoreError,
+        'the delivered notification of task "$taskId" could not be archived '
+        '(${_storeFailureText(error)}); it stays pending for the next session',
+        active.session,
+        callId: active.correlationId,
+      );
+    }
+  }
+
   Future<_ConfirmationOutcome> _awaitConfirmation(
     _ActiveCall active,
     ToolCall call,
     ToolSpec spec,
     String target,
   ) {
+    if (_fenced) {
+      // The drain expired before the confirmation was registered: never arm a
+      // late confirmation timer or register a new pending entry (N5R-01).
+      return Future<_ConfirmationOutcome>.value(
+        _ConfirmationOutcome.interrupted,
+      );
+    }
     final key = _confirmationKey(active.session, active.correlationId);
     if (_pendingConfirmations.containsKey(key)) {
       // Defensive: an active correlation id is unique, so this can only be a
@@ -1563,7 +1843,7 @@ final class ToolRuntime {
     final pending = _PendingConfirmation(active, completer);
     _pendingConfirmations[key] = pending;
 
-    pending.timer = Timer(_config.confirmationTimeout, () {
+    pending.timer = _startTrackedTimer(_config.confirmationTimeout, () {
       if (completer.isCompleted) return;
       completer.complete(_ConfirmationOutcome.timeout);
     });
@@ -1585,7 +1865,7 @@ final class ToolRuntime {
     }, active);
 
     return completer.future.whenComplete(() {
-      pending.timer?.cancel();
+      _cancelTrackedTimer(pending.timer);
       if (identical(_pendingConfirmations[key], pending)) {
         _pendingConfirmations.remove(key);
       }
@@ -1624,7 +1904,7 @@ final class ToolRuntime {
     final key = _confirmationKey(session, callId);
     final pending = _pendingConfirmations.remove(key);
     if (pending == null) return false;
-    pending.timer?.cancel();
+    _cancelTrackedTimer(pending.timer);
     if (!pending.completer.isCompleted) pending.completer.complete(outcome);
     return true;
   }
@@ -1633,7 +1913,8 @@ final class ToolRuntime {
   ///
   /// A `request` handler that ignores [ToolCall.cancellation] must not retain
   /// the call or its timeout timer: cancellation wins immediately and the late
-  /// handler outcome is ignored (step4a-review C4-04).
+  /// handler outcome is ignored (step4a-review C4-04). After the late-work fence
+  /// the handler is never started and no timer is armed (N5R-01).
   Future<Object?> _invoke(
     ToolHandler handler,
     ToolCall call,
@@ -1641,6 +1922,7 @@ final class ToolRuntime {
     bool timeoutEnabled = true,
     Future<void>? cancel,
   }) {
+    if (_fenced) return Future<Object?>.error(const _ToolFenced());
     final future = Future<Object?>.sync(() => handler(call));
     if (cancel == null && (!timeoutEnabled || timeout == null)) return future;
 
@@ -1651,7 +1933,7 @@ final class ToolRuntime {
     void fail(Object error) {
       if (settled) return;
       settled = true;
-      timer?.cancel();
+      _cancelTrackedTimer(timer);
       completer.completeError(error);
     }
 
@@ -1659,19 +1941,19 @@ final class ToolRuntime {
       (value) {
         if (settled) return;
         settled = true;
-        timer?.cancel();
+        _cancelTrackedTimer(timer);
         completer.complete(value);
       },
       onError: (Object error, StackTrace stackTrace) {
         if (settled) return;
         settled = true;
-        timer?.cancel();
+        _cancelTrackedTimer(timer);
         completer.completeError(error, stackTrace);
       },
     );
     cancel?.then((_) => fail(const _ToolCancelled()));
     if (timeoutEnabled && timeout != null) {
-      timer = Timer(timeout, () => fail(const _ToolTimeout()));
+      timer = _startTrackedTimer(timeout, () => fail(const _ToolTimeout()));
     }
     return completer.future;
   }
@@ -1682,6 +1964,11 @@ final class ToolRuntime {
     Object? result,
     bool isError,
   ) async {
+    if (_fenced) {
+      // Never enter the afterCall hook after the fence; the caller discards
+      // this placeholder and writes nothing (N5R-01).
+      return const ToolResultOutput(result: null, isError: true);
+    }
     try {
       return await _hooks.runHook(
         HookPoints.toolAfterCall,
@@ -1762,6 +2049,7 @@ final class ToolRuntime {
   }
 
   void _emitSuccess(_ActiveCall active, Object? result) {
+    if (_fenced) return;
     final stale = _isStale(active);
     _emit(
       active.session,
@@ -1776,6 +2064,7 @@ final class ToolRuntime {
       active,
       epoch: active.epoch,
     );
+    if (_fenced || _disposed || !active.session.isOpen) return;
     active.session.appendContextEntry(
       SessionContextEntry(
         kind: SessionContextKinds.toolResult,
@@ -1811,6 +2100,7 @@ final class ToolRuntime {
     required String code,
     required String message,
     required String diagnosticCode,
+    bool allowAfterFence = false,
   }) {
     final error = <String, Object?>{'code': code, 'message': message};
     final epoch = active?.epoch ?? event?.epoch ?? session.epoch;
@@ -1818,8 +2108,13 @@ final class ToolRuntime {
     final turnId = active?.turnId ?? event?.turnId;
     final responseId = active?.responseId ?? event?.responseId;
     final stale = epoch < session.epoch;
+    // The fence's own correlated confirmation results are the only terminal
+    // writes allowed after it was set (N5R-01); every pipeline caller checks
+    // the fence before reaching this method.
+    final canWrite =
+        !_disposed && session.isOpen && (allowAfterFence || !_fenced);
 
-    if (!_disposed && session.isOpen) {
+    if (canWrite) {
       _eventSink?.call(
         session,
         EventPacket(
@@ -1845,20 +2140,22 @@ final class ToolRuntime {
       );
     }
 
-    session.appendContextEntry(
-      SessionContextEntry(
-        kind: SessionContextKinds.toolResult,
-        epoch: epoch,
-        seq: seq,
-        ts: _clock(),
-        callId: correlationId,
-        tool: tool,
-        data: error,
-        isError: true,
-        stale: stale,
-      ),
-    );
-    if (!_disposed && session.isOpen) {
+    if (canWrite) {
+      session.appendContextEntry(
+        SessionContextEntry(
+          kind: SessionContextKinds.toolResult,
+          epoch: epoch,
+          seq: seq,
+          ts: _clock(),
+          callId: correlationId,
+          tool: tool,
+          data: error,
+          isError: true,
+          stale: stale,
+        ),
+      );
+    }
+    if (canWrite) {
       _eventSink?.call(
         session,
         EventPacket(
@@ -1910,7 +2207,7 @@ final class ToolRuntime {
     _ActiveCall active, {
     int? epoch,
   }) {
-    if (_disposed || !session.isOpen) return;
+    if (_fenced || _disposed || !session.isOpen) return;
     _eventSink?.call(
       session,
       EventPacket(
@@ -1957,6 +2254,7 @@ final class ToolRuntime {
     final count = _activeCounts[active.session] ?? 0;
     if (count >= _config.maxConcurrentCallsPerSession) return false;
     _activeCounts[active.session] = count + 1;
+    _activeCalls.add(active);
     _activeCorrelationIds.add(
       _confirmationKey(active.session, active.correlationId),
     );
@@ -1967,6 +2265,7 @@ final class ToolRuntime {
   }
 
   void _endActive(_ActiveCall active) {
+    _activeCalls.remove(active);
     _activeCorrelationIds.remove(
       _confirmationKey(active.session, active.correlationId),
     );
@@ -1982,6 +2281,7 @@ final class ToolRuntime {
     } else {
       _activeCounts[active.session] = count;
     }
+    if (_isQuiescent) _completeQuiescenceWaiters();
   }
 
   void _beginBackground() {
@@ -1990,6 +2290,7 @@ final class ToolRuntime {
 
   void _endBackground() {
     _backgroundTasks--;
+    if (_isQuiescent) _completeQuiescenceWaiters();
     if (_backgroundTasks != 0) return;
     final waiters = List<Completer<void>>.of(_idleWaiters);
     _idleWaiters.clear();
@@ -2002,17 +2303,62 @@ final class ToolRuntime {
 
   /// Runs one task-store operation under the storage timeout policy.
   ///
-  /// `Future.timeout` stops waiting; it cannot cancel the underlying I/O. The
+  /// The timeout stops waiting; it cannot cancel the underlying I/O. The
   /// runtime proceeds on the explicit error path, and a timed-out running-record
   /// save is reconciled with [TaskStore.discard] instead of assuming that late
-  /// I/O side effects never landed (R4B-06).
-  Future<T> _storeOperation<T>(String operation, Future<T> Function() action) {
+  /// I/O side effects never landed (R4B-06). The timer is tracked so [dispose]
+  /// cancels it (R5-05).
+  ///
+  /// After the late-work fence a normal caller gets [_ToolFenced] before any
+  /// write or timer starts. Only explicit interruption-store operations pass
+  /// [allowAfterFence] (N5R-01).
+  Future<T> _storeOperation<T>(
+    String operation,
+    Future<T> Function() action, {
+    bool allowAfterFence = false,
+  }) {
+    if (_disposed || (_fenced && !allowAfterFence)) {
+      // Shutdown already fenced late work; a late pipeline step must not start
+      // a new store write or timer (R5-05, N5R-01).
+      return Future<T>.error(const _ToolFenced());
+    }
     final future = Future<T>.sync(action);
-    return future.timeout(
-      _config.storageTimeout,
-      onTimeout: () =>
-          throw TaskStoreTimeoutException(operation, _config.storageTimeout),
+    final completer = Completer<T>();
+    final timer = _startTrackedTimer(_config.storageTimeout, () {
+      if (!completer.isCompleted) {
+        completer.completeError(
+          TaskStoreTimeoutException(operation, _config.storageTimeout),
+        );
+      }
+    });
+    future.then(
+      (value) {
+        _cancelTrackedTimer(timer);
+        if (!completer.isCompleted) completer.complete(value);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        _cancelTrackedTimer(timer);
+        if (!completer.isCompleted) completer.completeError(error, stackTrace);
+      },
     );
+    return completer.future;
+  }
+
+  /// Starts a timer and tracks it for cancellation on [dispose].
+  Timer _startTrackedTimer(Duration duration, void Function() callback) {
+    late final Timer timer;
+    timer = Timer(duration, () {
+      _timers.remove(timer);
+      if (!_disposed) callback();
+    });
+    _timers.add(timer);
+    return timer;
+  }
+
+  void _cancelTrackedTimer(Timer? timer) {
+    if (timer == null) return;
+    timer.cancel();
+    _timers.remove(timer);
   }
 
   String _storeFailureText(Object error) => error is TaskStoreTimeoutException

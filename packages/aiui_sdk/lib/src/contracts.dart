@@ -330,15 +330,36 @@ typedef EventHandlerFn = FutureOr<void> Function(EventPacket event);
 typedef ProviderFactoryFn = Object Function();
 
 /// The two codex kinds of SPEC 8.
+///
+/// [wireName] carries the specification spelling (`assistant_codex`,
+/// `analysis_codex`); the Dart member names stay short. [assistantCodex] and
+/// [analysisCodex] are provided as spelling aliases for new code.
 enum CodexKind {
   /// System instructions for the main assistant model.
-  assistant,
+  assistant('assistant_codex'),
 
   /// Instructions for an audio/omni analysis model.
-  analysis,
+  analysis('analysis_codex');
+
+  const CodexKind(this.wireName);
+
+  /// Name used in settings, serialized configuration and documentation.
+  final String wireName;
+
+  /// Specification spelling of [assistant].
+  static const CodexKind assistantCodex = assistant;
+
+  /// Specification spelling of [analysis].
+  static const CodexKind analysisCodex = analysis;
 }
 
-/// A codex contributed by a plugin (SPEC 11.9 `registerCodex`).
+/// A codex contributed by a plugin (SPEC 8, 11.9 `registerCodex`).
+///
+/// The field set mirrors the codex structure of SPEC 8: identity, version,
+/// system instructions, role, response style, language policy and references
+/// to the tool and context policies. [toolPolicyRef] and [contextPolicyRef] are
+/// opaque references resolved by the policies layer; Stage 1 does not interpret
+/// them.
 final class CodexSpec {
   /// Creates a codex.
   const CodexSpec({
@@ -346,6 +367,11 @@ final class CodexSpec {
     required this.systemInstructions,
     this.labelKey,
     this.version = '1',
+    this.role = '',
+    this.responseStyle = '',
+    this.languagePolicy = '',
+    this.toolPolicyRef,
+    this.contextPolicyRef,
     this.kind = CodexKind.assistant,
   });
 
@@ -361,8 +387,57 @@ final class CodexSpec {
   /// Codex version used for cache and migration decisions.
   final String version;
 
+  /// Role description passed to the model (SPEC 8).
+  final String role;
+
+  /// Response-style description passed to the model (SPEC 8).
+  final String responseStyle;
+
+  /// Language policy description passed to the model (SPEC 8).
+  final String languagePolicy;
+
+  /// Reference to the tool policy applied with this codex (SPEC 8).
+  final String? toolPolicyRef;
+
+  /// Reference to the context policy applied with this codex (SPEC 8).
+  final String? contextPolicyRef;
+
   /// Whether this is an assistant or an analysis codex.
   final CodexKind kind;
+
+  static const _Unset _unset = _Unset();
+
+  /// Returns a copy with selected fields replaced.
+  ///
+  /// Pass `labelKey: null`, `toolPolicyRef: null` or `contextPolicyRef: null`
+  /// to clear the corresponding nullable field.
+  CodexSpec copyWith({
+    String? id,
+    String? systemInstructions,
+    Object? labelKey = _unset,
+    String? version,
+    String? role,
+    String? responseStyle,
+    String? languagePolicy,
+    Object? toolPolicyRef = _unset,
+    Object? contextPolicyRef = _unset,
+    CodexKind? kind,
+  }) => CodexSpec(
+    id: id ?? this.id,
+    systemInstructions: systemInstructions ?? this.systemInstructions,
+    labelKey: identical(labelKey, _unset) ? this.labelKey : labelKey as String?,
+    version: version ?? this.version,
+    role: role ?? this.role,
+    responseStyle: responseStyle ?? this.responseStyle,
+    languagePolicy: languagePolicy ?? this.languagePolicy,
+    toolPolicyRef: identical(toolPolicyRef, _unset)
+        ? this.toolPolicyRef
+        : toolPolicyRef as String?,
+    contextPolicyRef: identical(contextPolicyRef, _unset)
+        ? this.contextPolicyRef
+        : contextPolicyRef as String?,
+    kind: kind ?? this.kind,
+  );
 }
 
 /// Names of replaceable service types (SPEC 11.6, PLG-08).

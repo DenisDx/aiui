@@ -51,6 +51,92 @@ typedef HookFn<I, O> = FutureOr<O> Function(
   Future<O> Function(I input) next,
 );
 
+/// Context modes of SPEC 8.
+///
+/// Stage 1 uses [continuousSession] because the Qwen Audio model manages its
+/// own context. [turnBased] and [speculative] are defined for text models and
+/// future providers; selecting another mode is configuration only and adds no
+/// Stage-1 behaviour yet.
+enum ContextMode {
+  /// Build after the user utterance is committed (text LLM default).
+  turnBased('turn_based'),
+
+  /// Generate from a stable partial and restart on significant corrections.
+  speculative('speculative'),
+
+  /// The provider keeps its own running session (Stage 1 default).
+  continuousSession('continuous_session');
+
+  const ContextMode(this.wireName);
+
+  /// Name used in configuration and diagnostics.
+  final String wireName;
+}
+
+/// A task completion notification included in the initial context (SPEC 7.4).
+///
+/// The ContextBuilder consumes pending records from the task store; [state] is
+/// the persisted wire name (`complete` or `error`).
+final class ContextTaskNotification {
+  /// Creates a task notification.
+  const ContextTaskNotification({
+    required this.taskId,
+    required this.tool,
+    required this.state,
+    required this.epoch,
+    required this.createdAt,
+    required this.updatedAt,
+    this.result,
+    this.error,
+  });
+
+  /// Task id.
+  final String taskId;
+
+  /// Tool that owned the task.
+  final String tool;
+
+  /// Persisted task state (`complete` or `error`).
+  final String state;
+
+  /// Original epoch of the task call (SPEC 7.3).
+  final int epoch;
+
+  /// Creation time in milliseconds.
+  final int createdAt;
+
+  /// Completion time in milliseconds.
+  final int updatedAt;
+
+  /// Stored result on success.
+  final Object? result;
+
+  /// Error description on failure.
+  final String? error;
+
+  /// Whether this notification reports a failed task.
+  bool get isError => state == 'error';
+
+  /// Returns a copy with selected fields replaced.
+  ///
+  /// Pass `result: null` or `error: null` to clear the corresponding field.
+  ContextTaskNotification copyWith({
+    Object? result = _unset,
+    Object? error = _unset,
+  }) => ContextTaskNotification(
+    taskId: taskId,
+    tool: tool,
+    state: state,
+    epoch: epoch,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+    result: identical(result, _unset) ? this.result : result,
+    error: identical(error, _unset) ? this.error : error as String?,
+  );
+
+  static const _Unset _unset = _Unset();
+}
+
 /// Input of `context.build` (SPEC 8, 11.8).
 final class ContextInput {
   /// Creates the build parameters.
@@ -60,11 +146,18 @@ final class ContextInput {
     List<ToolSpec> tools = const <ToolSpec>[],
     List<Object?> memory = const <Object?>[],
     List<Object?> history = const <Object?>[],
+    List<ContextTaskNotification> notifications =
+        const <ContextTaskNotification>[],
     this.sessionId,
+    this.epoch = 0,
+    this.mode = ContextMode.continuousSession,
     Map<String, Object?> extra = const <String, Object?>{},
   }) : tools = List<ToolSpec>.unmodifiable(tools),
        memory = List<Object?>.unmodifiable(memory),
        history = List<Object?>.unmodifiable(history),
+       notifications = List<ContextTaskNotification>.unmodifiable(
+         notifications,
+       ),
        extra = Map<String, Object?>.unmodifiable(extra);
 
   /// Selected codex, when one is configured.
@@ -76,14 +169,24 @@ final class ContextInput {
   /// Tools to offer to the model.
   final List<ToolSpec> tools;
 
-  /// Memory entries to include.
+  /// Memory entries to include. The core fills this with memory records; the
+  /// type stays opaque because the SDK cannot import the store implementation.
   final List<Object?> memory;
 
   /// Conversation history to include.
   final List<Object?> history;
 
+  /// Pending task notifications consumed from the task store (SPEC 7.4).
+  final List<ContextTaskNotification> notifications;
+
   /// Session the context is built for.
   final String? sessionId;
+
+  /// Session epoch at build time.
+  final int epoch;
+
+  /// Context mode (SPEC 8).
+  final ContextMode mode;
 
   /// Forward-compatible parameters not yet typed by the SDK.
   final Map<String, Object?> extra;
@@ -100,7 +203,10 @@ final class ContextInput {
     List<ToolSpec>? tools,
     List<Object?>? memory,
     List<Object?>? history,
+    List<ContextTaskNotification>? notifications,
     Object? sessionId = _unset,
+    int? epoch,
+    ContextMode? mode,
     Map<String, Object?>? extra,
   }) => ContextInput(
     codex: identical(codex, _unset) ? this.codex : codex as CodexSpec?,
@@ -108,29 +214,60 @@ final class ContextInput {
     tools: tools ?? this.tools,
     memory: memory ?? this.memory,
     history: history ?? this.history,
+    notifications: notifications ?? this.notifications,
     sessionId: identical(sessionId, _unset)
         ? this.sessionId
         : sessionId as String?,
+    epoch: epoch ?? this.epoch,
+    mode: mode ?? this.mode,
     extra: extra ?? this.extra,
   );
 }
 
 /// Result of `context.build`.
+///
+/// The model-facing parts are separate, as SPEC 8 requires: [systemInstructions]
+/// (the codex), [tools], [memory], [history] and [notifications]. [system] is
+/// the final system-request text assembled from them. [userTranscript] and
+/// [audioContext] are placeholders for the real transcript/audio parts that
+/// arrive with the Stage-1 nodes (SPEC 15 step 6).
 final class ContextResult {
   /// Creates a context result.
   ContextResult({
     required this.system,
+    this.systemInstructions = '',
     List<ToolSpec> tools = const <ToolSpec>[],
     List<Object?> memory = const <Object?>[],
     List<Object?> history = const <Object?>[],
+    List<ContextTaskNotification> notifications =
+        const <ContextTaskNotification>[],
+    this.userTranscript,
+    this.audioContext,
+    this.mode = ContextMode.continuousSession,
+    this.selectedCodex,
     Map<String, Object?> extra = const <String, Object?>{},
   }) : tools = List<ToolSpec>.unmodifiable(tools),
        memory = List<Object?>.unmodifiable(memory),
        history = List<Object?>.unmodifiable(history),
+       notifications = List<ContextTaskNotification>.unmodifiable(
+         notifications,
+       ),
        extra = Map<String, Object?>.unmodifiable(extra);
 
   /// Final system request text.
   final String system;
+
+  /// Codex system instructions as a separate model-facing part (SPEC 8).
+  final String systemInstructions;
+
+  /// The selected codex with all its SPEC 8 metadata (role, response style,
+  /// language and policy refs, kind), or `null` when no codex was selected.
+  ///
+  /// [systemInstructions] carries only the prompt text. A consumer that applies
+  /// the codex to a model needs the full spec, so the standard assembly
+  /// preserves it here and a hook that changes the codex with `copyWith`
+  /// automatically updates it. The field is additive and optional.
+  final CodexSpec? selectedCodex;
 
   /// Tools included in the request.
   final List<ToolSpec> tools;
@@ -141,21 +278,56 @@ final class ContextResult {
   /// History included in the request.
   final List<Object?> history;
 
+  /// Task notifications included in the initial request (SPEC 7.4).
+  final List<ContextTaskNotification> notifications;
+
+  /// User transcript part; `null` until the Stage-1 nodes populate it.
+  final String? userTranscript;
+
+  /// Audio-context part; `null` until the Stage-1 nodes populate it.
+  final Object? audioContext;
+
+  /// Context mode this result was built for (SPEC 8).
+  final ContextMode mode;
+
   /// Forward-compatible result parameters.
   final Map<String, Object?> extra;
 
+  static const _Unset _unset = _Unset();
+
   /// Returns a copy with selected parameters replaced.
+  ///
+  /// Pass `userTranscript: null`, `audioContext: null` or `selectedCodex: null`
+  /// to clear the corresponding nullable field.
   ContextResult copyWith({
     String? system,
+    String? systemInstructions,
     List<ToolSpec>? tools,
     List<Object?>? memory,
     List<Object?>? history,
+    List<ContextTaskNotification>? notifications,
+    Object? userTranscript = _unset,
+    Object? audioContext = _unset,
+    ContextMode? mode,
+    Object? selectedCodex = _unset,
     Map<String, Object?>? extra,
   }) => ContextResult(
     system: system ?? this.system,
+    systemInstructions: systemInstructions ?? this.systemInstructions,
     tools: tools ?? this.tools,
     memory: memory ?? this.memory,
     history: history ?? this.history,
+    notifications: notifications ?? this.notifications,
+    userTranscript: identical(userTranscript, _unset)
+        ? this.userTranscript
+        : userTranscript as String?,
+    audioContext: identical(audioContext, _unset)
+        ? this.audioContext
+        : audioContext,
+    mode: mode ?? this.mode,
+    selectedCodex: identical(selectedCodex, _unset)
+        ? this.selectedCodex
+        : selectedCodex as CodexSpec?,
     extra: extra ?? this.extra,
   );
 }

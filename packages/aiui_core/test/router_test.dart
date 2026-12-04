@@ -66,6 +66,41 @@ final class _FakeNode implements Node {
   }
 }
 
+/// Context builder whose disposer always throws (R5-04).
+final class _ThrowingDisposeBuilder implements ContextBuilder {
+  _ThrowingDisposeBuilder(this.sid);
+
+  final String sid;
+  ContextResult? _current;
+
+  @override
+  ContextMode get mode => ContextMode.continuousSession;
+
+  @override
+  ContextResult? get current => _current;
+
+  @override
+  bool get isInitialized => _current != null;
+
+  @override
+  Future<ContextResult> buildInitial({int epoch = 0}) async {
+    final result = ContextResult(system: 'context for $sid', mode: mode);
+    _current = result;
+    return result;
+  }
+
+  @override
+  Future<ContextResult> update(ContextResult context, EventPacket event) =>
+      throw UnsupportedError('reserved');
+
+  @override
+  Future<ContextResult> compress(ContextResult context) =>
+      throw UnsupportedError('reserved');
+
+  @override
+  void dispose() => throw StateError('session service dispose boom');
+}
+
 /// Fake clock for router-generated event timestamps.
 final class _FakeClock {
   int now = 1000;
@@ -96,6 +131,8 @@ final class _Harness {
     required List<_FakeNode> nodes,
     List<_Link> links = const <_Link>[],
     RouterConfig? config,
+    AiuiServices? services,
+    ToolRuntime? toolRuntime,
   }) {
     final sink = _CollectingSink();
     final clock = _FakeClock();
@@ -105,6 +142,8 @@ final class _Harness {
       clock: clock.call,
       diagnostics: sink,
       config: config,
+      services: services,
+      toolRuntime: toolRuntime,
     );
     return _Harness._(nodes, router, sink, clock);
   }
@@ -1765,6 +1804,101 @@ void main() {
 
       expect(node.received, hasLength(2));
     });
+  });
+
+  group('exception-safe session cleanup (R5-04)', () {
+    test(
+      'a throwing session disposer still cancels, purges and gates reopen',
+      () async {
+        final gate = Completer<void>();
+        final started = Completer<void>();
+        final registry = AiuiRegistryImpl(logChains: false);
+        registry.registerStandardSessionService<ContextBuilder>(
+          (session) => _ThrowingDisposeBuilder(session.sid),
+        );
+        registry.registerStandardService<TaskStore>(() => InMemoryTaskStore());
+        registry.freeze();
+        final harness = _Harness.create(
+          nodes: [
+            _source('a'),
+            _sink(
+              'b',
+              handler: (packet, session) async {
+                if (!started.isCompleted) started.complete();
+                await gate.future;
+              },
+            ),
+          ],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+          services: registry.services,
+        );
+        final router = harness.router;
+        router.openSession('s1');
+        router.receive(_event(seq: 1));
+        await started.future;
+
+        await expectLater(
+          () async => router.closeSession('s1'),
+          throwsA(isA<AiuiLifecycleException>()),
+        );
+
+        expect(
+          () => router.openSession('s1'),
+          throwsStateError,
+          reason:
+              'the draining gate must be entered despite the dispose failure',
+        );
+        expect(router.session('s1'), isNull);
+        expect(
+          harness.sink.hasCode(RouterDiagnosticCodes.sessionCloseFailed),
+          isTrue,
+        );
+
+        gate.complete();
+        await router.waitForSessionDrain('s1');
+        final replacement = router.openSession('s1');
+        expect(replacement, isNotNull);
+        await expectLater(
+          () async => router.closeSession('s1'),
+          throwsA(isA<AiuiLifecycleException>()),
+        );
+      },
+    );
+
+    test(
+      'a failed open leaves no partial session and preserves the error',
+      () async {
+        final registry = AiuiRegistryImpl(logChains: false);
+        registry.registerStandardSessionService<ContextBuilder>(
+          (session) => throw StateError('factory boom'),
+        );
+        registry.registerStandardService<TaskStore>(() => InMemoryTaskStore());
+        registry.freeze();
+        final harness = _Harness.create(
+          nodes: [_source('a'), _sink('b')],
+          links: const [_Link('a', 'event_out', 'b', 'event_in')],
+          services: registry.services,
+        );
+        final router = harness.router;
+
+        await expectLater(
+          () async => router.openSession('s1'),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'message',
+              'factory boom',
+            ),
+          ),
+        );
+        expect(router.session('s1'), isNull);
+        await expectLater(
+          () async => router.openSession('s1'),
+          throwsA(isA<StateError>()),
+          reason: 'the rollback must not leave a partial/cached session',
+        );
+      },
+    );
   });
 }
 
