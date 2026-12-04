@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:test/test.dart';
 
@@ -122,6 +124,123 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test(
+    'dispose before start disposes registered plugins and services',
+    () async {
+      final events = <String>[];
+      final registry = AiuiRegistryImpl(logChains: false);
+      final probe = _ProbeService();
+      registry.registerStandardService<_ProbeService>(() => probe);
+      final host = AiuiPluginHost(registry);
+      registry
+        ..addPlugin(_RecordingPlugin('a', events))
+        ..addPlugin(_RecordingPlugin('b', events));
+
+      host.registerAll();
+      host.freeze();
+      registry.services.get<_ProbeService>();
+      await host.disposeAll();
+      await host.disposeAll();
+
+      expect(events, <String>[
+        'a:register',
+        'b:register',
+        'b:dispose',
+        'a:dispose',
+      ]);
+      expect(probe.disposed, isTrue);
+    },
+  );
+
+  test('startAll after disposal is rejected', () async {
+    final registry = AiuiRegistryImpl(logChains: false);
+    final host = AiuiPluginHost(registry);
+    registry.addPlugin(_RecordingPlugin('a', <String>[]));
+    host.registerAll();
+    host.freeze();
+    await host.disposeAll();
+
+    await expectLater(
+      host.startAll(AiuiContextImpl(services: registry.services)),
+      throwsStateError,
+    );
+  });
+
+  test(
+    'concurrent disposal awaits the shared plugin-disposal future',
+    () async {
+      final gate = Completer<void>();
+      final events = <String>[];
+      final registry = AiuiRegistryImpl(logChains: false);
+      final probe = _ProbeService();
+      registry.registerStandardService<_ProbeService>(() => probe);
+      final host = AiuiPluginHost(registry);
+      registry
+        ..addPlugin(_GatedDisposePlugin('a', events, gate.future))
+        ..addPlugin(_RecordingPlugin('b', events));
+
+      host.registerAll();
+      host.freeze();
+      registry.services.get<_ProbeService>();
+      await host.startAll(AiuiContextImpl(services: registry.services));
+
+      final first = host.disposePlugins();
+      final second = host.disposeAll();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(events, contains('b:dispose'));
+      expect(events, contains('a:dispose:start'));
+      expect(events, isNot(contains('a:dispose:end')));
+      expect(
+        probe.disposed,
+        isFalse,
+        reason:
+            'application services must not be closed while a plugin disposer '
+            'is still running',
+      );
+
+      gate.complete();
+      await Future.wait(<Future<void>>[first, second]);
+
+      expect(events.last, 'a:dispose:end');
+      expect(probe.disposed, isTrue);
+    },
+  );
+}
+
+/// A standard service that records its disposal.
+final class _ProbeService implements AiuiDisposable {
+  bool disposed = false;
+
+  @override
+  void dispose() {
+    disposed = true;
+  }
+}
+
+/// A plugin whose disposer blocks until [gate] completes.
+final class _GatedDisposePlugin implements AiuiPlugin {
+  _GatedDisposePlugin(this.id, this.events, this.gate);
+
+  @override
+  final String id;
+
+  final List<String> events;
+  final Future<void> gate;
+
+  @override
+  void register(AiuiRegistry registry) {}
+
+  @override
+  Future<void> start(AiuiContext context) async {}
+
+  @override
+  Future<void> dispose() async {
+    events.add('$id:dispose:start');
+    await gate;
+    events.add('$id:dispose:end');
+  }
 }
 
 /// A registry that is not a plugin catalog.

@@ -10,11 +10,20 @@
 /// `additionalProperties` (boolean or schema), `items` (single schema),
 /// `enum`, `const`, `minimum`, `maximum`, `exclusiveMinimum`,
 /// `exclusiveMaximum`, `minLength`, `maxLength`, `pattern`, `minItems`,
-/// `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`.
+/// `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`, and the
+/// composition keywords `allOf`, `anyOf`, `oneOf` plus local `$ref` resolution
+/// through `#/$defs/...`, `#/definitions/...` and arbitrary local JSON
+/// Pointers.
 ///
 /// Annotations that do not affect validation are ignored: `$schema`, `$id`,
-/// `$comment`, `title`, `description`, `default`, `examples`, `deprecated`,
-/// `readOnly`, `writeOnly`.
+/// `$anchor`, `$comment`, `title`, `description`, `default`, `examples`,
+/// `deprecated`, `readOnly`, `writeOnly`, `format` (annotation only; formats
+/// are NOT asserted). `$defs`/`definitions` are containers whose subschemas
+/// are validated as declarations and can be referenced.
+///
+/// External `$ref`s and every other assertion keyword remain unsupported and
+/// fail explicitly, so a tool is never executed without the intended
+/// validation.
 ///
 /// Values are compared structurally. Issue messages name the path and the
 /// violated rule and never include the offending value, which may be sensitive
@@ -67,6 +76,7 @@ final class ToolArgumentValidator {
   static const Set<String> _ignoredKeywords = <String>{
     r'$schema',
     r'$id',
+    r'$anchor',
     r'$comment',
     'title',
     'description',
@@ -75,6 +85,7 @@ final class ToolArgumentValidator {
     'deprecated',
     'readOnly',
     'writeOnly',
+    'format',
   };
 
   static const Set<String> _supportedKeywords = <String>{
@@ -97,6 +108,12 @@ final class ToolArgumentValidator {
     'uniqueItems',
     'minProperties',
     'maxProperties',
+    'allOf',
+    'anyOf',
+    'oneOf',
+    r'$ref',
+    r'$defs',
+    'definitions',
   };
 
   /// Validates [arguments] against [schema].
@@ -115,9 +132,9 @@ final class ToolArgumentValidator {
     Map<String, Object?> schema,
     Map<String, Object?> arguments,
   ) {
-    _checkSchemaDeclarations(tool, schema, r'$', 0);
+    _checkSchemaDeclarations(tool, schema, schema, r'$', 0, <String>{});
     final issues = <String>[];
-    _validate(tool, schema, arguments, r'$', issues);
+    _validate(tool, schema, schema, arguments, r'$', issues);
     if (issues.isNotEmpty) throw ToolArgumentException(tool, issues);
   }
 
@@ -125,12 +142,16 @@ final class ToolArgumentValidator {
   ///
   /// Runs before instance checks, so declarations are verified even when the
   /// argument has no value at the corresponding path. Annotation keywords are
-  /// ignored as before.
+  /// ignored as before. [root] is the complete schema, used to resolve local
+  /// `$ref`s; [visitingRefs] stops a recursive reference from being checked
+  /// twice in one branch.
   void _checkSchemaDeclarations(
     String tool,
+    Object? root,
     Object? schema,
     String path,
     int depth,
+    Set<String> visitingRefs,
   ) {
     if (depth > 64) {
       throw UnsupportedToolSchemaException(tool, path, 'schema nesting');
@@ -172,9 +193,11 @@ final class ToolArgumentValidator {
       for (final entry in propertySchemas.entries) {
         _checkSchemaDeclarations(
           tool,
+          root,
           entry.value,
           '$path.${entry.key}',
           depth + 1,
+          visitingRefs,
         );
       }
     }
@@ -193,7 +216,14 @@ final class ToolArgumentValidator {
     if (map.containsKey('additionalProperties')) {
       final additional = map['additionalProperties'];
       if (additional is Map) {
-        _checkSchemaDeclarations(tool, additional, '$path.*', depth + 1);
+        _checkSchemaDeclarations(
+          tool,
+          root,
+          additional,
+          '$path.*',
+          depth + 1,
+          visitingRefs,
+        );
       } else if (additional is! bool) {
         throw UnsupportedToolSchemaException(
           tool,
@@ -206,13 +236,88 @@ final class ToolArgumentValidator {
     if (map.containsKey('items')) {
       final items = map['items'];
       if (items is Map || items is bool) {
-        _checkSchemaDeclarations(tool, items, '$path[]', depth + 1);
+        _checkSchemaDeclarations(
+          tool,
+          root,
+          items,
+          '$path[]',
+          depth + 1,
+          visitingRefs,
+        );
       } else {
         throw UnsupportedToolSchemaException(
           tool,
           path,
           'items (not a schema)',
         );
+      }
+    }
+
+    for (final keyword in const <String>['allOf', 'anyOf', 'oneOf']) {
+      if (!map.containsKey(keyword)) continue;
+      final branches = map[keyword];
+      if (branches is! List || branches.isEmpty) {
+        throw UnsupportedToolSchemaException(
+          tool,
+          path,
+          '$keyword (not a non-empty list of schemas)',
+        );
+      }
+      for (var index = 0; index < branches.length; index++) {
+        _checkSchemaDeclarations(
+          tool,
+          root,
+          branches[index],
+          '$path.$keyword[$index]',
+          depth + 1,
+          visitingRefs,
+        );
+      }
+    }
+
+    for (final keyword in const <String>[r'$defs', 'definitions']) {
+      if (!map.containsKey(keyword)) continue;
+      final definitions = map[keyword];
+      if (definitions is! Map) {
+        throw UnsupportedToolSchemaException(
+          tool,
+          path,
+          '$keyword (not an object of schemas)',
+        );
+      }
+      final entries = _stringKeyed(tool, definitions, '$path.$keyword');
+      for (final entry in entries.entries) {
+        _checkSchemaDeclarations(
+          tool,
+          root,
+          entry.value,
+          '$path.$keyword.${entry.key}',
+          depth + 1,
+          visitingRefs,
+        );
+      }
+    }
+
+    if (map.containsKey(r'$ref')) {
+      final ref = map[r'$ref'];
+      if (ref is! String) {
+        throw UnsupportedToolSchemaException(
+          tool,
+          path,
+          r'$ref (not a string)',
+        );
+      }
+      final resolved = _resolveRef(tool, root, ref, path);
+      if (visitingRefs.add(ref)) {
+        _checkSchemaDeclarations(
+          tool,
+          root,
+          resolved,
+          '$path<ref>',
+          depth + 1,
+          visitingRefs,
+        );
+        visitingRefs.remove(ref);
       }
     }
 
@@ -286,11 +391,18 @@ final class ToolArgumentValidator {
 
   void _validate(
     String tool,
+    Object? root,
     Object? schema,
     Object? value,
     String path,
-    List<String> issues,
-  ) {
+    List<String> issues, [
+    int depth = 0,
+  ]) {
+    if (depth > 256) {
+      // Fail closed on a recursive schema without a base case or absurdly deep
+      // data; never accept a value that could not be fully validated.
+      throw UnsupportedToolSchemaException(tool, path, 'schema recursion');
+    }
     if (schema is bool) {
       if (!schema) issues.add('$path: no value is allowed here');
       return;
@@ -307,6 +419,57 @@ final class ToolArgumentValidator {
       if (_ignoredKeywords.contains(keyword)) continue;
       if (!_supportedKeywords.contains(keyword)) {
         throw UnsupportedToolSchemaException(tool, path, keyword);
+      }
+    }
+
+    // Composition keywords apply regardless of a type keyword.
+    final ref = map[r'$ref'];
+    if (ref != null) {
+      if (ref is! String) {
+        throw UnsupportedToolSchemaException(
+          tool,
+          path,
+          r'$ref (not a string)',
+        );
+      }
+      _validate(
+        tool,
+        root,
+        _resolveRef(tool, root, ref, path),
+        value,
+        path,
+        issues,
+        depth + 1,
+      );
+    }
+    final allOf = map['allOf'];
+    if (allOf is List) {
+      for (final branch in allOf) {
+        _validate(tool, root, branch, value, path, issues, depth + 1);
+      }
+    }
+    final anyOf = map['anyOf'];
+    if (anyOf is List) {
+      final matches = anyOf
+          .where(
+            (branch) =>
+                _schemaMatches(tool, root, branch, value, path, depth + 1),
+          )
+          .length;
+      if (matches == 0) {
+        issues.add('$path: does not match any allowed schema');
+      }
+    }
+    final oneOf = map['oneOf'];
+    if (oneOf is List) {
+      final matches = oneOf
+          .where(
+            (branch) =>
+                _schemaMatches(tool, root, branch, value, path, depth + 1),
+          )
+          .length;
+      if (matches != 1) {
+        issues.add('$path: must match exactly one allowed schema');
       }
     }
 
@@ -341,11 +504,99 @@ final class ToolArgumentValidator {
       _validateString(tool, map, value, path, issues);
     }
     if (value is List) {
-      _validateList(tool, map, value, path, issues);
+      _validateList(tool, root, map, value, path, issues, depth);
     }
     if (value is Map) {
-      _validateObject(tool, map, value, path, issues);
+      _validateObject(tool, root, map, value, path, issues, depth);
     }
+  }
+
+  /// Whether [value] satisfies one composition branch.
+  bool _schemaMatches(
+    String tool,
+    Object? root,
+    Object? schema,
+    Object? value,
+    String path,
+    int depth,
+  ) {
+    final branchIssues = <String>[];
+    _validate(tool, root, schema, value, path, branchIssues, depth);
+    return branchIssues.isEmpty;
+  }
+
+  /// Resolves a local JSON-Pointer `$ref` against [root].
+  ///
+  /// Only same-document references (`#`, `#/$defs/name`, `#/definitions/name`
+  /// and arbitrary local pointers) are supported. External references and
+  /// unresolvable pointers fail explicitly: a tool is never executed with a
+  /// schema that could not be fully resolved.
+  Object? _resolveRef(String tool, Object? root, String ref, String path) {
+    if (!ref.startsWith('#')) {
+      throw UnsupportedToolSchemaException(
+        tool,
+        path,
+        r'$ref (external reference)',
+      );
+    }
+    final pointer = ref.substring(1);
+    if (pointer.isEmpty) return root;
+    if (!pointer.startsWith('/')) {
+      throw UnsupportedToolSchemaException(
+        tool,
+        path,
+        r'$ref (invalid JSON Pointer)',
+      );
+    }
+    Object? current = root;
+    for (final rawSegment in pointer.substring(1).split('/')) {
+      final String segment;
+      try {
+        segment = Uri.decodeComponent(rawSegment)
+            .replaceAll('~1', '/')
+            .replaceAll('~0', '~');
+      } on ArgumentError {
+        throw UnsupportedToolSchemaException(
+          tool,
+          path,
+          r'$ref (invalid JSON Pointer escape)',
+        );
+      }
+      if (current is Map) {
+        if (!current.containsKey(segment)) {
+          throw UnsupportedToolSchemaException(
+            tool,
+            path,
+            r'$ref (unresolved reference)',
+          );
+        }
+        current = current[segment];
+      } else if (current is List) {
+        final index = int.tryParse(segment);
+        if (index == null || index < 0 || index >= current.length) {
+          throw UnsupportedToolSchemaException(
+            tool,
+            path,
+            r'$ref (unresolved reference)',
+          );
+        }
+        current = current[index];
+      } else {
+        throw UnsupportedToolSchemaException(
+          tool,
+          path,
+          r'$ref (unresolved reference)',
+        );
+      }
+    }
+    if (current == null) {
+      throw UnsupportedToolSchemaException(
+        tool,
+        path,
+        r'$ref (unresolved reference)',
+      );
+    }
+    return current;
   }
 
   void _validateNumber(
@@ -424,10 +675,12 @@ final class ToolArgumentValidator {
 
   void _validateList(
     String tool,
+    Object? root,
     Map<String, Object?> schema,
     List<Object?> value,
     String path,
     List<String> issues,
+    int depth,
   ) {
     final minItems = _intKeyword(tool, schema, 'minItems', path);
     if (minItems != null && value.length < minItems) {
@@ -450,17 +703,19 @@ final class ToolArgumentValidator {
     final items = schema['items'];
     if (items != null) {
       for (var i = 0; i < value.length; i++) {
-        _validate(tool, items, value[i], '$path[$i]', issues);
+        _validate(tool, root, items, value[i], '$path[$i]', issues, depth + 1);
       }
     }
   }
 
   void _validateObject(
     String tool,
+    Object? root,
     Map<String, Object?> schema,
     Map<Object?, Object?> value,
     String path,
     List<String> issues,
+    int depth,
   ) {
     if (value.keys.any((key) => key is! String)) {
       issues.add('$path: object keys must be strings');
@@ -505,10 +760,12 @@ final class ToolArgumentValidator {
         if (!value.containsKey(entry.key)) continue;
         _validate(
           tool,
+          root,
           entry.value,
           value[entry.key],
           '$path.${entry.key}',
           issues,
+          depth + 1,
         );
       }
     }
@@ -523,7 +780,15 @@ final class ToolArgumentValidator {
       } else if (additional is Map || additional is bool) {
         if (additional != true) {
           for (final key in unknown) {
-            _validate(tool, additional, value[key], '$path.$key', issues);
+            _validate(
+              tool,
+              root,
+              additional,
+              value[key],
+              '$path.$key',
+              issues,
+              depth + 1,
+            );
           }
         }
       } else {

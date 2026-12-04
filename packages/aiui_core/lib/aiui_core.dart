@@ -12,11 +12,13 @@ import 'package:aiui_sdk/aiui_sdk.dart';
 
 export 'src/graph/graph.dart';
 export 'src/graph/graph_loader.dart';
+export 'src/memory/memory_store.dart';
 export 'src/router/diagnostics.dart';
 export 'src/router/identifiers.dart';
 export 'src/router/registry_error_bridge.dart';
 export 'src/router/router.dart';
 export 'src/router/session.dart';
+export 'src/snapshot_backend.dart';
 export 'src/tools/json_schema_validator.dart';
 export 'src/tools/json_value.dart';
 export 'src/tools/task_store.dart';

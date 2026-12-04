@@ -18,11 +18,12 @@ final class _Link {
 final class _FakeNode implements Node {
   _FakeNode({
     required this.id,
+    String? kind,
     required List<PortSpec> inputs,
     required List<PortSpec> outputs,
     this.supportedEvents = const <String>{},
     NodeExecution? execution,
-  }) : kind = 'kind_$id',
+  }) : kind = kind ?? 'kind_$id',
        inputs = List<PortSpec>.unmodifiable(inputs),
        outputs = List<PortSpec>.unmodifiable(outputs),
        execution = execution ?? NodeExecution();
@@ -123,6 +124,8 @@ final class _Harness {
     TaskStore? taskStore,
     ToolConfirmationTrust? confirmationTrust,
     NodeExecution? uiExecution,
+    String? uiKind,
+    TaskIdGenerator? taskIdGenerator,
     void Function(AiuiRegistryImpl registry)? configure,
   }) {
     final sink = _CollectingSink();
@@ -151,6 +154,7 @@ final class _Harness {
       confirmationTrust:
           confirmationTrust ??
           const ToolConfirmationTrust(trustedNodeIds: <String>{'ui'}),
+      taskIdGenerator: taskIdGenerator,
     );
 
     final model = _FakeNode(
@@ -160,6 +164,7 @@ final class _Harness {
     );
     final ui = _FakeNode(
       id: 'ui',
+      kind: uiKind,
       inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
       outputs: const <PortSpec>[],
       execution: uiExecution,
@@ -1168,6 +1173,7 @@ void main() {
           taskId: 'parent-task',
           tool: 'parent',
           state: TaskState.running,
+          epoch: 0,
           createdAt: 1,
           updatedAt: 1,
           sid: 's1',
@@ -1232,6 +1238,7 @@ void main() {
             taskId: 'foreign-parent',
             tool: 'parent',
             state: TaskState.running,
+            epoch: 0,
             createdAt: 1,
             updatedAt: 1,
             sid: 's2',
@@ -2289,6 +2296,702 @@ void main() {
       expect(required.payload?['target'], 'fetch: url=https://example.test/a');
     });
   });
+
+  group('N4-01 frozen final result snapshot', () {
+    test('a request result ignores later handler alias mutation', () async {
+      late Map<String, Object?> mutable;
+      final harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(_spec('read'), (call) async {
+            mutable = <String, Object?>{
+              'value': 'original',
+              'nested': <String, Object?>{'n': 1},
+            };
+            return mutable;
+          }),
+        ],
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('read', callId: 'c-freeze-request');
+      await _waitFor(() => harness.resultsFor('c-freeze-request').isNotEmpty);
+      final event = harness.resultsFor('c-freeze-request').single;
+      final entry = harness.session.contextEntries.singleWhere(
+        (item) => item.kind == SessionContextKinds.toolResult,
+      );
+
+      mutable['value'] = 'mutated';
+      (mutable['nested']! as Map<String, Object?>)['n'] = 2;
+      await Future<void>.delayed(Duration.zero);
+
+      const expected = <String, Object?>{
+        'value': 'original',
+        'nested': <String, Object?>{'n': 1},
+      };
+      expect(event.payload?['result'], expected);
+      expect(entry.data, expected);
+    });
+
+    test('an execute result ignores later handler alias mutation', () async {
+      late Map<String, Object?> mutable;
+      final harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(_spec('write', mode: ToolMode.execute), (call) async {
+            mutable = <String, Object?>{'value': 'original'};
+            return mutable;
+          }),
+        ],
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('write', callId: 'c-freeze-execute');
+      await _waitFor(() => harness.resultsFor('c-freeze-execute').isNotEmpty);
+      final event = harness.resultsFor('c-freeze-execute').single;
+      final entry = harness.session.contextEntries.singleWhere(
+        (item) => item.kind == SessionContextKinds.toolResult,
+      );
+
+      mutable['value'] = 'mutated';
+      await Future<void>.delayed(Duration.zero);
+
+      expect(event.payload?['result'], <String, Object?>{'value': 'original'});
+      expect(entry.data, <String, Object?>{'value': 'original'});
+    });
+
+    test(
+      'an afterCall-retained alias cannot mutate the delivered result',
+      () async {
+        late Map<String, Object?> retained;
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(_spec('read'), (call) async {
+              return <String, Object?>{'value': 'original'};
+            }),
+          ],
+          configure: (registry) {
+            registry.hook(HookPoints.toolAfterCall, (input, next) async {
+              final output = await next(input);
+              retained = output.result as Map<String, Object?>;
+              return output;
+            });
+          },
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('read', callId: 'c-after-alias');
+        await _waitFor(() => harness.resultsFor('c-after-alias').isNotEmpty);
+        final event = harness.resultsFor('c-after-alias').single;
+        final entry = harness.session.contextEntries.singleWhere(
+          (item) => item.kind == SessionContextKinds.toolResult,
+        );
+
+        retained['value'] = 'mutated';
+        await Future<void>.delayed(Duration.zero);
+
+        expect(event.payload?['result'], <String, Object?>{
+          'value': 'original',
+        });
+        expect(entry.data, <String, Object?>{'value': 'original'});
+      },
+    );
+
+    test(
+      'a task result snapshot is shared by event, context and store',
+      () async {
+        late Map<String, Object?> mutable;
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(_spec('job', mode: ToolMode.task), (call) async {
+              mutable = <String, Object?>{
+                'value': 'original',
+                'nested': <String, Object?>{'n': 1},
+              };
+              return mutable;
+            }),
+          ],
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('job', callId: 'c-freeze-task');
+        await harness.runtime.waitForIdle();
+        await _waitFor(
+          () => harness.lastEvent(EventKinds.taskCompleted) != null,
+        );
+        final completed = harness.lastEvent(EventKinds.taskCompleted)!;
+        final taskId = completed.payload?['task_id'] as String;
+        final record = (await harness.taskStore.find(taskId))!;
+        final entry = harness.session.contextEntries.singleWhere(
+          (item) => item.kind == SessionContextKinds.taskCompleted,
+        );
+
+        mutable['value'] = 'mutated';
+        (mutable['nested']! as Map<String, Object?>)['n'] = 2;
+        await Future<void>.delayed(Duration.zero);
+
+        const expected = <String, Object?>{
+          'value': 'original',
+          'nested': <String, Object?>{'n': 1},
+        };
+        expect(completed.payload?['result'], expected);
+        expect(entry.data, expected);
+        expect(record.result, expected);
+      },
+    );
+
+    test(
+      'a task mutation during the completion lookup cannot reach the store',
+      () async {
+        final store = _DelayedFindTaskStore(
+          delay: const Duration(milliseconds: 30),
+        );
+        late Map<String, Object?> mutable;
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(_spec('job', mode: ToolMode.task), (call) async {
+              mutable = <String, Object?>{'value': 'original'};
+              Timer(const Duration(milliseconds: 5), () {
+                mutable['value'] = 'late';
+              });
+              return mutable;
+            }),
+          ],
+          taskStore: store,
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('job', callId: 'c-freeze-window');
+        await harness.runtime.waitForIdle();
+        await _waitFor(
+          () => harness.lastEvent(EventKinds.taskCompleted) != null,
+        );
+        final completed = harness.lastEvent(EventKinds.taskCompleted)!;
+        final taskId = completed.payload?['task_id'] as String;
+        final record = (await store.find(taskId))!;
+
+        expect(record.result, <String, Object?>{'value': 'original'});
+        expect(completed.payload?['result'], <String, Object?>{
+          'value': 'original',
+        });
+      },
+    );
+  });
+
+  group('N4-02 confirmation target extractor failure', () {
+    test(
+      'a throwing extractor leaves no pending state and returns a correlated '
+      'error',
+      () async {
+        var calls = 0;
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(
+              _spec(
+                'danger',
+                confirmation: ToolConfirmationPolicy.required,
+                target: (arguments) => throw StateError('target boom'),
+              ),
+              (call) async {
+                calls++;
+                return 'never';
+              },
+            ),
+          ],
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('danger', callId: 'c-target-boom');
+        await _waitFor(
+          () => harness.resultsFor('c-target-boom').isNotEmpty,
+          reason: 'a throwing target extractor must still produce a result',
+        );
+        await Future<void>.delayed(Duration.zero);
+
+        expect(
+          _errorCode(harness.resultsFor('c-target-boom').single),
+          'execution_error',
+        );
+        expect(calls, 0);
+        expect(harness.runtime.activeCalls, 0);
+        expect(harness.runtime.pendingConfirmations, 0);
+        expect(harness.lastEvent(EventKinds.confirmationRequired), isNull);
+        expect(harness.session.contextEntries.single.isError, isTrue);
+
+        // A later trusted response must not match stale state.
+        harness.sendConfirmationResponse('c-target-boom', allow: true);
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(calls, 0);
+        expect(harness.resultsFor('c-target-boom'), hasLength(1));
+      },
+    );
+  });
+
+  group('N4-03 storage timeout', () {
+    test('a hung task start save returns a correlated store_error', () async {
+      final harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(
+            _spec('job', mode: ToolMode.task),
+            (call) async => 'never',
+          ),
+        ],
+        taskStore: _HangingSaveTaskStore(),
+        config: ToolRuntimeConfig(
+          storageTimeout: const Duration(milliseconds: 20),
+        ),
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('job', callId: 'c-store-hang');
+      await _waitFor(
+        () => harness.resultsFor('c-store-hang').isNotEmpty,
+        reason: 'a hung save must time out instead of blocking the call',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      final result = harness.resultsFor('c-store-hang').single;
+      expect(_errorCode(result), 'store_error');
+      expect(_errorOf(result)['message'], contains('timed out'));
+      expect(harness.runtime.activeCalls, 0);
+    });
+
+    test('a hung completion save becomes a handled task.failed', () async {
+      final harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(
+            _spec('job', mode: ToolMode.task),
+            (call) async => 'done',
+          ),
+        ],
+        taskStore: _HangOnStateTaskStore(
+          hangStates: const <TaskState>{TaskState.complete},
+        ),
+        config: ToolRuntimeConfig(
+          storageTimeout: const Duration(milliseconds: 20),
+        ),
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('job', callId: 'c-store-hang-complete');
+      await _waitFor(
+        () => harness.lastEvent(EventKinds.taskFailed) != null,
+        reason: 'a hung completion save must produce task.failed',
+      );
+
+      final failed = harness.lastEvent(EventKinds.taskFailed)!;
+      final error = failed.payload?['error'] as Map<String, Object?>?;
+      expect(error?['code'], 'store_error');
+      expect(error?['message'], contains('timed out'));
+    });
+  });
+
+  group('T4B-01 execution error hygiene', () {
+    test(
+      'a deliberate tool error message is capped at 500 characters',
+      () async {
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(_spec('fail'), (call) async {
+              throw ToolExecutionException('x' * 600);
+            }),
+          ],
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('fail', callId: 'c-cap');
+        await _waitFor(() => harness.resultsFor('c-cap').isNotEmpty);
+
+        final message =
+            _errorOf(harness.resultsFor('c-cap').single)['message'] as String;
+        expect(message.length, 500);
+        expect(message.endsWith('...'), isTrue);
+      },
+    );
+
+    test(
+      'an explicit ToolExecutionException code reaches tool.result',
+      () async {
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(_spec('fail'), (call) async {
+              throw const ToolExecutionException(
+                'the remote result is malformed',
+                code: ToolErrorCodes.invalidResult,
+              );
+            }),
+          ],
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('fail', callId: 'c-code');
+        await _waitFor(() => harness.resultsFor('c-code').isNotEmpty);
+
+        final error = _errorOf(harness.resultsFor('c-code').single);
+        expect(error['code'], ToolErrorCodes.invalidResult);
+        expect(error['message'], contains('malformed'));
+      },
+    );
+
+    test(
+      'an allowlisted handler code uncertain_outcome reaches tool.result',
+      () async {
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(_spec('fail'), (call) async {
+              throw const ToolExecutionException(
+                'the remote outcome is unknown',
+                code: ToolErrorCodes.uncertainOutcome,
+              );
+            }),
+          ],
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('fail', callId: 'c-uncertain');
+        await _waitFor(() => harness.resultsFor('c-uncertain').isNotEmpty);
+
+        final error = _errorOf(harness.resultsFor('c-uncertain').single);
+        expect(error['code'], ToolErrorCodes.uncertainOutcome);
+      },
+    );
+
+    test('an arbitrary handler code falls back to execution_error', () async {
+      final harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(_spec('fail'), (call) async {
+            throw const ToolExecutionException(
+              'the handler picked a code',
+              code: 'made_up_code',
+            );
+          }),
+        ],
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('fail', callId: 'c-arbitrary');
+      await _waitFor(() => harness.resultsFor('c-arbitrary').isNotEmpty);
+
+      final error = _errorOf(harness.resultsFor('c-arbitrary').single);
+      expect(error['code'], ToolErrorCodes.executionError);
+      expect(error['message'], contains('picked a code'));
+    });
+
+    test(
+      'framework-reserved handler codes fall back to execution_error',
+      () async {
+        const reserved = <String>[
+          ToolErrorCodes.storeError,
+          ToolErrorCodes.duplicateCall,
+          ToolErrorCodes.retargetRejected,
+          ToolErrorCodes.toolDisabled,
+          ToolErrorCodes.invalidParent,
+          ToolErrorCodes.confirmationRejected,
+        ];
+        for (final code in reserved) {
+          final harness = _Harness.create(
+            tools: <_ToolFixture>[
+              _ToolFixture(_spec('fail'), (call) async {
+                throw ToolExecutionException('reserved $code', code: code);
+              }),
+            ],
+          );
+          addTearDown(harness.dispose);
+          final callId = 'c-${code.replaceAll('_', '-')}';
+          harness.sendToolCall('fail', callId: callId);
+          await _waitFor(() => harness.resultsFor(callId).isNotEmpty);
+          expect(
+            _errorOf(harness.resultsFor(callId).single)['code'],
+            ToolErrorCodes.executionError,
+            reason: code,
+          );
+        }
+      },
+    );
+
+    test('an arbitrary handler exception is reported by type only', () async {
+      final harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(_spec('fail'), (call) async {
+            throw StateError('secret payload sk-live-123');
+          }),
+        ],
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('fail', callId: 'c-type-only');
+      await _waitFor(() => harness.resultsFor('c-type-only').isNotEmpty);
+
+      final message =
+          _errorOf(harness.resultsFor('c-type-only').single)['message']
+              as String;
+      expect(message, contains('StateError'));
+      expect(message, isNot(contains('secret payload')));
+      expect(message, isNot(contains('sk-live-123')));
+    });
+
+    test('a throwing task id generator becomes a correlated error', () async {
+      final harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(_spec('job', mode: ToolMode.task), (call) async => 'x'),
+        ],
+        taskIdGenerator: () => throw StateError('generator boom'),
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('job', callId: 'c-generator-boom');
+      await _waitFor(() => harness.resultsFor('c-generator-boom').isNotEmpty);
+
+      final result = harness.resultsFor('c-generator-boom').single;
+      expect(_errorCode(result), 'execution_error');
+      expect(_errorOf(result)['message'], contains('task id generator failed'));
+      expect(_errorOf(result)['message'], contains('StateError'));
+      expect(harness.lastEvent(EventKinds.taskStarted), isNull);
+      expect(harness.runtime.activeCalls, 0);
+      expect(await harness.taskStore.records(), isEmpty);
+    });
+  });
+
+  group('R4B-06 late-write reconciliation', () {
+    test(
+      'a delayed running-save success is discarded after a timeout',
+      () async {
+        final store = _DelayedSaveTaskStore(
+          delay: const Duration(milliseconds: 40),
+        );
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(
+              _spec('job', mode: ToolMode.task),
+              (call) async => 'x',
+            ),
+          ],
+          taskStore: store,
+          config: ToolRuntimeConfig(
+            storageTimeout: const Duration(milliseconds: 30),
+          ),
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('job', callId: 'c-late-save');
+        await _waitFor(() => harness.resultsFor('c-late-save').isNotEmpty);
+        expect(
+          _errorCode(harness.resultsFor('c-late-save').single),
+          'store_error',
+        );
+
+        // The late save completes, then the queued discard removes it.
+        await harness.runtime.waitForIdle();
+        expect(await store.records(), isEmpty);
+        expect(await store.pendingNotifications(), isEmpty);
+      },
+    );
+
+    test(
+      'a reconciled late save leaves no phantom record after restart',
+      () async {
+        final backend = _DelayedSnapshotBackend(
+          delay: const Duration(milliseconds: 40),
+        );
+        final store = DurableTaskStore(backend);
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(
+              _spec('job', mode: ToolMode.task),
+              (call) async => 'x',
+            ),
+          ],
+          taskStore: store,
+          config: ToolRuntimeConfig(
+            storageTimeout: const Duration(milliseconds: 30),
+          ),
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('job', callId: 'c-restart');
+        await _waitFor(() => harness.resultsFor('c-restart').isNotEmpty);
+        await harness.runtime.waitForIdle();
+
+        final reopened = DurableTaskStore(backend);
+        await reopened.init();
+        expect(await reopened.records(), isEmpty);
+        expect(await reopened.pendingNotifications(), isEmpty);
+      },
+    );
+  });
+
+  group('N4-04 original task epoch', () {
+    test('the stored record keeps the original epoch after barge-in', () async {
+      final started = Completer<void>();
+      final gate = Completer<String>();
+      final harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(_spec('job', mode: ToolMode.task), (call) {
+            if (!started.isCompleted) started.complete();
+            return gate.future;
+          }),
+        ],
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('job', callId: 'c-epoch', epoch: 0);
+      await started.future;
+      harness.sendCancel();
+      expect(harness.session.epoch, 1);
+
+      gate.complete('done');
+      await harness.runtime.waitForIdle();
+      await _waitFor(
+        () => harness.session.contextEntries.any(
+          (item) => item.kind == SessionContextKinds.taskCompleted,
+        ),
+      );
+
+      final entry = harness.session.contextEntries.singleWhere(
+        (item) => item.kind == SessionContextKinds.taskCompleted,
+      );
+      final taskId = entry.taskId!;
+      final record = (await harness.taskStore.find(taskId))!;
+      expect(record.epoch, 0);
+      expect(entry.epoch, 0);
+      expect(entry.stale, isTrue);
+      expect(
+        harness.lastEvent(EventKinds.taskCompleted),
+        isNull,
+        reason: 'a stale task result is stored but not delivered',
+      );
+    });
+  });
+
+  group('default local_chat confirmation trust', () {
+    test(
+      'a local_chat-kind responder is trusted without injected ids',
+      () async {
+        var calls = 0;
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(
+              _spec('danger', confirmation: ToolConfirmationPolicy.required),
+              (call) async {
+                calls++;
+                return 'executed';
+              },
+            ),
+          ],
+          uiKind: 'local_chat',
+          confirmationTrust: const ToolConfirmationTrust(),
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('danger', callId: 'c-default-trust');
+        await _waitFor(
+          () => harness.lastEvent(EventKinds.confirmationRequired) != null,
+        );
+        harness.sendConfirmationResponse('c-default-trust', allow: true);
+        await _waitFor(() => harness.resultsFor('c-default-trust').isNotEmpty);
+
+        expect(calls, 1);
+        expect(
+          harness.resultsFor('c-default-trust').single.payload?['result'],
+          'executed',
+        );
+      },
+    );
+
+    test(
+      'a responder of another kind is rejected by the default policy',
+      () async {
+        var calls = 0;
+        final harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(
+              _spec('danger', confirmation: ToolConfirmationPolicy.required),
+              (call) async {
+                calls++;
+                return 'never';
+              },
+            ),
+          ],
+          uiKind: 'untrusted_ui',
+          confirmationTrust: const ToolConfirmationTrust(),
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('danger', callId: 'c-default-untrusted');
+        await _waitFor(
+          () => harness.lastEvent(EventKinds.confirmationRequired) != null,
+        );
+        harness.sendConfirmationResponse('c-default-untrusted', allow: true);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        expect(calls, 0);
+        expect(harness.resultsFor('c-default-untrusted'), isEmpty);
+        expect(
+          harness.sink.hasCode(RouterDiagnosticCodes.toolConfirmationForbidden),
+          isTrue,
+        );
+      },
+    );
+  });
+
+  group('same-mode retarget argument validation', () {
+    test('arguments are revalidated against the new tool schema', () async {
+      var secondCalls = 0;
+      final harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(
+            _spec(
+              'first',
+              parameters: <String, Object?>{
+                'type': 'object',
+                'properties': <String, Object?>{
+                  'a': <String, Object?>{'type': 'string'},
+                },
+                'required': <String>['a'],
+              },
+            ),
+            (call) async => 'first',
+          ),
+          _ToolFixture(
+            _spec(
+              'second',
+              parameters: <String, Object?>{
+                'type': 'object',
+                'properties': <String, Object?>{
+                  'b': <String, Object?>{'type': 'integer'},
+                },
+                'required': <String>['b'],
+              },
+            ),
+            (call) async {
+              secondCalls++;
+              return 'second';
+            },
+          ),
+        ],
+        configure: (registry) {
+          registry.hook(HookPoints.toolBeforeCall, (input, next) async {
+            if (input.call.name != 'first') return next(input);
+            return next(
+              input.copyWith(call: input.call.copyWith(name: 'second')),
+            );
+          });
+        },
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall(
+        'first',
+        callId: 'c-retarget-args',
+        arguments: <String, Object?>{'a': 'value'},
+      );
+      await _waitFor(() => harness.resultsFor('c-retarget-args').isNotEmpty);
+
+      expect(
+        _errorCode(harness.resultsFor('c-retarget-args').single),
+        'invalid_arguments',
+      );
+      expect(secondCalls, 0);
+    });
+  });
 }
 
 final class _MutableToolEnabled implements ToolEnabledState {
@@ -2316,6 +3019,9 @@ final class _FailingTaskStore implements TaskStore {
   }
 
   @override
+  Future<void> discard(String taskId) => _inner.discard(taskId);
+
+  @override
   Future<TaskRecord?> find(String taskId) => _inner.find(taskId);
 
   @override
@@ -2334,6 +3040,206 @@ final class _FailingTaskStore implements TaskStore {
 
   @override
   Future<void> flush() => _inner.flush();
+}
+
+final class _DelayedFindTaskStore implements TaskStore {
+  _DelayedFindTaskStore({required this.delay});
+
+  final Duration delay;
+  final InMemoryTaskStore _inner = InMemoryTaskStore();
+
+  @override
+  Future<void> init() => _inner.init();
+
+  @override
+  Future<void> save(TaskRecord record) => _inner.save(record);
+
+  @override
+  Future<void> discard(String taskId) => _inner.discard(taskId);
+
+  @override
+  Future<TaskRecord?> find(String taskId) async {
+    await Future<void>.delayed(delay);
+    return _inner.find(taskId);
+  }
+
+  @override
+  Future<List<TaskRecord>> records() => _inner.records();
+
+  @override
+  Future<List<TaskRecord>> pendingNotifications({String? sid}) =>
+      _inner.pendingNotifications(sid: sid);
+
+  @override
+  Future<bool> markArchived(String taskId) => _inner.markArchived(taskId);
+
+  @override
+  Future<bool> markNotificationDelivered(String taskId) =>
+      _inner.markNotificationDelivered(taskId);
+
+  @override
+  Future<void> flush() => _inner.flush();
+}
+
+final class _HangingSaveTaskStore implements TaskStore {
+  final InMemoryTaskStore _inner = InMemoryTaskStore();
+  final Completer<void> _never = Completer<void>();
+
+  @override
+  Future<void> init() => _inner.init();
+
+  @override
+  Future<void> save(TaskRecord record) => _never.future;
+
+  @override
+  Future<void> discard(String taskId) async {
+    // The pending save never settles, so the queued removal cannot run either;
+    // the fake reports the attempt without blocking the test.
+  }
+
+  @override
+  Future<TaskRecord?> find(String taskId) => _inner.find(taskId);
+
+  @override
+  Future<List<TaskRecord>> records() => _inner.records();
+
+  @override
+  Future<List<TaskRecord>> pendingNotifications({String? sid}) =>
+      _inner.pendingNotifications(sid: sid);
+
+  @override
+  Future<bool> markArchived(String taskId) => _inner.markArchived(taskId);
+
+  @override
+  Future<bool> markNotificationDelivered(String taskId) =>
+      _inner.markNotificationDelivered(taskId);
+
+  @override
+  Future<void> flush() => _inner.flush();
+}
+
+final class _HangOnStateTaskStore implements TaskStore {
+  _HangOnStateTaskStore({required this.hangStates});
+
+  final Set<TaskState> hangStates;
+  final InMemoryTaskStore _inner = InMemoryTaskStore();
+  final Map<TaskState, Completer<void>> _never = <TaskState, Completer<void>>{};
+
+  @override
+  Future<void> init() => _inner.init();
+
+  @override
+  Future<void> save(TaskRecord record) {
+    if (hangStates.contains(record.state)) {
+      return (_never[record.state] ??= Completer<void>()).future;
+    }
+    return _inner.save(record);
+  }
+
+  @override
+  Future<void> discard(String taskId) => _inner.discard(taskId);
+
+  @override
+  Future<TaskRecord?> find(String taskId) => _inner.find(taskId);
+
+  @override
+  Future<List<TaskRecord>> records() => _inner.records();
+
+  @override
+  Future<List<TaskRecord>> pendingNotifications({String? sid}) =>
+      _inner.pendingNotifications(sid: sid);
+
+  @override
+  Future<bool> markArchived(String taskId) => _inner.markArchived(taskId);
+
+  @override
+  Future<bool> markNotificationDelivered(String taskId) =>
+      _inner.markNotificationDelivered(taskId);
+
+  @override
+  Future<void> flush() => _inner.flush();
+}
+
+final class _DelayedSaveTaskStore implements TaskStore {
+  _DelayedSaveTaskStore({required this.delay});
+
+  final Duration delay;
+  final InMemoryTaskStore _inner = InMemoryTaskStore();
+  Future<void> _tail = Future<void>.value();
+
+  @override
+  Future<void> init() => _inner.init();
+
+  @override
+  Future<void> save(TaskRecord record) {
+    final future = _save(record);
+    _tail = future;
+    return future;
+  }
+
+  Future<void> _save(TaskRecord record) async {
+    await Future<void>.delayed(delay);
+    await _inner.save(record);
+  }
+
+  @override
+  Future<void> discard(String taskId) async {
+    await _tail;
+    await _inner.discard(taskId);
+  }
+
+  @override
+  Future<TaskRecord?> find(String taskId) => _inner.find(taskId);
+
+  @override
+  Future<List<TaskRecord>> records() => _inner.records();
+
+  @override
+  Future<List<TaskRecord>> pendingNotifications({String? sid}) =>
+      _inner.pendingNotifications(sid: sid);
+
+  @override
+  Future<bool> markArchived(String taskId) => _inner.markArchived(taskId);
+
+  @override
+  Future<bool> markNotificationDelivered(String taskId) =>
+      _inner.markNotificationDelivered(taskId);
+
+  @override
+  Future<void> flush() async {
+    await _tail;
+  }
+}
+
+final class _DelayedSnapshotBackend implements SnapshotBackend {
+  _DelayedSnapshotBackend({required this.delay});
+
+  final Duration delay;
+  String? snapshot;
+  String? backup;
+  bool _delayNextWrite = true;
+
+  @override
+  Future<String?> readSnapshot() async => snapshot;
+
+  @override
+  Future<String?> readBackup() async => backup;
+
+  @override
+  Future<void> writeSnapshot(String contents) async {
+    if (_delayNextWrite) {
+      _delayNextWrite = false;
+      await Future<void>.delayed(delay);
+    }
+    final previous = snapshot;
+    if (previous != null) backup = previous;
+    snapshot = contents;
+  }
+
+  @override
+  Future<void> restoreSnapshot(String contents) async {
+    snapshot = contents;
+  }
 }
 
 final class _StaticProvider implements ToolProvider {

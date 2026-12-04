@@ -63,6 +63,54 @@ typedef ToolEventSink = void Function(RouterSession session, EventPacket event);
 /// Returns the current time in milliseconds.
 typedef ToolClock = int Function();
 
+/// Error codes a tool handler may select through [ToolExecutionException].
+///
+/// Every other code describes a runtime-pipeline decision (disabled tool,
+/// duplicate call, retargeting, task-store failure, limits). Those codes are
+/// framework-reserved and are never taken from an untrusted handler; an unknown
+/// or reserved value falls back to [ToolErrorCodes.executionError] (N4C-04).
+const Set<String> _handlerSelectableErrorCodes = <String>{
+  ToolErrorCodes.executionError,
+  ToolErrorCodes.invalidResult,
+  ToolErrorCodes.uncertainOutcome,
+};
+
+/// A handler-reported failure whose message is safe to show to the model.
+///
+/// Built-in tools use this for expected failures such as a missing secret or a
+/// provider error. The runtime copies [message] into the `tool.result` error
+/// instead of the generic runtime-type text. The message MUST NOT contain
+/// secrets, credentials or sensitive payloads (SPEC 13); it is untrusted tool
+/// output like any other tool text.
+///
+/// [code] may select only [ToolErrorCodes.executionError],
+/// [ToolErrorCodes.invalidResult] or [ToolErrorCodes.uncertainOutcome]. Any
+/// other value, including a framework-reserved code, is replaced by
+/// [ToolErrorCodes.executionError] (N4C-04).
+final class ToolExecutionException implements Exception {
+  /// Creates a failure with a model-visible [message].
+  ///
+  /// [code] must be one of the stable [ToolErrorCodes] values. It defaults to
+  /// [ToolErrorCodes.executionError]; a trusted provider may select a more
+  /// precise code such as [ToolErrorCodes.invalidResult] or
+  /// [ToolErrorCodes.uncertainOutcome]. The message MUST NOT contain secrets,
+  /// credentials or sensitive payloads (SPEC 13); it is untrusted tool output
+  /// like any other tool text.
+  const ToolExecutionException(
+    this.message, {
+    this.code = ToolErrorCodes.executionError,
+  });
+
+  /// Human-readable, secret-free failure description.
+  final String message;
+
+  /// Stable error code placed in the correlated `tool.result`.
+  final String code;
+
+  @override
+  String toString() => 'tool execution error: $message';
+}
+
 /// Stable error codes placed in the `error` object of `tool.result`.
 abstract final class ToolErrorCodes {
   /// The `tool.call` payload has no usable tool name or arguments.
@@ -95,6 +143,13 @@ abstract final class ToolErrorCodes {
 
   /// The tool handler exceeded its time limit (SPEC 7.10).
   static const String timeout = 'timeout';
+
+  /// A side-effecting call may or may not have reached the remote system.
+  ///
+  /// Used when an MCP session expiry interrupted an `execute`/`task` call: the
+  /// operation is never retried automatically (SPEC 7.10), so the model or user
+  /// must decide whether to retry deliberately (R4C-01).
+  static const String uncertainOutcome = 'uncertain_outcome';
 
   /// The tool returned a non-JSON or oversized result.
   static const String invalidResult = 'invalid_result';
@@ -185,6 +240,7 @@ final class ToolRuntimeConfig {
     required this.maxResultBytes,
     required this.maxConcurrentCallsPerSession,
     required this.eventTtl,
+    required this.storageTimeout,
   });
 
   /// Creates a configuration.
@@ -197,6 +253,7 @@ final class ToolRuntimeConfig {
     int maxResultBytes = 1024 * 1024,
     int maxConcurrentCallsPerSession = 8,
     int eventTtl = 16,
+    Duration storageTimeout = const Duration(seconds: 10),
   }) {
     if (callTimeout <= Duration.zero) {
       throw ArgumentError.value(
@@ -240,6 +297,13 @@ final class ToolRuntimeConfig {
         'router-produced tool events need at least one hop',
       );
     }
+    if (storageTimeout <= Duration.zero) {
+      throw ArgumentError.value(
+        storageTimeout,
+        'storageTimeout',
+        'the storage-operation timeout must be positive',
+      );
+    }
     return ToolRuntimeConfig._(
       callTimeout: callTimeout,
       confirmationTimeout: confirmationTimeout,
@@ -247,6 +311,7 @@ final class ToolRuntimeConfig {
       maxResultBytes: maxResultBytes,
       maxConcurrentCallsPerSession: maxConcurrentCallsPerSession,
       eventTtl: eventTtl,
+      storageTimeout: storageTimeout,
     );
   }
 
@@ -269,6 +334,16 @@ final class ToolRuntimeConfig {
 
   /// TTL of router-produced tool events.
   final int eventTtl;
+
+  /// Deadline for one task-store operation inside the runtime (default 10 s).
+  ///
+  /// A hung `init`/`save`/`find` must not leave task startup or router work
+  /// pending forever. On timeout the runtime follows its explicit
+  /// `store_error`/`task.failed` path; the underlying I/O is not cancellable
+  /// and may still complete later. A timed-out running-record save is
+  /// reconciled with [TaskStore.discard] so a late success does not publish a
+  /// phantom task (R4B-06).
+  final Duration storageTimeout;
 }
 
 enum _ConfirmationOutcome { allow, reject, timeout, cancelled }
@@ -354,11 +429,13 @@ final class ToolRuntime {
     ToolArgumentValidator? validator,
     ToolConfirmationTrust? confirmationTrust,
     ToolNodeKindResolver? kindResolver,
+    TaskIdGenerator? taskIdGenerator,
   }) : _clock = clock ?? _systemClock,
        _config = config ?? ToolRuntimeConfig(),
        _validator = validator ?? const ToolArgumentValidator(),
        _confirmationTrust = confirmationTrust ?? const ToolConfirmationTrust(),
-       _nodeKindResolver = kindResolver;
+       _nodeKindResolver = kindResolver,
+       _taskIdGenerator = taskIdGenerator ?? newTaskId;
 
   final ToolRegistry _registry;
   final TaskStore _taskStore;
@@ -367,6 +444,7 @@ final class ToolRuntime {
   final ToolArgumentValidator _validator;
   final ToolRuntimeConfig _config;
   final ToolConfirmationTrust _confirmationTrust;
+  final TaskIdGenerator _taskIdGenerator;
   ToolNodeKindResolver? _nodeKindResolver;
 
   ToolEventSink? _eventSink;
@@ -382,7 +460,6 @@ final class ToolRuntime {
 
   int _backgroundTasks = 0;
   int _anonymousIds = 0;
-  int _taskIds = 0;
   bool _disposed = false;
 
   /// Number of unfinished calls, confirmations included.
@@ -809,6 +886,31 @@ final class ToolRuntime {
 
       if (effectiveRegistration.spec.confirmation ==
           ToolConfirmationPolicy.required) {
+        // Compute the target before any pending state exists. A throwing
+        // tool-supplied extractor must produce a correlated terminal error and
+        // leave no confirmation entry behind (step4a-review N4-02).
+        final String confirmationTarget;
+        try {
+          confirmationTarget = _confirmationTarget(
+            effectiveRegistration.spec,
+            effectiveCall.arguments,
+          );
+        } catch (error) {
+          _emitTerminalError(
+            session: session,
+            event: null,
+            active: active,
+            tool: active.tool,
+            mode: active.mode,
+            correlationId: active.correlationId,
+            code: ToolErrorCodes.executionError,
+            message:
+                'the confirmation target could not be built '
+                '(${error.runtimeType}); the call was not executed',
+            diagnosticCode: RouterDiagnosticCodes.toolExecutionError,
+          );
+          return;
+        }
         _diagnose(
           RouterDiagnosticLevel.info,
           RouterDiagnosticCodes.toolConfirmationRequired,
@@ -821,6 +923,7 @@ final class ToolRuntime {
           active,
           effectiveCall,
           effectiveRegistration.spec,
+          confirmationTarget,
         );
         if (outcome != _ConfirmationOutcome.allow) {
           if (active.cancelled) {
@@ -923,8 +1026,8 @@ final class ToolRuntime {
           tool: active.tool,
           mode: active.mode,
           correlationId: active.correlationId,
-          code: ToolErrorCodes.executionError,
-          message: 'the tool handler failed (${error.runtimeType})',
+          code: _errorCode(error),
+          message: _executionErrorText(error),
           diagnosticCode: RouterDiagnosticCodes.toolExecutionError,
         );
         return;
@@ -985,7 +1088,26 @@ final class ToolRuntime {
       );
       return;
     }
-    final afterProblem = _resultProblem(output.result);
+    // Freeze the FINAL post-afterCall value once. The same immutable snapshot
+    // is validated, emitted, appended to the context and stored, so a handler
+    // or hook that retains the original object cannot mutate what the user or
+    // the store sees (step4a-review N4-01).
+    final frozenResult = freezeJsonValue(output.result);
+    if (output.result != null && frozenResult == null) {
+      _emitTerminalError(
+        session: active.session,
+        event: null,
+        active: active,
+        tool: active.tool,
+        mode: active.mode,
+        correlationId: active.correlationId,
+        code: ToolErrorCodes.invalidResult,
+        message: 'the tool result is not JSON-compatible',
+        diagnosticCode: RouterDiagnosticCodes.toolResultInvalid,
+      );
+      return;
+    }
+    final afterProblem = _resultProblem(frozenResult);
     if (afterProblem != null) {
       _emitTerminalError(
         session: active.session,
@@ -1001,7 +1123,7 @@ final class ToolRuntime {
       return;
     }
 
-    _deliverSuccess(active, output.result);
+    _deliverSuccess(active, frozenResult);
   }
 
   /// Validates a model-supplied `parent` task id (step4a-review R4-04).
@@ -1027,7 +1149,10 @@ final class ToolRuntime {
     }
     final TaskRecord? parent;
     try {
-      parent = await _taskStore.find(parentId);
+      parent = await _storeOperation(
+        'find parent task',
+        () => _taskStore.find(parentId),
+      );
     } catch (error) {
       _emitTerminalError(
         session: active.session,
@@ -1038,8 +1163,8 @@ final class ToolRuntime {
         correlationId: active.correlationId,
         code: ToolErrorCodes.storeError,
         message:
-            'the task store could not verify the parent task '
-            '(${error.runtimeType})',
+            'the task store ${_storeFailureText(error)} while verifying the '
+            'parent task',
         diagnosticCode: RouterDiagnosticCodes.taskStoreError,
       );
       return false;
@@ -1066,23 +1191,71 @@ final class ToolRuntime {
     ToolCall call,
     ToolRegistration registration,
   ) async {
-    final taskId = 'task_${_clock()}_${_taskIds++}';
+    final String taskId;
+    try {
+      taskId = _taskIdGenerator();
+    } catch (error) {
+      _emitTerminalError(
+        session: active.session,
+        event: null,
+        active: active,
+        tool: active.tool,
+        mode: active.mode,
+        correlationId: active.correlationId,
+        code: ToolErrorCodes.executionError,
+        message:
+            'the task id generator failed (${error.runtimeType}); the task '
+            'was not started',
+        diagnosticCode: RouterDiagnosticCodes.toolExecutionError,
+      );
+      return;
+    }
+    if (taskId.isEmpty) {
+      _emitTerminalError(
+        session: active.session,
+        event: null,
+        active: active,
+        tool: active.tool,
+        mode: active.mode,
+        correlationId: active.correlationId,
+        code: ToolErrorCodes.executionError,
+        message:
+            'the task id generator returned an empty id; the task was '
+            'not started',
+        diagnosticCode: RouterDiagnosticCodes.toolExecutionError,
+      );
+      return;
+    }
     active.taskId = taskId;
     final now = _clock();
     try {
-      await _taskStore.save(
-        TaskRecord(
-          taskId: taskId,
-          tool: active.tool,
-          state: TaskState.running,
-          createdAt: now,
-          updatedAt: now,
-          parent: active.parent,
-          sid: active.session.sid,
+      await _storeOperation(
+        'save running task record',
+        () => _taskStore.save(
+          TaskRecord(
+            taskId: taskId,
+            tool: active.tool,
+            state: TaskState.running,
+            epoch: active.epoch,
+            createdAt: now,
+            updatedAt: now,
+            parent: active.parent,
+            sid: active.session.sid,
+          ),
         ),
       );
     } catch (error) {
       active.taskId = null;
+      // The caller stopped waiting, but the backend I/O may still complete. A
+      // late success must not leave a phantom running task that would notify as
+      // interrupted on restart. `discard` is ordered after the pending save and
+      // removes the record if the late write lands (R4B-06). It is tracked as a
+      // background operation so `waitForIdle` includes it, but it is not part of
+      // the call's active-call count.
+      _beginBackground();
+      unawaited(
+        _reconcileAbandonedTask(active, taskId).whenComplete(_endBackground),
+      );
       _emitTerminalError(
         session: active.session,
         event: null,
@@ -1092,8 +1265,8 @@ final class ToolRuntime {
         correlationId: active.correlationId,
         code: ToolErrorCodes.storeError,
         message:
-            'the task store failed to save the running record '
-            '(${error.runtimeType}); the task was not started',
+            'the task store ${_storeFailureText(error)}; the task was not '
+            'started',
         diagnosticCode: RouterDiagnosticCodes.taskStoreError,
       );
       return;
@@ -1124,6 +1297,33 @@ final class ToolRuntime {
         _endActive(active);
       }),
     );
+  }
+
+  /// Reconciles a running record whose save outcome is unknown (R4B-06).
+  ///
+  /// The runtime already reported `store_error` and never started the task. The
+  /// discard operation is queued behind the pending save, so a late success is
+  /// removed instead of becoming a phantom running task. Failures are
+  /// diagnostic-only: the model was already told the task did not start.
+  Future<void> _reconcileAbandonedTask(
+    _ActiveCall active,
+    String taskId,
+  ) async {
+    try {
+      await _storeOperation(
+        'discard abandoned task record',
+        () => _taskStore.discard(taskId),
+      );
+    } catch (error) {
+      _diagnose(
+        RouterDiagnosticLevel.warning,
+        RouterDiagnosticCodes.taskStoreError,
+        'the abandoned task record could not be reconciled '
+        '(${_storeFailureText(error)})',
+        active.session,
+        callId: active.correlationId,
+      );
+    }
   }
 
   Future<void> _runTask(
@@ -1160,18 +1360,31 @@ final class ToolRuntime {
         );
         return;
       }
-      final afterProblem = _resultProblem(output.result);
+      // Freeze the final value once, before any await on the store. The store
+      // record and the task.completed event share this single immutable
+      // snapshot; a delayed handler alias cannot change them (N4-01).
+      final frozenResult = freezeJsonValue(output.result);
+      if (output.result != null && frozenResult == null) {
+        await _failTask(
+          active,
+          ToolErrorCodes.invalidResult,
+          'the task result is not JSON-compatible',
+        );
+        return;
+      }
+      final afterProblem = _resultProblem(frozenResult);
       if (afterProblem != null) {
         await _failTask(active, ToolErrorCodes.invalidResult, afterProblem);
         return;
       }
       try {
-        await _completeTask(active, output.result);
+        await _completeTask(active, frozenResult);
       } catch (error) {
         await _failTask(
           active,
           ToolErrorCodes.storeError,
-          'the task result could not be stored (${error.runtimeType})',
+          'the task result could not be stored '
+          '(${_storeFailureText(error)})',
         );
       }
     } on _ToolTimeout {
@@ -1183,22 +1396,28 @@ final class ToolRuntime {
     } catch (error) {
       await _failTask(
         active,
-        ToolErrorCodes.executionError,
-        'the task handler failed (${error.runtimeType})',
+        _errorCode(error),
+        _executionErrorText(error, task: true),
       );
     }
   }
 
   Future<void> _completeTask(_ActiveCall active, Object? result) async {
     final taskId = active.taskId!;
-    final record = await _taskStore.find(taskId);
+    final record = await _storeOperation(
+      'find running task record',
+      () => _taskStore.find(taskId),
+    );
     if (record != null) {
-      await _taskStore.save(
-        record.copyWith(
-          state: TaskState.complete,
-          updatedAt: _clock(),
-          result: result,
-          notificationPending: active.parent == null,
+      await _storeOperation(
+        'save completed task record',
+        () => _taskStore.save(
+          record.copyWith(
+            state: TaskState.complete,
+            updatedAt: _clock(),
+            result: result,
+            notificationPending: active.parent == null,
+          ),
         ),
       );
     }
@@ -1250,14 +1469,20 @@ final class ToolRuntime {
   ) async {
     final taskId = active.taskId!;
     try {
-      final record = await _taskStore.find(taskId);
+      final record = await _storeOperation(
+        'find task record before failure',
+        () => _taskStore.find(taskId),
+      );
       if (record != null) {
-        await _taskStore.save(
-          record.copyWith(
-            state: TaskState.error,
-            updatedAt: _clock(),
-            error: message,
-            notificationPending: active.parent == null,
+        await _storeOperation(
+          'save failed task record',
+          () => _taskStore.save(
+            record.copyWith(
+              state: TaskState.error,
+              updatedAt: _clock(),
+              error: message,
+              notificationPending: active.parent == null,
+            ),
           ),
         );
       }
@@ -1267,7 +1492,8 @@ final class ToolRuntime {
       _diagnose(
         RouterDiagnosticLevel.error,
         RouterDiagnosticCodes.taskStoreError,
-        'the task failure could not be persisted (${error.runtimeType})',
+        'the task failure could not be persisted '
+        '(${_storeFailureText(error)})',
         active.session,
         callId: active.correlationId,
       );
@@ -1317,6 +1543,7 @@ final class ToolRuntime {
     _ActiveCall active,
     ToolCall call,
     ToolSpec spec,
+    String target,
   ) {
     final key = _confirmationKey(active.session, active.correlationId);
     if (_pendingConfirmations.containsKey(key)) {
@@ -1351,7 +1578,7 @@ final class ToolRuntime {
     _emit(active.session, EventKinds.confirmationRequired, <String, Object?>{
       'call_id': active.correlationId,
       'tool': active.tool,
-      'target': _confirmationTarget(spec, call.arguments),
+      'target': target,
       'mode': active.mode.wireName,
       'description': spec.description,
       'arguments': call.arguments,
@@ -1772,6 +1999,54 @@ final class ToolRuntime {
   }
 
   bool _isStale(_ActiveCall active) => active.epoch < active.session.epoch;
+
+  /// Runs one task-store operation under the storage timeout policy.
+  ///
+  /// `Future.timeout` stops waiting; it cannot cancel the underlying I/O. The
+  /// runtime proceeds on the explicit error path, and a timed-out running-record
+  /// save is reconciled with [TaskStore.discard] instead of assuming that late
+  /// I/O side effects never landed (R4B-06).
+  Future<T> _storeOperation<T>(String operation, Future<T> Function() action) {
+    final future = Future<T>.sync(action);
+    return future.timeout(
+      _config.storageTimeout,
+      onTimeout: () =>
+          throw TaskStoreTimeoutException(operation, _config.storageTimeout),
+    );
+  }
+
+  String _storeFailureText(Object error) => error is TaskStoreTimeoutException
+      ? 'timed out after ${error.timeout.inMilliseconds} ms'
+      : 'failed (${error.runtimeType})';
+
+  /// Selects the stable error code for a handler failure.
+  ///
+  /// Only the handler-selectable codes are trusted from
+  /// [ToolExecutionException]; an arbitrary string or a framework-reserved code
+  /// such as `store_error` falls back to a generic execution error (N4C-04).
+  String _errorCode(Object error) {
+    if (error is ToolExecutionException &&
+        _handlerSelectableErrorCodes.contains(error.code)) {
+      return error.code;
+    }
+    return ToolErrorCodes.executionError;
+  }
+
+  /// Builds the model-visible handler-failure message.
+  ///
+  /// A [ToolExecutionException] carries a deliberate, secret-free explanation;
+  /// any other error is reported by runtime type only, so an arbitrary
+  /// exception text (which may contain sensitive data) never reaches the
+  /// context. The message is bounded to keep a misbehaving handler from
+  /// flooding the context.
+  String _executionErrorText(Object error, {bool task = false}) {
+    final text = error is ToolExecutionException
+        ? error.message
+        : 'the ${task ? 'task' : 'tool'} handler failed '
+              '(${error.runtimeType})';
+    if (text.length <= 500) return text;
+    return '${text.substring(0, 497)}...';
+  }
 
   String _correlationId(
     RouterSession session,

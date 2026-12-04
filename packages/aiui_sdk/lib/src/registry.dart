@@ -1089,7 +1089,10 @@ final class AiuiPluginHost {
   bool _registered = false;
   bool _frozen = false;
   bool _started = false;
+  bool _pluginsDisposed = false;
   bool _disposed = false;
+  Future<void>? _disposePluginsFuture;
+  Future<void>? _disposeAllFuture;
 
   /// Plugin ids in the build-time order.
   List<String> get pluginIds =>
@@ -1140,6 +1143,12 @@ final class AiuiPluginHost {
     if (!_frozen) {
       throw StateError('freeze() must run before startAll()');
     }
+    if (_disposed || _pluginsDisposed) {
+      throw StateError(
+        'the plugin host is already disposed; startAll() is '
+        'no longer valid',
+      );
+    }
     if (_started) {
       throw StateError('plugins are already started');
     }
@@ -1151,6 +1160,10 @@ final class AiuiPluginHost {
       }
     } catch (error, stackTrace) {
       final cleanupErrors = await _disposePlugins(started.reversed.toList());
+      _pluginsDisposed = true;
+      // Mark the shared disposal future as completed: a later disposePlugins()
+      // must not dispose the not-yet-started plugins after this cleanup.
+      _disposePluginsFuture = Future<void>.value();
       try {
         registry.dispose();
       } catch (cleanupError) {
@@ -1170,15 +1183,51 @@ final class AiuiPluginHost {
     _started = true;
   }
 
-  /// Disposes every plugin in reverse order; safe to call more than once.
+  /// Disposes every plugin in reverse order, leaving application-scope services
+  /// running.
+  ///
+  /// This is the first shutdown phase: plugins may still use injected services
+  /// (for example a task store) and enqueue writes. A later bounded flush and
+  /// [AiuiRegistryImpl.dispose] run after it. Safe to call more than once and
+  /// from concurrent callers: every caller awaits the SAME future, so a second
+  /// caller cannot proceed to close application services while the plugin
+  /// disposers are still running (N4B-01). Calling it before [startAll] disposes
+  /// the registered plugins; they are not started, and no start may follow
+  /// afterwards. Failures are aggregated as [AiuiLifecycleException].
+  Future<void> disposePlugins() =>
+      _disposePluginsFuture ??= _disposePluginsOnce();
+
+  Future<void> _disposePluginsOnce() async {
+    _pluginsDisposed = true;
+    final errors = await _disposePlugins(registry.plugins.reversed.toList());
+    if (errors.isNotEmpty) {
+      throw AiuiLifecycleException(
+        'failed to dispose plugins',
+        disposalErrors: errors,
+      );
+    }
+  }
+
+  /// Disposes every plugin in reverse order; safe to call more than once and
+  /// from concurrent callers.
   ///
   /// Every disposer is attempted even when an earlier one throws. Application
   /// services are disposed in a `finally`-equivalent step, and collected
   /// failures are rethrown as [AiuiLifecycleException] after cleanup (P3-06).
-  Future<void> disposeAll() async {
-    if (_disposed) return;
+  /// Concurrent calls share one future, so [AiuiRegistryImpl.dispose] never
+  /// runs underneath a still-running plugin disposer (N4B-01).
+  Future<void> disposeAll() => _disposeAllFuture ??= _disposeAllOnce();
+
+  Future<void> _disposeAllOnce() async {
     _disposed = true;
-    final errors = await _disposePlugins(registry.plugins.reversed.toList());
+    final errors = <Object>[];
+    try {
+      await disposePlugins();
+    } on AiuiLifecycleException catch (error) {
+      errors.addAll(error.disposalErrors);
+    } catch (error) {
+      errors.add(error);
+    }
     try {
       registry.dispose();
     } catch (error) {

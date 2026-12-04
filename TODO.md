@@ -194,14 +194,122 @@ This file tracks only the current actionable state; it does not duplicate the SP
       no flush on dispose, N4-04 TaskRecord lacks original epoch. Plus: default-kind trust
       test, same-mode retarget revalidation test. → folded into **step4b-1**.
 
+- [x] **step4b-1** (accepted 2026-12-03, independently re-verified): N4-01…04 closed +
+      default-kind trust & same-mode retarget revalidation tests; storage timeout policy
+      (10 s default, validated); persistent TaskStore: DurableTaskStore snapshot base,
+      FileTaskStore (atomic+.bak), IndexedDbTaskStore (lib/storage/, js_interop, conditional
+      factory; compile-verified only), TaskRecord.epoch required/persisted, restart marking
+      (interrupted, no auto-resume), Random.secure ids, bootstrap final-store init/flush
+      ordering. Checks: analyze clean, flutter 16/16, sdk 95/95, core 158/158, Python 27+26,
+      sync hashes unchanged, build web OK. ARCHITECTURE rev 10.
+
+- [x] **step4b-2** (accepted 2026-12-03, independently re-verified): built-in tools in
+      lib/tools/ — Brave web_search/web_fetch (research-confirmed endpoints; snippet caps
+      local — Brave removed its params 2026-07-31), memory_read/memory_write + MemoryStore
+      service (in-memory/durable/file/IndexedDB `aiui_memory`), json5 export/import,
+      HTTP/secrets/config seams, ToolExecutionException (secret-free, 500-char cap).
+      Checks: analyze clean, flutter 40/40, sdk 95/95, core 165/165, Python 27+26, sync
+      hashes unchanged, build web OK. ARCHITECTURE rev 11. F1 HIGH (Brave no-CORS) →
+      **RESOLVED by user decision 2026-12-03**: Brave built-ins native-only; Web
+      search/fetch via same-origin MCP server preset by default (MCP in Stage 1).
+      Recorded in SPEC_.md (confirmed requirement); implementation: step4b-fixes
+      (conditional registration) + 4c (preset).
+
+- [x] **step4b-review** (accepted 2026-12-03): verdict **fix round before 4c**. N4-01…04
+      re-verified closed. Confirmed: R4B-01 (high) Brave token forwarded across redirects
+      (Dart copies X-Subscription-Token), R4B-02 (high) file-store data-loss windows
+      (delete-on-rename-failure, backup rotation), R4B-03 operators_fallback missing
+      (unrelated pages as fetch result), R4B-04 HTTP timeout per-phase not end-to-end,
+      R4B-05 flush before plugin disposers, R4B-06 late-timeout phantom record writes,
+      R4B-07 local search result cap, R4B-08 memory trim after confirmation, R4B-09
+      task-id generator failure unresolved, R4B-10 docs (fixed by coordinator), T4B-01
+      test gaps; H4B-01 multi-writer risk → coordinator decision: document/enforce
+      single-writer ownership in Stage 1, multi-tab support later. Interrupted-as-error
+      notification interpretation CONFIRMED defensible. → **step4b-fixes**.
+
+- [x] **docs-readme-5** (accepted 2026-12-03): README — built-ins/stores implemented and
+      registered; Web policy per SPEC_.md (interim wording «conditional registration in
+      progress» — drop after step4b-fixes); MCP preset explicitly not implemented yet;
+      .env/data-location notes; layout table updated.
+
+- [x] **step4b-fixes** (accepted 2026-12-03, independently re-verified): R4B-01…09 + T4B-01
+      fixed with regressions; H4B-01 single-writer documented + advisory OS lock; platform
+      policy IMPLEMENTED (Brave native-only via capability seam; memory everywhere).
+      Mechanisms: no redirect following (io+web), shared FileSnapshotBackend (backup
+      rotation, restore-before-write, failure propagation), operators_fallback=false +
+      same-host filter, end-to-end HTTP deadline, disposePlugins→flush→services order,
+      TaskStore.discard late-write reconciliation, local result cap, exact-text memory,
+      id-generator failure handling. SDK/API additions: AiuiPluginHost.disposePlugins,
+      TaskStore.discard, SnapshotBackend.restoreSnapshot. Checks: analyze clean,
+      flutter 55/55, sdk 95/95, core 182/182, Python 27+26, sync hashes unchanged,
+      build web OK. ARCHITECTURE rev 12; SPEC_.md state → partially implemented
+      (preset at 4c). Documented residual windows: process-exit before reconciliation
+      discard; discard-write failure (diagnosed).
+
+- [x] **docs-readme-6** (accepted 2026-12-03): interim-оговорка убрана; Web-политика описана
+      как реализованная (Brave native-only, memory везде); MCP-preset по-прежнему честно
+      «not implemented yet». После 4c — обновить MCP-предложения.
+
+- [x] **step4b-refix-review** (accepted 2026-12-03): verdict **ready_for_step_4c**, no third
+      fix round. R4B-01…09/T4B-01/H4B-01/platform policy re-verified. Residuals → 4c phase-0:
+      N4B-01 (medium: disposePlugins public lifecycle guards — started-state, shared future,
+      reject start-after-dispose), N4B-02 (web_fetch filter must compare port+scheme, not
+      host only — coordinator decision: strict matching), N4B-03 (stub platform: lazy HTTP
+      client so memory-only bootstrap starts), N4B-04 (docs — fixed by coordinator).
+
+- [x] **step4c-mcp** (accepted 2026-12-03, independently re-verified): phase-0 N4B-01…03
+      closed; MCP Streamable HTTP client (JSON-RPC/SSE, session/protocol headers, version
+      negotiation, lifecycle, DELETE dispose), config/approval seam (SAFE-01: unapproved
+      by default), startup discovery + sanitized namespacing + mode mapping (readOnlyHint→
+      request else execute; per-server override; execute→confirmation), allow-lists,
+      MCP-04 non-fatal unavailable, retry policy (no blind side-effect retries), Web
+      `origin` preset (/mcp, Uri.base/injectable), lazy HTTP client, validator extended
+      (allOf/anyOf/oneOf/local $ref; fail-closed otherwise). Live read-only smoke vs real
+      MCP server OK (protocol 2025-06-18, 4 tools). Checks: analyze clean, flutter 80/80,
+      sdk 98/98, core 191/191, Python 27+26, sync hashes unchanged, build web OK.
+      ARCHITECTURE rev 13; **SPEC_.md platform amendment → implemented**. Step 4 complete
+      pending review.
+
+- [x] **docs-readme-7** (accepted 2026-12-03): README — MCP client + Web `origin` preset
+      documented as implemented/wired; platform policy present tense; SAFE-01
+      approve-before-connect; browser-runtime caveat honest; 7 root suites listed.
+
+- [x] **step4c-review** (accepted 2026-12-03): verdict **fix round before step 5**.
+      N4B-01…03 re-verified fixed; pagination/approval/preset/namespacing/redirects/
+      validator positively verified. Confirmed: R4C-01 (high) session-404 replays execute/
+      task calls unchecked (§7.10 violation), R4C-02 server error text not secret-redacted
+      (token reflection), R4C-03 unbounded response reads + SSE-open-after-response loses
+      valid results, R4C-04 tools/list without negotiated capability (MCP MUST),
+      R4C-05 task-mode override skips confirmation, R4C-06 outputSchema discarded /
+      structuredContent+content variants unvalidated, T4C-01 test gaps. → **step4c-fixes**.
+
+- [x] **step4c-fixes** (accepted 2026-12-03, independently re-verified): R4C-01…06 + T4C-01
+      fixed with regressions (app 80→105, core 191→192). Mechanisms: 404 re-init + replay
+      only read-only (execute/task → uncertain_outcome, never replayed); McpSecretRedactor
+      (all server tokens + BRAVE_API_KEY; code-only JSON-RPC errors); sendStreaming with
+      4 MiB default cap + early completion on matching SSE id; capability gate (empty set
+      without tools capability); confirmation for task-mode too; outputSchema/
+      structuredContent/content-variant validation → invalid_result. Assumptions accepted:
+      mimeType optional per MCP schema; outputSchema without structuredContent accepted;
+      redaction at provider boundary (client internal). Checks: analyze clean,
+      flutter 105/105, sdk 98/98, core 192/192, Python 27+26, sync hashes unchanged,
+      build web OK. ARCHITECTURE rev 14. No SPEC_.md change (implements §7.6/7.10).
+
+- [x] **step4c-refix-review** (accepted 2026-12-03): verdict **another bounded fix round**
+      (round 2, final default). R4C-01/04/05 fixed; R4C-03 fixed with low residual.
+      Open: N4C-01 (medium) redaction bypasses — raw inputSchema/name/target reach catalog/
+      confirmation/model; string error.code accepted; trim mismatch; N4C-02 (medium) MCP
+      result-shape gaps vs official schema (content required, boolean isError, resource_link
+      name, outputSchema root type, explicit null); N4C-03 id-only response matching + CR-only
+      SSE; N4C-04 ToolExecutionException.code spoofable; N4C-05 over-claiming tests;
+      N4C-06 redaction expansion amplification. → **step4c-fixes2** (all six). ARCHITECTURE
+      redaction claim softened to current truth. After round 2: coordinator verification;
+      remaining blockers → escalate to user (two-round limit).
+
 ## In progress
 
-- [ ] **step4b-1** (coder): N4-01…04 + the two test additions; storage-operation timeout
-      policy; persistent TaskStore (core storage port + file impl + stable ids + restart
-      semantics; Web IndexedDB adapter in app layer via dart:js_interop).
-- [ ] **step4b-2** (next): built-in tools — Brave web_search/web_fetch (§20.2 endpoint
-      research), memory (read=request/write=execute), fake-HTTP tests; live A-04/A-05/A-06
-      when keys available. Review of the whole 4b afterwards.
+- [ ] **step4c-fixes2** (coder): N4C-01…06 with genuine regressions. Step 5 must not consume
+      raw MCP declarations until N4C-01 closes.
 
 ## Tracked gaps (accepted deferrals, with deadlines)
 
@@ -209,10 +317,10 @@ This file tracks only the current actionable state; it does not duplicate the SP
       composition root; no runtime instance leaks timers meanwhile.
 - [ ] JSON Schema validator subset extension for MCP tool schemas (step4a-4) — at 4c;
       unsupported constructs must keep failing explicitly.
-- [ ] Stable persistent task-id generation + result-reference storage (step4a assumption) —
-      at 4b persistent TaskStore.
 - [ ] Full tool rate/volume budgets beyond concurrency/timeouts/result-size (SPEC 7.10) —
-      with the settings/limits layer (step 8).
+      with the settings/limits layer (step 8). Step 8 must ALSO omit Brave tool settings
+      on Web (platform policy, SPEC_.md) and wire real secrets/.env, enable state,
+      policies.confirm_side_effects, app-private storage dirs.
 - [ ] Namespaced ARB/route/asset collision detection at build/freeze time (step3 F-02;
       SPEC 11.2) — with the demo plugin (step 10), before any real plugin ships.
 - [ ] Opaque UI contract typing revisit (step3 F-03; H3-03) — presentation step 9: ONE
@@ -239,12 +347,25 @@ This file tracks only the current actionable state; it does not duplicate the SP
       (qwenaudio/local_chat) MUST stamp src themselves and ignore model-supplied envelope
       sources; model wrapper must not emit arbitrary confirmation events; verify default
       local_chat-kind trust end-to-end when real nodes land.
+- [ ] Native task-store directory: default falls back to systemTemp without HOME/XDG vars;
+      production must set AIUI_TASK_STORE_DIR or inject a store — proper app-private dir
+      wiring at step 8 (platform storage). Same for memory: AIUI_MEMORY_STORE_DIR.
+- [ ] Multi-writer/multi-tab store support (step4b-review H4B-01): Stage 1 documents and
+      enforces single-writer ownership; revision-checked merging or cross-instance locking
+      later (roadmap candidate).
+- [ ] App-exit flush: main.dart dispose is unawaited; process exit can cut flush short —
+      lifecycle/observer hook at the step 5/6 composition root.
+- [ ] IndexedDB task/memory stores browser runtime verification (compile-only so far) —
+      uitester / Playwright pass when UI lands (step 6+). Same for WebHttpClient SSE/header
+      parsing and the Web `origin` preset end-to-end.
+- [ ] MCP-04 session.error bridge test with an open session (startup currently reports via
+      diagnostics; step4c N1) — when Router graph wiring lands (steps 5/6).
 
 ## Next (SPEC §15 order)
-- [ ] Step 4b: built-in tools web_search/web_fetch (Brave; §20.2 endpoint research), memory
-      store; persistent task store (storage port; platform adapter at step 8). After 4a review.
 - [ ] Step 4c: MCP client (Streamable HTTP, tools/list, allow-lists, namespacing, import
-      safety SAFE-01; MCP-01…04). Review after 4a and 4c (external integration trigger).
+      safety SAFE-01; MCP-01…04) + **Web default same-origin MCP preset** providing
+      web-search/web-fetch (SPEC_.md amendment 2026-12-03); validator subset extension for
+      MCP schemas. Review after 4c (external integration trigger).
 - [ ] Steps 5–11 per SPEC §15 (ContextBuilder → local_chat/qwenaudio → local_sound →
       aiset settings UI + save/load menu → presentation/theme/l10n → demo plugin →
       aiuisrv1 stub + docs + acceptance).
@@ -261,4 +382,4 @@ This file tracks only the current actionable state; it does not duplicate the SP
 
 - Commits are made **only by the user** (instruction 2026-12-02). Agents never commit/push.
 - `ARCHITECTURE.md` (binding source-folder layout, SPEC §17.3–17.4) is maintained by the
-  coordinator; current revision 8 (step 4a).
+  coordinator; current revision 11 (step 4b).

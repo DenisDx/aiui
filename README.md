@@ -8,23 +8,43 @@ assembled at build time — and embeds the
 [aiset-flutter](https://github.com/DenisDx/aiset_flutter) settings library.
 Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 
-> **Status (2026-12-03): placeholder UI; core data contracts, router and
-> plugin SDK landed.** The app builds and runs, but it is a placeholder
-> Material shell — a single page showing only the app title. The core
-> data contracts now exist: language-neutral packet schemas in `schema/`,
-> generated Dart packet classes, the base `Node` contract and the JSON5
-> graph loader with validation. The core router now exists — a packet
-> queue with primary checks on arrival, immediate cancel and epoch
-> handling, ttl loop protection, and bounded per-input delivery — pure
-> Dart, covered by unit tests; it is not yet wired into the app shell.
-> The plugin SDK (registry, hooks, service overrides, UI slots,
-> lifecycle) and the full build-time plugin assembly are implemented and
-> covered by tests; the app bootstrap runs the plugin lifecycle — no
-> plugins ship yet, so the shell stays a placeholder. Voice input/output,
-> the Qwen Audio connection, tools (web search, web fetch, MCP) and the
-> settings UI are **not implemented yet**, and the app does not read
-> `.env`. What works today: build-time assembly via `tool/aiui.py`, the
-> aiset-flutter dependency wiring, and the tests below.
+> **Status (2026-12-03): placeholder UI; core data contracts, router,
+> plugin SDK, built-in tools and the MCP client landed.** The app
+> builds and runs, but it is a placeholder Material shell — a single
+> page showing only the app title. Implemented and covered by unit
+> tests: the packet schemas in `schema/` with generated Dart classes,
+> the JSON5 graph loader with validation, the core router (arrival
+> checks, immediate cancel, epoch handling, ttl loop protection,
+> bounded per-input delivery), the plugin SDK with the build-time
+> plugin assembly, and the tool subsystem — built-in tools (Brave
+> `web_search`/`web_fetch`, `memory_read`/`memory_write`), persistent
+> task and memory stores (native files / Web IndexedDB), and the MCP
+> client (Streamable HTTP transport, startup tool discovery with
+> namespaced registration and allow-lists) with the Web same-origin
+> preset — all wired by the app bootstrap. The router and tools are
+> not yet wired to a model or UI, so nothing in the running app calls
+> them; no plugins ship yet, so the shell stays a placeholder.
+>
+> Platform policy for the web tools (user decision 2026-12-03,
+> `SPEC_.md`): the Brave tools are **native-only** — in the Web build
+> they are not registered and the Brave search option simply does not
+> exist there; no error is raised. The `memory` tools work on all
+> platforms. On the Web, search and URL retrieval are provided through
+> the default same-origin MCP server preset (id `origin`, endpoint
+> `/mcp` at the app's load origin) whenever that server offers
+> `web-search`/`web-fetch`; an unreachable preset is non-fatal and
+> never blocks startup. This path is verified by unit tests against a
+> fake server plus a read-only live smoke; browser-runtime verification
+> is still pending. Imported MCP servers never connect before user
+> approval (SAFE-01; the shipped `origin` preset is an approved
+> default, and the approval UI lands with the settings step).
+>
+> Also **not implemented yet**: the ContextBuilder, the Qwen Audio
+> model connection, voice input/output, and the chat/settings UI. The
+> app does not read `.env` (runtime key injection arrives with the
+> settings step). What works today: build-time assembly via
+> `tool/aiui.py`, the aiset-flutter dependency wiring, and the tests
+> below.
 
 ## Prerequisites
 
@@ -48,11 +68,19 @@ cp .env.example .env
   dependency. It is git-ignored: never modify it or commit it to the aiui
   repository.
 - Fill `.env` with your own keys:
-  - `BRAVE_API_KEY` — for the planned built-in `web_search` and `web_fetch`
-    tools;
-  - `DASHSCOPE_API_KEY` — for the planned Qwen Audio voice connection.
-- The app does **not** read `.env` yet; the keys are for upcoming Stage 1
-  features. `.env` is git-ignored — never commit real keys.
+  - `BRAVE_API_KEY` — used by the built-in Brave `web_search`/`web_fetch`
+    tools (native platforms only; see the status note above);
+  - `DASHSCOPE_API_KEY` — for the upcoming Qwen Audio model connection.
+- The app does **not** read `.env` yet — the keys reach the app with the
+  settings step. Until then the Brave tools see an empty key and fail at
+  call time with a clear error, never at startup. `.env` is git-ignored —
+  never commit real keys.
+- **Data location.** On native platforms the persistent task and memory
+  stores are files under the platform data directory; set
+  `AIUI_TASK_STORE_DIR` / `AIUI_MEMORY_STORE_DIR` to override (without a
+  data directory the temporary directory is used, which is not durable).
+  The Web build stores both in the browser's IndexedDB (compile-verified
+  so far; browser verification lands with the UI).
 
 ## Build and run
 
@@ -77,7 +105,7 @@ Stage 1 platform; an Android platform shell is included.
 ## Tests
 
 ```sh
-flutter test               # project root: app shell, aiset connection, package imports
+flutter test               # project root: app shell, bootstrap, built-in tools, MCP client, HTTP port, aiset connection, package imports
 cd packages/aiui_sdk && dart test
 cd packages/aiui_core && dart test    # includes the router tests
 python3 test/aiui_test.py             # assembly tool: manifests, ordering, generation
@@ -109,9 +137,11 @@ python3 tool/gen_schema.py --check   # verify the generated file is up to date
 | `tool/aiui.py` | build-time assembly: `sync`, `run`, `build` |
 | `tool/gen_schema.py` | generates the tracked Dart packet classes from `schema/` |
 | `lib/main.dart` | placeholder app shell (`hk.emertech.aiui`) |
-| `lib/app/bootstrap.dart` | app bootstrap: plugin registry, generated registrations, lifecycle |
+| `lib/app/bootstrap.dart` | app bootstrap: plugin registry and lifecycle, built-in tools, MCP discovery, platform task/memory stores |
+| `lib/tools/` | built-in tools: Brave `web_search`/`web_fetch` (native only), `memory_read`/`memory_write`; `mcp/` — MCP client (Streamable HTTP) + Web `origin` preset |
+| `lib/storage/` | platform store adapters: file (native), IndexedDB (Web) |
 | `packages/aiui_sdk` | pure-Dart packet/Node contracts, generated packet classes, plugin SDK (registry, hooks, service overrides, UI slots, lifecycle) |
-| `packages/aiui_core` | pure-Dart JSON5 graph loader with validation + router; tools/context next |
+| `packages/aiui_core` | pure-Dart JSON5 graph loader + validation, router, tool subsystem (registry, runtime, task/memory stores); context next |
 | `packages/aiset_flutter/` | external aiset clone (read-only, git-ignored) |
 | `plugins/` | plugin projects, each a separate git repository (git-ignored) — none ship yet |
 

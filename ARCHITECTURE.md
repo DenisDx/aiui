@@ -1,11 +1,12 @@
 # aiui Architecture
 
-Revision 9 — Stage 1 step 4a + safety fixes (step4a-fixes accepted 2026-12-03).
+Revision 14 — Stage 1 step 4c fixes: MCP safety/protocol hardening (accepted 2026-12-03).
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
-layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem core is
-implemented (step 4a); built-in tools (Brave/memory), MCP, ContextBuilder and real nodes
-are not implemented yet (steps 4b–7).
+layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
+built-in tools (Brave native-only, memory) and the MCP client with the Web same-origin
+preset are implemented (step 4); ContextBuilder and real nodes are not implemented yet
+(steps 5–7).
 
 ## 1. Project file structure
 
@@ -38,10 +39,17 @@ aiui/
 ├── lib/
 │   ├── main.dart           # app entry; placeholder Material shell (hk.emertech.aiui)
 │   ├── app/bootstrap.dart  # AiuiRuntime: registry + generated plugins + lifecycle
+│   ├── storage/            # platform TaskStore adapters: IndexedDB (Web, js_interop),
+│   │                       #   file (native), conditional factory; injected wins
 │   ├── generated/          # GENERATED plugins.g.dart (git-ignored)
-│   ├── presentation/ nodes/ tools/ audio/ providers/ protocols/
+│   ├── tools/              # built-in tools (SPEC 7.5): brave_client, builtin_tools
+│   │                       #   (web_search/web_fetch/memory_read/memory_write),
+│   │                       #   HTTP port (io/web/stub, lazy), secrets seam;
+│   │                       #   mcp/ — Streamable HTTP client, config/approval,
+│   │                       #   discovery provider, Web `origin` preset
+│   ├── presentation/ nodes/ audio/ providers/ protocols/
 │                           # planned per SPEC 17.3 (state/commands/
-│                           #   layouts/theme/l10n; graph nodes; built-in tools + MCP;
+│                           #   layouts/theme/l10n; graph nodes;
 │                           #   audio engine/AEC/VAD/converters; provider adapters;
 │                           #   protocol adapters)
 ├── l10n/                   # planned: ARB bundles en, ru, zh-Hans, yue (SPEC 16.5)
@@ -181,11 +189,35 @@ Implemented today:
   (abstract interface + impl; resolves SDK catalog + provider seams; injected
   `ToolEnabledState` for `tools.<name>.enabled`, default true — disabled tools absent,
   TOOL-01); `TaskStore` (**async** abstract interface: init/save/find/records/
-  pendingNotifications/markArchived/markNotificationDelivered/flush; in-memory impl;
-  store failures → correlated `store_error` tool.result / handled task.failed; bootstrap
-  awaits init; persistent adapter at 4b/8); `ToolRuntime` execution pipeline (arguments
+  pendingNotifications/markArchived/markNotificationDelivered/flush; store failures →
+  correlated `store_error` tool.result / handled task.failed; `discard(taskId)` reconciles
+  late running-save successes after a storage timeout — no phantom records).
+  Implementations: `InMemoryTaskStore`, `DurableTaskStore` snapshot base, native
+  `FileTaskStore`/`FileMemoryStore` on the SHARED `FileSnapshotBackend`
+  (`aiui_core/io.dart` entry point keeps the main library Web-safe): temp write+flush →
+  backup rotation via `.bak.tmp` (flush+atomic rename) → primary rename; never deletes the
+  primary on an unspecified rename failure; recovery restores the verified backup BEFORE
+  the next write; advisory per-write OS lock; **single-writer ownership** documented
+  (multi-tab/multi-instance = last-writer-wins, unsupported in Stage 1); corrupt
+  primary+backup → explicit `TaskStoreFormatException`. App-layer `IndexedDbTaskStore` /
+  `IndexedDbMemoryStore` (`lib/storage/`, dart:js_interop only, shared snapshot backend,
+  databases `aiui` / `aiui_memory`, conditional factory: Web→IndexedDB, native→file,
+  injected store wins; compile-verified, browser runtime verification pending). Storage-operation timeout policy: default 10 s
+  (`ToolRuntimeConfig.storageTimeout`, validated > 0); timeout → store_error/task.failed;
+  bootstrap bounds init/flush; late I/O completion ignored (documented). `TaskRecord.epoch`
+  is REQUIRED and persisted (schema v1) — original C4-01 epoch preserved across
+  barge-in/completion. Restart semantics: unfinished new/running records → error
+  «interrupted, not resumed» (no automatic re-execution; resume-by-handler seam documented);
+  parentless interrupted records become notification-pending. Stable task ids:
+  `task_` + 32 hex from Random.secure. Bootstrap resolves the FINAL overridden TaskStore
+  after freeze, awaits init BEFORE startAll; disposal order: PLUGINS first
+  (`AiuiPluginHost.disposePlugins()`), then bounded task/memory flush, then application
+  services — every step attempted, failures aggregated. `ToolRuntime` execution pipeline (arguments
   deep-frozen via `json_value.dart` — JSON-compatibility, cycle and depth-64 checks;
-  validation, confirmation snapshot and handler share ONE immutable snapshot; schema
+  validation, confirmation snapshot and handler share ONE immutable snapshot; the FINAL
+  post-afterCall result is deep-frozen once and used for validation/event/context/store;
+  confirmation target computed BEFORE pending registration — throwing extractor →
+  correlated execution_error, no stale pending; schema
   validation via a documented JSON Schema subset with a recursive fail-closed declaration
   pass; beforeCall hook → confirmation → execute → afterCall hook → tool.result; defaults:
   30 s call timeout, 60 s confirmation timeout, no task timeout, 1 MiB result cap,
@@ -221,6 +253,75 @@ Implemented today:
   constructs replaceable types directly) is enforced by a resolved-AST scan in tests
   (`package:analyzer` dev dependency; construction inside constructor/factory bodies is the
   allowed implementation declaration point). Pure Dart; testable without Flutter.
+- **Built-in tools + memory (implemented, `lib/tools/` + `aiui_core/memory/`):**
+  `web_search` (Brave `/res/v1/web/search`, mode request) and `web_fetch` (Brave LLM
+  Context `/res/v1/llm/context`, mode request; URL → `site:<host> <path words>` query with
+  `operators_fallback=false` + defensive same-host filtering, exact-URL matches ranked
+  first; index-coverage caveat in the model-visible description; snippet caps enforced
+  LOCALLY — Brave removed its snippet-cap parameters 2026-07-31; returned results also
+  capped locally). HTTP safety: native API calls NEVER follow redirects (3xx → tool error;
+  the token cannot leak to another origin), Web fetch uses redirect:'error'; ONE
+  end-to-end deadline per exchange (stopwatch/remaining budget).
+  `memory_read` (request) / `memory_write` (execute, confirmation required by default per
+  `policies.confirm_side_effects`) share one `MemoryStore` app-scope service (interface +
+  in-memory/durable/file impls in core; Web IndexedDB adapter in `lib/storage/`, database
+  `aiui_memory` separate from tasks `aiui`; shared `SnapshotBackend`). Records id/text/time;
+  json5 export/import with explicit malformed-import rejection. Injectable seams:
+  `HttpClientPort` (dart:io native / js_interop fetch Web / stub), `SecretsProvider`
+  (default empty — missing `BRAVE_API_KEY` → clear tool.result error at call time, never a
+  startup failure; keys never logged; `X-Subscription-Token` header), `BuiltinToolsConfig`
+  (HTTP 20 s; search 5 results; fetch 3 URLs / 8192 tokens / 2048 per URL / 20 snippets).
+  `ToolExecutionException` carries secret-free model-visible messages (500-char cap).
+  **Web platform policy (user decision 2026-12-03, `SPEC_.md`):** the Brave API sends NO
+  CORS headers, so direct browser calls are impossible. Approved requirement: Brave
+  built-ins are NATIVE-ONLY (not registered in the Web build, settings absent, no call-time
+  error); Web search/fetch is provided by a same-origin MCP server preset by default
+  (step 4c). IMPLEMENTED (step4b-fixes): platform-capability seam
+  (`lib/tools/platform_capabilities*.dart`; injectable `BuiltinTools.webToolsEnabled` /
+  `bootstrapAiui.braveToolsEnabled`) — native registers all four built-ins, Web registers
+  only the memory tools; Brave tools are absent on Web (no call-time error path).
+  No proxy/fallback invented (SPEC decision 13).
+- **MCP client (implemented, `lib/tools/mcp/`, SPEC §7.6):** Streamable HTTP transport —
+  one POST per JSON-RPC message, `Accept: application/json, text/event-stream`, JSON and
+  SSE response parsing, `Mcp-Session-Id` echo, `MCP-Protocol-Version` header (proposes
+  2025-06-18; accepts 2025-06-18/2025-03-26/2024-11-05, else explicit failure),
+  initialize→initialized→tools/list→tools/call lifecycle, best-effort DELETE on dispose.
+  Config seam `mcp.servers[]` (id, enabled default true, host/port/path/tls/timeout, token
+  via SecretsProvider, allowed_tools[] empty=all, per-server defaultMode, approval state).
+  **SAFE-01:** approval defaults to UNAPPROVED — imported servers never connect before
+  user confirmation (UI seam step 8); shipped defaults pass approved explicitly. Startup
+  discovery (after freeze/store init, before plugin startAll) registers tools via the
+  provider seam: namespaced `<serverId>_<toolName>` sanitized to [A-Za-z0-9_-]
+  (collisions fail that server explicitly, non-fatal); mode = request when readOnlyHint
+  true else execute (per-server override; per-tool override not in v1); execute MCP tools
+  require confirmation. Unreachable/failing server → unavailable + non-fatal report
+  (MCP-04), startup continues. Retry policy (R4C-01 hardened): session-expiry 404 →
+  re-initialize, then automatic replay ONLY for read-only/request operations (exactly
+  once; a second 404 fails); execute/task calls are NEVER replayed — they return an
+  explicit `uncertain_outcome` error (deliberate retry only); transport failure → one
+  retry ONLY for read-only tools; re-discovery is explicit. **Secret hygiene:** server-originated
+  content, diagnostics and error text pass a central `McpSecretRedactor` against EVERY
+  configured server token + BRAVE_API_KEY; JSON-RPC protocol errors expose numeric codes
+  only. Declaration-tree redaction (inputSchema/name/target) is being hardened
+  (step4c-fixes2, review N4C-01) — until it lands, raw server schema/name text can reach
+  the tool catalog.
+  **Transport limits:** streaming reads with a raw byte cap (default 4 MiB, per-server
+  `maxResponseBytes`), abort on overflow; a request completes as soon as its matching
+  JSON-RPC id arrives even if the SSE stream stays open (io + web). `tools/list` is sent
+  ONLY after `capabilities.tools` negotiation (absent → empty tool set, non-fatal).
+  Confirmation required for ALL non-request MCP modes (execute AND task overrides).
+  Result validation: outputSchema retained; structuredContent must be a JSON object and
+  is validated against outputSchema when declared; known content variants type-checked
+  (text; image/audio data+mimeType; resource uri + exactly one of text/blob, mimeType
+  optional per MCP; resource_link uri); unknown types preserved; failures →
+  `invalid_result` error. **Web preset
+  (SPEC_.md, implemented):** approved server id `origin` at the app load origin
+  (Uri.base / injectable seam), endpoint `/mcp`, allow-list empty; native has no preset;
+  unreachable preset non-fatal. Cross-origin MCP on Web needs server-side CORS (the
+  same-origin preset avoids it). HTTP client is LAZY (created on first send; memory-only
+  bootstrap never touches the platform factory). Tool argument validator extended:
+  allOf/anyOf/oneOf + local $ref/$defs (JSON Pointer); external/unresolved/cyclic refs and
+  recursion > 256 fail closed; format annotation-only.
 - **App shell (`lib/main.dart` + `lib/app/bootstrap.dart`)** — Flutter entry
   (`hk.emertech.aiui`, display name "aiui"), placeholder page. Bootstrap builds
   `AiuiRuntime`: registry → `registerGeneratedPlugins` → freeze → start plugins; the shell
@@ -290,11 +391,18 @@ Implemented today:
   for the UI; task mode: immediate task_id + `task.started`, completion →
   `task.completed`/`task.failed` + async TaskStore record; parentless tasks append a
   pending ContextBuilder notification, child tasks do not.
+- **MCP flow (implemented):** `mcp.servers[]` config (enabled+approved only) → startup
+  discovery: initialize/negotiate → tools/list → allow-list → sanitized namespacing →
+  registry provider registration (mode mapping, confirmation policy) → model initial
+  request (ContextBuilder, step 5) → model `tool.call` → ToolRuntime → JSON-RPC tools/call
+  (session/protocol headers, timeout, retry policy) → content[]/isError mapped to
+  tool.result. Unavailable servers: non-fatal report, other tools unaffected.
 - **Plugin assembly/lifecycle flow (implemented):** `plugins/*/plugin.yaml` + plugin
   pubspecs → `tool/aiui.py` validation/ordering → generated `pubspec.yaml` +
   `plugins.g.dart` → at app start `registerGeneratedPlugins(registry)` (synchronous,
   deterministic order) → registry freeze → `startAll(AiuiContext)` → on shutdown
-  `disposeAll` (LIFO) + app-scope service disposal. Plugin settings will live at
+  `disposePlugins` (LIFO, plugins only) → bounded task/memory flush → registry/application
+  service disposal; every step attempted, errors aggregated. Plugin settings will live at
   `plugins.<id>.enabled/settings` (aiset integration, step 8).
 - **Router packet flow (implemented):** node/user ingress → `Router.receive(packet,
   {fromPort})` → synchronous primary check (validate/type/sid/ttl; cancel handled right
@@ -305,8 +413,8 @@ Implemented today:
   tests/shutdown. Pump scheduling is asynchronous with a bounded work quantum and
   macrotask yield; close/reopen is gated by handler drain (`waitForSessionDrain`).
 
-Planned runtime flows (authoritative description: SPEC §7–9; not implemented):
-built-in tools + MCP (steps 4b–4c), ContextBuilder initial request (step 5),
+Planned runtime flows (authoritative description: SPEC §8–9; not implemented):
+ContextBuilder initial request (step 5),
 real nodes local_chat/qwenaudio/local_sound (steps 6–7), audio timeline mapping and
 converters. Contract amendment IMPLEMENTED (user decision 2026-12-03, `SPEC_.md`,
 State: implemented): `ts` is uniformly creation time (ms) for all packets; audio frame
