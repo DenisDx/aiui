@@ -11,7 +11,8 @@ Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 > **Status (2026-12-04): prepared chat demo; core data contracts,
 > router, plugin SDK, built-in tools, MCP client, ContextBuilder,
 > local_chat, the qwenaudio and local_sound nodes, audio converters,
-> the settings/configuration foundation and the settings UI landed.**
+> the settings/configuration foundation, the settings UI, the
+> theme/l10n layer and the demo plugin landed.**
 > The app builds and runs; the shell home is the prepared-state chat
 > demo — the full chat UI driven by a scripted stand-in for the model
 > node, with no microphone or model connection. Implemented and covered by unit
@@ -21,10 +22,11 @@ Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 > bounded per-input delivery), the plugin SDK with the build-time
 > plugin assembly, and the tool subsystem — built-in tools (Brave
 > `web_search`/`web_fetch`, `memory_read`/`memory_write`), persistent
-> task and memory stores (native files / Web IndexedDB), and the MCP
-> client (Streamable HTTP transport, startup tool discovery with
-> namespaced registration and allow-lists) with the Web same-origin
-> preset — all wired by the app bootstrap. The session-scoped
+> task and memory stores (native files / Web IndexedDB), runtime
+> tool-budget enforcement (concurrency, rate, volume and duration
+> limits), and the MCP client (Streamable HTTP transport, startup
+> tool discovery with namespaced registration and allow-lists) with
+> the Web same-origin preset — all wired by the app bootstrap. The session-scoped
 > ContextBuilder now builds the initial context once at session start
 > (codex + enabled tools + memory + pending task notifications), and
 > the bootstrap owns the composition root that wires the tool runtime
@@ -35,8 +37,8 @@ Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 > via a same-origin WS auth proxy (the reference proxy server itself
 > is a follow-up). The qwenaudio node is **not yet live-wired to the
 > shell**, so the running demo remains the local_chat prepared demo —
-> its scripted backend bypasses the router, tools and context; no
-> plugins ship yet. The `local_sound` node (full-duplex capture with
+> its scripted backend bypasses the router, tools and context. The
+> `local_sound` node (full-duplex capture with
 > VAD and barge-in) is implemented together with the audio converters
 > and the Web capture/playback backend (compile-verified;
 > browser-runtime verification is pending, and native audio is an
@@ -55,7 +57,20 @@ Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 > servers start unapproved and are approved there, while the
 > same-origin Web `origin` preset is approved and active by
 > default. Native file dialogs are implemented on Android; desktop
-> is out of Stage 1.
+> is out of Stage 1. The theme and localization layer has landed
+> too: semantic design tokens (spacing, palette, typography,
+> geometry, density) are defined once and projected into Material 3
+> and the aiset settings theme; the layout adapts
+> compact/medium/expanded to the available space, not the platform;
+> theme and locale changes apply live through the single
+> `aiui.config` (an invalid change keeps the last working config);
+> and all user-visible strings are localized from ARB bundles
+> (en/ru/zh/zh-Hans/yue), with independent UI/STT/LLM/TTS language
+> settings. The demo plugin (`plugins/demo` — a separate git project
+> built through `tool/aiui.py`) has landed as well: it demonstrates
+> the `context.build` hook (codex), a settings branch, a menu item +
+> screen, the `get_current_time` tool, a theme preset and localized
+> strings (en/ru/zh-Hans/yue).
 >
 > Platform policy for the web tools (user decision 2026-12-03,
 > `SPEC_.md`): the Brave tools are **native-only** — in the Web build
@@ -73,11 +88,11 @@ Stage 1 (the MVP defined in `SPEC.md` §1) is in progress.
 > unapproved until approved on the MCP servers screen, which
 > landed in step 8b).
 >
-> Also **not implemented yet**: theming/l10n and runtime tool-budget
-> enforcement (step 9), and the demo plugin (step 10). What works
-> today: build-time assembly via `tool/aiui.py`, the aiset-flutter
-> dependency wiring, the interactive prepared chat demo, the
-> settings UI, and the tests below.
+> Also **not implemented yet**: the `aiuisrv1` stub and the Stage-1
+> acceptance (step 11). What works today: build-time assembly via
+> `tool/aiui.py`, the aiset-flutter dependency wiring, the
+> interactive prepared chat demo, the demo plugin, the settings UI,
+> theming and localization, and the tests below.
 
 ## Prerequisites
 
@@ -100,6 +115,11 @@ cp .env.example .env
 - The aiset-flutter clone lives **inside** the project as a read-only
   dependency. It is git-ignored: never modify it or commit it to the aiui
   repository.
+- Plugins live under `plugins/` as separate git projects (git-ignored,
+  like the aiset clone); `tool/aiui.py` assembles whichever are
+  present. The demo plugin is one such project — its test is part of
+  the root suite, so it must be present at `plugins/demo` for the
+  full suite to pass.
 - Fill `.env` with your own keys (or export them in the environment):
   - `BRAVE_API_KEY` — used by the built-in Brave `web_search`/`web_fetch`
     tools (native platforms only; see the status note above);
@@ -150,7 +170,7 @@ Stage 1 platform; an Android platform shell is included.
 ## Tests
 
 ```sh
-flutter test               # project root: app shell + chat demo, chat UI and nodes (local_chat, qwenaudio, local_sound), audio converters/backend, built-in tools, MCP client, HTTP port, settings foundation and UI, aiset connection, package imports
+flutter test               # project root: app shell + chat demo, chat UI and nodes (local_chat, qwenaudio, local_sound), audio converters/backend, built-in tools, MCP client, HTTP port, settings foundation and UI, theme/l10n, demo plugin, aiset connection, package imports
 cd packages/aiui_sdk && dart test
 cd packages/aiui_core && dart test    # includes the router tests
 python3 test/aiui_test.py             # assembly tool: manifests, ordering, generation
@@ -171,6 +191,14 @@ python3 tool/gen_schema.py           # regenerate the tracked packet classes
 python3 tool/gen_schema.py --check   # verify the generated file is up to date
 ```
 
+The generated ARB localizations (`lib/l10n/generated/`, configured by
+`l10n.yaml`) are committed as well — regenerate them after editing the
+`lib/l10n/app_*.arb` bundles:
+
+```sh
+flutter gen-l10n
+```
+
 ## Project layout
 
 | Path | Purpose |
@@ -188,11 +216,12 @@ python3 tool/gen_schema.py --check   # verify the generated file is up to date
 | `lib/storage/` | platform store adapters: file (native, app-private data dir), IndexedDB (Web) |
 | `lib/nodes/` | graph nodes: `local_chat` (chat commands, owned confirmations), `qwenaudio` (Qwen Audio Live adapter + transports), `local_sound` (capture/playback over the platform audio backend) |
 | `lib/audio/` | audio converters (PCM formats, mono, windowed-sinc resampling) |
-| `lib/presentation/` | chat UI: backend, presentation model, chat page, prepared demo page; app-shell menu, settings page, MCP-servers page (theming/l10n at step 9) |
+| `lib/presentation/` | chat UI: backend, presentation model, chat page, prepared demo page; app-shell menu, settings page, MCP-servers page; theme (semantic tokens, provider), adaptive layout, UI-content adapter |
+| `lib/l10n/` | ARB localization bundles (en/ru/zh/zh-Hans/yue) + generated localizations |
 | `packages/aiui_sdk` | pure-Dart packet/Node contracts, generated packet classes, plugin SDK (registry, hooks, service overrides, UI slots, lifecycle) |
 | `packages/aiui_core` | pure-Dart JSON5 graph loader + validation, router, tool subsystem (registry, runtime, task/memory stores), session-scoped ContextBuilder |
 | `packages/aiset_flutter/` | external aiset clone (read-only, git-ignored) |
-| `plugins/` | plugin projects, each a separate git repository (git-ignored) — none ship yet |
+| `plugins/` | plugin projects, each a separate git repository (git-ignored); the demo plugin lives at `plugins/demo` |
 
 Plugins are **compile-time**: separate git projects cloned into
 `plugins/`. `tool/aiui.py` discovers `plugins/*/plugin.yaml`, validates
@@ -201,7 +230,8 @@ the manifests — unique Dart-style ids, `api_version`, package names,
 registration code (`pubspec.yaml` and `lib/generated/plugins.g.dart`);
 duplicate ids, `requires` cycles or other invalid manifests fail the
 build with a clear error. At app start the bootstrap registers the
-generated plugins and runs the plugin lifecycle. No plugins ship with
-aiui yet; the demo plugin is planned (`SPEC.md` §12), and the mechanism
-is specified in `SPEC.md` §11. The full folder layout is described in
+generated plugins and runs the plugin lifecycle. The aiui repository
+ships no plugins itself; the demo plugin (`SPEC.md` §12) is a separate
+git project at `plugins/demo`, and the mechanism is specified in
+`SPEC.md` §11. The full folder layout is described in
 `ARCHITECTURE.md`.

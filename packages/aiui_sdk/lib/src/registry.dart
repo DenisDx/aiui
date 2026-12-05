@@ -349,13 +349,14 @@ final class AiuiRegistryImpl
   final List<_ScreenRecord> _screens = <_ScreenRecord>[];
   final List<_MenuRecord> _menus = <_MenuRecord>[];
   final List<_ThemeRecord> _themes = <_ThemeRecord>[];
-  final List<ArbBundle> _localizations = <ArbBundle>[];
+  final List<_LocalizationRecord> _localizations = <_LocalizationRecord>[];
   final Map<String, List<EventHandlerFn>> _eventHandlers =
       <String, List<EventHandlerFn>>{};
   final Map<String, List<_ProviderRecord>> _providers =
       <String, List<_ProviderRecord>>{};
-  final List<CodexSpec> _codices = <CodexSpec>[];
+  final List<_CodexRecord> _codices = <_CodexRecord>[];
   final Map<Type, Object?> _appServices = <Type, Object?>{};
+  final Set<String> _runtimeDisabledPlugins = <String>{};
 
   int _registrationOrder = 0;
   String _currentPluginId = '<direct>';
@@ -467,6 +468,28 @@ final class AiuiRegistryImpl
     _frozen = true;
     if (_logChains) _logChainContents();
   }
+
+  /// Marks [pluginId] runtime-disabled before [freeze] (SPEC 11.2, §10.4).
+  ///
+  /// The host calls this after opening the main configuration, so the plugin's
+  /// `plugins.<id>.enabled` flag can be honoured at startup. A disabled
+  /// plugin's settings contribution stays collected (its `enabled` flag lives
+  /// in the configuration and must remain editable), but its runtime surface is
+  /// inert: hooks, service overrides, slots, nodes, tools, screens, menu items,
+  /// themes, localization bundles, event handlers, providers and codices are
+  /// not resolved, and [AiuiPluginHost.startAll] does not start it.
+  void disablePlugin(String pluginId) {
+    _ensureMutable('disable plugin "$pluginId"');
+    _runtimeDisabledPlugins.add(pluginId);
+  }
+
+  /// Whether [pluginId] is active at runtime (not disabled by configuration).
+  bool isPluginRuntimeEnabled(String pluginId) =>
+      !_runtimeDisabledPlugins.contains(pluginId);
+
+  /// Plugin ids disabled by configuration before freeze.
+  Set<String> get runtimeDisabledPlugins =>
+      Set<String>.unmodifiable(_runtimeDisabledPlugins);
 
   @override
   void hook<I, O>(HookPoint<I, O> point, HookFn<I, O> fn, {int priority = 0}) {
@@ -609,7 +632,13 @@ final class AiuiRegistryImpl
   @override
   void registerLocalization(ArbBundle bundle) {
     _ensureMutable('register the "${bundle.locale}" localization bundle');
-    _localizations.add(bundle);
+    _localizations.add(
+      _LocalizationRecord(
+        bundle: bundle,
+        pluginId: _currentPluginId,
+        pluginOrder: _currentPluginOrder,
+      ),
+    );
   }
 
   @override
@@ -640,7 +669,13 @@ final class AiuiRegistryImpl
   @override
   void registerCodex(CodexSpec codex) {
     _ensureMutable('register codex "${codex.id}"');
-    _codices.add(codex);
+    _codices.add(
+      _CodexRecord(
+        codex: codex,
+        pluginId: _currentPluginId,
+        pluginOrder: _currentPluginOrder,
+      ),
+    );
   }
 
   @override
@@ -721,7 +756,13 @@ final class AiuiRegistryImpl
     if (raw == null || raw.isEmpty) {
       return await Future<O>.sync(() => standard(input));
     }
-    final records = raw.cast<_HookRecord<I, O>>();
+    final records = raw
+        .cast<_HookRecord<I, O>>()
+        .where((record) => isPluginRuntimeEnabled(record.pluginId))
+        .toList(growable: false);
+    if (records.isEmpty) {
+      return await Future<O>.sync(() => standard(input));
+    }
 
     Future<O> runStandard(I current) async {
       try {
@@ -837,6 +878,7 @@ final class AiuiRegistryImpl
     final records = _slots[name];
     if (records == null) return content;
     for (final record in records.reversed) {
+      if (!isPluginRuntimeEnabled(record.pluginId)) continue;
       content = record.builder(context, content);
     }
     return content;
@@ -845,7 +887,9 @@ final class AiuiRegistryImpl
   /// Resolves the winning node factory for [kind], or `null`.
   NodeFactoryFn? nodeFactory(String kind) {
     for (final record in _nodes) {
-      if (record.kind == kind) return record.factory;
+      if (record.kind == kind && isPluginRuntimeEnabled(record.pluginId)) {
+        return record.factory;
+      }
     }
     return null;
   }
@@ -853,7 +897,7 @@ final class AiuiRegistryImpl
   /// Resolves the winning tool registration for [name], or `null`.
   ToolRegistration? tool(String name) {
     for (final record in _tools) {
-      if (record.spec.name == name) {
+      if (record.spec.name == name && isPluginRuntimeEnabled(record.pluginId)) {
         return ToolRegistration(record.spec, record.handler);
       }
     }
@@ -864,13 +908,16 @@ final class AiuiRegistryImpl
   ///
   /// This is the public discovery view for the ContextBuilder (SPEC 12.4,
   /// DEMO-05): core defaults and plugin tools appear here with the winner
-  /// first. [ToolSpec.enabled] is preserved but not applied; the core
-  /// `ToolRegistry` service applies enable filtering (SPEC 7.7, TOOL-01).
+  /// first. Runtime-disabled plugins are filtered out, so their tools never
+  /// reach the model (F-2). [ToolSpec.enabled] is preserved but not applied;
+  /// the core `ToolRegistry` service applies enable filtering (SPEC 7.7,
+  /// TOOL-01).
   @override
   List<ToolRegistration> get resolvedTools {
     final seen = <String>{};
     final result = <ToolRegistration>[];
     for (final record in _tools) {
+      if (!isPluginRuntimeEnabled(record.pluginId)) continue;
       if (!seen.add(record.spec.name)) continue;
       result.add(ToolRegistration(record.spec, record.handler));
     }
@@ -900,47 +947,66 @@ final class AiuiRegistryImpl
 
   /// Screens in priority order.
   List<ScreenRegistration> get screens => List<ScreenRegistration>.unmodifiable(
-    _screens.map((record) => ScreenRegistration(record.route, record.builder)),
+    _screens
+        .where((record) => isPluginRuntimeEnabled(record.pluginId))
+        .map((record) => ScreenRegistration(record.route, record.builder)),
   );
 
   /// Menu items in priority order.
-  List<MenuItem> get menuItems =>
-      List<MenuItem>.unmodifiable(_menus.map((record) => record.item));
+  List<MenuItem> get menuItems => List<MenuItem>.unmodifiable(
+    _menus
+        .where((record) => isPluginRuntimeEnabled(record.pluginId))
+        .map((record) => record.item),
+  );
 
   /// Theme presets in priority order.
-  List<ThemePreset> get themePresets =>
-      List<ThemePreset>.unmodifiable(_themes.map((record) => record.preset));
+  List<ThemePreset> get themePresets => List<ThemePreset>.unmodifiable(
+    _themes
+        .where((record) => isPluginRuntimeEnabled(record.pluginId))
+        .map((record) => record.preset),
+  );
 
   /// Localization bundles in registration order.
-  List<ArbBundle> get localizationBundles =>
-      List<ArbBundle>.unmodifiable(_localizations);
+  List<ArbBundle> get localizationBundles => List<ArbBundle>.unmodifiable(
+    _localizations
+        .where((record) => isPluginRuntimeEnabled(record.pluginId))
+        .map((record) => record.bundle),
+  );
 
   /// Event handlers by plugin id.
   Map<String, List<EventHandlerFn>> get eventHandlers =>
-      Map<String, List<EventHandlerFn>>.unmodifiable(
-        _eventHandlers.map(
-          (key, value) =>
-              MapEntry(key, List<EventHandlerFn>.unmodifiable(value)),
-        ),
-      );
+      Map<String, List<EventHandlerFn>>.unmodifiable({
+        for (final entry in _eventHandlers.entries)
+          if (isPluginRuntimeEnabled(entry.key))
+            entry.key: List<EventHandlerFn>.unmodifiable(entry.value),
+      });
 
   /// Provider factories by kind (winner per kind).
   Map<String, ProviderFactoryFn> get providers {
     final result = <String, ProviderFactoryFn>{};
     for (final entry in _providers.entries) {
-      if (entry.value.isNotEmpty) result[entry.key] = entry.value.first.factory;
+      for (final record in entry.value) {
+        if (!isPluginRuntimeEnabled(record.pluginId)) continue;
+        result[entry.key] = record.factory;
+        break;
+      }
     }
     return Map<String, ProviderFactoryFn>.unmodifiable(result);
   }
 
   /// Registered codices in registration order.
-  List<CodexSpec> get codices => List<CodexSpec>.unmodifiable(_codices);
+  List<CodexSpec> get codices => List<CodexSpec>.unmodifiable(
+    _codices
+        .where((record) => isPluginRuntimeEnabled(record.pluginId))
+        .map((record) => record.codex),
+  );
 
   /// Plugin ids of the hook chain at [pointName], outermost first.
   List<String> hookChain(String pointName) => List<String>.unmodifiable(
-    (_hooks[pointName] ?? const <Object>[]).cast<_Ordered>().map(
-      (record) => record.pluginId,
-    ),
+    (_hooks[pointName] ?? const <Object>[])
+        .cast<_Ordered>()
+        .where((record) => isPluginRuntimeEnabled(record.pluginId))
+        .map((record) => record.pluginId),
   );
 
   /// Disposes application-scope services implementing [AiuiDisposable].
@@ -1006,6 +1072,7 @@ final class AiuiRegistryImpl
     final overrides = _serviceOverrides[T];
     if (overrides == null) return current;
     for (final record in overrides.reversed) {
+      if (!isPluginRuntimeEnabled(record.pluginId)) continue;
       current = record.factory(current) as T;
     }
     return current;
@@ -1203,6 +1270,9 @@ final class AiuiPluginHost {
     final started = <AiuiPlugin>[];
     try {
       for (final plugin in registry.plugins) {
+        // Runtime-disabled plugins do not start; their settings contribution is
+        // still collected so the enable flag stays editable (F-2, SPEC §11.2).
+        if (!registry.isPluginRuntimeEnabled(plugin.id)) continue;
         await plugin.start(context);
         started.add(plugin);
       }
@@ -1649,4 +1719,30 @@ final class _ProviderRecord implements _Ordered {
 
   @override
   final int registrationOrder;
+}
+
+/// One localization bundle and the plugin that registered it.
+final class _LocalizationRecord {
+  const _LocalizationRecord({
+    required this.bundle,
+    required this.pluginId,
+    required this.pluginOrder,
+  });
+
+  final ArbBundle bundle;
+  final String pluginId;
+  final int pluginOrder;
+}
+
+/// One codex and the plugin that registered it.
+final class _CodexRecord {
+  const _CodexRecord({
+    required this.codex,
+    required this.pluginId,
+    required this.pluginOrder,
+  });
+
+  final CodexSpec codex;
+  final String pluginId;
+  final int pluginOrder;
 }

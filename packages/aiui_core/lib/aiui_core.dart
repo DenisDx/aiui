@@ -23,6 +23,7 @@ export 'src/snapshot_backend.dart';
 export 'src/tools/json_schema_validator.dart';
 export 'src/tools/json_value.dart';
 export 'src/tools/task_store.dart';
+export 'src/tools/tool_budget.dart';
 export 'src/tools/tool_registry.dart';
 export 'src/tools/tool_runtime.dart';
 

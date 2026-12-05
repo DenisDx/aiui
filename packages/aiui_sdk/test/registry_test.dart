@@ -621,4 +621,95 @@ void main() {
       );
     });
   });
+
+  group('runtime disable (F-2)', () {
+    test(
+      'a disabled plugin surface is filtered while settings stay collected',
+      () {
+        final registry = AiuiRegistryImpl(logChains: false);
+        registry.addPlugin(
+          _FakePlugin(
+            'a',
+            events: <String>[],
+            onRegister: (registry) {
+              registry.hook(
+                HookPoints.sessionStart,
+                (input, next) => next(input),
+              );
+              registry.registerTool(
+                const ToolSpec(name: 'probe', description: 'probe'),
+                (call) async => null,
+              );
+              registry.registerNode(
+                'probe',
+                (id) => throw UnimplementedError(),
+              );
+              registry.addMenuItem(
+                const MenuItem(
+                  id: 'menu',
+                  labelKey: 'a.menu',
+                  route: 'a/route',
+                ),
+              );
+              registry.registerScreen('a/route', (_) => const Object());
+              registry.registerTheme(
+                const ThemePreset(id: 'a-theme', labelKey: 'a.theme'),
+              );
+              registry.registerLocalization(
+                const ArbBundle(
+                  locale: 'en',
+                  namespace: 'a',
+                  entries: <String, String>{'menu': 'A'},
+                ),
+              );
+              registry.registerCodex(
+                const CodexSpec(id: 'a-codex', systemInstructions: 'a'),
+              );
+              registry.registerEventHandler('a', (event) async {});
+              registry.registerProvider('llm', () => Object());
+              registry.registerSettings(
+                const SettingsContribution(path: 'plugins.a.settings'),
+              );
+            },
+          ),
+        );
+        final host = AiuiPluginHost(registry);
+        host.registerAll();
+        registry.disablePlugin('a');
+        host.freeze();
+
+        expect(registry.isPluginRuntimeEnabled('a'), isFalse);
+        expect(registry.tool('probe'), isNull);
+        expect(registry.resolvedTools, isEmpty);
+        expect(registry.nodeFactory('probe'), isNull);
+        expect(registry.menuItems, isEmpty);
+        expect(registry.screens, isEmpty);
+        expect(registry.themePresets, isEmpty);
+        expect(registry.localizationBundles, isEmpty);
+        expect(registry.codices, isEmpty);
+        expect(registry.eventHandlers, isEmpty);
+        expect(registry.providers, isEmpty);
+        // The settings branch stays collected so the enable flag is editable.
+        expect(
+          registry.settingsBranches.map((branch) => branch.path),
+          contains('plugins.a.settings'),
+        );
+      },
+    );
+
+    test('startAll skips a disabled plugin', () async {
+      final events = <String>[];
+      final registry = AiuiRegistryImpl(logChains: false);
+      registry.addPlugin(_FakePlugin('a', events: events));
+      final host = AiuiPluginHost(registry);
+      host.registerAll();
+      registry.disablePlugin('a');
+      host.freeze();
+
+      await host.startAll(AiuiContextImpl(services: registry));
+      expect(events, isNot(contains('a:start')));
+      await host.disposePlugins();
+      expect(events, contains('a:dispose'));
+    });
+  });
 }

@@ -10,17 +10,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 const AppConfigPluginContribution _demoContribution =
     AppConfigPluginContribution(
-      pluginId: 'demo',
-      path: 'plugins.demo.settings',
+      pluginId: 'demo_test',
+      path: 'plugins.demo_test.settings',
       fragments: <AppConfigPluginFragment>[
         AppConfigPluginFragment(
           source: "{ root: { type: 'string', title: 'Greeting' } }",
-          mount: '/root/children/plugins/children/demo/children/settings/children/greeting',
+          mount: '/root/children/plugins/children/demo_test/children/settings/children/greeting',
         ),
       ],
       defaults: <String, Object?>{
         'plugins': <String, Object?>{
-          'demo': <String, Object?>{
+          'demo_test': <String, Object?>{
             'settings': <String, Object?>{'greeting': 'hello'},
           },
         },
@@ -30,22 +30,22 @@ const AppConfigPluginContribution _demoContribution =
 /// A build-time plugin that contributes settings and a real tool.
 final class _SettingsPlugin implements AiuiPlugin {
   @override
-  String get id => 'demo';
+  String get id => 'demo_test';
 
   @override
   void register(AiuiRegistry registry) {
     registry.registerSettings(
       const SettingsContribution(
-        path: 'plugins.demo.settings',
+        path: 'plugins.demo_test.settings',
         fragments: <SettingsFragment>[
           SettingsFragment(
             source: "{ root: { type: 'string', title: 'Greeting' } }",
-            mount: '/root/children/plugins/children/demo/children/settings/children/greeting',
+            mount: '/root/children/plugins/children/demo_test/children/settings/children/greeting',
           ),
         ],
         defaults: <String, Object?>{
           'plugins': <String, Object?>{
-            'demo': <String, Object?>{
+            'demo_test': <String, Object?>{
               'settings': <String, Object?>{'greeting': 'hello'},
             },
           },
@@ -76,8 +76,17 @@ void main() {
     );
 
     expect(runtime.appConfig.available, isTrue);
-    expect(runtime.registry.settingsBranches, hasLength(1));
-    expect(runtime.registry.settingsBranches.single.path, appConfigDocumentId);
+    // Exactly one branch is the main document; the generated build also
+    // contributes plugin branches (for example the demo plugin).
+    expect(
+      runtime.registry.settingsBranches
+          .where((branch) => branch.path == appConfigDocumentId),
+      hasLength(1),
+    );
+    expect(
+      runtime.registry.settingsBranches.map((branch) => branch.path),
+      contains(appConfigDocumentId),
+    );
     expect(
       runtime.registry.services.get<AppConfigRuntime>(),
       same(runtime.appConfig),
@@ -116,6 +125,55 @@ void main() {
   });
 
   test(
+    'AppConfig tool budgets are enforced by the bootstrapped runtime',
+    () async {
+      final runtime = await bootstrapAiui(
+        locale: 'en',
+        router: Router(
+          graph: Graph(
+            nodes: const <GraphNodeSpec>[],
+            connections: const <GraphConnection>[],
+            kinds: const <String, NodeKindDescriptor>{},
+            subscriptions: const <String, Map<String, List<GraphPortRef>>>{},
+          ),
+          nodeProvider: (id) => throw UnimplementedError(id),
+        ),
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        braveToolsEnabled: false,
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
+        plugins: <AiuiPlugin>[_SettingsPlugin()],
+      );
+      addTearDown(runtime.dispose);
+
+      final session = runtime.router!.openSession('budget');
+      await session.contextReady;
+      await runtime.toolRuntime.handleToolCall(
+        session,
+        EventPacket(
+          sid: 'budget',
+          ttl: 16,
+          epoch: 0,
+          seq: 1,
+          ts: 1,
+          src: 'model',
+          kind: EventKinds.toolCall,
+          payload: const <String, Object?>{
+            'name': 'echo',
+            'arguments': <String, Object?>{'value': 1},
+            'call_id': 'budget-1',
+          },
+        ),
+      );
+
+      final usage = runtime.toolRuntime.budgetUsageFor('echo', 'budget');
+      expect(usage.callsInSession, 1);
+      expect(usage.callsInWindow, 1);
+      expect(usage.activeCalls, 0);
+    },
+  );
+
+  test(
     'registered plugin settings are collected before AppConfig opens',
     () async {
       final runtime = await bootstrapAiui(
@@ -137,12 +195,12 @@ void main() {
         runtime.registry.settingsBranchRegistrations
             .where((entry) => entry.branch is SettingsContribution)
             .map((entry) => entry.pluginId),
-        contains('demo'),
+        contains('demo_test'),
       );
       final plugins =
           runtime.appConfig.values.root['plugins']! as Map<String, Object?>;
       final settings =
-          (plugins['demo']! as Map<String, Object?>)['settings']!
+          (plugins['demo_test']! as Map<String, Object?>)['settings']!
               as Map<String, Object?>;
       expect(settings['greeting'], 'hello');
     },

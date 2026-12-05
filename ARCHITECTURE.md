@@ -1,6 +1,6 @@
 # aiui Architecture
 
-Revision 31 — Stage 1 step 8b: settings UI + Save/Load + MCP approval UI (accepted 2026-12-04).
+Revision 34 — Stage 1 step 10: demo plugin + plugins.enabled enforcement + Brave seam (accepted 2026-12-05).
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
@@ -66,7 +66,10 @@ aiui/
 │   │                       #   ChatPresentationModel (sealed items), ChatPage (thin
 │   │                       #   Material), ChatPreparedDemoPage; aiui_shell.dart (menu:
 │   │                       #   Settings/Save/Load/MCP servers + plugin items), settings_page.dart
-│   │                       #   (aiset tree), mcp_servers_page.dart (approval); tokens/l10n step 9
+│   │                       #   (aiset tree), mcp_servers_page.dart (approval); theme/ (aiui_tokens,
+│   │                       #   aiui_theme_provider), aiui_layout.dart (adaptive), l10n/l10n.dart,
+│   │                       #   ui_content.dart (H3-03 adapter)
+│   ├── l10n/               # ARB bundles (en/ru/zh/zh_Hans/yue) + generated app_localizations*.dart
 │   ├── audio/              # converters (pcm_converter.dart: PcmFormat, AudioConverter/
 │   │                       #   AudioConverterFactory, windowed-sinc resampler, s16le/f32le,
 │   │                       #   mono); PlatformAudioBackend + Vad seams (EnergyVad); Web
@@ -75,7 +78,6 @@ aiui/
 │   │                       #   + conditional factory; web_audio_support.dart (pure logic)
 │   ├── providers/ protocols/
 │                           # planned per SPEC 17.3 (provider adapters; protocol adapters)
-├── l10n/                   # planned: ARB bundles en, ru, zh-Hans, yue (SPEC 16.5)
 ├── plugins/                # EXTERNAL plugin clones, git-ignored (SPEC 11.2)
 ├── tool/
 │   ├── aiui.py             # build-time assembly: sync | run | build
@@ -251,7 +253,18 @@ Implemented today:
   validation via a documented JSON Schema subset with a recursive fail-closed declaration
   pass; beforeCall hook → confirmation → execute → afterCall hook → tool.result; defaults:
   30 s call timeout, 60 s confirmation timeout, no task timeout, 1 MiB result cap,
-  8 concurrent calls/session). Safety contracts: confirmation responders authorized via
+  8 concurrent calls/session). **Tool budgets (implemented, SPEC §7.10, step9b):**
+  `ToolBudgetLimiter` (`packages/aiui_core/lib/src/tools/tool_budget.dart`) owns all budget
+  state (injectable clock, rolling 60 s rate window, per-(tool,session) totals, per-tool
+  in-flight slots). `ToolRuntime` checks/reserves per-tool concurrency at admission, charges
+  rate/session/argument-volume immediately before handler/task start, and charges duration +
+  result volume at completion (a result over `max_volume_bytes` is discarded with a correlated
+  error). Settings flow: `AppConfigToolBudgetResolver` overlays `tools.budgets.defaults` with
+  `tools.budgets.per_tool.<name>` at call time (field-by-field merge); bootstrap injects it.
+  New `ToolErrorCode`s: `rate_limited`/`session_budget_exceeded`/`concurrency_limit`/
+  `duration_budget_exceeded`/`volume_budget_exceeded`; never retried. Note: schema default
+  `max_concurrent_calls=1` now caps parallel calls to the SAME tool at 1 (global per-session
+  cap of 8 still applies). Safety contracts: confirmation responders authorized via
   injected `ToolConfirmationTrust` (trusted node ids/kinds; default kind `local_chat`;
   router attaches a kind resolver; real config step 8) — forged responses rejected
   (`tool_confirmation_forbidden`); beforeCall may modify arguments but retargeting to a
@@ -508,6 +521,36 @@ Implemented today:
   (AisetEditorController), `mcp_servers_page.dart` edits `enabled`/`approved`/`allowed_tools` (imported
   servers unapproved until approved; changes take effect at reload); Save/Load dialogs with
   diff(review)/confirm/advisory apply-policy wording.
+- **Theme/l10n (implemented, SPEC §16, `lib/presentation/theme/` + `lib/l10n/`):** semantic design
+  tokens defined once (`aiui_tokens.dart`: spacing/palette/typography/geometry/density, flat names
+  like `spacing.medium`) and projected into Material 3 `ColorScheme`/`TextTheme`/`ThemeData` and an
+  aiset `AisetTheme`. Resolution order: built-in defaults → selected `ThemePreset` → explicitly
+  stored user `ui` values (descriptor defaults must NOT defeat a preset) → `ThemeProvider`
+  (standard impl runs the `ui.theme` hook last; a plugin can wrap/replace it). Theme/locale changes
+  apply LIVE (no restart, no session loss) through the one AppConfig; invalid → last working config
+  kept. Adaptive layout (`aiui_layout.dart`) chooses `compact`/`medium`/`expanded` by available
+  space (`ui.layout.*`), not platform. Localization: all user-visible strings in ARB
+  (`lib/l10n/`: en/ru/zh/zh-Hans/yue) with intl date/number/plural formatting; UI/STT/LLM/TTS
+  languages are INDEPENDENT; plugin bundles namespaced via `registerLocalization`. ARB output is
+  generated: `flutter: generate: true` + `l10n.yaml`; regenerate with `flutter gen-l10n`
+  (committed under `lib/l10n/generated/`). H3-03: ONE
+  checked adapter `buildUiContent` (`ui_content.dart`) validates the SDK's opaque UI content and
+  contains builder failures (non-widget/throw → localized `UiContentError`), no scattered casts.
+- **Demo plugin (implemented, SPEC §12, `plugins/demo/` — separate git project, git-ignored):**
+  id `demo` (package `aiui_demo_plugin`), built through `tool/aiui.py`. Exercises every extension
+  point: `context.build` hook (copyWith codex then next), `SettingsContribution`
+  `plugins.demo.settings` (enabled/codices[]/selected), `addMenuItem` + `registerScreen`
+  codices editor, tool `get_current_time` (mode request, own enabled flag, injectable clock),
+  `registerTheme` preset `demo` + `ui.theme` hook, namespaced `registerLocalization`
+  (en/ru/zh-Hans/yue). DEMO-01…08 covered by `test/demo_plugin_test.dart`. New SDK seam
+  `PluginSettingsAccess` (`readBranch`/`writeBranch`, atomic via AppConfig pipeline) lets a plugin
+  package read/write its branch without importing aiui app code. F-2: `AiuiRegistryImpl.disablePlugin(id)`
+  filters all runtime registrations (hooks/services/slots/nodes/tools/screens/menu/themes/l10n/
+  events/providers/codices) and `startAll` skips disabled plugins; settings contributions stay
+  collected so `plugins.<id>.enabled` stays editable; startup-time enforcement (restart to apply).
+  F-9: one Brave policy at bootstrap (runtime `braveToolsEnabled` ??
+  `options.includeBraveTools` ?? compile-time) forces the descriptor's `includeBraveTools` to it, so
+  "settings present" and "tools registered" never diverge.
 - **App shell (`lib/main.dart` + `lib/app/bootstrap.dart`)** — Flutter entry
   (`hk.emertech.aiui`, display name "aiui"), placeholder page. Bootstrap builds
   `AiuiRuntime`: registry → `registerGeneratedPlugins` → freeze → start plugins; the shell

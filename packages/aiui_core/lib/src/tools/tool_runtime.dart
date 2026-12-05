@@ -13,6 +13,13 @@
 /// 6. run the `tool.afterCall` hook, validate the result and deliver it;
 /// 7. append the result or task notification to the session context log.
 ///
+/// **Budgets.** When a [ToolBudgetResolver] is supplied, the effective
+/// per-tool budget is enforced around the same pipeline: rate and
+/// session/duration/volume caps at execution start, per-tool concurrency for
+/// the call's lifetime, and the configured per-call timeout and result-size
+/// cap. A violation becomes a secret-free correlated `tool.result` error plus
+/// a diagnostic; the runtime never retries. See [ToolBudgetLimiter].
+///
 /// **Cancellation.** The runtime passes a [ToolCall] with [ToolCall.epoch] and,
 /// for `request` calls only, a [ToolCall.cancellation] future. Barge-in and
 /// session close complete that future; cancellation is cooperative. The
@@ -55,6 +62,7 @@ import '../router/session.dart';
 import 'json_schema_validator.dart';
 import 'json_value.dart';
 import 'task_store.dart';
+import 'tool_budget.dart';
 import 'tool_registry.dart';
 
 /// Receives router-produced tool events for delivery by the router.
@@ -156,6 +164,22 @@ abstract final class ToolErrorCodes {
 
   /// The per-session concurrent call limit was exceeded (SPEC 7.10).
   static const String callLimit = 'call_limit';
+
+  /// A per-tool `max_calls_per_minute` budget refused the call (SPEC 7.10).
+  static const String rateLimited = 'rate_limited';
+
+  /// A per-tool `max_calls_per_session` budget refused the call (SPEC 7.10).
+  static const String sessionBudgetExceeded = 'session_budget_exceeded';
+
+  /// A per-tool `max_concurrent_calls` budget refused the call (SPEC 7.10).
+  static const String concurrencyLimit = 'concurrency_limit';
+
+  /// A per-tool `max_duration_ms` budget refused the call (SPEC 7.10).
+  static const String durationBudgetExceeded = 'duration_budget_exceeded';
+
+  /// A per-tool `max_volume_bytes` budget refused or discarded the result
+  /// (SPEC 7.10).
+  static const String volumeBudgetExceeded = 'volume_budget_exceeded';
 
   /// Another active call in the same session already uses this call id.
   ///
@@ -379,6 +403,18 @@ final class _ActiveCall {
   String? taskId;
   bool background = false;
 
+  /// Effective budget of [tool], or `null` when budgeting is disabled.
+  ToolBudget? budget;
+
+  /// Whether [budget] holds one per-tool concurrency slot.
+  bool budgetConcurrencyReserved = false;
+
+  /// Whether [ToolBudgetLimiter.beginExecution] charged this call.
+  bool budgetExecutionStarted = false;
+
+  /// Runtime clock value taken when the execution charge started.
+  int? budgetStartedAt;
+
   final Completer<void> _cancelled = Completer<void>();
 
   bool get isRequest => mode == ToolMode.request;
@@ -439,12 +475,15 @@ final class ToolRuntime implements AiuiDisposable {
     ToolConfirmationTrust? confirmationTrust,
     ToolNodeKindResolver? kindResolver,
     TaskIdGenerator? taskIdGenerator,
+    ToolBudgetResolver? budgetResolver,
   }) : _clock = clock ?? _systemClock,
        _config = config ?? ToolRuntimeConfig(),
        _validator = validator ?? const ToolArgumentValidator(),
        _confirmationTrust = confirmationTrust ?? const ToolConfirmationTrust(),
        _nodeKindResolver = kindResolver,
-       _taskIdGenerator = taskIdGenerator ?? newTaskId;
+       _taskIdGenerator = taskIdGenerator ?? newTaskId,
+       // ignore: prefer_initializing_formals
+       _budgetResolver = budgetResolver;
 
   final ToolRegistry _registry;
   final TaskStore _taskStore;
@@ -454,7 +493,9 @@ final class ToolRuntime implements AiuiDisposable {
   final ToolRuntimeConfig _config;
   final ToolConfirmationTrust _confirmationTrust;
   final TaskIdGenerator _taskIdGenerator;
+  final ToolBudgetResolver? _budgetResolver;
   ToolNodeKindResolver? _nodeKindResolver;
+  ToolBudgetLimiter? _budgetLimiter;
 
   ToolEventSink? _eventSink;
   ToolClock _clock;
@@ -505,6 +546,15 @@ final class ToolRuntime implements AiuiDisposable {
   /// Exposed so shutdown tests can prove that no framework timer outlives the
   /// runtime (R5-05).
   int get activeTimers => _timers.length;
+
+  /// Current call/time/volume usage of [tool] in [sessionId] (SPEC 7.10).
+  ///
+  /// Returns [ToolBudgetUsage.empty] when no budget resolver is configured.
+  ToolBudgetUsage budgetUsageFor(String tool, String sessionId) =>
+      _budgetLimiter?.usageFor(tool, sessionId) ?? ToolBudgetUsage.empty;
+
+  ToolBudgetLimiter get _limiter =>
+      _budgetLimiter ??= ToolBudgetLimiter(clock: () => _clock());
 
   /// Attaches the router dispatch callback.
   void attachEventSink(ToolEventSink sink) {
@@ -635,6 +685,7 @@ final class ToolRuntime implements AiuiDisposable {
         _ConfirmationOutcome.reject,
       );
     }
+    _maybeReleaseSessionBudget(session);
   }
 
   /// Waits until every background `task` handler finished.
@@ -931,6 +982,15 @@ final class ToolRuntime implements AiuiDisposable {
     }
 
     try {
+      final admission = _acquireBudget(
+        active,
+        active.tool,
+        _jsonByteLength(arguments) ?? 0,
+      );
+      if (admission != null) {
+        _emitBudgetViolation(active, admission);
+        return;
+      }
       if (active.mode == ToolMode.task &&
           active.parent != null &&
           !await _validateParent(active)) {
@@ -1073,6 +1133,19 @@ final class ToolRuntime implements AiuiDisposable {
         );
         return;
       }
+      if (effectiveCall.name != active.tool) {
+        final retarget = _retargetBudget(
+          active,
+          active.tool,
+          effectiveCall.name,
+          _jsonByteLength(effectiveCall.arguments) ?? 0,
+        );
+        if (retarget != null) {
+          active.tool = effectiveCall.name;
+          _emitBudgetViolation(active, retarget);
+          return;
+        }
+      }
       active.tool = effectiveCall.name;
       active.description = effectiveRegistration.spec.description;
       if (!_validateArguments(
@@ -1184,6 +1257,17 @@ final class ToolRuntime implements AiuiDisposable {
         return;
       }
 
+      // Authoritative rate/session/duration/argument-volume check. It charges
+      // the call only when it may execute (SPEC 7.10).
+      final budgetViolation = _beginBudgetExecution(
+        active,
+        effectiveCall.arguments,
+      );
+      if (budgetViolation != null) {
+        _emitBudgetViolation(active, budgetViolation);
+        return;
+      }
+
       if (active.mode == ToolMode.task) {
         await _startTask(active, effectiveCall, effectiveRegistration);
         return;
@@ -1191,12 +1275,14 @@ final class ToolRuntime implements AiuiDisposable {
 
       if (_fenced) return;
       _emitStatus(active, ToolStatusStates.running);
-      final Object? raw;
+      // ignore: avoid_init_to_null
+      Object? raw = null;
+      ToolBudgetViolation? afterExecution;
       try {
         raw = await _invoke(
           effectiveRegistration.handler,
           effectiveCall,
-          _config.callTimeout,
+          _effectiveCallTimeout(active),
           cancel: active.isRequest ? active.cancellationFuture : null,
         );
       } on _ToolFenced {
@@ -1236,8 +1322,14 @@ final class ToolRuntime implements AiuiDisposable {
           diagnosticCode: RouterDiagnosticCodes.toolExecutionError,
         );
         return;
+      } finally {
+        afterExecution = _endBudgetExecution(active, raw);
       }
 
+      if (afterExecution != null) {
+        _emitBudgetViolation(active, afterExecution);
+        return;
+      }
       if (active.cancelled) {
         _emitCancelled(active);
         return;
@@ -1262,7 +1354,10 @@ final class ToolRuntime implements AiuiDisposable {
       _emitCancelled(active);
       return;
     }
-    final resultProblem = _resultProblem(raw);
+    final resultProblem = _resultProblem(
+      raw,
+      maxBytes: _effectiveMaxResultBytes(active),
+    );
     if (resultProblem != null) {
       _emitTerminalError(
         session: active.session,
@@ -1317,7 +1412,10 @@ final class ToolRuntime implements AiuiDisposable {
       );
       return;
     }
-    final afterProblem = _resultProblem(frozenResult);
+    final afterProblem = _resultProblem(
+      frozenResult,
+      maxBytes: _effectiveMaxResultBytes(active),
+    );
     if (afterProblem != null) {
       _emitTerminalError(
         session: active.session,
@@ -1550,6 +1648,8 @@ final class ToolRuntime implements AiuiDisposable {
     ToolCall call,
     ToolRegistration registration,
   ) async {
+    var budgetSettled = false;
+    Object? rawForBudget;
     try {
       if (_fenced) return;
       if (!_registry.isEnabled(active.tool)) {
@@ -1560,14 +1660,19 @@ final class ToolRuntime implements AiuiDisposable {
         );
         return;
       }
+      final taskTimeout = _effectiveTaskTimeout(active);
       final raw = await _invoke(
         registration.handler,
         call,
-        _config.taskTimeout,
-        timeoutEnabled: _config.taskTimeout != null,
+        taskTimeout,
+        timeoutEnabled: taskTimeout != null,
       );
+      rawForBudget = raw;
       if (_fenced) return;
-      final problem = _resultProblem(raw);
+      final problem = _resultProblem(
+        raw,
+        maxBytes: _effectiveMaxResultBytes(active),
+      );
       if (problem != null) {
         await _failTask(active, ToolErrorCodes.invalidResult, problem);
         return;
@@ -1595,9 +1700,22 @@ final class ToolRuntime implements AiuiDisposable {
         );
         return;
       }
-      final afterProblem = _resultProblem(frozenResult);
+      final afterProblem = _resultProblem(
+        frozenResult,
+        maxBytes: _effectiveMaxResultBytes(active),
+      );
       if (afterProblem != null) {
         await _failTask(active, ToolErrorCodes.invalidResult, afterProblem);
+        return;
+      }
+      final volumeViolation = _endBudgetExecution(active, frozenResult);
+      budgetSettled = true;
+      if (volumeViolation != null) {
+        await _failTask(
+          active,
+          ToolErrorCodes.volumeBudgetExceeded,
+          volumeViolation.message,
+        );
         return;
       }
       try {
@@ -1624,6 +1742,8 @@ final class ToolRuntime implements AiuiDisposable {
         _errorCode(error),
         _executionErrorText(error, task: true),
       );
+    } finally {
+      if (!budgetSettled) _endBudgetExecution(active, rawForBudget);
     }
   }
 
@@ -2265,6 +2385,10 @@ final class ToolRuntime implements AiuiDisposable {
   }
 
   void _endActive(_ActiveCall active) {
+    // A call that never reached its normal completion still consumed the
+    // execution charge (for example a task whose record could not be saved).
+    _endBudgetExecution(active, null);
+    _releaseBudgetConcurrency(active, active.tool);
     _activeCalls.remove(active);
     _activeCorrelationIds.remove(
       _confirmationKey(active.session, active.correlationId),
@@ -2281,7 +2405,17 @@ final class ToolRuntime implements AiuiDisposable {
     } else {
       _activeCounts[active.session] = count;
     }
+    _maybeReleaseSessionBudget(active.session);
     if (_isQuiescent) _completeQuiescenceWaiters();
+  }
+
+  /// Drops closed-session budget counters once no call of that session runs.
+  void _maybeReleaseSessionBudget(RouterSession session) {
+    if (session.isOpen) return;
+    if (_activeCalls.any((active) => identical(active.session, session))) {
+      return;
+    }
+    _budgetLimiter?.releaseSession(session.sid);
   }
 
   void _beginBackground() {
@@ -2446,14 +2580,194 @@ final class ToolRuntime implements AiuiDisposable {
     return null;
   }
 
-  String? _resultProblem(Object? value) {
+  /// Resolves the effective budget of [tool]; `null` disables budgeting.
+  ToolBudget? _budgetFor(String tool) => _budgetResolver?.budgetFor(tool);
+
+  /// Checks the budget and reserves one per-tool concurrency slot.
+  ///
+  /// Only the concurrency counter is charged here; rate/session/volume are
+  /// charged by [_beginBudgetExecution] immediately before execution, so a
+  /// confirmation refusal does not consume the call budget.
+  ToolBudgetViolation? _acquireBudget(
+    _ActiveCall active,
+    String tool,
+    int argumentBytes,
+  ) {
+    final budget = _budgetFor(tool);
+    if (budget == null) {
+      active.budget = null;
+      return null;
+    }
+    final violation = _limiter.tryAcquire(
+      budget: budget,
+      tool: tool,
+      sessionId: active.session.sid,
+      argumentBytes: argumentBytes,
+    );
+    if (violation != null) return violation;
+    active.budget = budget;
+    active.budgetConcurrencyReserved = true;
+    return null;
+  }
+
+  /// Moves the concurrency reservation to a hook-retargeted tool.
+  ToolBudgetViolation? _retargetBudget(
+    _ActiveCall active,
+    String oldTool,
+    String newTool,
+    int argumentBytes,
+  ) {
+    if (newTool == oldTool) return null;
+    _releaseBudgetConcurrency(active, oldTool);
+    active.budget = null;
+    return _acquireBudget(active, newTool, argumentBytes);
+  }
+
+  /// Releases the per-tool concurrency slot of [tool], when held.
+  void _releaseBudgetConcurrency(_ActiveCall active, String tool) {
+    if (!active.budgetConcurrencyReserved) return;
+    _limiter.releaseConcurrency(tool);
+    active.budgetConcurrencyReserved = false;
+  }
+
+  /// Charges one execution start and records the start time.
+  ToolBudgetViolation? _beginBudgetExecution(
+    _ActiveCall active,
+    Map<String, Object?> arguments,
+  ) {
+    final budget = active.budget;
+    if (budget == null) return null;
+    final violation = _limiter.beginExecution(
+      budget: budget,
+      tool: active.tool,
+      sessionId: active.session.sid,
+      argumentBytes: _jsonByteLength(arguments) ?? 0,
+    );
+    if (violation != null) return violation;
+    active.budgetExecutionStarted = true;
+    active.budgetStartedAt = _clock();
+    return null;
+  }
+
+  /// Records execution duration and result volume once.
+  ///
+  /// Returns a volume violation when the result itself pushed the session over
+  /// its volume budget; the caller must then discard the result.
+  ToolBudgetViolation? _endBudgetExecution(
+    _ActiveCall active,
+    Object? rawResult,
+  ) {
+    if (!active.budgetExecutionStarted) return null;
+    final budget = active.budget;
+    active.budgetExecutionStarted = false;
+    final started = active.budgetStartedAt ?? _clock();
+    active.budgetStartedAt = null;
+    if (budget == null) return null;
+    final elapsed = _clock() - started;
+    final resultBytes = rawResult == null
+        ? 0
+        : (_jsonByteLength(rawResult) ?? 0);
+    return _limiter.endExecution(
+      budget: budget,
+      tool: active.tool,
+      sessionId: active.session.sid,
+      durationMs: elapsed < 0 ? 0 : elapsed,
+      resultBytes: resultBytes,
+    );
+  }
+
+  int _effectiveMaxResultBytes(_ActiveCall active) =>
+      active.budget?.maxResultBytes ?? _config.maxResultBytes;
+
+  /// Per-call timeout, capped by the remaining session duration budget.
+  ///
+  /// The cap stops one call from overshooting `max_duration_ms`; a call that
+  /// hits it fails as a normal `timeout` and is not retried.
+  Duration _effectiveCallTimeout(_ActiveCall active) {
+    final budget = active.budget;
+    final base = budget?.callTimeout ?? _config.callTimeout;
+    final cap = _remainingDurationCap(active);
+    if (cap == null) return base;
+    return base <= cap ? base : cap;
+  }
+
+  /// Task timeout: the configured task timeout, capped by the remaining
+  /// session duration budget when that budget is configured.
+  Duration? _effectiveTaskTimeout(_ActiveCall active) {
+    final configured = _config.taskTimeout;
+    final cap = _remainingDurationCap(active);
+    if (cap == null) return configured;
+    if (configured == null) return cap;
+    return configured <= cap ? configured : cap;
+  }
+
+  /// Remaining duration of the tool's session budget, or `null` when the
+  /// budget is unlimited.
+  Duration? _remainingDurationCap(_ActiveCall active) {
+    final budget = active.budget;
+    if (budget == null || budget.maxDurationMs <= 0) return null;
+    final used = _limiter.usageFor(active.tool, active.session.sid).durationMs;
+    final remaining = budget.maxDurationMs - used;
+    if (remaining <= 0) return const Duration(milliseconds: 1);
+    return Duration(milliseconds: remaining);
+  }
+
+  /// Emits a correlated budget error and the matching diagnostic.
+  void _emitBudgetViolation(_ActiveCall active, ToolBudgetViolation violation) {
+    final (code, diagnosticCode) = switch (violation.limit) {
+      ToolBudgetLimit.callsPerMinute => (
+        ToolErrorCodes.rateLimited,
+        RouterDiagnosticCodes.toolLimitExceeded,
+      ),
+      ToolBudgetLimit.callsPerSession => (
+        ToolErrorCodes.sessionBudgetExceeded,
+        RouterDiagnosticCodes.toolLimitExceeded,
+      ),
+      ToolBudgetLimit.duration => (
+        ToolErrorCodes.durationBudgetExceeded,
+        RouterDiagnosticCodes.toolLimitExceeded,
+      ),
+      ToolBudgetLimit.volume => (
+        ToolErrorCodes.volumeBudgetExceeded,
+        RouterDiagnosticCodes.toolLimitExceeded,
+      ),
+      ToolBudgetLimit.concurrency => (
+        ToolErrorCodes.concurrencyLimit,
+        RouterDiagnosticCodes.toolLimitExceeded,
+      ),
+    };
+    _emitTerminalError(
+      session: active.session,
+      event: null,
+      active: active,
+      tool: active.tool,
+      mode: active.mode,
+      correlationId: active.correlationId,
+      code: code,
+      message: violation.message,
+      diagnosticCode: diagnosticCode,
+    );
+  }
+
+  /// Serialized JSON byte size, or `null` when [value] is not JSON-compatible.
+  int? _jsonByteLength(Object? value) {
+    if (!_isJsonCompatible(value)) return null;
+    try {
+      return utf8.encode(jsonEncode(value)).length;
+    } on Object {
+      return null;
+    }
+  }
+
+  String? _resultProblem(Object? value, {int? maxBytes}) {
     if (!_isJsonCompatible(value)) {
       return 'the tool result is not JSON-compatible';
     }
+    final limit = maxBytes ?? _config.maxResultBytes;
     try {
       final size = utf8.encode(jsonEncode(value)).length;
-      if (size > _config.maxResultBytes) {
-        return 'the tool result exceeds the ${_config.maxResultBytes} byte limit';
+      if (size > limit) {
+        return 'the tool result exceeds the $limit byte limit';
       }
     } on Object {
       return 'the tool result cannot be serialized';

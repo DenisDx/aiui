@@ -1,0 +1,1080 @@
+// ignore_for_file: deprecated_member_use, depend_on_referenced_packages
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+import 'app_localizations_ru.dart';
+import 'app_localizations_yue.dart';
+import 'app_localizations_zh.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'generated/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations? of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations);
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('ru'),
+    Locale('yue'),
+    Locale('zh'),
+    Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+  ];
+
+  /// No description provided for @appTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'aiui'**
+  String get appTitle;
+
+  /// No description provided for @actionOk.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get actionOk;
+
+  /// No description provided for @actionClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get actionClose;
+
+  /// No description provided for @actionCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get actionCancel;
+
+  /// No description provided for @actionSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get actionSave;
+
+  /// No description provided for @actionAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get actionAllow;
+
+  /// No description provided for @actionReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get actionReject;
+
+  /// No description provided for @actionSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get actionSend;
+
+  /// No description provided for @menuSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings…'**
+  String get menuSettings;
+
+  /// No description provided for @menuSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save configuration…'**
+  String get menuSave;
+
+  /// No description provided for @menuLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Load configuration…'**
+  String get menuLoad;
+
+  /// No description provided for @menuMcp.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP servers…'**
+  String get menuMcp;
+
+  /// No description provided for @dialogConfigUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration unavailable'**
+  String get dialogConfigUnavailableTitle;
+
+  /// No description provided for @dialogConfigUnavailableSaveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The stored configuration is not usable; save is disabled.'**
+  String get dialogConfigUnavailableSaveMessage;
+
+  /// No description provided for @dialogConfigUnavailableRepairMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The stored configuration is not usable; repair it from Settings.'**
+  String get dialogConfigUnavailableRepairMessage;
+
+  /// No description provided for @dialogConfigNotExportedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration not exported'**
+  String get dialogConfigNotExportedTitle;
+
+  /// No description provided for @dialogConfigExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The configuration could not be exported.'**
+  String get dialogConfigExportFailed;
+
+  /// No description provided for @saveOutcomeSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved through the platform dialog.'**
+  String get saveOutcomeSaved;
+
+  /// No description provided for @saveOutcomeCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'The save dialog was cancelled; nothing changed.'**
+  String get saveOutcomeCancelled;
+
+  /// No description provided for @saveOutcomeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The platform save dialog failed.'**
+  String get saveOutcomeFailed;
+
+  /// No description provided for @saveOutcomeNotRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'No save dialog was requested.'**
+  String get saveOutcomeNotRequested;
+
+  /// No description provided for @storedOnlySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'saved file only; the document was not changed'**
+  String get storedOnlySaved;
+
+  /// No description provided for @storedUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'unchanged'**
+  String get storedUnchanged;
+
+  /// No description provided for @appliedUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied settings: unchanged. Saving does not apply or activate settings.'**
+  String get appliedUnchanged;
+
+  /// No description provided for @documentRevision.
+  ///
+  /// In en, this message translates to:
+  /// **'Document revision: {revision}'**
+  String documentRevision(String revision);
+
+  /// No description provided for @dialogConfigSavedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration saved'**
+  String get dialogConfigSavedTitle;
+
+  /// No description provided for @dialogConfigExportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration export'**
+  String get dialogConfigExportTitle;
+
+  /// No description provided for @dialogImportRefusedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import refused'**
+  String get dialogImportRefusedTitle;
+
+  /// No description provided for @importTooLargeMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected file exceeds the configured import size limit. Nothing changed.'**
+  String get importTooLargeMessage;
+
+  /// No description provided for @candidateRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'The candidate was refused.'**
+  String get candidateRefused;
+
+  /// No description provided for @nothingChangedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing changed: the stored document and the active settings were not modified.'**
+  String get nothingChangedMessage;
+
+  /// No description provided for @importReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Review configuration import'**
+  String get importReviewTitle;
+
+  /// No description provided for @importFileLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'File: {fileName}'**
+  String importFileLabel(String fileName);
+
+  /// No description provided for @importWholeDocument.
+  ///
+  /// In en, this message translates to:
+  /// **'Whole-document import: this replaces the entire configuration.'**
+  String get importWholeDocument;
+
+  /// No description provided for @importMigrated.
+  ///
+  /// In en, this message translates to:
+  /// **'The source was migrated to the current version.'**
+  String get importMigrated;
+
+  /// No description provided for @importChangesHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes (paths only; values are never shown):'**
+  String get importChangesHeader;
+
+  /// No description provided for @importAddedPaths.
+  ///
+  /// In en, this message translates to:
+  /// **'Added: {paths}'**
+  String importAddedPaths(String paths);
+
+  /// No description provided for @importChangedPaths.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed: {paths}'**
+  String importChangedPaths(String paths);
+
+  /// No description provided for @importRemovedPaths.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed: {paths}'**
+  String importRemovedPaths(String paths);
+
+  /// No description provided for @importNoChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'No effective value changes.'**
+  String get importNoChanges;
+
+  /// No description provided for @importPreservedInert.
+  ///
+  /// In en, this message translates to:
+  /// **'Preserved inert extensions (kept, never executed): {paths}'**
+  String importPreservedInert(String paths);
+
+  /// No description provided for @importMcpUnapproved.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP servers introduced by this import stay unapproved and are not connected until you approve them.'**
+  String get importMcpUnapproved;
+
+  /// No description provided for @importApplyAdvisory.
+  ///
+  /// In en, this message translates to:
+  /// **'The apply policy reported by the library is advisory for a whole-document import: a reload or restart may be required even when the library reports that the configuration was applied.'**
+  String get importApplyAdvisory;
+
+  /// No description provided for @importReplaceConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace configuration'**
+  String get importReplaceConfiguration;
+
+  /// No description provided for @importStoredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration import stored'**
+  String get importStoredTitle;
+
+  /// No description provided for @configNotStored.
+  ///
+  /// In en, this message translates to:
+  /// **'The configuration was not stored.'**
+  String get configNotStored;
+
+  /// No description provided for @storedYes.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored: yes.'**
+  String get storedYes;
+
+  /// No description provided for @applyHostFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied: the host application handler failed after the write.'**
+  String get applyHostFailed;
+
+  /// No description provided for @applyLibraryReports.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied: the library reports {state}; for a whole-document import this report is advisory and a reload or restart may still be required.'**
+  String applyLibraryReports(String state);
+
+  /// No description provided for @applyUnknownState.
+  ///
+  /// In en, this message translates to:
+  /// **'an unknown state'**
+  String get applyUnknownState;
+
+  /// No description provided for @storedEditorRereadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored, but the editor could not re-read the document.'**
+  String get storedEditorRereadFailed;
+
+  /// No description provided for @preservedInertShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Preserved inert extensions: {paths}'**
+  String preservedInertShort(String paths);
+
+  /// No description provided for @screenUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen unavailable'**
+  String get screenUnavailableTitle;
+
+  /// No description provided for @screenNotRegistered.
+  ///
+  /// In en, this message translates to:
+  /// **'No screen is registered for route \"{route}\".'**
+  String screenNotRegistered(String route);
+
+  /// No description provided for @screenBuilderNotWidget.
+  ///
+  /// In en, this message translates to:
+  /// **'The screen builder for \"{route}\" did not return a Flutter widget.'**
+  String screenBuilderNotWidget(String route);
+
+  /// No description provided for @settingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsTitle;
+
+  /// No description provided for @settingsRepairApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'The configuration was repaired and reopened. Restart the application to apply it to running services.'**
+  String get settingsRepairApplied;
+
+  /// No description provided for @settingsStillInvalidTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration still invalid'**
+  String get settingsStillInvalidTitle;
+
+  /// No description provided for @settingsValidityViolated.
+  ///
+  /// In en, this message translates to:
+  /// **'Validity rules violated:'**
+  String get settingsValidityViolated;
+
+  /// No description provided for @settingsUnknownError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown error'**
+  String get settingsUnknownError;
+
+  /// No description provided for @settingsRepairFromFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Repair from file…'**
+  String get settingsRepairFromFile;
+
+  /// No description provided for @settingsStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage: {label}'**
+  String settingsStorage(String label);
+
+  /// No description provided for @settingsRevision.
+  ///
+  /// In en, this message translates to:
+  /// **'Revision {revision}'**
+  String settingsRevision(String revision);
+
+  /// No description provided for @settingsStoredUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The stored configuration is unavailable'**
+  String get settingsStoredUnavailable;
+
+  /// No description provided for @settingsAppearanceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance and language'**
+  String get settingsAppearanceTitle;
+
+  /// No description provided for @settingsThemeMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme mode'**
+  String get settingsThemeMode;
+
+  /// No description provided for @themeModeSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'As in system'**
+  String get themeModeSystem;
+
+  /// No description provided for @themeModeLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get themeModeLight;
+
+  /// No description provided for @themeModeDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeModeDark;
+
+  /// No description provided for @settingsThemePreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme preset'**
+  String get settingsThemePreset;
+
+  /// No description provided for @settingsPresetDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get settingsPresetDefault;
+
+  /// No description provided for @settingsDensity.
+  ///
+  /// In en, this message translates to:
+  /// **'Density'**
+  String get settingsDensity;
+
+  /// No description provided for @densityComfortable.
+  ///
+  /// In en, this message translates to:
+  /// **'Comfortable'**
+  String get densityComfortable;
+
+  /// No description provided for @densityStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get densityStandard;
+
+  /// No description provided for @densityCompact.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get densityCompact;
+
+  /// No description provided for @settingsLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get settingsLanguage;
+
+  /// No description provided for @settingsLanguageSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'As in system'**
+  String get settingsLanguageSystem;
+
+  /// No description provided for @settingsResetAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset all appearance'**
+  String get settingsResetAppearance;
+
+  /// No description provided for @settingsResetThemeGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset theme'**
+  String get settingsResetThemeGroup;
+
+  /// No description provided for @settingsResetLayoutGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset layout'**
+  String get settingsResetLayoutGroup;
+
+  /// No description provided for @settingsResetLocalizationGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset language'**
+  String get settingsResetLocalizationGroup;
+
+  /// No description provided for @settingsResetConversationGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset conversation'**
+  String get settingsResetConversationGroup;
+
+  /// No description provided for @settingsCancelChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel unsaved appearance changes'**
+  String get settingsCancelChanges;
+
+  /// No description provided for @settingsChangesApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance changes were applied.'**
+  String get settingsChangesApplied;
+
+  /// No description provided for @settingsChangeNotStored.
+  ///
+  /// In en, this message translates to:
+  /// **'The change was not stored: {message}'**
+  String settingsChangeNotStored(String message);
+
+  /// No description provided for @settingsUnsupportedLocale.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected language \"{locale}\" is not available; the fallback language is shown.'**
+  String settingsUnsupportedLocale(String locale);
+
+  /// No description provided for @settingsInvalidAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'The appearance draft is invalid; the last working appearance stays active.'**
+  String get settingsInvalidAppearance;
+
+  /// No description provided for @mcpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP servers'**
+  String get mcpTitle;
+
+  /// No description provided for @mcpConfigUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The configuration is unavailable, so MCP servers cannot be edited.'**
+  String get mcpConfigUnavailable;
+
+  /// No description provided for @mcpNoServers.
+  ///
+  /// In en, this message translates to:
+  /// **'No MCP servers are configured. Add one under tools.mcp.servers in the settings tree, then approve it here.'**
+  String get mcpNoServers;
+
+  /// No description provided for @mcpAllTools.
+  ///
+  /// In en, this message translates to:
+  /// **'All tools'**
+  String get mcpAllTools;
+
+  /// No description provided for @mcpAllowedList.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed: {list}'**
+  String mcpAllowedList(String list);
+
+  /// No description provided for @mcpUseServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this server'**
+  String get mcpUseServer;
+
+  /// No description provided for @mcpUseServerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled servers are not connected and their tools are not offered to the model.'**
+  String get mcpUseServerHint;
+
+  /// No description provided for @mcpApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get mcpApproved;
+
+  /// No description provided for @mcpApprovedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The user approved this server.'**
+  String get mcpApprovedHint;
+
+  /// No description provided for @mcpNotApprovedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Not approved. A new or imported server stays inactive until you approve it.'**
+  String get mcpNotApprovedHint;
+
+  /// No description provided for @mcpEditAllowedTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit allowed tools…'**
+  String get mcpEditAllowedTools;
+
+  /// No description provided for @mcpAllowedToolsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed tools — {serverId}'**
+  String mcpAllowedToolsTitle(String serverId);
+
+  /// No description provided for @mcpAllowedToolsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Comma- or newline-separated remote tool names. An empty list loads every tool the server exposes.'**
+  String get mcpAllowedToolsHint;
+
+  /// No description provided for @mcpChangeNotStored.
+  ///
+  /// In en, this message translates to:
+  /// **'The change was not stored: {message}'**
+  String mcpChangeNotStored(String message);
+
+  /// No description provided for @chatDemoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'aiui chat demo'**
+  String get chatDemoTitle;
+
+  /// No description provided for @chatNoMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet'**
+  String get chatNoMessages;
+
+  /// No description provided for @chatAttach.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach a file'**
+  String get chatAttach;
+
+  /// No description provided for @chatTypeMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Type a message'**
+  String get chatTypeMessage;
+
+  /// No description provided for @chatStopAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the current answer'**
+  String get chatStopAnswer;
+
+  /// No description provided for @chatSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get chatSend;
+
+  /// No description provided for @chatConfirmationRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmation required'**
+  String get chatConfirmationRequired;
+
+  /// No description provided for @chatAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment: {name}'**
+  String chatAttachment(String name);
+
+  /// No description provided for @chatStagedAttachments.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No attachments staged} =1{1 attachment staged} other{{count} attachments staged}}'**
+  String chatStagedAttachments(int count);
+
+  /// No description provided for @chatStreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'streaming…'**
+  String get chatStreaming;
+
+  /// No description provided for @chatCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'cancelled'**
+  String get chatCancelled;
+
+  /// No description provided for @chatTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcript: {text}'**
+  String chatTranscript(String text);
+
+  /// No description provided for @chatTranscriptPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcript (partial): {text}'**
+  String chatTranscriptPartial(String text);
+
+  /// No description provided for @chatToolStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'{tool}: {state}'**
+  String chatToolStatus(String tool, String state);
+
+  /// No description provided for @chatTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Task {tool}: {state}'**
+  String chatTask(String tool, String state);
+
+  /// No description provided for @chatTaskNoTool.
+  ///
+  /// In en, this message translates to:
+  /// **'Task: {state}'**
+  String chatTaskNoTool(String state);
+
+  /// No description provided for @chatConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirmation: {tool}'**
+  String chatConfirmation(String tool);
+
+  /// No description provided for @chatAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'answered'**
+  String get chatAnswered;
+
+  /// No description provided for @chatSessionError.
+  ///
+  /// In en, this message translates to:
+  /// **'Session error'**
+  String get chatSessionError;
+
+  /// No description provided for @chatErrorCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Error code: {code}'**
+  String chatErrorCode(String code);
+
+  /// No description provided for @stateRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'running'**
+  String get stateRunning;
+
+  /// No description provided for @stateComplete.
+  ///
+  /// In en, this message translates to:
+  /// **'complete'**
+  String get stateComplete;
+
+  /// No description provided for @stateError.
+  ///
+  /// In en, this message translates to:
+  /// **'error'**
+  String get stateError;
+
+  /// No description provided for @statePending.
+  ///
+  /// In en, this message translates to:
+  /// **'pending'**
+  String get statePending;
+
+  /// No description provided for @stateStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'started'**
+  String get stateStarted;
+
+  /// No description provided for @stateProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'in progress'**
+  String get stateProgress;
+
+  /// No description provided for @stateCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'completed'**
+  String get stateCompleted;
+
+  /// No description provided for @stateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'failed'**
+  String get stateFailed;
+
+  /// No description provided for @stateCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'cancelled'**
+  String get stateCancelled;
+
+  /// No description provided for @demoAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo answer: {text}'**
+  String demoAnswer(String text);
+
+  /// No description provided for @demoAnswerEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo answer'**
+  String get demoAnswerEmpty;
+
+  /// No description provided for @demoAttachmentReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'{bytes} bytes received'**
+  String demoAttachmentReceived(int bytes);
+
+  /// No description provided for @demoConfirmationAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'confirmation answered'**
+  String get demoConfirmationAnswered;
+
+  /// No description provided for @demoSearchedWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'searched the web'**
+  String get demoSearchedWeb;
+
+  /// No description provided for @demoStoreMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Store a memory record'**
+  String get demoStoreMemory;
+
+  /// No description provided for @demoPreparedUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Please remember my name.'**
+  String get demoPreparedUser;
+
+  /// No description provided for @demoPreparedAssistant.
+  ///
+  /// In en, this message translates to:
+  /// **'Of course — I will remember it.'**
+  String get demoPreparedAssistant;
+
+  /// No description provided for @demoPreparedTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember my name.'**
+  String get demoPreparedTranscript;
+
+  /// No description provided for @demoAttachmentText.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepared demo attachment (no platform file dialog yet).'**
+  String get demoAttachmentText;
+
+  /// No description provided for @a11yUserMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message'**
+  String get a11yUserMessage;
+
+  /// No description provided for @a11yAssistantMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Assistant message'**
+  String get a11yAssistantMessage;
+
+  /// No description provided for @a11yToolStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Tool status'**
+  String get a11yToolStatus;
+
+  /// No description provided for @a11yErrorMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Error message'**
+  String get a11yErrorMessage;
+
+  /// No description provided for @uiContentUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This screen is not available.'**
+  String get uiContentUnavailable;
+
+  /// No description provided for @uiContentNotWidget.
+  ///
+  /// In en, this message translates to:
+  /// **'The screen builder returned an unsupported content type.'**
+  String get uiContentNotWidget;
+
+  /// No description provided for @uiContentBuilderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The screen could not be built.'**
+  String get uiContentBuilderFailed;
+
+  /// No description provided for @chatSecondaryPanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation details'**
+  String get chatSecondaryPanelTitle;
+
+  /// No description provided for @chatMessageCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No messages} =1{1 message} other{{count} messages}}'**
+  String chatMessageCount(int count);
+
+  /// No description provided for @chatPendingConfirmations.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No pending confirmations} =1{1 pending confirmation} other{{count} pending confirmations}}'**
+  String chatPendingConfirmations(int count);
+
+  /// No description provided for @exportLabelConfiguration.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration'**
+  String get exportLabelConfiguration;
+
+  /// No description provided for @exportLabelSecretStripped.
+  ///
+  /// In en, this message translates to:
+  /// **'Secret-stripped configuration copy'**
+  String get exportLabelSecretStripped;
+
+  /// No description provided for @storedConfigurationLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Stored configuration: {state}.'**
+  String storedConfigurationLine(String state);
+
+  /// No description provided for @settingsContrastWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Low text contrast in palette roles: {roles}.'**
+  String settingsContrastWarning(String roles);
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en', 'ru', 'yue', 'zh'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when language+script codes are specified.
+  switch (locale.languageCode) {
+    case 'zh':
+      {
+        switch (locale.scriptCode) {
+          case 'Hans':
+            return AppLocalizationsZhHans();
+        }
+        break;
+      }
+  }
+
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppLocalizationsEn();
+    case 'ru':
+      return AppLocalizationsRu();
+    case 'yue':
+      return AppLocalizationsYue();
+    case 'zh':
+      return AppLocalizationsZh();
+  }
+
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

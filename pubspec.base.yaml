@@ -16,6 +16,13 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Localization (SPEC §16): `lib/l10n/generated/` is committed and imports
+  # these packages directly, so they are explicit dependencies rather than
+  # relying on a transitive resolution through aiset_flutter.
+  flutter_localizations:
+    sdk: flutter
+  intl: any
+
   # aiui's own packages (SPEC 17.3).
   aiui_sdk:
     path: packages/aiui_sdk
@@ -58,3 +65,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Localization generation is enabled so `flutter gen-l10n`/builds can
+  # regenerate `lib/l10n/generated/` from `l10n.yaml`. The generated Dart is
+  # still COMMITTED (deterministic diffs, CI `gen-l10n` check); rerun
+  # `flutter gen-l10n` after editing `lib/l10n/app_*.arb` and commit the output.
+  # `flutter_localizations` and `intl` above are required by the generated code.
+  generate: true

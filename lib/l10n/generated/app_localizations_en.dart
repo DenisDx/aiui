@@ -1,0 +1,588 @@
+// ignore_for_file: deprecated_member_use, depend_on_referenced_packages
+
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class AppLocalizationsEn extends AppLocalizations {
+  AppLocalizationsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get appTitle => 'aiui';
+
+  @override
+  String get actionOk => 'OK';
+
+  @override
+  String get actionClose => 'Close';
+
+  @override
+  String get actionCancel => 'Cancel';
+
+  @override
+  String get actionSave => 'Save';
+
+  @override
+  String get actionAllow => 'Allow';
+
+  @override
+  String get actionReject => 'Reject';
+
+  @override
+  String get actionSend => 'Send';
+
+  @override
+  String get menuSettings => 'Settings…';
+
+  @override
+  String get menuSave => 'Save configuration…';
+
+  @override
+  String get menuLoad => 'Load configuration…';
+
+  @override
+  String get menuMcp => 'MCP servers…';
+
+  @override
+  String get dialogConfigUnavailableTitle => 'Configuration unavailable';
+
+  @override
+  String get dialogConfigUnavailableSaveMessage =>
+      'The stored configuration is not usable; save is disabled.';
+
+  @override
+  String get dialogConfigUnavailableRepairMessage =>
+      'The stored configuration is not usable; repair it from Settings.';
+
+  @override
+  String get dialogConfigNotExportedTitle => 'Configuration not exported';
+
+  @override
+  String get dialogConfigExportFailed =>
+      'The configuration could not be exported.';
+
+  @override
+  String get saveOutcomeSaved => 'Saved through the platform dialog.';
+
+  @override
+  String get saveOutcomeCancelled =>
+      'The save dialog was cancelled; nothing changed.';
+
+  @override
+  String get saveOutcomeFailed => 'The platform save dialog failed.';
+
+  @override
+  String get saveOutcomeNotRequested => 'No save dialog was requested.';
+
+  @override
+  String get storedOnlySaved => 'saved file only; the document was not changed';
+
+  @override
+  String get storedUnchanged => 'unchanged';
+
+  @override
+  String get appliedUnchanged =>
+      'Applied settings: unchanged. Saving does not apply or activate settings.';
+
+  @override
+  String documentRevision(String revision) {
+    return 'Document revision: $revision';
+  }
+
+  @override
+  String get dialogConfigSavedTitle => 'Configuration saved';
+
+  @override
+  String get dialogConfigExportTitle => 'Configuration export';
+
+  @override
+  String get dialogImportRefusedTitle => 'Import refused';
+
+  @override
+  String get importTooLargeMessage =>
+      'The selected file exceeds the configured import size limit. Nothing changed.';
+
+  @override
+  String get candidateRefused => 'The candidate was refused.';
+
+  @override
+  String get nothingChangedMessage =>
+      'Nothing changed: the stored document and the active settings were not modified.';
+
+  @override
+  String get importReviewTitle => 'Review configuration import';
+
+  @override
+  String importFileLabel(String fileName) {
+    return 'File: $fileName';
+  }
+
+  @override
+  String get importWholeDocument =>
+      'Whole-document import: this replaces the entire configuration.';
+
+  @override
+  String get importMigrated =>
+      'The source was migrated to the current version.';
+
+  @override
+  String get importChangesHeader =>
+      'Changes (paths only; values are never shown):';
+
+  @override
+  String importAddedPaths(String paths) {
+    return 'Added: $paths';
+  }
+
+  @override
+  String importChangedPaths(String paths) {
+    return 'Changed: $paths';
+  }
+
+  @override
+  String importRemovedPaths(String paths) {
+    return 'Removed: $paths';
+  }
+
+  @override
+  String get importNoChanges => 'No effective value changes.';
+
+  @override
+  String importPreservedInert(String paths) {
+    return 'Preserved inert extensions (kept, never executed): $paths';
+  }
+
+  @override
+  String get importMcpUnapproved =>
+      'MCP servers introduced by this import stay unapproved and are not connected until you approve them.';
+
+  @override
+  String get importApplyAdvisory =>
+      'The apply policy reported by the library is advisory for a whole-document import: a reload or restart may be required even when the library reports that the configuration was applied.';
+
+  @override
+  String get importReplaceConfiguration => 'Replace configuration';
+
+  @override
+  String get importStoredTitle => 'Configuration import stored';
+
+  @override
+  String get configNotStored => 'The configuration was not stored.';
+
+  @override
+  String get storedYes => 'Stored: yes.';
+
+  @override
+  String get applyHostFailed =>
+      'Applied: the host application handler failed after the write.';
+
+  @override
+  String applyLibraryReports(String state) {
+    return 'Applied: the library reports $state; for a whole-document import this report is advisory and a reload or restart may still be required.';
+  }
+
+  @override
+  String get applyUnknownState => 'an unknown state';
+
+  @override
+  String get storedEditorRereadFailed =>
+      'Stored, but the editor could not re-read the document.';
+
+  @override
+  String preservedInertShort(String paths) {
+    return 'Preserved inert extensions: $paths';
+  }
+
+  @override
+  String get screenUnavailableTitle => 'Screen unavailable';
+
+  @override
+  String screenNotRegistered(String route) {
+    return 'No screen is registered for route \"$route\".';
+  }
+
+  @override
+  String screenBuilderNotWidget(String route) {
+    return 'The screen builder for \"$route\" did not return a Flutter widget.';
+  }
+
+  @override
+  String get settingsTitle => 'Settings';
+
+  @override
+  String get settingsRepairApplied =>
+      'The configuration was repaired and reopened. Restart the application to apply it to running services.';
+
+  @override
+  String get settingsStillInvalidTitle => 'Configuration still invalid';
+
+  @override
+  String get settingsValidityViolated => 'Validity rules violated:';
+
+  @override
+  String get settingsUnknownError => 'Unknown error';
+
+  @override
+  String get settingsRepairFromFile => 'Repair from file…';
+
+  @override
+  String settingsStorage(String label) {
+    return 'Storage: $label';
+  }
+
+  @override
+  String settingsRevision(String revision) {
+    return 'Revision $revision';
+  }
+
+  @override
+  String get settingsStoredUnavailable =>
+      'The stored configuration is unavailable';
+
+  @override
+  String get settingsAppearanceTitle => 'Appearance and language';
+
+  @override
+  String get settingsThemeMode => 'Theme mode';
+
+  @override
+  String get themeModeSystem => 'As in system';
+
+  @override
+  String get themeModeLight => 'Light';
+
+  @override
+  String get themeModeDark => 'Dark';
+
+  @override
+  String get settingsThemePreset => 'Theme preset';
+
+  @override
+  String get settingsPresetDefault => 'Default';
+
+  @override
+  String get settingsDensity => 'Density';
+
+  @override
+  String get densityComfortable => 'Comfortable';
+
+  @override
+  String get densityStandard => 'Standard';
+
+  @override
+  String get densityCompact => 'Compact';
+
+  @override
+  String get settingsLanguage => 'Language';
+
+  @override
+  String get settingsLanguageSystem => 'As in system';
+
+  @override
+  String get settingsResetAppearance => 'Reset all appearance';
+
+  @override
+  String get settingsResetThemeGroup => 'Reset theme';
+
+  @override
+  String get settingsResetLayoutGroup => 'Reset layout';
+
+  @override
+  String get settingsResetLocalizationGroup => 'Reset language';
+
+  @override
+  String get settingsResetConversationGroup => 'Reset conversation';
+
+  @override
+  String get settingsCancelChanges => 'Cancel unsaved appearance changes';
+
+  @override
+  String get settingsChangesApplied => 'Appearance changes were applied.';
+
+  @override
+  String settingsChangeNotStored(String message) {
+    return 'The change was not stored: $message';
+  }
+
+  @override
+  String settingsUnsupportedLocale(String locale) {
+    return 'The selected language \"$locale\" is not available; the fallback language is shown.';
+  }
+
+  @override
+  String get settingsInvalidAppearance =>
+      'The appearance draft is invalid; the last working appearance stays active.';
+
+  @override
+  String get mcpTitle => 'MCP servers';
+
+  @override
+  String get mcpConfigUnavailable =>
+      'The configuration is unavailable, so MCP servers cannot be edited.';
+
+  @override
+  String get mcpNoServers =>
+      'No MCP servers are configured. Add one under tools.mcp.servers in the settings tree, then approve it here.';
+
+  @override
+  String get mcpAllTools => 'All tools';
+
+  @override
+  String mcpAllowedList(String list) {
+    return 'Allowed: $list';
+  }
+
+  @override
+  String get mcpUseServer => 'Use this server';
+
+  @override
+  String get mcpUseServerHint =>
+      'Disabled servers are not connected and their tools are not offered to the model.';
+
+  @override
+  String get mcpApproved => 'Approved';
+
+  @override
+  String get mcpApprovedHint => 'The user approved this server.';
+
+  @override
+  String get mcpNotApprovedHint =>
+      'Not approved. A new or imported server stays inactive until you approve it.';
+
+  @override
+  String get mcpEditAllowedTools => 'Edit allowed tools…';
+
+  @override
+  String mcpAllowedToolsTitle(String serverId) {
+    return 'Allowed tools — $serverId';
+  }
+
+  @override
+  String get mcpAllowedToolsHint =>
+      'Comma- or newline-separated remote tool names. An empty list loads every tool the server exposes.';
+
+  @override
+  String mcpChangeNotStored(String message) {
+    return 'The change was not stored: $message';
+  }
+
+  @override
+  String get chatDemoTitle => 'aiui chat demo';
+
+  @override
+  String get chatNoMessages => 'No messages yet';
+
+  @override
+  String get chatAttach => 'Attach a file';
+
+  @override
+  String get chatTypeMessage => 'Type a message';
+
+  @override
+  String get chatStopAnswer => 'Stop the current answer';
+
+  @override
+  String get chatSend => 'Send';
+
+  @override
+  String get chatConfirmationRequired => 'Confirmation required';
+
+  @override
+  String chatAttachment(String name) {
+    return 'Attachment: $name';
+  }
+
+  @override
+  String chatStagedAttachments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count attachments staged',
+      one: '1 attachment staged',
+      zero: 'No attachments staged',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatStreaming => 'streaming…';
+
+  @override
+  String get chatCancelled => 'cancelled';
+
+  @override
+  String chatTranscript(String text) {
+    return 'Transcript: $text';
+  }
+
+  @override
+  String chatTranscriptPartial(String text) {
+    return 'Transcript (partial): $text';
+  }
+
+  @override
+  String chatToolStatus(String tool, String state) {
+    return '$tool: $state';
+  }
+
+  @override
+  String chatTask(String tool, String state) {
+    return 'Task $tool: $state';
+  }
+
+  @override
+  String chatTaskNoTool(String state) {
+    return 'Task: $state';
+  }
+
+  @override
+  String chatConfirmation(String tool) {
+    return 'Confirmation: $tool';
+  }
+
+  @override
+  String get chatAnswered => 'answered';
+
+  @override
+  String get chatSessionError => 'Session error';
+
+  @override
+  String chatErrorCode(String code) {
+    return 'Error code: $code';
+  }
+
+  @override
+  String get stateRunning => 'running';
+
+  @override
+  String get stateComplete => 'complete';
+
+  @override
+  String get stateError => 'error';
+
+  @override
+  String get statePending => 'pending';
+
+  @override
+  String get stateStarted => 'started';
+
+  @override
+  String get stateProgress => 'in progress';
+
+  @override
+  String get stateCompleted => 'completed';
+
+  @override
+  String get stateFailed => 'failed';
+
+  @override
+  String get stateCancelled => 'cancelled';
+
+  @override
+  String demoAnswer(String text) {
+    return 'Demo answer: $text';
+  }
+
+  @override
+  String get demoAnswerEmpty => 'Demo answer';
+
+  @override
+  String demoAttachmentReceived(int bytes) {
+    final intl.NumberFormat bytesNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String bytesString = bytesNumberFormat.format(bytes);
+
+    return '$bytesString bytes received';
+  }
+
+  @override
+  String get demoConfirmationAnswered => 'confirmation answered';
+
+  @override
+  String get demoSearchedWeb => 'searched the web';
+
+  @override
+  String get demoStoreMemory => 'Store a memory record';
+
+  @override
+  String get demoPreparedUser => 'Please remember my name.';
+
+  @override
+  String get demoPreparedAssistant => 'Of course — I will remember it.';
+
+  @override
+  String get demoPreparedTranscript => 'Remember my name.';
+
+  @override
+  String get demoAttachmentText =>
+      'Prepared demo attachment (no platform file dialog yet).';
+
+  @override
+  String get a11yUserMessage => 'Your message';
+
+  @override
+  String get a11yAssistantMessage => 'Assistant message';
+
+  @override
+  String get a11yToolStatus => 'Tool status';
+
+  @override
+  String get a11yErrorMessage => 'Error message';
+
+  @override
+  String get uiContentUnavailable => 'This screen is not available.';
+
+  @override
+  String get uiContentNotWidget =>
+      'The screen builder returned an unsupported content type.';
+
+  @override
+  String get uiContentBuilderFailed => 'The screen could not be built.';
+
+  @override
+  String get chatSecondaryPanelTitle => 'Conversation details';
+
+  @override
+  String chatMessageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count messages',
+      one: '1 message',
+      zero: 'No messages',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatPendingConfirmations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count pending confirmations',
+      one: '1 pending confirmation',
+      zero: 'No pending confirmations',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportLabelConfiguration => 'Configuration';
+
+  @override
+  String get exportLabelSecretStripped => 'Secret-stripped configuration copy';
+
+  @override
+  String storedConfigurationLine(String state) {
+    return 'Stored configuration: $state.';
+  }
+
+  @override
+  String settingsContrastWarning(String roles) {
+    return 'Low text contrast in palette roles: $roles.';
+  }
+}

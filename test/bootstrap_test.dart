@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:aiui/app/bootstrap.dart';
+import 'package:aiui/generated/plugins.g.dart' show generatedPluginIds;
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/storage/memory_store_factory.dart';
@@ -551,6 +552,18 @@ TaskRecord _record(String id) => TaskRecord(
   notificationPending: true,
 );
 
+/// Names of the built-in tools; plugin tools added by the generated build (for
+/// example the demo `get_current_time`) are ignored by built-in-set assertions.
+const Set<String> _builtinToolNames = <String>{
+  'web_search',
+  'web_fetch',
+  'memory_read',
+  'memory_write',
+};
+
+Iterable<String> _namesOfBuiltins(ToolRegistry tools) =>
+    tools.specs.map((spec) => spec.name).where(_builtinToolNames.contains);
+
 void main() {
   test(
     'bootstrap assembles the generated plugin build and freezes the registry',
@@ -562,7 +575,7 @@ void main() {
         memoryStore: InMemoryMemoryStore(),
       );
 
-      expect(runtime.host.pluginIds, isEmpty);
+      expect(runtime.host.pluginIds, generatedPluginIds);
       expect(runtime.registry.isFrozen, isTrue);
       expect(runtime.context.locale, 'en');
       expect(runtime.context.services, same(runtime.registry));
@@ -696,7 +709,7 @@ void main() {
 
       expect(factoryCalls, 0);
       final tools = runtime.registry.services.get<ToolRegistry>();
-      expect(tools.specs.map((spec) => spec.name), <String>[
+      expect(_namesOfBuiltins(tools), <String>[
         'memory_read',
         'memory_write',
       ]);
@@ -715,7 +728,7 @@ void main() {
     );
 
     final tools = runtime.registry.services.get<ToolRegistry>();
-    expect(tools.specs.map((spec) => spec.name), <String>[
+    expect(_namesOfBuiltins(tools), <String>[
       'web_fetch',
       'memory_read',
       'memory_write',
@@ -857,7 +870,7 @@ void main() {
     );
 
     final tools = runtime.registry.services.get<ToolRegistry>();
-    expect(tools.specs.map((spec) => spec.name), <String>[
+    expect(_namesOfBuiltins(tools), <String>[
       'memory_read',
       'memory_write',
     ]);
@@ -879,7 +892,7 @@ void main() {
     );
 
     final tools = runtime.registry.services.get<ToolRegistry>();
-    expect(tools.specs.map((spec) => spec.name), <String>[
+    expect(_namesOfBuiltins(tools), <String>[
       'web_search',
       'web_fetch',
       'memory_read',

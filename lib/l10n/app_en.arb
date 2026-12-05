@@ -1,0 +1,388 @@
+{
+  "@@locale": "en",
+  "appTitle": "aiui",
+  "actionOk": "OK",
+  "actionClose": "Close",
+  "actionCancel": "Cancel",
+  "actionSave": "Save",
+  "actionAllow": "Allow",
+  "actionReject": "Reject",
+  "actionSend": "Send",
+  "menuSettings": "Settings…",
+  "menuSave": "Save configuration…",
+  "menuLoad": "Load configuration…",
+  "menuMcp": "MCP servers…",
+  "dialogConfigUnavailableTitle": "Configuration unavailable",
+  "dialogConfigUnavailableSaveMessage": "The stored configuration is not usable; save is disabled.",
+  "dialogConfigUnavailableRepairMessage": "The stored configuration is not usable; repair it from Settings.",
+  "dialogConfigNotExportedTitle": "Configuration not exported",
+  "dialogConfigExportFailed": "The configuration could not be exported.",
+  "saveOutcomeSaved": "Saved through the platform dialog.",
+  "saveOutcomeCancelled": "The save dialog was cancelled; nothing changed.",
+  "saveOutcomeFailed": "The platform save dialog failed.",
+  "saveOutcomeNotRequested": "No save dialog was requested.",
+  "storedOnlySaved": "saved file only; the document was not changed",
+  "storedUnchanged": "unchanged",
+  "appliedUnchanged": "Applied settings: unchanged. Saving does not apply or activate settings.",
+  "documentRevision": "Document revision: {revision}",
+  "@documentRevision": {
+    "placeholders": {
+      "revision": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogConfigSavedTitle": "Configuration saved",
+  "dialogConfigExportTitle": "Configuration export",
+  "dialogImportRefusedTitle": "Import refused",
+  "importTooLargeMessage": "The selected file exceeds the configured import size limit. Nothing changed.",
+  "candidateRefused": "The candidate was refused.",
+  "nothingChangedMessage": "Nothing changed: the stored document and the active settings were not modified.",
+  "importReviewTitle": "Review configuration import",
+  "importFileLabel": "File: {fileName}",
+  "@importFileLabel": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "importWholeDocument": "Whole-document import: this replaces the entire configuration.",
+  "importMigrated": "The source was migrated to the current version.",
+  "importChangesHeader": "Changes (paths only; values are never shown):",
+  "importAddedPaths": "Added: {paths}",
+  "@importAddedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importChangedPaths": "Changed: {paths}",
+  "@importChangedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importRemovedPaths": "Removed: {paths}",
+  "@importRemovedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importNoChanges": "No effective value changes.",
+  "importPreservedInert": "Preserved inert extensions (kept, never executed): {paths}",
+  "@importPreservedInert": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importMcpUnapproved": "MCP servers introduced by this import stay unapproved and are not connected until you approve them.",
+  "importApplyAdvisory": "The apply policy reported by the library is advisory for a whole-document import: a reload or restart may be required even when the library reports that the configuration was applied.",
+  "importReplaceConfiguration": "Replace configuration",
+  "importStoredTitle": "Configuration import stored",
+  "configNotStored": "The configuration was not stored.",
+  "storedYes": "Stored: yes.",
+  "applyHostFailed": "Applied: the host application handler failed after the write.",
+  "applyLibraryReports": "Applied: the library reports {state}; for a whole-document import this report is advisory and a reload or restart may still be required.",
+  "@applyLibraryReports": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "applyUnknownState": "an unknown state",
+  "storedEditorRereadFailed": "Stored, but the editor could not re-read the document.",
+  "preservedInertShort": "Preserved inert extensions: {paths}",
+  "@preservedInertShort": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "screenUnavailableTitle": "Screen unavailable",
+  "screenNotRegistered": "No screen is registered for route \"{route}\".",
+  "@screenNotRegistered": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "screenBuilderNotWidget": "The screen builder for \"{route}\" did not return a Flutter widget.",
+  "@screenBuilderNotWidget": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitle": "Settings",
+  "settingsRepairApplied": "The configuration was repaired and reopened. Restart the application to apply it to running services.",
+  "settingsStillInvalidTitle": "Configuration still invalid",
+  "settingsValidityViolated": "Validity rules violated:",
+  "settingsUnknownError": "Unknown error",
+  "settingsRepairFromFile": "Repair from file…",
+  "settingsStorage": "Storage: {label}",
+  "@settingsStorage": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsRevision": "Revision {revision}",
+  "@settingsRevision": {
+    "placeholders": {
+      "revision": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsStoredUnavailable": "The stored configuration is unavailable",
+  "settingsAppearanceTitle": "Appearance and language",
+  "settingsThemeMode": "Theme mode",
+  "themeModeSystem": "As in system",
+  "themeModeLight": "Light",
+  "themeModeDark": "Dark",
+  "settingsThemePreset": "Theme preset",
+  "settingsPresetDefault": "Default",
+  "settingsDensity": "Density",
+  "densityComfortable": "Comfortable",
+  "densityStandard": "Standard",
+  "densityCompact": "Compact",
+  "settingsLanguage": "Language",
+  "settingsLanguageSystem": "As in system",
+  "settingsResetAppearance": "Reset all appearance",
+  "settingsResetThemeGroup": "Reset theme",
+  "settingsResetLayoutGroup": "Reset layout",
+  "settingsResetLocalizationGroup": "Reset language",
+  "settingsResetConversationGroup": "Reset conversation",
+  "settingsCancelChanges": "Cancel unsaved appearance changes",
+  "settingsChangesApplied": "Appearance changes were applied.",
+  "settingsChangeNotStored": "The change was not stored: {message}",
+  "@settingsChangeNotStored": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUnsupportedLocale": "The selected language \"{locale}\" is not available; the fallback language is shown.",
+  "@settingsUnsupportedLocale": {
+    "placeholders": {
+      "locale": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsInvalidAppearance": "The appearance draft is invalid; the last working appearance stays active.",
+  "mcpTitle": "MCP servers",
+  "mcpConfigUnavailable": "The configuration is unavailable, so MCP servers cannot be edited.",
+  "mcpNoServers": "No MCP servers are configured. Add one under tools.mcp.servers in the settings tree, then approve it here.",
+  "mcpAllTools": "All tools",
+  "mcpAllowedList": "Allowed: {list}",
+  "@mcpAllowedList": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpUseServer": "Use this server",
+  "mcpUseServerHint": "Disabled servers are not connected and their tools are not offered to the model.",
+  "mcpApproved": "Approved",
+  "mcpApprovedHint": "The user approved this server.",
+  "mcpNotApprovedHint": "Not approved. A new or imported server stays inactive until you approve it.",
+  "mcpEditAllowedTools": "Edit allowed tools…",
+  "mcpAllowedToolsTitle": "Allowed tools — {serverId}",
+  "@mcpAllowedToolsTitle": {
+    "placeholders": {
+      "serverId": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpAllowedToolsHint": "Comma- or newline-separated remote tool names. An empty list loads every tool the server exposes.",
+  "mcpChangeNotStored": "The change was not stored: {message}",
+  "@mcpChangeNotStored": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDemoTitle": "aiui chat demo",
+  "chatNoMessages": "No messages yet",
+  "chatAttach": "Attach a file",
+  "chatTypeMessage": "Type a message",
+  "chatStopAnswer": "Stop the current answer",
+  "chatSend": "Send",
+  "chatConfirmationRequired": "Confirmation required",
+  "chatAttachment": "Attachment: {name}",
+  "@chatAttachment": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatStagedAttachments": "{count, plural, =0{No attachments staged} =1{1 attachment staged} other{{count} attachments staged}}",
+  "@chatStagedAttachments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatStreaming": "streaming…",
+  "chatCancelled": "cancelled",
+  "chatTranscript": "Transcript: {text}",
+  "@chatTranscript": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTranscriptPartial": "Transcript (partial): {text}",
+  "@chatTranscriptPartial": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolStatus": "{tool}: {state}",
+  "@chatToolStatus": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTask": "Task {tool}: {state}",
+  "@chatTask": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTaskNoTool": "Task: {state}",
+  "@chatTaskNoTool": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatConfirmation": "Confirmation: {tool}",
+  "@chatConfirmation": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "chatAnswered": "answered",
+  "chatSessionError": "Session error",
+  "chatErrorCode": "Error code: {code}",
+  "@chatErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "stateRunning": "running",
+  "stateComplete": "complete",
+  "stateError": "error",
+  "statePending": "pending",
+  "stateStarted": "started",
+  "stateProgress": "in progress",
+  "stateCompleted": "completed",
+  "stateFailed": "failed",
+  "stateCancelled": "cancelled",
+  "demoAnswer": "Demo answer: {text}",
+  "@demoAnswer": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "demoAnswerEmpty": "Demo answer",
+  "demoAttachmentReceived": "{bytes} bytes received",
+  "@demoAttachmentReceived": {
+    "placeholders": {
+      "bytes": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "demoConfirmationAnswered": "confirmation answered",
+  "demoSearchedWeb": "searched the web",
+  "demoStoreMemory": "Store a memory record",
+  "demoPreparedUser": "Please remember my name.",
+  "demoPreparedAssistant": "Of course — I will remember it.",
+  "demoPreparedTranscript": "Remember my name.",
+  "demoAttachmentText": "Prepared demo attachment (no platform file dialog yet).",
+  "a11yUserMessage": "Your message",
+  "a11yAssistantMessage": "Assistant message",
+  "a11yToolStatus": "Tool status",
+  "a11yErrorMessage": "Error message",
+  "uiContentUnavailable": "This screen is not available.",
+  "uiContentNotWidget": "The screen builder returned an unsupported content type.",
+  "uiContentBuilderFailed": "The screen could not be built.",
+  "chatSecondaryPanelTitle": "Conversation details",
+  "chatMessageCount": "{count, plural, =0{No messages} =1{1 message} other{{count} messages}}",
+  "@chatMessageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatPendingConfirmations": "{count, plural, =0{No pending confirmations} =1{1 pending confirmation} other{{count} pending confirmations}}",
+  "@chatPendingConfirmations": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportLabelConfiguration": "Configuration",
+  "exportLabelSecretStripped": "Secret-stripped configuration copy",
+  "storedConfigurationLine": "Stored configuration: {state}.",
+  "@storedConfigurationLine": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsContrastWarning": "Low text contrast in palette roles: {roles}.",
+  "@settingsContrastWarning": {
+    "placeholders": {
+      "roles": {
+        "type": "String"
+      }
+    }
+  }
+}

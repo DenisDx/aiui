@@ -126,6 +126,7 @@ final class _Harness {
     NodeExecution? uiExecution,
     String? uiKind,
     TaskIdGenerator? taskIdGenerator,
+    ToolBudgetResolver? budgetResolver,
     void Function(AiuiRegistryImpl registry)? configure,
   }) {
     final sink = _CollectingSink();
@@ -155,6 +156,7 @@ final class _Harness {
           confirmationTrust ??
           const ToolConfirmationTrust(trustedNodeIds: <String>{'ui'}),
       taskIdGenerator: taskIdGenerator,
+      budgetResolver: budgetResolver,
     );
 
     final model = _FakeNode(
@@ -3319,6 +3321,318 @@ void main() {
       expect(next.notifications.single.taskId, record.taskId);
     });
   });
+
+  group('tool budgets (SPEC 7.10)', () {
+    _Harness budgetHarness(
+      String tool,
+      ToolBudget budget, {
+      ToolHandler? handler,
+    }) => _Harness.create(
+      tools: <_ToolFixture>[
+        _ToolFixture(_spec(tool), handler ?? (call) async => 'ok'),
+      ],
+      budgetResolver: MapToolBudgetResolver(
+        budgets: <String, ToolBudget>{tool: budget},
+      ),
+    );
+
+    test('max_calls_per_minute refuses the next call in the window', () async {
+      final harness = budgetHarness(
+        'limited',
+        ToolBudget(maxCallsPerMinute: 2),
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('limited', callId: 'c-1');
+      await _waitFor(() => harness.resultsFor('c-1').isNotEmpty);
+      harness.sendToolCall('limited', callId: 'c-2');
+      await _waitFor(() => harness.resultsFor('c-2').isNotEmpty);
+      harness.sendToolCall('limited', callId: 'c-3');
+      await _waitFor(() => harness.resultsFor('c-3').isNotEmpty);
+
+      expect(_errorCode(harness.resultsFor('c-1').single), isNull);
+      expect(_errorCode(harness.resultsFor('c-2').single), isNull);
+      expect(_errorCode(harness.resultsFor('c-3').single), 'rate_limited');
+      expect(
+        harness.sink.hasCode(RouterDiagnosticCodes.toolLimitExceeded),
+        isTrue,
+      );
+      expect(harness.runtime.budgetUsageFor('limited', 's1').callsInWindow, 2);
+    });
+
+    test(
+      'max_calls_per_session refuses the next call in the session',
+      () async {
+        final harness = budgetHarness(
+          'limited',
+          ToolBudget(maxCallsPerSession: 1),
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('limited', callId: 'c-1');
+        await _waitFor(() => harness.resultsFor('c-1').isNotEmpty);
+        harness.sendToolCall('limited', callId: 'c-2');
+        await _waitFor(() => harness.resultsFor('c-2').isNotEmpty);
+
+        expect(_errorCode(harness.resultsFor('c-1').single), isNull);
+        expect(
+          _errorCode(harness.resultsFor('c-2').single),
+          'session_budget_exceeded',
+        );
+      },
+    );
+
+    test('max_concurrent_calls bounds in-flight calls of one tool', () async {
+      final gate = Completer<void>();
+      final harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(_spec('limited'), (call) async {
+            await gate.future;
+            return 'ok';
+          }),
+        ],
+        budgetResolver: MapToolBudgetResolver(
+          budgets: <String, ToolBudget>{
+            'limited': ToolBudget(maxConcurrentCalls: 1),
+          },
+        ),
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('limited', callId: 'c-1');
+      await _waitFor(
+        () => harness.runtime.budgetUsageFor('limited', 's1').activeCalls == 1,
+      );
+      harness.sendToolCall('limited', callId: 'c-2');
+      await _waitFor(() => harness.resultsFor('c-2').isNotEmpty);
+
+      expect(_errorCode(harness.resultsFor('c-2').single), 'concurrency_limit');
+
+      gate.complete();
+      await _waitFor(() => harness.resultsFor('c-1').isNotEmpty);
+      expect(_errorCode(harness.resultsFor('c-1').single), isNull);
+      expect(harness.runtime.budgetUsageFor('limited', 's1').activeCalls, 0);
+    });
+
+    test(
+      'max_duration_ms refuses a call after the session time is spent',
+      () async {
+        late _Harness harness;
+        harness = _Harness.create(
+          tools: <_ToolFixture>[
+            _ToolFixture(_spec('limited'), (call) async {
+              harness.clock.now += 60;
+              return 'ok';
+            }),
+          ],
+          budgetResolver: MapToolBudgetResolver(
+            budgets: <String, ToolBudget>{
+              'limited': ToolBudget(maxDurationMs: 50),
+            },
+          ),
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('limited', callId: 'c-1');
+        await _waitFor(() => harness.resultsFor('c-1').isNotEmpty);
+        harness.sendToolCall('limited', callId: 'c-2');
+        await _waitFor(() => harness.resultsFor('c-2').isNotEmpty);
+
+        expect(_errorCode(harness.resultsFor('c-1').single), isNull);
+        expect(
+          _errorCode(harness.resultsFor('c-2').single),
+          'duration_budget_exceeded',
+        );
+        expect(harness.runtime.budgetUsageFor('limited', 's1').durationMs, 60);
+      },
+    );
+
+    test('the remaining duration budget caps the next call timeout', () async {
+      final never = Completer<void>();
+      var first = true;
+      late _Harness harness;
+      harness = _Harness.create(
+        tools: <_ToolFixture>[
+          _ToolFixture(_spec('limited'), (call) async {
+            if (first) {
+              first = false;
+              harness.clock.now += 20;
+              return 'ok';
+            }
+            await never.future;
+            return 'never';
+          }),
+        ],
+        budgetResolver: MapToolBudgetResolver(
+          budgets: <String, ToolBudget>{
+            'limited': ToolBudget(maxDurationMs: 30),
+          },
+        ),
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('limited', callId: 'c-1');
+      await _waitFor(() => harness.resultsFor('c-1').isNotEmpty);
+      harness.sendToolCall('limited', callId: 'c-2');
+      await _waitFor(() => harness.resultsFor('c-2').isNotEmpty);
+
+      expect(_errorCode(harness.resultsFor('c-1').single), isNull);
+      expect(_errorCode(harness.resultsFor('c-2').single), 'timeout');
+    });
+
+    test(
+      'max_volume_bytes refuses a call whose arguments would overflow',
+      () async {
+        final harness = budgetHarness(
+          'limited',
+          ToolBudget(maxVolumeBytes: 10),
+          handler: (call) async => '0123456789',
+        );
+        addTearDown(harness.dispose);
+
+        harness.sendToolCall('limited', callId: 'c-1');
+        await _waitFor(() => harness.resultsFor('c-1').isNotEmpty);
+        harness.sendToolCall(
+          'limited',
+          callId: 'c-2',
+          arguments: <String, Object?>{'text': '0123456789'},
+        );
+        await _waitFor(() => harness.resultsFor('c-2').isNotEmpty);
+
+        // The first call's result (12 bytes) plus arguments exceeds the budget
+        // during execution: the result is discarded.
+        expect(
+          _errorCode(harness.resultsFor('c-1').single),
+          'volume_budget_exceeded',
+        );
+        expect(
+          _errorCode(harness.resultsFor('c-2').single),
+          'volume_budget_exceeded',
+        );
+      },
+    );
+
+    test('the budget timeout replaces the runtime default', () async {
+      final never = Completer<void>();
+      final harness = budgetHarness(
+        'limited',
+        ToolBudget(callTimeout: const Duration(milliseconds: 20)),
+        handler: (call) async {
+          await never.future;
+          return 'never';
+        },
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('limited', callId: 'c-1');
+      await _waitFor(() => harness.resultsFor('c-1').isNotEmpty);
+
+      expect(_errorCode(harness.resultsFor('c-1').single), 'timeout');
+    });
+
+    test('the budget result cap replaces the runtime default', () async {
+      final harness = budgetHarness(
+        'limited',
+        ToolBudget(maxResultBytes: 4),
+        handler: (call) async => '0123456789',
+      );
+      addTearDown(harness.dispose);
+
+      harness.sendToolCall('limited', callId: 'c-1');
+      await _waitFor(() => harness.resultsFor('c-1').isNotEmpty);
+
+      expect(_errorCode(harness.resultsFor('c-1').single), 'invalid_result');
+    });
+
+    test(
+      'a task runs under its budget and counts toward the session cap',
+      () async {
+        final built = _buildDirectRuntime(
+          spec: _spec('job', mode: ToolMode.task),
+          handler: (call) async => 'done',
+          budgetResolver: MapToolBudgetResolver(
+            budgets: <String, ToolBudget>{
+              'job': ToolBudget(maxCallsPerSession: 1),
+            },
+          ),
+        );
+        addTearDown(built.runtime.dispose);
+
+        await built.runtime.handleToolCall(
+          built.session,
+          _event(
+            kind: EventKinds.toolCall,
+            src: 'model',
+            payload: const <String, Object?>{
+              'name': 'job',
+              'arguments': <String, Object?>{},
+              'call_id': 'task-1',
+            },
+          ),
+        );
+        await built.runtime.waitForIdle();
+        await built.runtime.handleToolCall(
+          built.session,
+          _event(
+            kind: EventKinds.toolCall,
+            src: 'model',
+            payload: const <String, Object?>{
+              'name': 'job',
+              'arguments': <String, Object?>{},
+              'call_id': 'task-2',
+            },
+          ),
+        );
+
+        final second = built.session.contextEntries
+            .where(
+              (entry) =>
+                  entry.kind == SessionContextKinds.toolResult &&
+                  entry.callId == 'task-2',
+            )
+            .single;
+        expect(
+          (second.data as Map<String, Object?>)['code'],
+          'session_budget_exceeded',
+        );
+      },
+    );
+
+    test('a task is capped by the remaining duration budget', () async {
+      final never = Completer<void>();
+      final store = InMemoryTaskStore();
+      final built = _buildDirectRuntime(
+        spec: _spec('job', mode: ToolMode.task),
+        handler: (call) async {
+          await never.future;
+          return 'never';
+        },
+        taskStore: store,
+        budgetResolver: MapToolBudgetResolver(
+          budgets: <String, ToolBudget>{'job': ToolBudget(maxDurationMs: 20)},
+        ),
+      );
+      addTearDown(built.runtime.dispose);
+
+      await built.runtime.handleToolCall(
+        built.session,
+        _event(
+          kind: EventKinds.toolCall,
+          src: 'model',
+          payload: const <String, Object?>{
+            'name': 'job',
+            'arguments': <String, Object?>{},
+            'call_id': 'task-cap',
+          },
+        ),
+      );
+      await built.runtime.waitForIdle();
+
+      final record = (await store.records()).single;
+      expect(record.state, TaskState.error);
+      expect(record.error, contains('did not finish in time'));
+    });
+  });
 }
 
 /// Direct (router-free) ToolRuntime harness for the fence regressions.
@@ -3343,6 +3657,7 @@ _DirectRuntime _buildDirectRuntime({
   required ToolHandler handler,
   void Function(AiuiRegistryImpl registry)? configure,
   TaskStore? taskStore,
+  ToolBudgetResolver? budgetResolver,
 }) {
   final sink = _CollectingSink();
   final registry = AiuiRegistryImpl(logChains: false);
@@ -3355,6 +3670,7 @@ _DirectRuntime _buildDirectRuntime({
     taskStore: store,
     hooks: registry,
     diagnostics: sink,
+    budgetResolver: budgetResolver,
     config: ToolRuntimeConfig(
       callTimeout: const Duration(seconds: 30),
       confirmationTimeout: const Duration(seconds: 30),

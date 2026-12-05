@@ -1,0 +1,388 @@
+{
+  "@@locale": "yue",
+  "appTitle": "aiui",
+  "actionOk": "確定",
+  "actionClose": "閂",
+  "actionCancel": "取消",
+  "actionSave": "儲存",
+  "actionAllow": "允許",
+  "actionReject": "拒絕",
+  "actionSend": "傳送",
+  "menuSettings": "設定…",
+  "menuSave": "儲存設定…",
+  "menuLoad": "載入設定…",
+  "menuMcp": "MCP 伺服器…",
+  "dialogConfigUnavailableTitle": "設定不可用",
+  "dialogConfigUnavailableSaveMessage": "已儲存嘅設定唔可用；儲存已停用。",
+  "dialogConfigUnavailableRepairMessage": "已儲存嘅設定唔可用；請喺設定度修復。",
+  "dialogConfigNotExportedTitle": "設定未匯出",
+  "dialogConfigExportFailed": "匯出唔到設定。",
+  "saveOutcomeSaved": "已經由平台對話框儲存。",
+  "saveOutcomeCancelled": "儲存對話框已取消；冇嘢改變。",
+  "saveOutcomeFailed": "平台儲存對話框失敗。",
+  "saveOutcomeNotRequested": "冇要求儲存對話框。",
+  "storedOnlySaved": "只係儲存咗檔案；文件冇改變",
+  "storedUnchanged": "冇改變",
+  "appliedUnchanged": "已套用嘅設定：冇改變。儲存唔會套用或者啟用設定。",
+  "documentRevision": "文件修訂：{revision}",
+  "@documentRevision": {
+    "placeholders": {
+      "revision": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogConfigSavedTitle": "設定已儲存",
+  "dialogConfigExportTitle": "設定匯出",
+  "dialogImportRefusedTitle": "匯入被拒絕",
+  "importTooLargeMessage": "揀咗嘅檔案超過設定嘅匯入大小上限。冇嘢改變。",
+  "candidateRefused": "候選設定被拒絕。",
+  "nothingChangedMessage": "冇嘢改變：已儲存嘅文件同生效設定都冇改。",
+  "importReviewTitle": "審查設定匯入",
+  "importFileLabel": "檔案：{fileName}",
+  "@importFileLabel": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "importWholeDocument": "整份文件匯入：會取代成個設定。",
+  "importMigrated": "來源已升級到目前版本。",
+  "importChangesHeader": "改動（只顯示路徑；唔會顯示值）：",
+  "importAddedPaths": "新增：{paths}",
+  "@importAddedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importChangedPaths": "改咗：{paths}",
+  "@importChangedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importRemovedPaths": "移除：{paths}",
+  "@importRemovedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importNoChanges": "生效值冇改變。",
+  "importPreservedInert": "保留嘅惰性擴展（保留，永遠唔執行）：{paths}",
+  "@importPreservedInert": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importMcpUnapproved": "呢次匯入帶入嘅 MCP 伺服器會保持未批准，喺你批准之前唔會連線。",
+  "importApplyAdvisory": "程式庫報告嘅套用政策對整份文件匯入只係參考：就算程式庫話設定已套用，都可能要重新載入或者重啟。",
+  "importReplaceConfiguration": "取代設定",
+  "importStoredTitle": "設定匯入已儲存",
+  "configNotStored": "設定未儲存。",
+  "storedYes": "已儲存：係。",
+  "applyHostFailed": "已套用：寫入之後宿主應用程式處理器失敗。",
+  "applyLibraryReports": "已套用：程式庫報告「{state}」；對整份文件匯入只係參考，仍然可能要重新載入或者重啟。",
+  "@applyLibraryReports": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "applyUnknownState": "未知狀態",
+  "storedEditorRereadFailed": "已儲存，但編輯器重新讀取唔到文件。",
+  "preservedInertShort": "保留嘅惰性擴展：{paths}",
+  "@preservedInertShort": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "screenUnavailableTitle": "畫面不可用",
+  "screenNotRegistered": "路由「{route}」冇註冊畫面。",
+  "@screenNotRegistered": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "screenBuilderNotWidget": "路由「{route}」嘅畫面建構器冇回傳 Flutter 元件。",
+  "@screenBuilderNotWidget": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitle": "設定",
+  "settingsRepairApplied": "設定已修復並重新打開。請重啟應用程式，套用到運行緊嘅服務。",
+  "settingsStillInvalidTitle": "設定仍然無效",
+  "settingsValidityViolated": "違反咗嘅有效規則：",
+  "settingsUnknownError": "未知錯誤",
+  "settingsRepairFromFile": "由檔案修復…",
+  "settingsStorage": "儲存：{label}",
+  "@settingsStorage": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsRevision": "修訂 {revision}",
+  "@settingsRevision": {
+    "placeholders": {
+      "revision": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsStoredUnavailable": "已儲存嘅設定不可用",
+  "settingsAppearanceTitle": "外觀同語言",
+  "settingsThemeMode": "主題模式",
+  "themeModeSystem": "跟隨系統",
+  "themeModeLight": "淺色",
+  "themeModeDark": "深色",
+  "settingsThemePreset": "主題預設",
+  "settingsPresetDefault": "預設",
+  "settingsDensity": "密度",
+  "densityComfortable": "舒適",
+  "densityStandard": "標準",
+  "densityCompact": "緊湊",
+  "settingsLanguage": "語言",
+  "settingsLanguageSystem": "跟隨系統",
+  "settingsResetAppearance": "重設所有外觀",
+  "settingsResetThemeGroup": "重設主題",
+  "settingsResetLayoutGroup": "重設版面",
+  "settingsResetLocalizationGroup": "重設語言",
+  "settingsResetConversationGroup": "重設對話",
+  "settingsCancelChanges": "取消未儲存嘅外觀改動",
+  "settingsChangesApplied": "外觀改動已套用。",
+  "settingsChangeNotStored": "改動未儲存：{message}",
+  "@settingsChangeNotStored": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUnsupportedLocale": "揀咗嘅語言「{locale}」唔可用；已顯示後備語言。",
+  "@settingsUnsupportedLocale": {
+    "placeholders": {
+      "locale": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsInvalidAppearance": "外觀草稿無效；最後可用嘅外觀會繼續生效。",
+  "mcpTitle": "MCP 伺服器",
+  "mcpConfigUnavailable": "設定不可用，所以改唔到 MCP 伺服器。",
+  "mcpNoServers": "未設定 MCP 伺服器。請喺設定樹嘅 tools.mcp.servers 加一個，然後喺度批准。",
+  "mcpAllTools": "所有工具",
+  "mcpAllowedList": "已允許：{list}",
+  "@mcpAllowedList": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpUseServer": "使用呢個伺服器",
+  "mcpUseServerHint": "停用咗嘅伺服器唔會連線，佢哋嘅工具亦唔會提供畀模型。",
+  "mcpApproved": "已批准",
+  "mcpApprovedHint": "用戶已批准呢個伺服器。",
+  "mcpNotApprovedHint": "未批准。新加或者匯入嘅伺服器喺你批准之前會保持唔活躍。",
+  "mcpEditAllowedTools": "編輯允許嘅工具…",
+  "mcpAllowedToolsTitle": "允許嘅工具 — {serverId}",
+  "@mcpAllowedToolsTitle": {
+    "placeholders": {
+      "serverId": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpAllowedToolsHint": "用逗號或者換行分隔嘅遠端工具名。空白清單會載入伺服器提供嘅所有工具。",
+  "mcpChangeNotStored": "改動未儲存：{message}",
+  "@mcpChangeNotStored": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDemoTitle": "aiui 對話示範",
+  "chatNoMessages": "仲未有訊息",
+  "chatAttach": "附加檔案",
+  "chatTypeMessage": "輸入訊息",
+  "chatStopAnswer": "停止目前回答",
+  "chatSend": "傳送",
+  "chatConfirmationRequired": "需要確認",
+  "chatAttachment": "附件：{name}",
+  "@chatAttachment": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatStagedAttachments": "{count, plural, =0{冇準備好嘅附件} other{已準備 {count} 個附件}}",
+  "@chatStagedAttachments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatStreaming": "串流緊…",
+  "chatCancelled": "已取消",
+  "chatTranscript": "轉錄：{text}",
+  "@chatTranscript": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTranscriptPartial": "轉錄（部分）：{text}",
+  "@chatTranscriptPartial": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolStatus": "{tool}：{state}",
+  "@chatToolStatus": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTask": "任務 {tool}：{state}",
+  "@chatTask": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTaskNoTool": "任務：{state}",
+  "@chatTaskNoTool": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatConfirmation": "確認：{tool}",
+  "@chatConfirmation": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "chatAnswered": "已回答",
+  "chatSessionError": "工作階段錯誤",
+  "chatErrorCode": "錯誤代碼：{code}",
+  "@chatErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "stateRunning": "運行緊",
+  "stateComplete": "完成",
+  "stateError": "錯誤",
+  "statePending": "等待中",
+  "stateStarted": "已開始",
+  "stateProgress": "進行緊",
+  "stateCompleted": "已完成",
+  "stateFailed": "失敗",
+  "stateCancelled": "已取消",
+  "demoAnswer": "示範回答：{text}",
+  "@demoAnswer": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "demoAnswerEmpty": "示範回答",
+  "demoAttachmentReceived": "已收到 {bytes} 位元組",
+  "@demoAttachmentReceived": {
+    "placeholders": {
+      "bytes": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "demoConfirmationAnswered": "確認已回答",
+  "demoSearchedWeb": "搜尋咗網絡",
+  "demoStoreMemory": "儲存記憶記錄",
+  "demoPreparedUser": "請記住我個名。",
+  "demoPreparedAssistant": "當然——我會記住。",
+  "demoPreparedTranscript": "記住我個名。",
+  "demoAttachmentText": "準備好嘅示範附件（仲未有平台檔案對話框）。",
+  "a11yUserMessage": "你嘅訊息",
+  "a11yAssistantMessage": "助理訊息",
+  "a11yToolStatus": "工具狀態",
+  "a11yErrorMessage": "錯誤訊息",
+  "uiContentUnavailable": "呢個畫面唔可用。",
+  "uiContentNotWidget": "畫面建構器回傳咗唔支援嘅內容類型。",
+  "uiContentBuilderFailed": "建構唔到畫面。",
+  "chatSecondaryPanelTitle": "對話詳情",
+  "chatMessageCount": "{count, plural, =0{冇訊息} other{{count} 條訊息}}",
+  "@chatMessageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatPendingConfirmations": "{count, plural, =0{冇待確認項目} other{{count} 個待確認項目}}",
+  "@chatPendingConfirmations": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportLabelConfiguration": "設定",
+  "exportLabelSecretStripped": "已移除密鑰嘅設定副本",
+  "storedConfigurationLine": "已儲存嘅設定：{state}。",
+  "@storedConfigurationLine": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsContrastWarning": "調色板角色嘅文字對比度偏低：{roles}。",
+  "@settingsContrastWarning": {
+    "placeholders": {
+      "roles": {
+        "type": "String"
+      }
+    }
+  }
+}

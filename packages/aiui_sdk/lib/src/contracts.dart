@@ -244,6 +244,47 @@ final class SettingsContribution implements SettingsBranch {
   final List<SettingsMigration> migrations;
 }
 
+/// Read/write access to the main configuration's plugin settings branch
+/// (SPEC §10.1, §10.4, §11.9).
+///
+/// The host registers the standard implementation as an application-scope
+/// service before the registry freezes (SPEC §11.3). A plugin resolves it in
+/// `AiuiPlugin.start` and uses it from a hook or a contributed screen; the
+/// plugin never holds a second settings store (SPEC §10.4).
+///
+/// Reads return the effective values of [branchPath] (main document over plugin
+/// defaults). Writes go through the same validation/apply pipeline as the
+/// generated settings tree, so an invalid candidate changes nothing.
+abstract interface class PluginSettingsAccess {
+  /// Effective values of the dot-separated [branchPath], for example
+  /// `plugins.demo.settings`.
+  ///
+  /// Returns an empty map when the branch is absent or the configuration is
+  /// unavailable; never throws for missing data.
+  Map<String, Object?> readBranch(String branchPath);
+
+  /// Stages [values] as set operations under [branchPath] and applies them.
+  ///
+  /// Field names are relative to the branch. The write is atomic through the
+  /// one `AppConfig` pipeline (SPEC §10.4).
+  Future<PluginSettingsWriteResult> writeBranch(
+    String branchPath,
+    Map<String, Object?> values,
+  );
+}
+
+/// Outcome of [PluginSettingsAccess.writeBranch].
+final class PluginSettingsWriteResult {
+  /// Creates a write outcome.
+  const PluginSettingsWriteResult({required this.applied, this.message});
+
+  /// Whether the candidate passed validation and was applied.
+  final bool applied;
+
+  /// English failure detail when [applied] is `false`; `null` on success.
+  final String? message;
+}
+
 /// Context passed to a registered screen builder.
 final class ScreenContext {
   /// Creates a screen context.

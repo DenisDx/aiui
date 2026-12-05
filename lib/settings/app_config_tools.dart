@@ -3,12 +3,12 @@
 ///
 /// This is intentionally small and value-only: it maps the settings schema to
 /// the existing `McpServerConfig`, `BuiltinToolsConfig` and `QwenConfig`
-/// objects. Tool budget enforcement itself is a later runtime step; the schema
-/// and its validation are defined here.
+/// objects, plus the effective per-tool `ToolBudget` consumed by
+/// `ToolRuntime` (SPEC §7.10).
 library;
 
 import 'package:aiui_core/aiui_core.dart'
-    show MapToolEnabledState, ToolEnabledState;
+    show MapToolEnabledState, ToolBudget, ToolBudgetResolver, ToolEnabledState;
 
 import '../nodes/qwen/qwen_config.dart';
 import '../tools/builtin_tools.dart';
@@ -67,7 +67,7 @@ QwenConfig? qwenConfigFrom(AppConfigValues values) {
 List<McpServerConfig> mcpServersFrom(AppConfigValues values) {
   final result = <McpServerConfig>[];
   for (final server in values.mcpServers) {
-    final budget = values.budgetFor('mcp.${server.id}');
+    final budget = effectiveToolBudgetFrom(values, 'mcp.${server.id}');
     result.add(
       McpServerConfig(
         id: server.id,
@@ -77,7 +77,7 @@ List<McpServerConfig> mcpServersFrom(AppConfigValues values) {
         tls: server.tls,
         enabled: server.enabled,
         timeout: Duration(milliseconds: server.timeoutMs),
-        maxResponseBytes: budget.maxResultBytes,
+        maxResponseBytes: budget.maxResultBytes ?? 1048576,
         tokenSecretName: server.tokenCredentialRef,
         allowedTools: server.allowedTools,
         approval: server.approved
@@ -87,6 +87,83 @@ List<McpServerConfig> mcpServersFrom(AppConfigValues values) {
     );
   }
   return result;
+}
+
+/// The effective per-tool budget derived from `tools.budgets` (SPEC §7.10).
+///
+/// Values are sanitized to the schema defaults so a malformed document cannot
+/// crash the runtime: negative call/duration/volume limits mean unlimited,
+/// and non-positive concurrency/timeout/result caps fall back to the documented
+/// defaults.
+ToolBudget toolBudgetFrom(ToolBudgetSettings settings) {
+  return ToolBudget(
+    maxCallsPerMinute: settings.maxCallsPerMinute < 0
+        ? 0
+        : settings.maxCallsPerMinute,
+    maxCallsPerSession: settings.maxCallsPerSession < 0
+        ? 0
+        : settings.maxCallsPerSession,
+    maxDurationMs: settings.maxDurationMs < 0 ? 0 : settings.maxDurationMs,
+    maxVolumeBytes: settings.maxVolumeBytes < 0 ? 0 : settings.maxVolumeBytes,
+    maxConcurrentCalls: settings.maxConcurrentCalls > 0
+        ? settings.maxConcurrentCalls
+        : 1,
+    callTimeout: Duration(
+      milliseconds: settings.timeoutMs > 0 ? settings.timeoutMs : 30000,
+    ),
+    maxResultBytes: settings.maxResultBytes > 0
+        ? settings.maxResultBytes
+        : 1048576,
+  );
+}
+
+/// The effective budget for [tool]: `tools.budgets.defaults` overlaid field by
+/// field with `tools.budgets.per_tool.<tool>` (step8a schema).
+///
+/// Missing fields inherit the defaults map, then the built-in schema defaults,
+/// so an imported per-tool fragment does not silently reset unrelated caps.
+ToolBudget effectiveToolBudgetFrom(AppConfigValues values, String tool) {
+  final budgets = _objectMap(values.rawTools['budgets']);
+  final defaults = _objectMap(budgets['defaults']);
+  final perTool = _objectMap(_objectMap(budgets['per_tool'])[tool]);
+  final merged = <String, Object?>{...defaults, ...perTool};
+  return toolBudgetFrom(
+    ToolBudgetSettings(
+      maxCallsPerMinute: _intValue(merged['max_calls_per_minute'], 0),
+      maxCallsPerSession: _intValue(merged['max_calls_per_session'], 0),
+      maxDurationMs: _intValue(merged['max_duration_ms'], 0),
+      maxVolumeBytes: _intValue(merged['max_volume_bytes'], 0),
+      maxConcurrentCalls: _intValue(merged['max_concurrent_calls'], 1),
+      timeoutMs: _intValue(merged['timeout_ms'], 30000),
+      maxResultBytes: _intValue(merged['max_result_bytes'], 1048576),
+    ),
+  );
+}
+
+/// A `ToolBudgetResolver` over the current effective `AppConfig` values.
+final class AppConfigToolBudgetResolver implements ToolBudgetResolver {
+  /// Creates a resolver that reads the values at call time.
+  AppConfigToolBudgetResolver(this.values);
+
+  /// Current effective values.
+  final AppConfigValues Function() values;
+
+  @override
+  ToolBudget budgetFor(String tool) => effectiveToolBudgetFrom(values(), tool);
+}
+
+Map<String, Object?> _objectMap(Object? value) {
+  if (value is! Map) return const <String, Object?>{};
+  return <String, Object?>{
+    for (final entry in value.entries)
+      if (entry.key is String) entry.key as String: entry.value,
+  };
+}
+
+int _intValue(Object? value, int fallback) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return fallback;
 }
 
 /// An `McpConfigProvider` over the current effective values.

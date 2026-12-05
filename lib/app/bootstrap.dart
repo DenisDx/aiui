@@ -2,8 +2,13 @@
 /// (SPEC 11.2, 11.3).
 library;
 
+import 'dart:convert';
+
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
+import 'package:aiset_core/aiset_core.dart'
+    show AisetOperation, AisetOperationKind;
+import 'package:aiset_flutter/aiset_flutter.dart' show AisetApplyStatus;
 
 import '../audio/platform_audio_backend.dart';
 import '../audio/platform_audio_backend_factory.dart';
@@ -15,6 +20,7 @@ import '../nodes/qwen/qwen_ws_transport.dart';
 import '../nodes/qwenaudio_node.dart';
 import '../presentation/chat_backend.dart';
 import '../presentation/settings_page.dart';
+import '../presentation/theme/aiui_theme_provider.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/app_config_tools.dart';
@@ -245,8 +251,10 @@ final class _DisposalFailure {
 ///
 /// [ToolRuntime] is registered as an application-scope service and attached to
 /// the resolved composable router before plugins start, so tool calls execute
-/// instead of disappearing. On shutdown it is drained and disposed before the
-/// plugin disposal and the bounded store flush, so no late result writes into a
+/// instead of disappearing. Its per-tool budgets come from `tools.budgets`
+/// through [AppConfigToolBudgetResolver] unless [budgetResolver] is injected
+/// (SPEC §7.10). On shutdown it is drained and disposed before the plugin
+/// disposal and the bounded store flush, so no late result writes into a
 /// torn-down store.
 ///
 /// [ContextBuilder] is registered as a SESSION-scope standard service
@@ -297,6 +305,7 @@ Future<AiuiRuntime> bootstrapAiui({
   AppConfigFilePicker? configFilePicker,
   ChatFilePicker? chatFilePicker,
   BuiltinToolsConfig? builtinToolsConfig,
+  ToolBudgetResolver? budgetResolver,
   bool? braveToolsEnabled,
   McpConfigProvider? mcpConfig,
   List<McpServerConfig>? mcpServers,
@@ -390,8 +399,21 @@ Future<AiuiRuntime> bootstrapAiui({
   // inject a runtime or in-memory options instead. A failed initial load is
   // reported on the runtime and does not stop the application: defaults stay
   // active and an invalid stored document is never overwritten.
+  // F-9: the descriptor's Brave branches and the runtime built-in Brave tools
+  // must be one decision. When bootstrap opens the configuration it aligns the
+  // descriptor with the same policy it will use for registration; an injected
+  // runtime keeps its own descriptor policy (the host has already fixed it).
+  final baseOptions =
+      appConfigOptions ?? const AppConfigBootstrapOptions.platform();
+  final requestedBraveTools = appConfig == null
+      ? (braveToolsEnabled ??
+            baseOptions.includeBraveTools ??
+            braveBuiltinsEnabled)
+      : null;
   final settingsOptions =
-      (appConfigOptions ?? const AppConfigBootstrapOptions.platform())
+      (requestedBraveTools == null
+              ? baseOptions
+              : _withBravePolicy(baseOptions, requestedBraveTools))
           .withPlugins(
             contributions: pluginContributions,
             registeredToolNames: <String>[
@@ -438,7 +460,25 @@ Future<AiuiRuntime> bootstrapAiui({
     settingsValues.credentialRefs,
   );
   registry.registerStandardService<AppConfigRuntime>(() => resolvedAppConfig);
+  // The standard theme provider runs the `ui.theme` hook last (SPEC §16.3); a
+  // plugin may replace the service for deeper branding.
+  registry.registerStandardService<ThemeProvider>(
+    () => AiuiHookThemeProvider(registry),
+  );
   registry.registerSettings(resolvedAppConfig.branch);
+  // F-2: enforce `plugins.<id>.enabled` at startup. The flag is part of the
+  // main configuration, so disabling happens after the document is opened and
+  // before the registry freezes. Settings contributions stay collected.
+  for (final plugin in registry.plugins) {
+    if (!_pluginEnabledInValues(settingsValues, plugin.id)) {
+      registry.disablePlugin(plugin.id);
+    }
+  }
+  // The plugin-facing read/write seam of its own settings branch (SPEC §10.1,
+  // §11.9). Registered before freeze so a plugin can resolve it in `start`.
+  registry.registerStandardService<PluginSettingsAccess>(
+    () => _AppConfigPluginSettingsAccess(resolvedAppConfig),
+  );
   // The `settings.page` slot (SPEC §11.8/§11.9): the core default renders the
   // generated tree editor, and a plugin override may wrap it. The runtime is
   // passed by the shell so the slot builder does not capture a stale future.
@@ -449,6 +489,8 @@ Future<AiuiRuntime> bootstrapAiui({
         ? SettingsEditorView(
             appConfig: runtime,
             filePicker: picker is AppConfigFilePicker ? picker : null,
+            presets: registry.themePresets,
+            localizationBundles: registry.localizationBundles,
           )
         : base;
   });
@@ -459,13 +501,19 @@ Future<AiuiRuntime> bootstrapAiui({
           : null);
   final effectiveBuiltinConfig =
       builtinToolsConfig ?? builtinToolsConfigFrom(settingsValues);
+  // Per-tool budgets live in the settings tree; the resolver reads the current
+  // effective values at call time, so a settings edit applies to later calls
+  // (SPEC §7.10, step 9b).
+  final effectiveBudgetResolver =
+      budgetResolver ??
+      AppConfigToolBudgetResolver(() => resolvedAppConfig.values);
   final effectiveQwenConfig = qwenConfig ?? qwenConfigFrom(settingsValues);
   final effectiveMcpConfig =
       mcpConfig ??
       (resolvedAppConfig.available
           ? AppConfigMcpConfigProvider(() => resolvedAppConfig.values)
           : null);
-  final braveEnabled = braveToolsEnabled ?? braveBuiltinsEnabled;
+  final braveEnabled = resolvedAppConfig.options.braveToolsIncluded;
   final resolvedHttpClient =
       httpClient ??
       LazyHttpClient(httpClientFactory ?? createPlatformHttpClient);
@@ -556,6 +604,7 @@ Future<AiuiRuntime> bootstrapAiui({
           taskStore: registry.services.get<TaskStore>(),
           hooks: registry,
           diagnostics: diagnostics ?? const NullRouterDiagnosticSink(),
+          budgetResolver: effectiveBudgetResolver,
         ),
   );
   registry.registerStandardSessionService<ContextBuilder>(
@@ -844,6 +893,124 @@ String? _memoryNote(Object? value) {
   }
   return value?.toString();
 }
+
+/// Returns [options] with the Brave descriptor policy forced to [include].
+///
+/// Rebuilds the immutable options only when the policy differs, so the caller's
+/// storage mode, file path, contributions and memory store are preserved.
+AppConfigBootstrapOptions _withBravePolicy(
+  AppConfigBootstrapOptions options,
+  bool include,
+) {
+  if (options.includeBraveTools == include) return options;
+  return switch (options.mode) {
+    AppConfigStorageMode.platform => AppConfigBootstrapOptions.platform(
+      filePath: options.filePath,
+      includeBraveTools: include,
+      pluginContributions: options.pluginContributions,
+      toolNames: options.toolNames,
+      memoryStorage: options.memoryStorage,
+    ),
+    AppConfigStorageMode.memory => AppConfigBootstrapOptions.memory(
+      includeBraveTools: include,
+      pluginContributions: options.pluginContributions,
+      toolNames: options.toolNames,
+      memoryStorage: options.memoryStorage,
+    ),
+  };
+}
+
+/// Whether `plugins.<id>.enabled` is true in the effective configuration.
+///
+/// An absent flag means enabled (the descriptor default); only an explicit
+/// `false` disables the plugin at startup (F-2).
+bool _pluginEnabledInValues(AppConfigValues values, String pluginId) {
+  final plugins = values.root['plugins'];
+  if (plugins is Map) {
+    final entry = plugins[pluginId];
+    if (entry is Map) {
+      final enabled = entry['enabled'];
+      if (enabled is bool) return enabled;
+    }
+  }
+  return true;
+}
+
+/// Reads and writes a plugin settings branch through the one `AppConfig`.
+///
+/// Reads use the effective tree (main document over plugin defaults); writes
+/// stage `set` operations and apply them through the same validation pipeline as
+/// the generated settings editor (SPEC §10.1, §10.4).
+final class _AppConfigPluginSettingsAccess implements PluginSettingsAccess {
+  const _AppConfigPluginSettingsAccess(this._runtime);
+
+  final AppConfigRuntime _runtime;
+
+  @override
+  Map<String, Object?> readBranch(String branchPath) {
+    Object? current = _runtime.values.root;
+    for (final segment in branchPath.split('.')) {
+      if (segment.isEmpty) continue;
+      if (current is Map) {
+        current = current[segment];
+      } else {
+        return const <String, Object?>{};
+      }
+    }
+    if (current is Map) {
+      return Map<String, Object?>.unmodifiable(<String, Object?>{
+        for (final entry in current.entries) '${entry.key}': entry.value,
+      });
+    }
+    return const <String, Object?>{};
+  }
+
+  @override
+  Future<PluginSettingsWriteResult> writeBranch(
+    String branchPath,
+    Map<String, Object?> values,
+  ) async {
+    if (values.isEmpty) {
+      return const PluginSettingsWriteResult(applied: true);
+    }
+    final controller = _runtime.controller;
+    if (controller == null) {
+      return const PluginSettingsWriteResult(
+        applied: false,
+        message: 'The configuration is unavailable.',
+      );
+    }
+    final base =
+        '/${branchPath.split('.').where((s) => s.isNotEmpty).join('/')}';
+    final operations = <AisetOperation>[
+      for (final entry in values.entries)
+        AisetOperation(
+          kind: AisetOperationKind.set,
+          path: '$base/${_escapePointer(entry.key)}',
+          valueText: jsonEncode(entry.value),
+        ),
+    ];
+    try {
+      await controller.editor.stageOperations(operations);
+      final outcome = await controller.editor.applyPending();
+      final applied = outcome.status == AisetApplyStatus.applied;
+      return PluginSettingsWriteResult(
+        applied: applied,
+        message: applied
+            ? null
+            : outcome.failure?.message ?? '${outcome.status}',
+      );
+    } on Object catch (error) {
+      return PluginSettingsWriteResult(
+        applied: false,
+        message: 'The settings write failed (${error.runtimeType}).',
+      );
+    }
+  }
+}
+
+String _escapePointer(String token) =>
+    token.replaceAll('~', '~0').replaceAll('/', '~1');
 
 Future<List<McpServerConfig>> _resolveMcpServers({
   McpConfigProvider? config,

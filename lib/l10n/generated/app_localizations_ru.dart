@@ -1,0 +1,588 @@
+// ignore_for_file: deprecated_member_use, depend_on_referenced_packages
+
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Russian (`ru`).
+class AppLocalizationsRu extends AppLocalizations {
+  AppLocalizationsRu([String locale = 'ru']) : super(locale);
+
+  @override
+  String get appTitle => 'aiui';
+
+  @override
+  String get actionOk => 'ОК';
+
+  @override
+  String get actionClose => 'Закрыть';
+
+  @override
+  String get actionCancel => 'Отмена';
+
+  @override
+  String get actionSave => 'Сохранить';
+
+  @override
+  String get actionAllow => 'Разрешить';
+
+  @override
+  String get actionReject => 'Отклонить';
+
+  @override
+  String get actionSend => 'Отправить';
+
+  @override
+  String get menuSettings => 'Настройки…';
+
+  @override
+  String get menuSave => 'Сохранить конфигурацию…';
+
+  @override
+  String get menuLoad => 'Загрузить конфигурацию…';
+
+  @override
+  String get menuMcp => 'Серверы MCP…';
+
+  @override
+  String get dialogConfigUnavailableTitle => 'Конфигурация недоступна';
+
+  @override
+  String get dialogConfigUnavailableSaveMessage =>
+      'Сохранённая конфигурация непригодна; сохранение отключено.';
+
+  @override
+  String get dialogConfigUnavailableRepairMessage =>
+      'Сохранённая конфигурация непригодна; восстановите её в настройках.';
+
+  @override
+  String get dialogConfigNotExportedTitle => 'Конфигурация не экспортирована';
+
+  @override
+  String get dialogConfigExportFailed =>
+      'Не удалось экспортировать конфигурацию.';
+
+  @override
+  String get saveOutcomeSaved => 'Сохранено через системный диалог.';
+
+  @override
+  String get saveOutcomeCancelled =>
+      'Диалог сохранения отменён; ничего не изменилось.';
+
+  @override
+  String get saveOutcomeFailed =>
+      'Системный диалог сохранения завершился ошибкой.';
+
+  @override
+  String get saveOutcomeNotRequested => 'Диалог сохранения не запрашивался.';
+
+  @override
+  String get storedOnlySaved => 'только файл сохранён; документ не изменён';
+
+  @override
+  String get storedUnchanged => 'без изменений';
+
+  @override
+  String get appliedUnchanged =>
+      'Применённые настройки: без изменений. Сохранение не применяет и не активирует настройки.';
+
+  @override
+  String documentRevision(String revision) {
+    return 'Ревизия документа: $revision';
+  }
+
+  @override
+  String get dialogConfigSavedTitle => 'Конфигурация сохранена';
+
+  @override
+  String get dialogConfigExportTitle => 'Экспорт конфигурации';
+
+  @override
+  String get dialogImportRefusedTitle => 'Импорт отклонён';
+
+  @override
+  String get importTooLargeMessage =>
+      'Выбранный файл превышает настроенный предел импорта. Ничего не изменилось.';
+
+  @override
+  String get candidateRefused => 'Кандидат отклонён.';
+
+  @override
+  String get nothingChangedMessage =>
+      'Ничего не изменилось: сохранённый документ и активные настройки не изменены.';
+
+  @override
+  String get importReviewTitle => 'Проверка импорта конфигурации';
+
+  @override
+  String importFileLabel(String fileName) {
+    return 'Файл: $fileName';
+  }
+
+  @override
+  String get importWholeDocument =>
+      'Импорт всего документа: заменяет всю конфигурацию.';
+
+  @override
+  String get importMigrated => 'Источник мигрирован к текущей версии.';
+
+  @override
+  String get importChangesHeader =>
+      'Изменения (только пути; значения не показываются):';
+
+  @override
+  String importAddedPaths(String paths) {
+    return 'Добавлено: $paths';
+  }
+
+  @override
+  String importChangedPaths(String paths) {
+    return 'Изменено: $paths';
+  }
+
+  @override
+  String importRemovedPaths(String paths) {
+    return 'Удалено: $paths';
+  }
+
+  @override
+  String get importNoChanges => 'Действующие значения не меняются.';
+
+  @override
+  String importPreservedInert(String paths) {
+    return 'Сохранены инертные расширения (хранятся, не исполняются): $paths';
+  }
+
+  @override
+  String get importMcpUnapproved =>
+      'Серверы MCP из этого импорта остаются неодобренными и не подключаются до вашего одобрения.';
+
+  @override
+  String get importApplyAdvisory =>
+      'Политика применения, сообщённая библиотекой, для импорта всего документа носит справочный характер: может потребоваться перезагрузка или перезапуск, даже если библиотека сообщает, что конфигурация применена.';
+
+  @override
+  String get importReplaceConfiguration => 'Заменить конфигурацию';
+
+  @override
+  String get importStoredTitle => 'Импорт конфигурации сохранён';
+
+  @override
+  String get configNotStored => 'Конфигурация не сохранена.';
+
+  @override
+  String get storedYes => 'Сохранено: да.';
+
+  @override
+  String get applyHostFailed =>
+      'Применено: обработчик приложения завершился ошибкой после записи.';
+
+  @override
+  String applyLibraryReports(String state) {
+    return 'Применено: библиотека сообщает «$state»; для импорта всего документа это справочно, и перезагрузка или перезапуск всё ещё могут потребоваться.';
+  }
+
+  @override
+  String get applyUnknownState => 'неизвестное состояние';
+
+  @override
+  String get storedEditorRereadFailed =>
+      'Сохранено, но редактор не смог перечитать документ.';
+
+  @override
+  String preservedInertShort(String paths) {
+    return 'Сохранённые инертные расширения: $paths';
+  }
+
+  @override
+  String get screenUnavailableTitle => 'Экран недоступен';
+
+  @override
+  String screenNotRegistered(String route) {
+    return 'Для маршрута «$route» не зарегистрирован экран.';
+  }
+
+  @override
+  String screenBuilderNotWidget(String route) {
+    return 'Построитель экрана для «$route» не вернул виджет Flutter.';
+  }
+
+  @override
+  String get settingsTitle => 'Настройки';
+
+  @override
+  String get settingsRepairApplied =>
+      'Конфигурация восстановлена и открыта заново. Перезапустите приложение, чтобы применить её к работающим службам.';
+
+  @override
+  String get settingsStillInvalidTitle => 'Конфигурация всё ещё неверна';
+
+  @override
+  String get settingsValidityViolated => 'Нарушены правила достоверности:';
+
+  @override
+  String get settingsUnknownError => 'Неизвестная ошибка';
+
+  @override
+  String get settingsRepairFromFile => 'Восстановить из файла…';
+
+  @override
+  String settingsStorage(String label) {
+    return 'Хранилище: $label';
+  }
+
+  @override
+  String settingsRevision(String revision) {
+    return 'Ревизия $revision';
+  }
+
+  @override
+  String get settingsStoredUnavailable => 'Сохранённая конфигурация недоступна';
+
+  @override
+  String get settingsAppearanceTitle => 'Оформление и язык';
+
+  @override
+  String get settingsThemeMode => 'Режим темы';
+
+  @override
+  String get themeModeSystem => 'Как в системе';
+
+  @override
+  String get themeModeLight => 'Светлая';
+
+  @override
+  String get themeModeDark => 'Тёмная';
+
+  @override
+  String get settingsThemePreset => 'Набор темы';
+
+  @override
+  String get settingsPresetDefault => 'По умолчанию';
+
+  @override
+  String get settingsDensity => 'Плотность';
+
+  @override
+  String get densityComfortable => 'Просторная';
+
+  @override
+  String get densityStandard => 'Стандартная';
+
+  @override
+  String get densityCompact => 'Компактная';
+
+  @override
+  String get settingsLanguage => 'Язык';
+
+  @override
+  String get settingsLanguageSystem => 'Как в системе';
+
+  @override
+  String get settingsResetAppearance => 'Сбросить всё оформление';
+
+  @override
+  String get settingsResetThemeGroup => 'Сбросить тему';
+
+  @override
+  String get settingsResetLayoutGroup => 'Сбросить макет';
+
+  @override
+  String get settingsResetLocalizationGroup => 'Сбросить язык';
+
+  @override
+  String get settingsResetConversationGroup => 'Сбросить диалог';
+
+  @override
+  String get settingsCancelChanges =>
+      'Отменить несохранённые изменения оформления';
+
+  @override
+  String get settingsChangesApplied => 'Изменения оформления применены.';
+
+  @override
+  String settingsChangeNotStored(String message) {
+    return 'Изменение не сохранено: $message';
+  }
+
+  @override
+  String settingsUnsupportedLocale(String locale) {
+    return 'Выбранный язык «$locale» недоступен; показан резервный язык.';
+  }
+
+  @override
+  String get settingsInvalidAppearance =>
+      'Черновик оформления неверен; действует последнее рабочее оформление.';
+
+  @override
+  String get mcpTitle => 'Серверы MCP';
+
+  @override
+  String get mcpConfigUnavailable =>
+      'Конфигурация недоступна, поэтому серверы MCP нельзя редактировать.';
+
+  @override
+  String get mcpNoServers =>
+      'Серверы MCP не настроены. Добавьте сервер в tools.mcp.servers в дереве настроек, затем одобрите его здесь.';
+
+  @override
+  String get mcpAllTools => 'Все инструменты';
+
+  @override
+  String mcpAllowedList(String list) {
+    return 'Разрешено: $list';
+  }
+
+  @override
+  String get mcpUseServer => 'Использовать этот сервер';
+
+  @override
+  String get mcpUseServerHint =>
+      'Отключённые серверы не подключаются, и их инструменты не предлагаются модели.';
+
+  @override
+  String get mcpApproved => 'Одобрен';
+
+  @override
+  String get mcpApprovedHint => 'Пользователь одобрил этот сервер.';
+
+  @override
+  String get mcpNotApprovedHint =>
+      'Не одобрен. Новый или импортированный сервер остаётся неактивным до вашего одобрения.';
+
+  @override
+  String get mcpEditAllowedTools => 'Изменить разрешённые инструменты…';
+
+  @override
+  String mcpAllowedToolsTitle(String serverId) {
+    return 'Разрешённые инструменты — $serverId';
+  }
+
+  @override
+  String get mcpAllowedToolsHint =>
+      'Имена удалённых инструментов через запятую или перевод строки. Пустой список загружает все инструменты сервера.';
+
+  @override
+  String mcpChangeNotStored(String message) {
+    return 'Изменение не сохранено: $message';
+  }
+
+  @override
+  String get chatDemoTitle => 'демо-чат aiui';
+
+  @override
+  String get chatNoMessages => 'Сообщений пока нет';
+
+  @override
+  String get chatAttach => 'Прикрепить файл';
+
+  @override
+  String get chatTypeMessage => 'Введите сообщение';
+
+  @override
+  String get chatStopAnswer => 'Остановить текущий ответ';
+
+  @override
+  String get chatSend => 'Отправить';
+
+  @override
+  String get chatConfirmationRequired => 'Требуется подтверждение';
+
+  @override
+  String chatAttachment(String name) {
+    return 'Вложение: $name';
+  }
+
+  @override
+  String chatStagedAttachments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Подготовлено вложений: $count',
+      one: 'Подготовлено 1 вложение',
+      zero: 'Нет подготовленных вложений',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatStreaming => 'поток…';
+
+  @override
+  String get chatCancelled => 'отменено';
+
+  @override
+  String chatTranscript(String text) {
+    return 'Транскрипт: $text';
+  }
+
+  @override
+  String chatTranscriptPartial(String text) {
+    return 'Транскрипт (частично): $text';
+  }
+
+  @override
+  String chatToolStatus(String tool, String state) {
+    return '$tool: $state';
+  }
+
+  @override
+  String chatTask(String tool, String state) {
+    return 'Задача $tool: $state';
+  }
+
+  @override
+  String chatTaskNoTool(String state) {
+    return 'Задача: $state';
+  }
+
+  @override
+  String chatConfirmation(String tool) {
+    return 'Подтверждение: $tool';
+  }
+
+  @override
+  String get chatAnswered => 'ответ получен';
+
+  @override
+  String get chatSessionError => 'Ошибка сеанса';
+
+  @override
+  String chatErrorCode(String code) {
+    return 'Код ошибки: $code';
+  }
+
+  @override
+  String get stateRunning => 'выполняется';
+
+  @override
+  String get stateComplete => 'завершено';
+
+  @override
+  String get stateError => 'ошибка';
+
+  @override
+  String get statePending => 'ожидание';
+
+  @override
+  String get stateStarted => 'запущено';
+
+  @override
+  String get stateProgress => 'в процессе';
+
+  @override
+  String get stateCompleted => 'завершено';
+
+  @override
+  String get stateFailed => 'сбой';
+
+  @override
+  String get stateCancelled => 'отменено';
+
+  @override
+  String demoAnswer(String text) {
+    return 'Демо-ответ: $text';
+  }
+
+  @override
+  String get demoAnswerEmpty => 'Демо-ответ';
+
+  @override
+  String demoAttachmentReceived(int bytes) {
+    final intl.NumberFormat bytesNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String bytesString = bytesNumberFormat.format(bytes);
+
+    return 'Получено байт: $bytesString';
+  }
+
+  @override
+  String get demoConfirmationAnswered => 'подтверждение получено';
+
+  @override
+  String get demoSearchedWeb => 'поиск в интернете';
+
+  @override
+  String get demoStoreMemory => 'Сохранить запись памяти';
+
+  @override
+  String get demoPreparedUser => 'Пожалуйста, запомни моё имя.';
+
+  @override
+  String get demoPreparedAssistant => 'Конечно — я запомню его.';
+
+  @override
+  String get demoPreparedTranscript => 'Запомни моё имя.';
+
+  @override
+  String get demoAttachmentText =>
+      'Подготовленное демо-вложение (системного диалога файлов пока нет).';
+
+  @override
+  String get a11yUserMessage => 'Ваше сообщение';
+
+  @override
+  String get a11yAssistantMessage => 'Сообщение ассистента';
+
+  @override
+  String get a11yToolStatus => 'Состояние инструмента';
+
+  @override
+  String get a11yErrorMessage => 'Сообщение об ошибке';
+
+  @override
+  String get uiContentUnavailable => 'Этот экран недоступен.';
+
+  @override
+  String get uiContentNotWidget =>
+      'Построитель экрана вернул неподдерживаемый тип содержимого.';
+
+  @override
+  String get uiContentBuilderFailed => 'Не удалось построить экран.';
+
+  @override
+  String get chatSecondaryPanelTitle => 'Сведения о диалоге';
+
+  @override
+  String chatMessageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Сообщений: $count',
+      one: '1 сообщение',
+      zero: 'Нет сообщений',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatPendingConfirmations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ожидающих подтверждений: $count',
+      one: '1 ожидающее подтверждение',
+      zero: 'Нет ожидающих подтверждений',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportLabelConfiguration => 'Конфигурация';
+
+  @override
+  String get exportLabelSecretStripped => 'Копия конфигурации без секретов';
+
+  @override
+  String storedConfigurationLine(String state) {
+    return 'Сохранённая конфигурация: $state.';
+  }
+
+  @override
+  String settingsContrastWarning(String roles) {
+    return 'Низкий контраст текста в ролях палитры: $roles.';
+  }
+}

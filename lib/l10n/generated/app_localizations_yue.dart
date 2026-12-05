@@ -1,0 +1,562 @@
+// ignore_for_file: deprecated_member_use, depend_on_referenced_packages
+
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Yue Chinese Cantonese (`yue`).
+class AppLocalizationsYue extends AppLocalizations {
+  AppLocalizationsYue([String locale = 'yue']) : super(locale);
+
+  @override
+  String get appTitle => 'aiui';
+
+  @override
+  String get actionOk => '確定';
+
+  @override
+  String get actionClose => '閂';
+
+  @override
+  String get actionCancel => '取消';
+
+  @override
+  String get actionSave => '儲存';
+
+  @override
+  String get actionAllow => '允許';
+
+  @override
+  String get actionReject => '拒絕';
+
+  @override
+  String get actionSend => '傳送';
+
+  @override
+  String get menuSettings => '設定…';
+
+  @override
+  String get menuSave => '儲存設定…';
+
+  @override
+  String get menuLoad => '載入設定…';
+
+  @override
+  String get menuMcp => 'MCP 伺服器…';
+
+  @override
+  String get dialogConfigUnavailableTitle => '設定不可用';
+
+  @override
+  String get dialogConfigUnavailableSaveMessage => '已儲存嘅設定唔可用；儲存已停用。';
+
+  @override
+  String get dialogConfigUnavailableRepairMessage => '已儲存嘅設定唔可用；請喺設定度修復。';
+
+  @override
+  String get dialogConfigNotExportedTitle => '設定未匯出';
+
+  @override
+  String get dialogConfigExportFailed => '匯出唔到設定。';
+
+  @override
+  String get saveOutcomeSaved => '已經由平台對話框儲存。';
+
+  @override
+  String get saveOutcomeCancelled => '儲存對話框已取消；冇嘢改變。';
+
+  @override
+  String get saveOutcomeFailed => '平台儲存對話框失敗。';
+
+  @override
+  String get saveOutcomeNotRequested => '冇要求儲存對話框。';
+
+  @override
+  String get storedOnlySaved => '只係儲存咗檔案；文件冇改變';
+
+  @override
+  String get storedUnchanged => '冇改變';
+
+  @override
+  String get appliedUnchanged => '已套用嘅設定：冇改變。儲存唔會套用或者啟用設定。';
+
+  @override
+  String documentRevision(String revision) {
+    return '文件修訂：$revision';
+  }
+
+  @override
+  String get dialogConfigSavedTitle => '設定已儲存';
+
+  @override
+  String get dialogConfigExportTitle => '設定匯出';
+
+  @override
+  String get dialogImportRefusedTitle => '匯入被拒絕';
+
+  @override
+  String get importTooLargeMessage => '揀咗嘅檔案超過設定嘅匯入大小上限。冇嘢改變。';
+
+  @override
+  String get candidateRefused => '候選設定被拒絕。';
+
+  @override
+  String get nothingChangedMessage => '冇嘢改變：已儲存嘅文件同生效設定都冇改。';
+
+  @override
+  String get importReviewTitle => '審查設定匯入';
+
+  @override
+  String importFileLabel(String fileName) {
+    return '檔案：$fileName';
+  }
+
+  @override
+  String get importWholeDocument => '整份文件匯入：會取代成個設定。';
+
+  @override
+  String get importMigrated => '來源已升級到目前版本。';
+
+  @override
+  String get importChangesHeader => '改動（只顯示路徑；唔會顯示值）：';
+
+  @override
+  String importAddedPaths(String paths) {
+    return '新增：$paths';
+  }
+
+  @override
+  String importChangedPaths(String paths) {
+    return '改咗：$paths';
+  }
+
+  @override
+  String importRemovedPaths(String paths) {
+    return '移除：$paths';
+  }
+
+  @override
+  String get importNoChanges => '生效值冇改變。';
+
+  @override
+  String importPreservedInert(String paths) {
+    return '保留嘅惰性擴展（保留，永遠唔執行）：$paths';
+  }
+
+  @override
+  String get importMcpUnapproved => '呢次匯入帶入嘅 MCP 伺服器會保持未批准，喺你批准之前唔會連線。';
+
+  @override
+  String get importApplyAdvisory =>
+      '程式庫報告嘅套用政策對整份文件匯入只係參考：就算程式庫話設定已套用，都可能要重新載入或者重啟。';
+
+  @override
+  String get importReplaceConfiguration => '取代設定';
+
+  @override
+  String get importStoredTitle => '設定匯入已儲存';
+
+  @override
+  String get configNotStored => '設定未儲存。';
+
+  @override
+  String get storedYes => '已儲存：係。';
+
+  @override
+  String get applyHostFailed => '已套用：寫入之後宿主應用程式處理器失敗。';
+
+  @override
+  String applyLibraryReports(String state) {
+    return '已套用：程式庫報告「$state」；對整份文件匯入只係參考，仍然可能要重新載入或者重啟。';
+  }
+
+  @override
+  String get applyUnknownState => '未知狀態';
+
+  @override
+  String get storedEditorRereadFailed => '已儲存，但編輯器重新讀取唔到文件。';
+
+  @override
+  String preservedInertShort(String paths) {
+    return '保留嘅惰性擴展：$paths';
+  }
+
+  @override
+  String get screenUnavailableTitle => '畫面不可用';
+
+  @override
+  String screenNotRegistered(String route) {
+    return '路由「$route」冇註冊畫面。';
+  }
+
+  @override
+  String screenBuilderNotWidget(String route) {
+    return '路由「$route」嘅畫面建構器冇回傳 Flutter 元件。';
+  }
+
+  @override
+  String get settingsTitle => '設定';
+
+  @override
+  String get settingsRepairApplied => '設定已修復並重新打開。請重啟應用程式，套用到運行緊嘅服務。';
+
+  @override
+  String get settingsStillInvalidTitle => '設定仍然無效';
+
+  @override
+  String get settingsValidityViolated => '違反咗嘅有效規則：';
+
+  @override
+  String get settingsUnknownError => '未知錯誤';
+
+  @override
+  String get settingsRepairFromFile => '由檔案修復…';
+
+  @override
+  String settingsStorage(String label) {
+    return '儲存：$label';
+  }
+
+  @override
+  String settingsRevision(String revision) {
+    return '修訂 $revision';
+  }
+
+  @override
+  String get settingsStoredUnavailable => '已儲存嘅設定不可用';
+
+  @override
+  String get settingsAppearanceTitle => '外觀同語言';
+
+  @override
+  String get settingsThemeMode => '主題模式';
+
+  @override
+  String get themeModeSystem => '跟隨系統';
+
+  @override
+  String get themeModeLight => '淺色';
+
+  @override
+  String get themeModeDark => '深色';
+
+  @override
+  String get settingsThemePreset => '主題預設';
+
+  @override
+  String get settingsPresetDefault => '預設';
+
+  @override
+  String get settingsDensity => '密度';
+
+  @override
+  String get densityComfortable => '舒適';
+
+  @override
+  String get densityStandard => '標準';
+
+  @override
+  String get densityCompact => '緊湊';
+
+  @override
+  String get settingsLanguage => '語言';
+
+  @override
+  String get settingsLanguageSystem => '跟隨系統';
+
+  @override
+  String get settingsResetAppearance => '重設所有外觀';
+
+  @override
+  String get settingsResetThemeGroup => '重設主題';
+
+  @override
+  String get settingsResetLayoutGroup => '重設版面';
+
+  @override
+  String get settingsResetLocalizationGroup => '重設語言';
+
+  @override
+  String get settingsResetConversationGroup => '重設對話';
+
+  @override
+  String get settingsCancelChanges => '取消未儲存嘅外觀改動';
+
+  @override
+  String get settingsChangesApplied => '外觀改動已套用。';
+
+  @override
+  String settingsChangeNotStored(String message) {
+    return '改動未儲存：$message';
+  }
+
+  @override
+  String settingsUnsupportedLocale(String locale) {
+    return '揀咗嘅語言「$locale」唔可用；已顯示後備語言。';
+  }
+
+  @override
+  String get settingsInvalidAppearance => '外觀草稿無效；最後可用嘅外觀會繼續生效。';
+
+  @override
+  String get mcpTitle => 'MCP 伺服器';
+
+  @override
+  String get mcpConfigUnavailable => '設定不可用，所以改唔到 MCP 伺服器。';
+
+  @override
+  String get mcpNoServers => '未設定 MCP 伺服器。請喺設定樹嘅 tools.mcp.servers 加一個，然後喺度批准。';
+
+  @override
+  String get mcpAllTools => '所有工具';
+
+  @override
+  String mcpAllowedList(String list) {
+    return '已允許：$list';
+  }
+
+  @override
+  String get mcpUseServer => '使用呢個伺服器';
+
+  @override
+  String get mcpUseServerHint => '停用咗嘅伺服器唔會連線，佢哋嘅工具亦唔會提供畀模型。';
+
+  @override
+  String get mcpApproved => '已批准';
+
+  @override
+  String get mcpApprovedHint => '用戶已批准呢個伺服器。';
+
+  @override
+  String get mcpNotApprovedHint => '未批准。新加或者匯入嘅伺服器喺你批准之前會保持唔活躍。';
+
+  @override
+  String get mcpEditAllowedTools => '編輯允許嘅工具…';
+
+  @override
+  String mcpAllowedToolsTitle(String serverId) {
+    return '允許嘅工具 — $serverId';
+  }
+
+  @override
+  String get mcpAllowedToolsHint => '用逗號或者換行分隔嘅遠端工具名。空白清單會載入伺服器提供嘅所有工具。';
+
+  @override
+  String mcpChangeNotStored(String message) {
+    return '改動未儲存：$message';
+  }
+
+  @override
+  String get chatDemoTitle => 'aiui 對話示範';
+
+  @override
+  String get chatNoMessages => '仲未有訊息';
+
+  @override
+  String get chatAttach => '附加檔案';
+
+  @override
+  String get chatTypeMessage => '輸入訊息';
+
+  @override
+  String get chatStopAnswer => '停止目前回答';
+
+  @override
+  String get chatSend => '傳送';
+
+  @override
+  String get chatConfirmationRequired => '需要確認';
+
+  @override
+  String chatAttachment(String name) {
+    return '附件：$name';
+  }
+
+  @override
+  String chatStagedAttachments(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '已準備 $count 個附件',
+      zero: '冇準備好嘅附件',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatStreaming => '串流緊…';
+
+  @override
+  String get chatCancelled => '已取消';
+
+  @override
+  String chatTranscript(String text) {
+    return '轉錄：$text';
+  }
+
+  @override
+  String chatTranscriptPartial(String text) {
+    return '轉錄（部分）：$text';
+  }
+
+  @override
+  String chatToolStatus(String tool, String state) {
+    return '$tool：$state';
+  }
+
+  @override
+  String chatTask(String tool, String state) {
+    return '任務 $tool：$state';
+  }
+
+  @override
+  String chatTaskNoTool(String state) {
+    return '任務：$state';
+  }
+
+  @override
+  String chatConfirmation(String tool) {
+    return '確認：$tool';
+  }
+
+  @override
+  String get chatAnswered => '已回答';
+
+  @override
+  String get chatSessionError => '工作階段錯誤';
+
+  @override
+  String chatErrorCode(String code) {
+    return '錯誤代碼：$code';
+  }
+
+  @override
+  String get stateRunning => '運行緊';
+
+  @override
+  String get stateComplete => '完成';
+
+  @override
+  String get stateError => '錯誤';
+
+  @override
+  String get statePending => '等待中';
+
+  @override
+  String get stateStarted => '已開始';
+
+  @override
+  String get stateProgress => '進行緊';
+
+  @override
+  String get stateCompleted => '已完成';
+
+  @override
+  String get stateFailed => '失敗';
+
+  @override
+  String get stateCancelled => '已取消';
+
+  @override
+  String demoAnswer(String text) {
+    return '示範回答：$text';
+  }
+
+  @override
+  String get demoAnswerEmpty => '示範回答';
+
+  @override
+  String demoAttachmentReceived(int bytes) {
+    final intl.NumberFormat bytesNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String bytesString = bytesNumberFormat.format(bytes);
+
+    return '已收到 $bytesString 位元組';
+  }
+
+  @override
+  String get demoConfirmationAnswered => '確認已回答';
+
+  @override
+  String get demoSearchedWeb => '搜尋咗網絡';
+
+  @override
+  String get demoStoreMemory => '儲存記憶記錄';
+
+  @override
+  String get demoPreparedUser => '請記住我個名。';
+
+  @override
+  String get demoPreparedAssistant => '當然——我會記住。';
+
+  @override
+  String get demoPreparedTranscript => '記住我個名。';
+
+  @override
+  String get demoAttachmentText => '準備好嘅示範附件（仲未有平台檔案對話框）。';
+
+  @override
+  String get a11yUserMessage => '你嘅訊息';
+
+  @override
+  String get a11yAssistantMessage => '助理訊息';
+
+  @override
+  String get a11yToolStatus => '工具狀態';
+
+  @override
+  String get a11yErrorMessage => '錯誤訊息';
+
+  @override
+  String get uiContentUnavailable => '呢個畫面唔可用。';
+
+  @override
+  String get uiContentNotWidget => '畫面建構器回傳咗唔支援嘅內容類型。';
+
+  @override
+  String get uiContentBuilderFailed => '建構唔到畫面。';
+
+  @override
+  String get chatSecondaryPanelTitle => '對話詳情';
+
+  @override
+  String chatMessageCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 條訊息',
+      zero: '冇訊息',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatPendingConfirmations(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個待確認項目',
+      zero: '冇待確認項目',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get exportLabelConfiguration => '設定';
+
+  @override
+  String get exportLabelSecretStripped => '已移除密鑰嘅設定副本';
+
+  @override
+  String storedConfigurationLine(String state) {
+    return '已儲存嘅設定：$state。';
+  }
+
+  @override
+  String settingsContrastWarning(String roles) {
+    return '調色板角色嘅文字對比度偏低：$roles。';
+  }
+}

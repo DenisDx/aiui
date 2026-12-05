@@ -1,0 +1,388 @@
+{
+  "@@locale": "ru",
+  "appTitle": "aiui",
+  "actionOk": "ОК",
+  "actionClose": "Закрыть",
+  "actionCancel": "Отмена",
+  "actionSave": "Сохранить",
+  "actionAllow": "Разрешить",
+  "actionReject": "Отклонить",
+  "actionSend": "Отправить",
+  "menuSettings": "Настройки…",
+  "menuSave": "Сохранить конфигурацию…",
+  "menuLoad": "Загрузить конфигурацию…",
+  "menuMcp": "Серверы MCP…",
+  "dialogConfigUnavailableTitle": "Конфигурация недоступна",
+  "dialogConfigUnavailableSaveMessage": "Сохранённая конфигурация непригодна; сохранение отключено.",
+  "dialogConfigUnavailableRepairMessage": "Сохранённая конфигурация непригодна; восстановите её в настройках.",
+  "dialogConfigNotExportedTitle": "Конфигурация не экспортирована",
+  "dialogConfigExportFailed": "Не удалось экспортировать конфигурацию.",
+  "saveOutcomeSaved": "Сохранено через системный диалог.",
+  "saveOutcomeCancelled": "Диалог сохранения отменён; ничего не изменилось.",
+  "saveOutcomeFailed": "Системный диалог сохранения завершился ошибкой.",
+  "saveOutcomeNotRequested": "Диалог сохранения не запрашивался.",
+  "storedOnlySaved": "только файл сохранён; документ не изменён",
+  "storedUnchanged": "без изменений",
+  "appliedUnchanged": "Применённые настройки: без изменений. Сохранение не применяет и не активирует настройки.",
+  "documentRevision": "Ревизия документа: {revision}",
+  "@documentRevision": {
+    "placeholders": {
+      "revision": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogConfigSavedTitle": "Конфигурация сохранена",
+  "dialogConfigExportTitle": "Экспорт конфигурации",
+  "dialogImportRefusedTitle": "Импорт отклонён",
+  "importTooLargeMessage": "Выбранный файл превышает настроенный предел импорта. Ничего не изменилось.",
+  "candidateRefused": "Кандидат отклонён.",
+  "nothingChangedMessage": "Ничего не изменилось: сохранённый документ и активные настройки не изменены.",
+  "importReviewTitle": "Проверка импорта конфигурации",
+  "importFileLabel": "Файл: {fileName}",
+  "@importFileLabel": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "importWholeDocument": "Импорт всего документа: заменяет всю конфигурацию.",
+  "importMigrated": "Источник мигрирован к текущей версии.",
+  "importChangesHeader": "Изменения (только пути; значения не показываются):",
+  "importAddedPaths": "Добавлено: {paths}",
+  "@importAddedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importChangedPaths": "Изменено: {paths}",
+  "@importChangedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importRemovedPaths": "Удалено: {paths}",
+  "@importRemovedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importNoChanges": "Действующие значения не меняются.",
+  "importPreservedInert": "Сохранены инертные расширения (хранятся, не исполняются): {paths}",
+  "@importPreservedInert": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importMcpUnapproved": "Серверы MCP из этого импорта остаются неодобренными и не подключаются до вашего одобрения.",
+  "importApplyAdvisory": "Политика применения, сообщённая библиотекой, для импорта всего документа носит справочный характер: может потребоваться перезагрузка или перезапуск, даже если библиотека сообщает, что конфигурация применена.",
+  "importReplaceConfiguration": "Заменить конфигурацию",
+  "importStoredTitle": "Импорт конфигурации сохранён",
+  "configNotStored": "Конфигурация не сохранена.",
+  "storedYes": "Сохранено: да.",
+  "applyHostFailed": "Применено: обработчик приложения завершился ошибкой после записи.",
+  "applyLibraryReports": "Применено: библиотека сообщает «{state}»; для импорта всего документа это справочно, и перезагрузка или перезапуск всё ещё могут потребоваться.",
+  "@applyLibraryReports": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "applyUnknownState": "неизвестное состояние",
+  "storedEditorRereadFailed": "Сохранено, но редактор не смог перечитать документ.",
+  "preservedInertShort": "Сохранённые инертные расширения: {paths}",
+  "@preservedInertShort": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "screenUnavailableTitle": "Экран недоступен",
+  "screenNotRegistered": "Для маршрута «{route}» не зарегистрирован экран.",
+  "@screenNotRegistered": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "screenBuilderNotWidget": "Построитель экрана для «{route}» не вернул виджет Flutter.",
+  "@screenBuilderNotWidget": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitle": "Настройки",
+  "settingsRepairApplied": "Конфигурация восстановлена и открыта заново. Перезапустите приложение, чтобы применить её к работающим службам.",
+  "settingsStillInvalidTitle": "Конфигурация всё ещё неверна",
+  "settingsValidityViolated": "Нарушены правила достоверности:",
+  "settingsUnknownError": "Неизвестная ошибка",
+  "settingsRepairFromFile": "Восстановить из файла…",
+  "settingsStorage": "Хранилище: {label}",
+  "@settingsStorage": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsRevision": "Ревизия {revision}",
+  "@settingsRevision": {
+    "placeholders": {
+      "revision": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsStoredUnavailable": "Сохранённая конфигурация недоступна",
+  "settingsAppearanceTitle": "Оформление и язык",
+  "settingsThemeMode": "Режим темы",
+  "themeModeSystem": "Как в системе",
+  "themeModeLight": "Светлая",
+  "themeModeDark": "Тёмная",
+  "settingsThemePreset": "Набор темы",
+  "settingsPresetDefault": "По умолчанию",
+  "settingsDensity": "Плотность",
+  "densityComfortable": "Просторная",
+  "densityStandard": "Стандартная",
+  "densityCompact": "Компактная",
+  "settingsLanguage": "Язык",
+  "settingsLanguageSystem": "Как в системе",
+  "settingsResetAppearance": "Сбросить всё оформление",
+  "settingsResetThemeGroup": "Сбросить тему",
+  "settingsResetLayoutGroup": "Сбросить макет",
+  "settingsResetLocalizationGroup": "Сбросить язык",
+  "settingsResetConversationGroup": "Сбросить диалог",
+  "settingsCancelChanges": "Отменить несохранённые изменения оформления",
+  "settingsChangesApplied": "Изменения оформления применены.",
+  "settingsChangeNotStored": "Изменение не сохранено: {message}",
+  "@settingsChangeNotStored": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUnsupportedLocale": "Выбранный язык «{locale}» недоступен; показан резервный язык.",
+  "@settingsUnsupportedLocale": {
+    "placeholders": {
+      "locale": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsInvalidAppearance": "Черновик оформления неверен; действует последнее рабочее оформление.",
+  "mcpTitle": "Серверы MCP",
+  "mcpConfigUnavailable": "Конфигурация недоступна, поэтому серверы MCP нельзя редактировать.",
+  "mcpNoServers": "Серверы MCP не настроены. Добавьте сервер в tools.mcp.servers в дереве настроек, затем одобрите его здесь.",
+  "mcpAllTools": "Все инструменты",
+  "mcpAllowedList": "Разрешено: {list}",
+  "@mcpAllowedList": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpUseServer": "Использовать этот сервер",
+  "mcpUseServerHint": "Отключённые серверы не подключаются, и их инструменты не предлагаются модели.",
+  "mcpApproved": "Одобрен",
+  "mcpApprovedHint": "Пользователь одобрил этот сервер.",
+  "mcpNotApprovedHint": "Не одобрен. Новый или импортированный сервер остаётся неактивным до вашего одобрения.",
+  "mcpEditAllowedTools": "Изменить разрешённые инструменты…",
+  "mcpAllowedToolsTitle": "Разрешённые инструменты — {serverId}",
+  "@mcpAllowedToolsTitle": {
+    "placeholders": {
+      "serverId": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpAllowedToolsHint": "Имена удалённых инструментов через запятую или перевод строки. Пустой список загружает все инструменты сервера.",
+  "mcpChangeNotStored": "Изменение не сохранено: {message}",
+  "@mcpChangeNotStored": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDemoTitle": "демо-чат aiui",
+  "chatNoMessages": "Сообщений пока нет",
+  "chatAttach": "Прикрепить файл",
+  "chatTypeMessage": "Введите сообщение",
+  "chatStopAnswer": "Остановить текущий ответ",
+  "chatSend": "Отправить",
+  "chatConfirmationRequired": "Требуется подтверждение",
+  "chatAttachment": "Вложение: {name}",
+  "@chatAttachment": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatStagedAttachments": "{count, plural, =0{Нет подготовленных вложений} =1{Подготовлено 1 вложение} other{Подготовлено вложений: {count}}}",
+  "@chatStagedAttachments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatStreaming": "поток…",
+  "chatCancelled": "отменено",
+  "chatTranscript": "Транскрипт: {text}",
+  "@chatTranscript": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTranscriptPartial": "Транскрипт (частично): {text}",
+  "@chatTranscriptPartial": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolStatus": "{tool}: {state}",
+  "@chatToolStatus": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTask": "Задача {tool}: {state}",
+  "@chatTask": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTaskNoTool": "Задача: {state}",
+  "@chatTaskNoTool": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatConfirmation": "Подтверждение: {tool}",
+  "@chatConfirmation": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "chatAnswered": "ответ получен",
+  "chatSessionError": "Ошибка сеанса",
+  "chatErrorCode": "Код ошибки: {code}",
+  "@chatErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "stateRunning": "выполняется",
+  "stateComplete": "завершено",
+  "stateError": "ошибка",
+  "statePending": "ожидание",
+  "stateStarted": "запущено",
+  "stateProgress": "в процессе",
+  "stateCompleted": "завершено",
+  "stateFailed": "сбой",
+  "stateCancelled": "отменено",
+  "demoAnswer": "Демо-ответ: {text}",
+  "@demoAnswer": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "demoAnswerEmpty": "Демо-ответ",
+  "demoAttachmentReceived": "Получено байт: {bytes}",
+  "@demoAttachmentReceived": {
+    "placeholders": {
+      "bytes": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "demoConfirmationAnswered": "подтверждение получено",
+  "demoSearchedWeb": "поиск в интернете",
+  "demoStoreMemory": "Сохранить запись памяти",
+  "demoPreparedUser": "Пожалуйста, запомни моё имя.",
+  "demoPreparedAssistant": "Конечно — я запомню его.",
+  "demoPreparedTranscript": "Запомни моё имя.",
+  "demoAttachmentText": "Подготовленное демо-вложение (системного диалога файлов пока нет).",
+  "a11yUserMessage": "Ваше сообщение",
+  "a11yAssistantMessage": "Сообщение ассистента",
+  "a11yToolStatus": "Состояние инструмента",
+  "a11yErrorMessage": "Сообщение об ошибке",
+  "uiContentUnavailable": "Этот экран недоступен.",
+  "uiContentNotWidget": "Построитель экрана вернул неподдерживаемый тип содержимого.",
+  "uiContentBuilderFailed": "Не удалось построить экран.",
+  "chatSecondaryPanelTitle": "Сведения о диалоге",
+  "chatMessageCount": "{count, plural, =0{Нет сообщений} =1{1 сообщение} other{Сообщений: {count}}}",
+  "@chatMessageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatPendingConfirmations": "{count, plural, =0{Нет ожидающих подтверждений} =1{1 ожидающее подтверждение} other{Ожидающих подтверждений: {count}}}",
+  "@chatPendingConfirmations": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportLabelConfiguration": "Конфигурация",
+  "exportLabelSecretStripped": "Копия конфигурации без секретов",
+  "storedConfigurationLine": "Сохранённая конфигурация: {state}.",
+  "@storedConfigurationLine": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsContrastWarning": "Низкий контраст текста в ролях палитры: {roles}.",
+  "@settingsContrastWarning": {
+    "placeholders": {
+      "roles": {
+        "type": "String"
+      }
+    }
+  }
+}

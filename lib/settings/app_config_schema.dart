@@ -272,6 +272,7 @@ final class AppConfigValues {
     required this.root,
     required this.rawTools,
     required this.rawPolicies,
+    required this.rawUi,
     required this.bravePresent,
   });
 
@@ -297,6 +298,7 @@ final class AppConfigValues {
       root: merged,
       rawTools: tools,
       rawPolicies: policies,
+      rawUi: _asMap(merged['ui']) ?? <String, Object?>{},
       bravePresent: bravePresent,
     );
   }
@@ -306,9 +308,46 @@ final class AppConfigValues {
 
   final Map<String, Object?> rawTools;
   final Map<String, Object?> rawPolicies;
+  final Map<String, Object?> rawUi;
 
   /// Whether a Brave branch is present in the effective document.
   final bool bravePresent;
+
+  /// The effective `ui` branch (appearance, layout and localization).
+  Map<String, Object?> get ui => rawUi;
+
+  /// `ui.theme_mode`: `system`, `light` or `dark`.
+  String get uiThemeMode => _asString(rawUi['theme_mode']) ?? 'system';
+
+  /// `ui.theme_preset`: the selected built-in or plugin preset id.
+  String get uiThemePreset => _asString(rawUi['theme_preset']) ?? 'default';
+
+  /// `ui.density`: `comfortable`, `standard` or `compact`.
+  String get uiDensity => _asString(rawUi['density']) ?? 'standard';
+
+  /// `ui.localization.mode`: `system` or `manual`.
+  String get uiLocalizationMode =>
+      _asString(_asMap(rawUi['localization'])?['mode']) ?? 'system';
+
+  /// `ui.localization.selected_locale`, when a manual choice is configured.
+  String? get uiSelectedLocale =>
+      _asStringOrNull(_asMap(rawUi['localization'])?['selected_locale']);
+
+  /// `ui.localization.fallback_locale` (BCP-47; defaults to English).
+  String get uiFallbackLocale =>
+      _asString(_asMap(rawUi['localization'])?['fallback_locale']) ?? 'en';
+
+  /// `ui.localization.follow_system_changes`.
+  bool get uiFollowSystemChanges =>
+      _asBool(_asMap(rawUi['localization'])?['follow_system_changes']) ?? true;
+
+  /// `ui.layout` values with the schema defaults applied.
+  Map<String, Object?> get uiLayout =>
+      _asMap(rawUi['layout']) ?? const <String, Object?>{};
+
+  /// `ui.conversation` display flags.
+  Map<String, Object?> get uiConversation =>
+      _asMap(rawUi['conversation']) ?? const <String, Object?>{};
 
   /// Schema version from the effective document.
   int get schemaVersion =>
@@ -683,6 +722,33 @@ final class AppConfigSchema {
           message: 'The conversation width cannot exceed the content width.',
         ),
       );
+    }
+    // The spacing scale must stay monotonic; a larger step can never be
+    // smaller than the previous one (SPEC §16.4 "validation of ranges").
+    final spacing = _asMap(ui?['spacing']);
+    const spacingSteps = <String>[
+      'none',
+      'extra_small',
+      'small',
+      'medium',
+      'large',
+      'extra_large',
+    ];
+    num? previous;
+    for (final step in spacingSteps) {
+      final value = _asNum(spacing?[step]);
+      if (value == null) continue;
+      if (previous != null && value < previous) {
+        issues.add(
+          const AppConfigIssue(
+            path: '/ui/spacing',
+            code: 'invalid_setting',
+            message: 'The spacing scale must be non-decreasing.',
+          ),
+        );
+        break;
+      }
+      previous = value;
     }
 
     final qwen = _asMap(_asMap(map['providers'])?['qwen']);
@@ -1071,6 +1137,96 @@ Map<String, Object?> _descriptorMap({
             enumValues: const <String>['comfortable', 'standard', 'compact'],
             apply: 'live',
             title: 'Density',
+          ),
+          'spacing': _object(
+            <String, Object?>{
+              'none': _numberNode(
+                defaultValue: 0,
+                minimum: 0,
+                maximum: 96,
+                apply: 'live',
+                title: 'No spacing',
+              ),
+              'extra_small': _numberNode(
+                defaultValue: 4,
+                minimum: 0,
+                maximum: 96,
+                apply: 'live',
+                title: 'Extra small spacing',
+              ),
+              'small': _numberNode(
+                defaultValue: 8,
+                minimum: 0,
+                maximum: 96,
+                apply: 'live',
+                title: 'Small spacing',
+              ),
+              'medium': _numberNode(
+                defaultValue: 16,
+                minimum: 0,
+                maximum: 96,
+                apply: 'live',
+                title: 'Medium spacing',
+              ),
+              'large': _numberNode(
+                defaultValue: 24,
+                minimum: 0,
+                maximum: 96,
+                apply: 'live',
+                title: 'Large spacing',
+              ),
+              'extra_large': _numberNode(
+                defaultValue: 32,
+                minimum: 0,
+                maximum: 96,
+                apply: 'live',
+                title: 'Extra large spacing',
+              ),
+            },
+            title: 'Spacing',
+            apply: 'live',
+          ),
+          'palettes': _object(
+            <String, Object?>{
+              'light': _paletteNode(title: 'Light palette'),
+              'dark': _paletteNode(title: 'Dark palette'),
+            },
+            title: 'Palettes',
+            apply: 'live',
+          ),
+          'geometry': _object(
+            <String, Object?>{
+              'radius_small': _numberNode(
+                defaultValue: 6,
+                minimum: 0,
+                maximum: 64,
+                apply: 'live',
+                title: 'Small corner radius',
+              ),
+              'radius_medium': _numberNode(
+                defaultValue: 12,
+                minimum: 0,
+                maximum: 64,
+                apply: 'live',
+                title: 'Medium corner radius',
+              ),
+              'radius_large': _numberNode(
+                defaultValue: 20,
+                minimum: 0,
+                maximum: 64,
+                apply: 'live',
+                title: 'Large corner radius',
+              ),
+              'border_width': _numberNode(
+                defaultValue: 1,
+                minimum: 0,
+                maximum: 8,
+                apply: 'live',
+                title: 'Border width',
+              ),
+            },
+            title: 'Geometry',
+            apply: 'live',
           ),
           'typography': _object(<String, Object?>{
             'base_font_size': _numberNode(
@@ -1810,6 +1966,38 @@ Map<String, Object?> _stringNode({
   'description': ?description,
 };
 
+/// A hex colour value (`#RRGGBB` or `#AARRGGBB`) for one palette role.
+Map<String, Object?> _colorNode(String title) => _stringNode(
+  pattern: r'^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$',
+  maxLength: 9,
+  apply: 'live',
+  title: title,
+);
+
+/// One theme palette (SPEC §16.2). Missing roles inherit the built-in palette
+/// for the same brightness, never the opposite one.
+Map<String, Object?> _paletteNode({required String title}) => _object(
+  <String, Object?>{
+    'primary': _colorNode('Primary'),
+    'on_primary': _colorNode('On primary'),
+    'secondary': _colorNode('Secondary'),
+    'on_secondary': _colorNode('On secondary'),
+    'background': _colorNode('Background'),
+    'on_background': _colorNode('On background'),
+    'surface': _colorNode('Surface'),
+    'on_surface': _colorNode('On surface'),
+    'surface_variant': _colorNode('Surface variant'),
+    'on_surface_variant': _colorNode('On surface variant'),
+    'outline': _colorNode('Outline'),
+    'info': _colorNode('Info'),
+    'success': _colorNode('Success'),
+    'warning': _colorNode('Warning'),
+    'error': _colorNode('Error'),
+  },
+  title: title,
+  apply: 'live',
+);
+
 // -- defaults ----------------------------------------------------------------
 
 Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
@@ -1867,6 +2055,41 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
       'theme_mode': 'system',
       'theme_preset': 'default',
       'density': 'standard',
+      'spacing': <String, Object?>{
+        'none': 0.0,
+        'extra_small': 4.0,
+        'small': 8.0,
+        'medium': 16.0,
+        'large': 24.0,
+        'extra_large': 32.0,
+      },
+      'palettes': <String, Object?>{
+        'light': <String, Object?>{
+          'primary': '#365FDB',
+          'on_primary': '#FFFFFF',
+          'secondary': '#526078',
+          'on_secondary': '#FFFFFF',
+          'background': '#F7F8FA',
+          'on_background': '#18202B',
+          'surface': '#FFFFFF',
+          'on_surface': '#18202B',
+          'surface_variant': '#E9EDF3',
+          'on_surface_variant': '#465163',
+          'outline': '#758195',
+          'info': '#2458B8',
+          'success': '#237A43',
+          'warning': '#8A5800',
+          'error': '#B3261E',
+        },
+        // An empty dark palette inherits the built-in dark theme role by role.
+        'dark': <String, Object?>{},
+      },
+      'geometry': <String, Object?>{
+        'radius_small': 6.0,
+        'radius_medium': 12.0,
+        'radius_large': 20.0,
+        'border_width': 1.0,
+      },
       'typography': <String, Object?>{
         'base_font_size': 16,
         'text_scale': 1.0,
@@ -1989,6 +2212,8 @@ List<Object?> _asList(Object? value) {
 String? _asString(Object? value) => value is String ? value : null;
 
 String? _asStringOrNull(Object? value) => value is String ? value : null;
+
+num? _asNum(Object? value) => value is num ? value : null;
 
 int? _asInt(Object? value) {
   if (value is int) return value;

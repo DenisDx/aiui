@@ -1,0 +1,388 @@
+{
+  "@@locale": "zh_Hans",
+  "appTitle": "aiui",
+  "actionOk": "确定",
+  "actionClose": "关闭",
+  "actionCancel": "取消",
+  "actionSave": "保存",
+  "actionAllow": "允许",
+  "actionReject": "拒绝",
+  "actionSend": "发送",
+  "menuSettings": "设置…",
+  "menuSave": "保存配置…",
+  "menuLoad": "加载配置…",
+  "menuMcp": "MCP 服务器…",
+  "dialogConfigUnavailableTitle": "配置不可用",
+  "dialogConfigUnavailableSaveMessage": "已存储的配置不可用；保存已禁用。",
+  "dialogConfigUnavailableRepairMessage": "已存储的配置不可用；请在设置中修复。",
+  "dialogConfigNotExportedTitle": "配置未导出",
+  "dialogConfigExportFailed": "无法导出配置。",
+  "saveOutcomeSaved": "已通过平台对话框保存。",
+  "saveOutcomeCancelled": "保存对话框已取消；没有更改。",
+  "saveOutcomeFailed": "平台保存对话框失败。",
+  "saveOutcomeNotRequested": "未请求保存对话框。",
+  "storedOnlySaved": "仅保存了文件；文档未更改",
+  "storedUnchanged": "未更改",
+  "appliedUnchanged": "已应用的设置：未更改。保存不会应用或激活设置。",
+  "documentRevision": "文档修订：{revision}",
+  "@documentRevision": {
+    "placeholders": {
+      "revision": {
+        "type": "String"
+      }
+    }
+  },
+  "dialogConfigSavedTitle": "配置已保存",
+  "dialogConfigExportTitle": "配置导出",
+  "dialogImportRefusedTitle": "导入被拒绝",
+  "importTooLargeMessage": "所选文件超过配置的导入大小限制。没有更改。",
+  "candidateRefused": "候选配置被拒绝。",
+  "nothingChangedMessage": "没有更改：已存储的文档和活动设置未被修改。",
+  "importReviewTitle": "审查配置导入",
+  "importFileLabel": "文件：{fileName}",
+  "@importFileLabel": {
+    "placeholders": {
+      "fileName": {
+        "type": "String"
+      }
+    }
+  },
+  "importWholeDocument": "整文档导入：将替换整个配置。",
+  "importMigrated": "源已迁移到当前版本。",
+  "importChangesHeader": "更改（仅路径；从不显示值）：",
+  "importAddedPaths": "新增：{paths}",
+  "@importAddedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importChangedPaths": "更改：{paths}",
+  "@importChangedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importRemovedPaths": "移除：{paths}",
+  "@importRemovedPaths": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importNoChanges": "没有有效的值更改。",
+  "importPreservedInert": "保留的惰性扩展（保留，从不执行）：{paths}",
+  "@importPreservedInert": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "importMcpUnapproved": "此导入引入的 MCP 服务器保持未批准，在你批准之前不会连接。",
+  "importApplyAdvisory": "库报告的应用策略对整文档导入仅作参考：即使库报告配置已应用，仍可能需要重新加载或重启。",
+  "importReplaceConfiguration": "替换配置",
+  "importStoredTitle": "配置导入已存储",
+  "configNotStored": "配置未存储。",
+  "storedYes": "已存储：是。",
+  "applyHostFailed": "已应用：写入后宿主应用处理程序失败。",
+  "applyLibraryReports": "已应用：库报告“{state}”；对整文档导入此报告仅作参考，仍可能需要重新加载或重启。",
+  "@applyLibraryReports": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "applyUnknownState": "未知状态",
+  "storedEditorRereadFailed": "已存储，但编辑器无法重新读取文档。",
+  "preservedInertShort": "保留的惰性扩展：{paths}",
+  "@preservedInertShort": {
+    "placeholders": {
+      "paths": {
+        "type": "String"
+      }
+    }
+  },
+  "screenUnavailableTitle": "屏幕不可用",
+  "screenNotRegistered": "路由“{route}”未注册屏幕。",
+  "@screenNotRegistered": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "screenBuilderNotWidget": "路由“{route}”的屏幕构建器未返回 Flutter 控件。",
+  "@screenBuilderNotWidget": {
+    "placeholders": {
+      "route": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitle": "设置",
+  "settingsRepairApplied": "配置已修复并重新打开。请重启应用以将其应用到运行中的服务。",
+  "settingsStillInvalidTitle": "配置仍然无效",
+  "settingsValidityViolated": "违反的有效性规则：",
+  "settingsUnknownError": "未知错误",
+  "settingsRepairFromFile": "从文件修复…",
+  "settingsStorage": "存储：{label}",
+  "@settingsStorage": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsRevision": "修订 {revision}",
+  "@settingsRevision": {
+    "placeholders": {
+      "revision": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsStoredUnavailable": "已存储的配置不可用",
+  "settingsAppearanceTitle": "外观和语言",
+  "settingsThemeMode": "主题模式",
+  "themeModeSystem": "跟随系统",
+  "themeModeLight": "浅色",
+  "themeModeDark": "深色",
+  "settingsThemePreset": "主题预设",
+  "settingsPresetDefault": "默认",
+  "settingsDensity": "密度",
+  "densityComfortable": "舒适",
+  "densityStandard": "标准",
+  "densityCompact": "紧凑",
+  "settingsLanguage": "语言",
+  "settingsLanguageSystem": "跟随系统",
+  "settingsResetAppearance": "重置所有外观",
+  "settingsResetThemeGroup": "重置主题",
+  "settingsResetLayoutGroup": "重置布局",
+  "settingsResetLocalizationGroup": "重置语言",
+  "settingsResetConversationGroup": "重置对话",
+  "settingsCancelChanges": "取消未保存的外观更改",
+  "settingsChangesApplied": "外观更改已应用。",
+  "settingsChangeNotStored": "更改未存储：{message}",
+  "@settingsChangeNotStored": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsUnsupportedLocale": "所选语言“{locale}”不可用；已显示回退语言。",
+  "@settingsUnsupportedLocale": {
+    "placeholders": {
+      "locale": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsInvalidAppearance": "外观草稿无效；最后一个可用的外观保持活动。",
+  "mcpTitle": "MCP 服务器",
+  "mcpConfigUnavailable": "配置不可用，因此无法编辑 MCP 服务器。",
+  "mcpNoServers": "未配置 MCP 服务器。请在设置树的 tools.mcp.servers 下添加一个，然后在此批准。",
+  "mcpAllTools": "所有工具",
+  "mcpAllowedList": "已允许：{list}",
+  "@mcpAllowedList": {
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpUseServer": "使用此服务器",
+  "mcpUseServerHint": "禁用的服务器不会连接，其工具也不会提供给模型。",
+  "mcpApproved": "已批准",
+  "mcpApprovedHint": "用户已批准此服务器。",
+  "mcpNotApprovedHint": "未批准。新的或导入的服务器在你批准之前保持不活动。",
+  "mcpEditAllowedTools": "编辑允许的工具…",
+  "mcpAllowedToolsTitle": "允许的工具 — {serverId}",
+  "@mcpAllowedToolsTitle": {
+    "placeholders": {
+      "serverId": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpAllowedToolsHint": "以逗号或换行分隔的远程工具名称。空列表会加载服务器提供的所有工具。",
+  "mcpChangeNotStored": "更改未存储：{message}",
+  "@mcpChangeNotStored": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "chatDemoTitle": "aiui 聊天演示",
+  "chatNoMessages": "还没有消息",
+  "chatAttach": "附加文件",
+  "chatTypeMessage": "输入消息",
+  "chatStopAnswer": "停止当前回答",
+  "chatSend": "发送",
+  "chatConfirmationRequired": "需要确认",
+  "chatAttachment": "附件：{name}",
+  "@chatAttachment": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatStagedAttachments": "{count, plural, =0{没有已准备的附件} other{已准备 {count} 个附件}}",
+  "@chatStagedAttachments": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatStreaming": "流式传输…",
+  "chatCancelled": "已取消",
+  "chatTranscript": "转录：{text}",
+  "@chatTranscript": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTranscriptPartial": "转录（部分）：{text}",
+  "@chatTranscriptPartial": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatToolStatus": "{tool}：{state}",
+  "@chatToolStatus": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTask": "任务 {tool}：{state}",
+  "@chatTask": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      },
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTaskNoTool": "任务：{state}",
+  "@chatTaskNoTool": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "chatConfirmation": "确认：{tool}",
+  "@chatConfirmation": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "chatAnswered": "已回答",
+  "chatSessionError": "会话错误",
+  "chatErrorCode": "错误代码：{code}",
+  "@chatErrorCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "stateRunning": "运行中",
+  "stateComplete": "完成",
+  "stateError": "错误",
+  "statePending": "等待中",
+  "stateStarted": "已开始",
+  "stateProgress": "进行中",
+  "stateCompleted": "已完成",
+  "stateFailed": "失败",
+  "stateCancelled": "已取消",
+  "demoAnswer": "演示回答：{text}",
+  "@demoAnswer": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "demoAnswerEmpty": "演示回答",
+  "demoAttachmentReceived": "已接收 {bytes} 字节",
+  "@demoAttachmentReceived": {
+    "placeholders": {
+      "bytes": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "demoConfirmationAnswered": "确认已回答",
+  "demoSearchedWeb": "已搜索网络",
+  "demoStoreMemory": "存储记忆记录",
+  "demoPreparedUser": "请记住我的名字。",
+  "demoPreparedAssistant": "当然——我会记住的。",
+  "demoPreparedTranscript": "记住我的名字。",
+  "demoAttachmentText": "准备的演示附件（尚无平台文件对话框）。",
+  "a11yUserMessage": "你的消息",
+  "a11yAssistantMessage": "助手消息",
+  "a11yToolStatus": "工具状态",
+  "a11yErrorMessage": "错误消息",
+  "uiContentUnavailable": "此屏幕不可用。",
+  "uiContentNotWidget": "屏幕构建器返回了不受支持的内容类型。",
+  "uiContentBuilderFailed": "无法构建屏幕。",
+  "chatSecondaryPanelTitle": "对话详情",
+  "chatMessageCount": "{count, plural, =0{没有消息} other{{count} 条消息}}",
+  "@chatMessageCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatPendingConfirmations": "{count, plural, =0{没有待确认项} other{{count} 个待确认项}}",
+  "@chatPendingConfirmations": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "exportLabelConfiguration": "配置",
+  "exportLabelSecretStripped": "已移除密钥的配置副本",
+  "storedConfigurationLine": "已存储的配置：{state}。",
+  "@storedConfigurationLine": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsContrastWarning": "调色板角色的文本对比度偏低：{roles}。",
+  "@settingsContrastWarning": {
+    "placeholders": {
+      "roles": {
+        "type": "String"
+      }
+    }
+  }
+}

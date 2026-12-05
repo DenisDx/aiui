@@ -1,0 +1,12 @@
+# Flutter localization generation (SPEC §16).
+#
+# The generated Dart under lib/l10n/generated/ is committed; regenerate it
+# after editing lib/l10n/app_*.arb with `flutter gen-l10n` and commit the
+# resulting files. `pubspec.base.yaml` sets `flutter: generate: true`.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-localization-file: app_localizations.dart
+output-dir: lib/l10n/generated
+# Flutter 3.50 deprecates Global*Localizations in favour of material_ui/
+# cupertino_ui; keep the generated imports on the stable framework packages.
+header: "// ignore_for_file: deprecated_member_use, depend_on_referenced_packages"

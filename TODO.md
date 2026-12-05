@@ -492,14 +492,56 @@ This file tracks only the current actionable state; it does not duplicate the SP
 
 ## In progress
 
-- [ ] **step9-theme-l10n** (coder, next): presentation/theme/l10n (ARB, semantic tokens, live
-      theme change) + runtime budget enforcement (schema landed in step8a) + Opaque UI contract
-      typing revisit (step3 F-03/H3-03). Prepend **step8b-followups** (small, same coder task):
-      F8B-01 (descriptor-invalid stored doc → expose violated rules via result.failure.message/
-      issues), F8B-03 (list the Web `origin` preset read-only in the MCP screen), F8B-04 (align
-      SDK `defaults` doc to root-shaped MountLayer target ''), F8B-06 (Android rotation/pending-
-      result + MIME + cache cleanup), F8B-07 (missing regressions a–e). Decision F8B-05: path-only
-      import diff accepted for Stage 1 (privacy-first; value diff → roadmap).
+- [ ] **step11-aiuisrv1** (coder): aiuisrv1 stub + docs + Stage-1 acceptance per SPEC §14/§15
+      (plus the deferred follow-ups as time permits). Before it: F-02 (namespaced ARB/route/asset
+      collision detection at build/freeze — step3 F-02). Gated on: user's §3.3.1 billing source
+      (server Q6) + settle audio-wire/region contracts (server §21 p.2/5).
+- [ ] **docs-readme-13** — DONE (accepted 2026-12-05): demo plugin in landed + gen-l10n + plugins-as-
+      separate-projects documented; not-implemented = aiuisrv1 stub + acceptance (step 11).
+- [ ] Demo-plugin test isolation (docs-readme-13 F1): `test/demo_plugin_test.dart` imports
+      `package:aiui_demo_plugin`, so a fresh clone WITHOUT `plugins/demo` fails that suite.
+      Decide: guard/skip the test when the plugin is absent, or make `plugins/demo` a submodule.
+- [ ] **step8b-followups** (→ coder_local once dispatchable): F8B-01 (descriptor-invalid doc →
+      expose violated rules), F8B-03 (list Web `origin` preset read-only in MCP screen), F8B-04
+      (SDK `defaults` doc → root-shaped), F8B-06 (Android rotation/pending-result + MIME + cache
+      cleanup), F8B-07 (missing regressions). Decision F8B-05: path-only import diff accepted.
+
+## Done (step 10)
+
+- [x] **step10-demo-plugin** (accepted 2026-12-05; coordinator-verified): SPEC §12 demo plugin +
+      F-2 + F-9. Plugin `plugins/demo/` (id `demo`, package `aiui_demo_plugin`) exercises
+      context.build hook, SettingsContribution plugins.demo.settings, menu+screen codices editor,
+      get_current_time tool, Demo theme preset + ui.theme, namespaced ARB (en/ru/zh-Hans/yue);
+      DEMO-01…08 covered. New SDK seam `PluginSettingsAccess` (approved, ESC-SDK-01). F-2:
+      disablePlugin filters all runtime registrations + startAll skip (settings kept editable).
+      F-9: one Brave policy. Checks: analyze clean, flutter 391/391, sdk 111/111, core 268/268,
+      Python 53, sync (pubspec fb8a6911…/plugins 8d6a75e4… — demo plugin now generated), gen --check
+      ok, build web OK, dart analyze plugins/demo clean. ARCHITECTURE rev 34. DEC-01 (id=demo)
+      accepted; F10-01 (screen AppBar title) + F10-02 (F-2 startup-only) → follow-ups; F-02
+      (collision detection) still open.
+
+## Done (step 9)
+
+- [x] **step9b-budget** (accepted 2026-12-05; coordinator-verified): SPEC §7.10 runtime budget
+      enforcement. `ToolBudgetLimiter` (core) + ToolRuntime integration (concurrency at admission,
+      rate/session/volume at start, duration+result-volume at completion); errors
+      rate_limited/session_budget_exceeded/concurrency_limit/duration_budget_exceeded/
+      volume_budget_exceeded; never retried. Settings flow via AppConfigToolBudgetResolver
+      (defaults + per_tool field merge). F1/F2: explicit `intl`+`flutter_localizations` deps +
+      `flutter: generate: true` + `l10n.yaml` (committed generated output; `flutter gen-l10n`).
+      Checks: analyze clean, flutter 376/376, sdk 109/109, core 268/268, Python 53, sync
+      (pubspec 52183e01…/plugins a64520fa…), gen --check ok, build web OK. ARCHITECTURE rev 33.
+      F9B-01 accepted (generate:true deviation reported); F9B-04 (default max_concurrent_calls=1)
+      noted for release.
+
+- [x] **step9-theme-l10n** (accepted 2026-12-04; coordinator-verified — tester returned empty,
+      fallback full suite green): SPEC §16 theme/l10n + H3-03. Semantic tokens → Material 3 +
+      aiset AisetTheme; resolution built-in → preset → stored ui → ThemeProvider (`ui.theme` last);
+      live theme/locale change; adaptive compact/medium/expanded; ARB en/ru/zh/zh-Hans/yue +
+      intl; independent UI/STT/LLM/TTS languages; H3-03 single `buildUiContent` adapter. SDK:
+      additive `ThemeProvider` contract. Checks: analyze clean, flutter 373/373, sdk 109/109,
+      core 248/248, Python 53, sync identical (c7e43937…/a64520fa…), build web OK. ARCHITECTURE
+      rev 32. F1/F2 (transitive intl/flutter_localizations; gen-l10n) → step9b.
 
 ## Done (step 8)
 

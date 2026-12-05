@@ -1,9 +1,10 @@
-/// Thin chat widgets (SPEC §9.2, §17.1, SEP-01).
+/// Thin chat widgets (SPEC §9.2, §17.1, SEP-01, §16).
 ///
 /// Widgets render [ChatPresentationModel] state and call its typed commands.
-/// They contain no network, audio, agent-loop or permission logic. Material
-/// defaults are used as-is; design tokens, adaptive layout and localization
-/// arrive in step 9.
+/// They contain no network, audio, agent-loop or permission logic. Spacing,
+/// colours and typography come from [AiuiTokens]; every user-visible string
+/// comes from ARB (SPEC §16.5); the layout is chosen by available space
+/// (SPEC §16.1).
 library;
 
 // aiset_flutter still imports package:flutter/material.dart (Flutter 3.47
@@ -11,8 +12,11 @@ library;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'aiui_layout.dart';
 import 'chat_backend.dart';
 import 'chat_presentation_model.dart';
+import 'l10n/l10n.dart';
+import 'theme/aiui_tokens.dart';
 
 /// The dialog screen: messages, statuses, composer and confirmation dialog.
 class ChatPage extends StatefulWidget {
@@ -26,6 +30,7 @@ class ChatPage extends StatefulWidget {
     this.filePicker,
     this.title = 'aiui',
     this.actions = const <Widget>[],
+    this.secondaryPanel,
   });
 
   /// Presentation state and commands.
@@ -39,6 +44,9 @@ class ChatPage extends StatefulWidget {
 
   /// Extra app-bar actions (the application menu).
   final List<Widget> actions;
+
+  /// Navigation/actions shown in the expanded secondary panel (SPEC §16.1).
+  final Widget? secondaryPanel;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -96,17 +104,22 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _presentConfirmation(PendingChatConfirmation pending) async {
     if (!mounted) return;
     if (widget.model.pendingConfirmation?.callId != pending.callId) return;
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
     final allow = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('Confirmation required'),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tokens.geometry.radiusMedium),
+        ),
+        title: Text(l10n.chatConfirmationRequired),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(pending.tool, style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
+            SizedBox(height: tokens.spacing.small),
             Text(pending.target),
           ],
         ),
@@ -114,12 +127,12 @@ class _ChatPageState extends State<ChatPage> {
           TextButton(
             key: const Key('chat-confirm-reject'),
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Reject'),
+            child: Text(l10n.actionReject),
           ),
           FilledButton(
             key: const Key('chat-confirm-allow'),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Allow'),
+            child: Text(l10n.actionAllow),
           ),
         ],
       ),
@@ -145,10 +158,50 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
-    final staged = widget.model.stagedAttachments;
     return Scaffold(
       appBar: AppBar(title: Text(widget.title), actions: widget.actions),
       body: SafeArea(
+        child: AiuiResponsiveBuilder(
+          builder: (context, data) {
+            final conversation = _buildConversation(context, data);
+            if (!data.isExpanded) return conversation;
+            final tokens = data.tokens;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Expanded(child: conversation),
+                Container(
+                  key: const Key('chat-secondary-panel'),
+                  width: tokens.layout.secondaryPanelWidth,
+                  decoration: BoxDecoration(
+                    color: tokens.palette.surfaceVariant.withValues(
+                      alpha: 0.35,
+                    ),
+                    border: BorderDirectional(
+                      start: BorderSide(
+                        color: tokens.palette.outline.withValues(alpha: 0.4),
+                        width: tokens.geometry.borderWidth,
+                      ),
+                    ),
+                  ),
+                  child: _ChatSecondaryPanel(
+                    model: widget.model,
+                    navigation: widget.secondaryPanel,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildConversation(BuildContext context, AiuiResponsiveData data) {
+    final tokens = data.tokens;
+    final staged = widget.model.stagedAttachments;
+    return AiuiContentWidth(
+      child: AiuiConversationWidth(
         child: Column(
           children: <Widget>[
             Expanded(child: _buildMessages(context)),
@@ -156,16 +209,29 @@ class _ChatPageState extends State<ChatPage> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.spacing.small,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      for (final entry in staged)
-                        InputChip(
-                          label: Text(entry.name),
-                          onDeleted: () => widget.model.removeStaged(entry.id),
-                        ),
+                      Text(
+                        aiuiL10n(context).chatStagedAttachments(staged.length),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      SizedBox(height: tokens.spacing.extraSmall),
+                      Wrap(
+                        spacing: tokens.spacing.small,
+                        runSpacing: tokens.spacing.extraSmall,
+                        children: <Widget>[
+                          for (final entry in staged)
+                            InputChip(
+                              label: Text(entry.name),
+                              onDeleted: () =>
+                                  widget.model.removeStaged(entry.id),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -179,26 +245,34 @@ class _ChatPageState extends State<ChatPage> {
 
   Widget _buildMessages(BuildContext context) {
     final items = widget.model.items;
+    final tokens = AiuiTokens.of(context);
     if (items.isEmpty) {
-      return const Center(child: Text('No messages yet'));
+      return Center(child: Text(aiuiL10n(context).chatNoMessages));
     }
     return ListView.builder(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.all(tokens.spacing.medium * tokens.density.scale),
       itemCount: items.length,
       itemBuilder: (context, index) => _ChatItemTile(item: items[index]),
     );
   }
 
   Widget _buildComposer(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
     final canAttach = widget.filePicker != null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      padding: EdgeInsets.fromLTRB(
+        tokens.spacing.small,
+        tokens.spacing.extraSmall,
+        tokens.spacing.small,
+        tokens.spacing.small,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
           IconButton(
             key: const Key('chat-attach'),
-            tooltip: 'Attach a file',
+            tooltip: l10n.chatAttach,
             onPressed: canAttach ? _pickAttachment : null,
             icon: const Icon(Icons.attach_file),
           ),
@@ -210,22 +284,26 @@ class _ChatPageState extends State<ChatPage> {
               maxLines: 5,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _send(),
-              decoration: const InputDecoration(
-                hintText: 'Type a message',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                hintText: l10n.chatTypeMessage,
+                border: const OutlineInputBorder(),
                 isDense: true,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: tokens.spacing.small,
+                  vertical: tokens.spacing.small,
+                ),
               ),
             ),
           ),
           IconButton(
             key: const Key('chat-stop'),
-            tooltip: 'Stop the current answer',
+            tooltip: l10n.chatStopAnswer,
             onPressed: widget.model.cancel,
             icon: const Icon(Icons.stop_circle_outlined),
           ),
           IconButton.filled(
             key: const Key('chat-send'),
-            tooltip: 'Send',
+            tooltip: l10n.chatSend,
             onPressed: _send,
             icon: const Icon(Icons.send),
           ),
@@ -235,7 +313,39 @@ class _ChatPageState extends State<ChatPage> {
   }
 }
 
-/// One dialog entry rendered with Material defaults.
+/// The secondary panel shown in the expanded layout (SPEC §16.1).
+class _ChatSecondaryPanel extends StatelessWidget {
+  const _ChatSecondaryPanel({required this.model, this.navigation});
+
+  final ChatPresentationModel model;
+  final Widget? navigation;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final pending = model.pendingConfirmation == null ? 0 : 1;
+    return ListView(
+      padding: EdgeInsets.all(tokens.spacing.medium),
+      children: <Widget>[
+        if (navigation != null) ...<Widget>[
+          navigation!,
+          Divider(height: tokens.spacing.large),
+        ],
+        Text(
+          l10n.chatSecondaryPanelTitle,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        SizedBox(height: tokens.spacing.medium),
+        Text(l10n.chatMessageCount(model.items.length)),
+        SizedBox(height: tokens.spacing.small),
+        Text(l10n.chatPendingConfirmations(pending)),
+      ],
+    );
+  }
+}
+
+/// One dialog entry rendered with design tokens and ARB strings.
 class _ChatItemTile extends StatelessWidget {
   const _ChatItemTile({required this.item});
 
@@ -244,17 +354,42 @@ class _ChatItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final tokens = AiuiTokens.of(context);
+    final l10n = aiuiL10n(context);
+    final timestamp = tokens.conversation.showTimestamps
+        ? Padding(
+            padding: EdgeInsets.only(bottom: tokens.spacing.extraSmall),
+            child: Text(
+              formatTimestamp(context, item.createdAt),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          )
+        : null;
     switch (item) {
       case ChatUserMessageItem(:final text, :final fileNames):
-        return _Bubble(
-          alignment: Alignment.centerRight,
-          color: theme.colorScheme.primaryContainer,
+        return Semantics(
+          label: l10n.a11yUserMessage,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: <Widget>[
-              if (text.isNotEmpty) Text(text),
-              for (final name in fileNames)
-                Text('Attachment: $name', style: theme.textTheme.bodySmall),
+              ?timestamp,
+              _Bubble(
+                alignment: Alignment.centerRight,
+                color: theme.colorScheme.primaryContainer,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    if (text.isNotEmpty) Text(text),
+                    for (final name in fileNames)
+                      Text(
+                        l10n.chatAttachment(name),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         );
@@ -263,27 +398,47 @@ class _ChatItemTile extends StatelessWidget {
         :final complete,
         :final cancelled,
       ):
-        return _Bubble(
-          alignment: Alignment.centerLeft,
-          color: theme.colorScheme.surfaceContainerHighest,
+        return Semantics(
+          label: l10n.a11yAssistantMessage,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(text.isEmpty ? '…' : text),
-              if (!complete && !cancelled)
-                Text('streaming…', style: theme.textTheme.bodySmall),
-              if (cancelled)
-                Text('cancelled', style: theme.textTheme.bodySmall),
+              ?timestamp,
+              _Bubble(
+                alignment: Alignment.centerLeft,
+                color: theme.colorScheme.surfaceContainerHighest,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(text.isEmpty ? '…' : text),
+                    if (!complete && !cancelled)
+                      Text(
+                        l10n.chatStreaming,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    if (cancelled)
+                      Text(
+                        l10n.chatCancelled,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                  ],
+                ),
+              ),
             ],
           ),
         );
       case ChatTranscriptItem(:final text, :final isFinal):
-        return _Bubble(
-          alignment: Alignment.centerLeft,
-          color: theme.colorScheme.secondaryContainer,
-          child: Text(
-            isFinal ? 'Transcript: $text' : 'Transcript (partial): $text',
-            style: theme.textTheme.bodySmall,
+        return Semantics(
+          label: l10n.a11yUserMessage,
+          child: _Bubble(
+            alignment: Alignment.centerLeft,
+            color: theme.colorScheme.secondaryContainer,
+            child: Text(
+              isFinal
+                  ? l10n.chatTranscript(text)
+                  : l10n.chatTranscriptPartial(text),
+              style: theme.textTheme.bodySmall,
+            ),
           ),
         );
       case ChatToolStatusItem(
@@ -292,20 +447,28 @@ class _ChatItemTile extends StatelessWidget {
         :final text,
         :final isError,
       ):
-        return ListTile(
-          dense: true,
-          leading: Icon(
-            isError ? Icons.error_outline : Icons.build_outlined,
-            color: isError ? theme.colorScheme.error : null,
+        return Semantics(
+          label: l10n.a11yToolStatus,
+          child: ListTile(
+            dense: true,
+            leading: Icon(
+              isError ? Icons.error_outline : Icons.build_outlined,
+              color: isError ? theme.colorScheme.error : null,
+            ),
+            title: Text(l10n.chatToolStatus(tool, localizedState(l10n, state))),
+            subtitle: text == null ? null : Text(text),
           ),
-          title: Text('$tool: $state'),
-          subtitle: text == null ? null : Text(text),
         );
       case ChatTaskItem(:final taskId, :final state, :final tool):
+        final localized = localizedState(l10n, state);
         return ListTile(
           dense: true,
           leading: const Icon(Icons.task_outlined),
-          title: Text('Task ${tool ?? ''}: $state'),
+          title: Text(
+            tool == null
+                ? l10n.chatTaskNoTool(localized)
+                : l10n.chatTask(tool, localized),
+          ),
           subtitle: Text(taskId),
         );
       case ChatConfirmationItem(:final tool, :final target, :final resolved):
@@ -314,16 +477,21 @@ class _ChatItemTile extends StatelessWidget {
           leading: Icon(
             resolved ? Icons.check_circle_outline : Icons.shield_outlined,
           ),
-          title: Text('Confirmation: $tool'),
+          title: Text(l10n.chatConfirmation(tool)),
           subtitle: Text(target),
-          trailing: resolved ? const Text('answered') : null,
+          trailing: resolved ? Text(l10n.chatAnswered) : null,
         );
       case ChatErrorItem(:final code, :final text):
-        return ListTile(
-          dense: true,
-          leading: Icon(Icons.error_outline, color: theme.colorScheme.error),
-          title: Text(text),
-          subtitle: Text(code),
+        return Semantics(
+          label: l10n.a11yErrorMessage,
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.error_outline, color: theme.colorScheme.error),
+            title: Text(text.isEmpty ? l10n.chatSessionError : text),
+            subtitle: tokens.conversation.showTechnicalDetails
+                ? Text(l10n.chatErrorCode(code))
+                : null,
+          ),
         );
     }
   }
@@ -343,15 +511,21 @@ class _Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tokens = AiuiTokens.of(context);
     return Align(
       alignment: alignment,
       child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        constraints: const BoxConstraints(maxWidth: 520),
+        margin: EdgeInsets.symmetric(vertical: tokens.spacing.extraSmall),
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.spacing.medium,
+          vertical: tokens.spacing.small,
+        ),
+        constraints: BoxConstraints(
+          maxWidth: tokens.layout.conversationMaxWidth * 0.65,
+        ),
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(tokens.geometry.radiusMedium),
         ),
         child: child,
       ),

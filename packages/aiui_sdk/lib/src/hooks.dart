@@ -616,6 +616,20 @@ final class ThemeResult {
       ThemeResult(tokens: tokens ?? this.tokens);
 }
 
+/// Resolves design tokens into the final token set for one brightness
+/// (SPEC §16.3, §11.8 `ThemeProvider`).
+///
+/// The core standard implementation runs the `ui.theme` hook last. A plugin
+/// may replace this service with [AiuiRegistry.overrideService] to change the
+/// resolution mechanism itself (for deeper branding than a preset or the hook);
+/// the presentation layer obtains the provider from the registry and never
+/// constructs one directly (PLG-08). The SDK keeps the contract Flutter-free:
+/// [tokens] are the same opaque token map the `ui.theme` hook receives.
+abstract interface class ThemeProvider {
+  /// Resolves [tokens] for [brightness] and returns the final token set.
+  Future<ThemeTokens> resolve(ThemeTokens tokens, ThemeBrightness brightness);
+}
+
 /// The hook points available in SDK API version 1 (SPEC 11.8).
 abstract final class HookPoints {
   /// Final assembly of the initial context (SPEC 8).

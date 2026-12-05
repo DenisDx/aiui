@@ -89,6 +89,68 @@ void main() {
     expect(values.budgetFor('web_fetch').maxCallsPerMinute, 2);
   });
 
+  test('effective per-tool budgets map to the core ToolBudget', () {
+    final values = AppConfigValues.fromRoot(<String, Object?>{
+      'tools': <String, Object?>{
+        'budgets': <String, Object?>{
+          'defaults': <String, Object?>{'max_calls_per_minute': 10},
+          'per_tool': <String, Object?>{
+            'web_fetch': <String, Object?>{
+              'max_calls_per_minute': 2,
+              'max_calls_per_session': 5,
+              'max_duration_ms': 60000,
+              'max_volume_bytes': 4096,
+              'max_concurrent_calls': 2,
+              'timeout_ms': 5000,
+              'max_result_bytes': 2048,
+            },
+          },
+        },
+      },
+    });
+    final resolver = AppConfigToolBudgetResolver(() => values);
+
+    final override = resolver.budgetFor('web_fetch');
+    expect(override.maxCallsPerMinute, 2);
+    expect(override.maxCallsPerSession, 5);
+    expect(override.maxDurationMs, 60000);
+    expect(override.maxVolumeBytes, 4096);
+    expect(override.maxConcurrentCalls, 2);
+    expect(override.callTimeout, const Duration(seconds: 5));
+    expect(override.maxResultBytes, 2048);
+
+    final fallback = resolver.budgetFor('other');
+    expect(fallback.maxCallsPerMinute, 10);
+    expect(fallback.maxCallsPerSession, 0);
+    expect(fallback.maxConcurrentCalls, 1);
+    expect(fallback.callTimeout, const Duration(seconds: 30));
+    expect(fallback.maxResultBytes, 1048576);
+  });
+
+  test('a per-tool budget inherits unspecified defaults fields', () {
+    final values = AppConfigValues.fromRoot(<String, Object?>{
+      'tools': <String, Object?>{
+        'budgets': <String, Object?>{
+          'defaults': <String, Object?>{
+            'max_calls_per_minute': 10,
+            'max_duration_ms': 5000,
+            'timeout_ms': 1000,
+          },
+          'per_tool': <String, Object?>{
+            'web_fetch': <String, Object?>{'max_duration_ms': 9000},
+          },
+        },
+      },
+    });
+    final budget = AppConfigToolBudgetResolver(() => values)
+        .budgetFor('web_fetch');
+
+    expect(budget.maxCallsPerMinute, 10);
+    expect(budget.maxDurationMs, 9000);
+    expect(budget.callTimeout, const Duration(seconds: 1));
+    expect(budget.maxConcurrentCalls, 1);
+  });
+
   test('policies.confirm_side_effects gates the memory write confirmation', () {
     final off = AppConfigValues.fromRoot(<String, Object?>{
       'policies': <String, Object?>{'confirm_side_effects': false},

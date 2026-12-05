@@ -1,4 +1,4 @@
-/// MCP server approval and allow-list UI (SPEC §7.6, §7.8, §7.10).
+/// MCP server approval and allow-list UI (SPEC §7.6, §7.8, §7.10, §16.5).
 ///
 /// Every change is written through the one `AppConfig` document; there is no
 /// separate approval store. A new or imported server is `unapproved` and is
@@ -18,6 +18,8 @@ import 'package:flutter/material.dart';
 
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
+import 'l10n/l10n.dart';
+import 'theme/aiui_tokens.dart';
 
 /// The MCP server settings screen.
 class McpServersScreen extends StatefulWidget {
@@ -69,7 +71,9 @@ class _McpServersScreenState extends State<McpServersScreen> {
       if (applied.status != AisetApplyStatus.applied) {
         final message = applied.failure?.message ?? '${applied.status}';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('The change was not stored: $message')),
+          SnackBar(
+            content: Text(aiuiL10n(context).mcpChangeNotStored(message)),
+          ),
         );
       }
     } finally {
@@ -95,33 +99,30 @@ class _McpServersScreenState extends State<McpServersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('MCP servers')),
+      appBar: AppBar(title: Text(aiuiL10n(context).mcpTitle)),
       body: _buildBody(context),
     );
   }
 
   Widget _buildBody(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
     if (!widget.appConfig.available) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(tokens.spacing.large),
           child: Text(
-            widget.appConfig.failureMessage ??
-                'The configuration is unavailable, so MCP servers cannot be '
-                    'edited.',
+            widget.appConfig.failureMessage ?? l10n.mcpConfigUnavailable,
           ),
         ),
       );
     }
     final servers = widget.appConfig.values.mcpServers;
     if (servers.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'No MCP servers are configured. Add one under tools.mcp.servers '
-            'in the settings tree, then approve it here.',
-          ),
+          padding: EdgeInsets.all(tokens.spacing.large),
+          child: Text(l10n.mcpNoServers),
         ),
       );
     }
@@ -164,12 +165,14 @@ class _ServerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
     final scheme = server.tls ? 'https' : 'http';
     final port = server.port == 0 ? '' : ':${server.port}';
     final endpoint = '$scheme://${server.host}$port${server.path}';
     final allowed = server.allowedTools.isEmpty
-        ? 'All tools'
-        : 'Allowed: ${server.allowedTools.join(', ')}';
+        ? l10n.mcpAllTools
+        : l10n.mcpAllowedList(server.allowedTools.join(', '));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -180,33 +183,32 @@ class _ServerTile extends StatelessWidget {
         ),
         SwitchListTile(
           key: Key('mcp-enabled-$index'),
-          title: const Text('Use this server'),
-          subtitle: const Text(
-            'Disabled servers are not connected and their tools are not '
-            'offered to the model.',
-          ),
+          title: Text(l10n.mcpUseServer),
+          subtitle: Text(l10n.mcpUseServerHint),
           value: server.enabled,
           onChanged: busy ? null : onEnabled,
         ),
         SwitchListTile(
           key: Key('mcp-approved-$index'),
-          title: const Text('Approved'),
+          title: Text(l10n.mcpApproved),
           subtitle: Text(
-            server.approved
-                ? 'The user approved this server.'
-                : 'Not approved. A new or imported server stays inactive '
-                      'until you approve it.',
+            server.approved ? l10n.mcpApprovedHint : l10n.mcpNotApprovedHint,
           ),
           value: server.approved,
           onChanged: busy ? null : onApproved,
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: EdgeInsets.fromLTRB(
+            tokens.spacing.medium,
+            0,
+            tokens.spacing.medium,
+            tokens.spacing.small,
+          ),
           child: OutlinedButton.icon(
             key: Key('mcp-allowed-tools-$index'),
             onPressed: busy ? null : onEditAllowedTools,
             icon: const Icon(Icons.list_alt),
-            label: const Text('Edit allowed tools…'),
+            label: Text(l10n.mcpEditAllowedTools),
           ),
         ),
       ],
@@ -237,17 +239,16 @@ class _AllowedToolsDialogState extends State<_AllowedToolsDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
     return AlertDialog(
-      title: Text('Allowed tools — ${widget.serverId}'),
+      title: Text(l10n.mcpAllowedToolsTitle(widget.serverId)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Text(
-            'Comma- or newline-separated remote tool names. An empty list '
-            'loads every tool the server exposes.',
-          ),
-          const SizedBox(height: 12),
+          Text(l10n.mcpAllowedToolsHint),
+          SizedBox(height: tokens.spacing.small),
           TextField(
             key: const Key('mcp-allowed-tools-input'),
             controller: _input,
@@ -260,7 +261,7 @@ class _AllowedToolsDialogState extends State<_AllowedToolsDialog> {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
+          child: Text(l10n.actionCancel),
         ),
         FilledButton(
           key: const Key('mcp-allowed-tools-save'),
@@ -272,7 +273,7 @@ class _AllowedToolsDialogState extends State<_AllowedToolsDialog> {
                 .toList();
             Navigator.of(context).pop(value);
           },
-          child: const Text('Save'),
+          child: Text(l10n.actionSave),
         ),
       ],
     );

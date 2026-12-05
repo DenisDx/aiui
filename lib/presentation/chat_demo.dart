@@ -21,6 +21,7 @@ import '../nodes/local_chat_node.dart';
 import 'chat_backend.dart';
 import 'chat_page.dart';
 import 'chat_presentation_model.dart';
+import 'l10n/l10n.dart';
 
 /// A scripted stand-in for the model node used by the demo and tests.
 ///
@@ -31,12 +32,14 @@ import 'chat_presentation_model.dart';
 final class ChatDemoBackend implements ChatBackend {
   ChatDemoBackend._(this._node, this._session, this.initialEvents);
 
-  /// Creates the demo backend with a fixed prepared conversation.
-  factory ChatDemoBackend.prepared() {
+  /// Creates the demo backend with a prepared conversation in [l10n].
+  factory ChatDemoBackend.prepared({AppLocalizations? l10n}) {
+    final strings = l10n ?? lookupAppLocalizations(const Locale('en'));
     late ChatDemoBackend backend;
     final node = LocalChatNode(id: 'chat');
     node.bindHost(_DemoNodeHost((event) => backend._handleCommand(event)));
-    backend = ChatDemoBackend._(node, _DemoSession(), _preparedEvents());
+    backend = ChatDemoBackend._(node, _DemoSession(), _preparedEvents(strings));
+    backend._l10n = strings;
     node.bindSession(backend._session);
     for (final event in backend.initialEvents) {
       unawaited(node.onPacket(event, backend._session));
@@ -44,6 +47,7 @@ final class ChatDemoBackend implements ChatBackend {
     return backend;
   }
 
+  late AppLocalizations _l10n;
   final LocalChatNode _node;
   final _DemoSession _session;
 
@@ -79,8 +83,8 @@ final class ChatDemoBackend implements ChatBackend {
       case EventKinds.textInput:
         final text = command.payload?['text'];
         final answer = text is String && text.isNotEmpty
-            ? 'Demo answer: $text'
-            : 'Demo answer';
+            ? _l10n.demoAnswer(text)
+            : _l10n.demoAnswerEmpty;
         final responseId = 'demo-response-${++_responses}';
         _activeResponse = responseId;
         _later(() {
@@ -110,7 +114,7 @@ final class ChatDemoBackend implements ChatBackend {
               'call_id': 'demo-attachment',
               'tool': 'attachment',
               'state': 'complete',
-              'description': '${attachment.size} bytes received',
+              'description': _l10n.demoAttachmentReceived(attachment.size),
             },
           );
         });
@@ -135,7 +139,7 @@ final class ChatDemoBackend implements ChatBackend {
               'call_id': callId,
               'tool': 'memory_write',
               'state': 'complete',
-              'description': 'confirmation answered',
+              'description': _l10n.demoConfirmationAnswered,
             },
           );
         });
@@ -174,6 +178,7 @@ class ChatPreparedDemoPage extends StatefulWidget {
     this.filePicker,
     this.usePreparedFilePicker = true,
     this.actions = const <Widget>[],
+    this.secondaryPanel,
   });
 
   /// Optional file picker.
@@ -187,56 +192,70 @@ class ChatPreparedDemoPage extends StatefulWidget {
   /// Extra app-bar actions (the application menu).
   final List<Widget> actions;
 
+  /// Navigation shown in the expanded secondary panel.
+  final Widget? secondaryPanel;
+
   @override
   State<ChatPreparedDemoPage> createState() => _ChatPreparedDemoPageState();
 }
 
 class _ChatPreparedDemoPageState extends State<ChatPreparedDemoPage> {
-  late final ChatDemoBackend _backend;
-  late final ChatPresentationModel _model;
+  ChatDemoBackend? _backend;
+  ChatPresentationModel? _model;
 
   @override
-  void initState() {
-    super.initState();
-    _backend = ChatDemoBackend.prepared();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The prepared conversation is created once: switching the UI language
+    // updates chrome and labels live but never rewrites saved messages
+    // (SPEC §16.5).
+    if (_backend != null) return;
+    final l10n = aiuiL10n(context);
+    final backend = ChatDemoBackend.prepared(l10n: l10n);
+    _backend = backend;
     _model = ChatPresentationModel(
-      backend: _backend,
-      preparedEvents: _backend.initialEvents,
+      backend: backend,
+      preparedEvents: backend.initialEvents,
     );
   }
 
   @override
   void dispose() {
-    _model.dispose();
-    _backend.dispose();
+    _model?.dispose();
+    _backend?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final model = _model;
+    if (model == null) return const SizedBox.shrink();
+    final l10n = aiuiL10n(context);
     return ChatPage(
-      model: _model,
+      model: model,
       filePicker:
           widget.filePicker ??
-          (widget.usePreparedFilePicker ? _preparedFilePicker : null),
-      title: 'aiui chat demo',
+          (widget.usePreparedFilePicker
+              ? () => _preparedFilePicker(l10n)
+              : null),
+      title: l10n.chatDemoTitle,
       actions: widget.actions,
+      secondaryPanel: widget.secondaryPanel,
     );
   }
 }
 
 /// Returns a small in-memory text file instead of opening a platform dialog.
-Future<PickedFile?> _preparedFilePicker() async {
-  const text = 'Prepared demo attachment (no platform file dialog yet).';
+Future<PickedFile?> _preparedFilePicker(AppLocalizations l10n) async {
   return PickedFile(
     name: 'demo-notes.txt',
     mime: 'text/plain',
-    bytes: Uint8List.fromList(utf8.encode(text)),
+    bytes: Uint8List.fromList(utf8.encode(l10n.demoAttachmentText)),
   );
 }
 
 /// The prepared conversation shown before the user types anything.
-List<EventPacket> _preparedEvents() {
+List<EventPacket> _preparedEvents(AppLocalizations l10n) {
   var seq = 0;
   EventPacket event(
     String kind, {
@@ -261,28 +280,26 @@ List<EventPacket> _preparedEvents() {
   return <EventPacket>[
     event(
       EventKinds.textInput,
-      payload: const <String, Object?>{'text': 'Please remember my name.'},
+      payload: <String, Object?>{'text': l10n.demoPreparedUser},
     ),
     event(
       EventKinds.textFinal,
       responseId: 'prepared-1',
-      payload: const <String, Object?>{
-        'text': 'Of course — I will remember it.',
-      },
+      payload: <String, Object?>{'text': l10n.demoPreparedAssistant},
     ),
     event(
       EventKinds.transcriptFinal,
       turnId: 'prepared-turn',
       segmentId: 'prepared-segment',
-      payload: const <String, Object?>{'text': 'Remember my name.'},
+      payload: <String, Object?>{'text': l10n.demoPreparedTranscript},
     ),
     event(
       EventKinds.toolStatus,
-      payload: const <String, Object?>{
+      payload: <String, Object?>{
         'call_id': 'prepared-tool',
         'tool': 'web_search',
         'state': 'complete',
-        'description': 'searched the web',
+        'description': l10n.demoSearchedWeb,
       },
     ),
     event(
@@ -301,12 +318,12 @@ List<EventPacket> _preparedEvents() {
     ),
     event(
       EventKinds.confirmationRequired,
-      payload: const <String, Object?>{
+      payload: <String, Object?>{
         'call_id': 'prepared-confirmation',
         'tool': 'memory_write',
         'target': 'memory_write: key=name',
         'mode': 'execute',
-        'description': 'Store a memory record',
+        'description': l10n.demoStoreMemory,
       },
     ),
   ];

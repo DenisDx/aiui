@@ -3,7 +3,8 @@
 /// The menu provides the required §10.3 configuration actions and the MCP
 /// approval screen, and it lists plugin-contributed menu items/screens
 /// (SPEC §11.9). Save/load dialogs are thin over [AppConfigController]; the
-/// configuration layer performs every validation, diff and commit.
+/// configuration layer performs every validation, diff and commit. All strings
+/// come from ARB and plugin labels from their namespaced bundles (§16.5).
 library;
 
 // aiset_flutter uses the same Material library; keep type compatibility.
@@ -14,8 +15,10 @@ import 'package:aiui_sdk/aiui_sdk.dart';
 import '../app/bootstrap.dart';
 import '../settings/app_config_runtime.dart';
 import 'chat_demo.dart';
+import 'l10n/l10n.dart';
 import 'mcp_servers_page.dart';
 import 'settings_page.dart';
+import 'ui_content.dart';
 
 /// The application shell widget.
 class AiuiShell extends StatefulWidget {
@@ -35,38 +38,45 @@ class _AiuiShellState extends State<AiuiShell> {
   List<Widget> _appBarActions() {
     final runtime = _runtime;
     if (runtime == null) return const <Widget>[];
+    final l10n = aiuiL10n(context);
+    final locale = Localizations.localeOf(context);
+    final catalog = PluginLocalizationCatalog(
+      runtime.registry.localizationBundles,
+    );
     return <Widget>[
       PopupMenuButton<String>(
         key: const Key('aiui-menu'),
         icon: const Icon(Icons.menu),
         onSelected: _onMenuSelected,
         itemBuilder: (context) => <PopupMenuEntry<String>>[
-          const PopupMenuItem<String>(
-            key: Key('aiui-menu-settings'),
+          PopupMenuItem<String>(
+            key: const Key('aiui-menu-settings'),
             value: 'settings',
-            child: Text('Settings…'),
+            child: Text(l10n.menuSettings),
           ),
-          const PopupMenuItem<String>(
-            key: Key('aiui-menu-save'),
+          PopupMenuItem<String>(
+            key: const Key('aiui-menu-save'),
             value: 'save',
-            child: Text('Save configuration…'),
+            child: Text(l10n.menuSave),
           ),
-          const PopupMenuItem<String>(
-            key: Key('aiui-menu-load'),
+          PopupMenuItem<String>(
+            key: const Key('aiui-menu-load'),
             value: 'load',
-            child: Text('Load configuration…'),
+            child: Text(l10n.menuLoad),
           ),
-          const PopupMenuItem<String>(
-            key: Key('aiui-menu-mcp'),
+          PopupMenuItem<String>(
+            key: const Key('aiui-menu-mcp'),
             value: 'mcp',
-            child: Text('MCP servers…'),
+            child: Text(l10n.menuMcp),
           ),
           if (runtime.registry.menuItems.isNotEmpty) const PopupMenuDivider(),
           for (final item in runtime.registry.menuItems)
             PopupMenuItem<String>(
               key: Key('aiui-menu-${item.id}'),
               value: 'route:${item.route}',
-              child: Text(item.labelKey),
+              child: Text(
+                catalog.label(item.labelKey, locale, fallback: item.id),
+              ),
             ),
         ],
       ),
@@ -111,12 +121,13 @@ class _AiuiShellState extends State<AiuiShell> {
   }
 
   Future<void> _saveConfiguration(AiuiRuntime runtime) async {
+    final l10n = aiuiL10n(context);
     final controller = runtime.appConfig.controller;
     if (controller == null) {
       await _showMessage(
-        'Configuration unavailable',
+        l10n.dialogConfigUnavailableTitle,
         runtime.appConfig.failureMessage ??
-            'The stored configuration is not usable; save is disabled.',
+            l10n.dialogConfigUnavailableSaveMessage,
       );
       return;
     }
@@ -125,39 +136,53 @@ class _AiuiShellState extends State<AiuiShell> {
     if (!mounted) return;
     if (!export.exported) {
       await _showMessage(
-        'Configuration not exported',
-        export.failureMessage ?? 'The configuration could not be exported.',
+        l10n.dialogConfigNotExportedTitle,
+        export.failureMessage ?? l10n.dialogConfigExportFailed,
       );
       return;
     }
+    final l10n2 = aiuiL10n(context);
     final lines = <String>[
-      export.label,
+      _localizedExportLabel(l10n2, export),
       switch (export.saveOutcome) {
-        AppConfigSaveOutcome.saved => 'Saved through the platform dialog.',
-        AppConfigSaveOutcome.cancelled =>
-          'The save dialog was cancelled; nothing changed.',
+        AppConfigSaveOutcome.saved => l10n2.saveOutcomeSaved,
+        AppConfigSaveOutcome.cancelled => l10n2.saveOutcomeCancelled,
         AppConfigSaveOutcome.failed =>
-          export.saveFailureMessage ?? 'The platform save dialog failed.',
-        AppConfigSaveOutcome.notRequested => 'No save dialog was requested.',
+          export.saveFailureMessage ?? l10n2.saveOutcomeFailed,
+        AppConfigSaveOutcome.notRequested => l10n2.saveOutcomeNotRequested,
       },
-      'Stored configuration: ${export.saveOutcome == AppConfigSaveOutcome.saved ? 'saved file only; the document was not changed' : 'unchanged'}.',
-      'Applied settings: unchanged. Saving does not apply or activate settings.',
-      if (revision.isNotEmpty) 'Document revision: $revision',
+      l10n2.storedConfigurationLine(
+        export.saveOutcome == AppConfigSaveOutcome.saved
+            ? l10n2.storedOnlySaved
+            : l10n2.storedUnchanged,
+      ),
+      l10n2.appliedUnchanged,
+      if (revision.isNotEmpty) l10n2.documentRevision(revision),
     ];
     await _showMessage(
-      export.saved ? 'Configuration saved' : 'Configuration export',
+      export.saved
+          ? l10n2.dialogConfigSavedTitle
+          : l10n2.dialogConfigExportTitle,
       lines.join('\n'),
     );
   }
 
+  String _localizedExportLabel(AppLocalizations l10n, AppConfigExport export) {
+    // The controller label is English; the secret policy is the only split the
+    // UI needs to show, so it is localized here instead of exposing the label.
+    return export.secretStripped
+        ? l10n.exportLabelSecretStripped
+        : l10n.exportLabelConfiguration;
+  }
+
   Future<void> _loadConfiguration(AiuiRuntime runtime) async {
+    final l10n = aiuiL10n(context);
     final controller = runtime.appConfig.controller;
     if (controller == null) {
       await _showMessage(
-        'Configuration unavailable',
+        l10n.dialogConfigUnavailableTitle,
         runtime.appConfig.failureMessage ??
-            'The stored configuration is not usable; repair it from '
-                'Settings.',
+            l10n.dialogConfigUnavailableRepairMessage,
       );
       return;
     }
@@ -167,9 +192,8 @@ class _AiuiShellState extends State<AiuiShell> {
     if (file == null || !mounted) return;
     if (file.oversized) {
       await _showMessage(
-        'Import refused',
-        'The selected file exceeds the configured import size limit. Nothing '
-            'changed.',
+        l10n.dialogImportRefusedTitle,
+        l10n.importTooLargeMessage,
       );
       return;
     }
@@ -187,10 +211,10 @@ class _AiuiShellState extends State<AiuiShell> {
   }
 
   Future<void> _showImportRefusal(AppConfigImportPreview preview) async {
+    final l10n = aiuiL10n(context);
     final lines = <String>[
-      preview.failureMessage ?? 'The candidate was refused.',
-      'Nothing changed: the stored document and the active settings were not '
-          'modified.',
+      preview.failureMessage ?? l10n.candidateRefused,
+      l10n.nothingChangedMessage,
       for (final issue in preview.issues)
         '${issue.path.isEmpty ? '/' : issue.path}: ${issue.message}',
       for (final issue in preview.validationIssues)
@@ -200,12 +224,12 @@ class _AiuiShellState extends State<AiuiShell> {
       context: context,
       builder: (context) => AlertDialog(
         key: const Key('load-refused-dialog'),
-        title: const Text('Import refused'),
+        title: Text(l10n.dialogImportRefusedTitle),
         content: SingleChildScrollView(child: Text(lines.join('\n\n'))),
         actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
+            child: Text(l10n.actionClose),
           ),
         ],
       ),
@@ -216,45 +240,44 @@ class _AiuiShellState extends State<AiuiShell> {
     String fileName,
     AppConfigImportPreview preview,
   ) {
+    final l10n = aiuiL10n(context);
     final diff = preview.diff!;
     final lines = <String>[
-      'File: $fileName',
-      'Whole-document import: this replaces the entire configuration.',
-      if (preview.migrated) 'The source was migrated to the current version.',
+      l10n.importFileLabel(fileName),
+      l10n.importWholeDocument,
+      if (preview.migrated) l10n.importMigrated,
       '',
-      'Changes (paths only; values are never shown):',
-      if (diff.added.isNotEmpty) 'Added: ${diff.added.join(', ')}',
-      if (diff.changed.isNotEmpty) 'Changed: ${diff.changed.join(', ')}',
-      if (diff.removed.isNotEmpty) 'Removed: ${diff.removed.join(', ')}',
-      if (diff.isEmpty) 'No effective value changes.',
+      l10n.importChangesHeader,
+      if (diff.added.isNotEmpty) l10n.importAddedPaths(diff.added.join(', ')),
+      if (diff.changed.isNotEmpty)
+        l10n.importChangedPaths(diff.changed.join(', ')),
+      if (diff.removed.isNotEmpty)
+        l10n.importRemovedPaths(diff.removed.join(', ')),
+      if (diff.isEmpty) l10n.importNoChanges,
       if (preview.keptPointers.isNotEmpty)
-        'Preserved inert extensions (kept, never executed): '
-            '${preview.keptPointers.join(', ')}',
+        l10n.importPreservedInert(preview.keptPointers.join(', ')),
       '',
-      'MCP servers introduced by this import stay unapproved and are not '
-          'connected until you approve them.',
+      l10n.importMcpUnapproved,
       '',
-      'The apply policy reported by the library is advisory for a '
-          'whole-document import: a reload or restart may be required even '
-          'when the library reports that the configuration was applied.',
+      l10n.importApplyAdvisory,
     ];
     return showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
         key: const Key('load-review-dialog'),
-        title: const Text('Review configuration import'),
+        title: Text(l10n.importReviewTitle),
         content: SingleChildScrollView(child: Text(lines.join('\n'))),
         actions: <Widget>[
           TextButton(
             key: const Key('load-review-cancel'),
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(l10n.actionCancel),
           ),
           FilledButton(
             key: const Key('load-review-commit'),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Replace configuration'),
+            child: Text(l10n.importReplaceConfiguration),
           ),
         ],
       ),
@@ -262,38 +285,32 @@ class _AiuiShellState extends State<AiuiShell> {
   }
 
   Future<void> _showImportResult(AppConfigImportResult result) async {
+    final l10n = aiuiL10n(context);
     final lines = <String>[];
     if (!result.stored) {
       lines
-        ..add(result.failureMessage ?? 'The configuration was not stored.')
-        ..add(
-          'Nothing changed: the stored document and the active settings '
-          'were not modified.',
-        );
+        ..add(result.failureMessage ?? l10n.configNotStored)
+        ..add(l10n.nothingChangedMessage);
     } else {
-      lines.add('Stored: yes.');
+      lines.add(l10n.storedYes);
       lines.add(
         result.applyFailed
-            ? 'Applied: the host application handler failed after the write.'
-            : 'Applied: the library reports '
-                  '${result.applicationState?.label ?? 'an unknown state'}; '
-                  'for a whole-document import this report is advisory and a '
-                  'reload or restart may still be required.',
+            ? l10n.applyHostFailed
+            : l10n.applyLibraryReports(
+                result.applicationState?.label ?? l10n.applyUnknownState,
+              ),
       );
       if (result.refreshFailed) {
         lines.add(
-          result.refreshFailureMessage ??
-              'Stored, but the editor could not re-read the document.',
+          result.refreshFailureMessage ?? l10n.storedEditorRereadFailed,
         );
       }
       if (result.keptPointers.isNotEmpty) {
-        lines.add(
-          'Preserved inert extensions: ${result.keptPointers.join(', ')}',
-        );
+        lines.add(l10n.preservedInertShort(result.keptPointers.join(', ')));
       }
     }
     await _showMessage(
-      result.stored ? 'Configuration import stored' : 'Import refused',
+      result.stored ? l10n.importStoredTitle : l10n.dialogImportRefusedTitle,
       lines.join('\n'),
     );
   }
@@ -307,20 +324,20 @@ class _AiuiShellState extends State<AiuiShell> {
       }
     }
     if (registration == null) {
+      final l10n = aiuiL10n(context);
       await _showMessage(
-        'Screen unavailable',
-        'No screen is registered for route "$route".',
+        l10n.screenUnavailableTitle,
+        l10n.screenNotRegistered(route),
       );
       return;
     }
-    final content = registration.builder(ScreenContext(route: route));
-    if (content is! Widget) {
-      await _showMessage(
-        'Screen unavailable',
-        'The screen builder for "$route" did not return a Flutter widget.',
-      );
-      return;
-    }
+    final builder = registration.builder;
+    // ONE checked adapter for opaque SDK UI content and builder failures.
+    final content = buildUiContent(
+      context,
+      () => builder(ScreenContext(route: route)),
+      debugLabel: route,
+    );
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -341,11 +358,46 @@ class _AiuiShellState extends State<AiuiShell> {
       actions: <Widget>[
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('OK'),
+          child: Text(aiuiL10n(context).actionOk),
         ),
       ],
     ),
   );
+
+  /// Navigation shown alongside the dialog in the expanded layout.
+  Widget _shellNavigation(AiuiRuntime runtime) {
+    final l10n = aiuiL10n(context);
+    final locale = Localizations.localeOf(context);
+    final catalog = PluginLocalizationCatalog(
+      runtime.registry.localizationBundles,
+    );
+    final entries = <(String, String, IconData, String)>[
+      ('settings', 'settings', Icons.settings_outlined, l10n.menuSettings),
+      ('save', 'save', Icons.save_outlined, l10n.menuSave),
+      ('load', 'load', Icons.folder_open_outlined, l10n.menuLoad),
+      ('mcp', 'mcp', Icons.hub_outlined, l10n.menuMcp),
+      for (final item in runtime.registry.menuItems)
+        (
+          'route:${item.route}',
+          item.id,
+          Icons.extension_outlined,
+          catalog.label(item.labelKey, locale, fallback: item.id),
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        for (final entry in entries)
+          ListTile(
+            key: Key('shell-nav-${entry.$2}'),
+            dense: true,
+            leading: Icon(entry.$3),
+            title: Text(entry.$4),
+            onTap: () => _onMenuSelected(entry.$1),
+          ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -355,6 +407,7 @@ class _AiuiShellState extends State<AiuiShell> {
       filePicker: runtime.chatFilePicker,
       usePreparedFilePicker: false,
       actions: _appBarActions(),
+      secondaryPanel: _shellNavigation(runtime),
     );
   }
 }
