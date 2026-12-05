@@ -13,6 +13,7 @@ import 'package:aiset_flutter/aiset_flutter.dart' show AisetApplyStatus;
 import '../audio/platform_audio_backend.dart';
 import '../audio/platform_audio_backend_factory.dart';
 import '../generated/plugins.g.dart';
+import '../nodes/aiuisrv1_node.dart';
 import '../nodes/qwen/qwen_adapter.dart';
 import '../nodes/qwen/qwen_config.dart';
 import '../nodes/qwen/qwen_initial_context.dart';
@@ -270,7 +271,11 @@ final class _DisposalFailure {
 /// standard service for the `local_sound` composition seam (step 7b-2): Web
 /// resolves the browser backend, other targets an explicit unavailable stub,
 /// and [platformAudioBackend] wins when injected. Nothing resolves it at
-/// startup, so the shell does not open a microphone. The built-in tools are
+/// startup, so the shell does not open a microphone. The `qwenaudio` node is
+/// registered when a Qwen configuration is available; the `aiuisrv1` thin-pipe
+/// stub (SPEC §9.4) is registered unconditionally, with a default transport
+/// that reports `aiuisrv_unavailable` on first use because Stage 1 has no
+/// server. The built-in tools are
 /// registered as core standard tools before freeze, so plugins may replace any
 /// of them. Per the approved
 /// platform policy (SPEC_.md), the Brave `web_search`/`web_fetch` built-ins are
@@ -660,6 +665,10 @@ Future<AiuiRuntime> bootstrapAiui({
       ),
     );
   }
+  // SPEC §9.4: the `aiuisrv1` thin pipe is always available to the graph. Its
+  // Stage-1 default transport has no server and reports an explicit
+  // `aiuisrv_unavailable` error on first use, never a fake response.
+  registry.registerNode('aiuisrv1', (id) => Aiuisrv1Node(id: id));
 
   host.freeze();
 

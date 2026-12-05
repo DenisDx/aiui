@@ -144,15 +144,36 @@ Reference: `aiui_services_request.md` §3.3 (proxy contract draft); server repo
 Affected: SPEC.md §18 (new scenario), new section (user accounts/billing surfaced to the
 client)
 Approval: user instruction 2026-12-04 (balance screen gated on server connection; package
-exposes balance + per-tool/model spending; mobile top-up via Google/Apple)
+exposes balance + per-tool/model spending; mobile top-up via Google/Apple); refined
+2026-12-05 (billing format deferred to Phase 2 — server team decides; client shows balance +
+spending summary + top-up channels)
 State: confirmed requirement (not yet implemented)
 Change:
 - A balance screen is available ONLY when the client is connected to an aiui-compatible
   server.
-- A package (provided by the server in a future version) exposes: the current balance in
-  conventional dollars, and the breakdown of spending by tools and models.
-- The screen exists in both the mobile and the Web build. Both provide a top-up button;
-  on mobile platforms it opens platform billing (Google Play / Apple App Store) in strict
-  compliance with the referenced billing policy «§3.3.1» (source document to be supplied).
-Reference: `aiui_services_request.md` §2.7/§3.5 (balance package contract); billing policy
-«§3.3.1» source to be supplied by the server team; implementation to be scheduled.
+- The client shows: the user's total balance, and a summary of what funds were spent on
+  (since the beginning and/or since a counter reset the user can initiate).
+- A top-up path must be provided — via the website, and via the mobile apps through their
+  platform marketplaces (Google Play / Apple App Store). Mobile top-up opens platform billing
+  in strict compliance with the billing policy (format to be decided by the server team).
+- The detailed billing format (fields, «§3.3.1» source) is decided by the server team at
+  Phase 2; the client does not fix it now.
+Reference: `aiui_services_request.md` §2.7/§3.5 (balance package contract); server answer Q6
+(`/workspace/aiui_services/aiui_request.md`): balance via `GET /account` + `GET /account/ledger`;
+implementation to be scheduled (Phase 2).
+
+## Demo plugin is part of the main delivery (not a separate git project)
+
+Affected: SPEC.md §12 (demo plugin packaging — "It is a separate git project built through
+`tool/aiui.py`")
+Approval: user instruction 2026-12-05 (the demo is functionally a full plugin but is part of the
+main aiui delivery, not an external git project)
+State: implemented
+Change:
+- The demo plugin (`plugins/demo`, id `demo`, package `aiui_demo_plugin`) is tracked IN the aiui
+  repository and ships with the main delivery; it is NOT an external/separate git project. The
+  `.gitignore` therefore excludes `/plugins/*` but re-includes `/plugins/demo/`. Other (real)
+  plugins remain external clones, git-ignored. DEMO-06 is interpreted accordingly: the demo is
+  self-contained under `plugins/demo` and built through `tool/aiui.py` without changing aiui app
+  sources; it is always present, so `git pull` keeps building.
+Reference: step10-demo-plugin (accepted 2026-12-05).

@@ -492,19 +492,31 @@ This file tracks only the current actionable state; it does not duplicate the SP
 
 ## In progress
 
-- [ ] **step11-aiuisrv1** (coder): aiuisrv1 stub + docs + Stage-1 acceptance per SPEC §14/§15
-      (plus the deferred follow-ups as time permits). Before it: F-02 (namespaced ARB/route/asset
-      collision detection at build/freeze — step3 F-02). Gated on: user's §3.3.1 billing source
-      (server Q6) + settle audio-wire/region contracts (server §21 p.2/5).
-- [ ] **docs-readme-13** — DONE (accepted 2026-12-05): demo plugin in landed + gen-l10n + plugins-as-
-      separate-projects documented; not-implemented = aiuisrv1 stub + acceptance (step 11).
-- [ ] Demo-plugin test isolation (docs-readme-13 F1): `test/demo_plugin_test.dart` imports
-      `package:aiui_demo_plugin`, so a fresh clone WITHOUT `plugins/demo` fails that suite.
-      Decide: guard/skip the test when the plugin is absent, or make `plugins/demo` a submodule.
+- [ ] **stage1-acceptance** (coordinator): §14 acceptance matrix (A-01…SAFE-01) — map each criterion
+      to implemented+verified / event-level-only / live-pending (key/server). Then the Stage-1
+      completion summary + remaining follow-ups.
+
+## Queued (deferred follow-ups)
+
 - [ ] **step8b-followups** (→ coder_local once dispatchable): F8B-01 (descriptor-invalid doc →
       expose violated rules), F8B-03 (list Web `origin` preset read-only in MCP screen), F8B-04
       (SDK `defaults` doc → root-shaped), F8B-06 (Android rotation/pending-result + MIME + cache
       cleanup), F8B-07 (missing regressions). Decision F8B-05: path-only import diff accepted.
+- [ ] F-02 (namespaced ARB/route/asset collision detection at build/freeze — step3 F-02).
+- [ ] Realtime dialect adapter (qwenaudio), reference WS proxy, browser-runtime Web proxy test,
+      uitester browser runtime (HTTPS). Node disposal/lifecycle hook (F-RESTART).
+
+## Done (step 11)
+
+- [x] **step11-aiuisrv1-node** (accepted 2026-12-05; coordinator-verified): `aiuisrv1` stub node
+      (kind `aiuisrv1`, thin pipe audio_in/event_in → audio_out/event_out, no tools/context;
+      UnavailableAiuisrvTransport → non-fatal `aiuisrv_unavailable`; AiuisrvTransport seam;
+      tool/task events rejected `aiuisrv_unsupported_event`). Checks: analyze clean, flutter
+      396/396, sdk 111/111, core 268/268, Python 53, sync fb8a6911…/8d6a75e4…, build web OK.
+      ARCHITECTURE rev 35.
+- [x] **step11-docs** (accepted 2026-12-05): docs/{system,build,plugins}.md per SPEC §17.4 (brief,
+      cross-linked, honest Stage-1 status). Fixed stale .env.example comment + ARCHITECTURE §3
+      Settings/Secrets bullets. Demo-plugin-is-part-of-delivery (SPEC_.md) + .gitignore re-include.
 
 ## Done (step 10)
 

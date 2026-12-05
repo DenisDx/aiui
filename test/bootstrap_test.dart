@@ -1409,6 +1409,30 @@ void main() {
       expect(node.id, 'qwen');
     },
   );
+  test('bootstrap registers the aiuisrv1 node factory', () async {
+    final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+    );
+    addTearDown(runtime.dispose);
+
+    final factory = runtime.registry.nodeFactory('aiuisrv1');
+    expect(factory, isNotNull);
+    final node = factory!('srv');
+    expect(node.kind, 'aiuisrv1');
+    expect(node.id, 'srv');
+    expect(node.inputs.map((port) => port.name), <String>[
+      'audio_in',
+      'event_in',
+    ]);
+    expect(node.outputs.map((port) => port.name), <String>[
+      'audio_out',
+      'event_out',
+    ]);
+  });
 }
 
 /// Minimal graph node that records `session.error` events.

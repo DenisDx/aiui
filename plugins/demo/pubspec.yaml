@@ -1,0 +1,13 @@
+name: aiui_demo_plugin
+description: Demonstration and test plugin for the aiui extension points (SPEC §12).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  aiui_sdk:
+    path: ../../packages/aiui_sdk

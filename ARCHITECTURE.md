@@ -1,6 +1,6 @@
 # aiui Architecture
 
-Revision 34 — Stage 1 step 10: demo plugin + plugins.enabled enforcement + Brave seam (accepted 2026-12-05).
+Revision 35 — Stage 1 step 11: aiuisrv1 stub node + docs/ set (accepted 2026-12-05).
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
@@ -61,7 +61,8 @@ aiui/
 │   │                       #   discovery provider, Web `origin` preset
 │   ├── nodes/              # local_chat node (kind `local_chat`, src stamping, owned
 │   │                       #   confirmation responses); qwenaudio (Live dialect) +
-│   │                       #   lib/nodes/qwen/ (adapter/transport/config); local_sound
+│   │                       #   lib/nodes/qwen/ (adapter/transport/config); local_sound;
+│   │                       #   aiuisrv1 stub (thin pipe, unavailable transport, no tools/context)
 │   ├── presentation/       # chat: ChatBackend (commands+display stream),
 │   │                       #   ChatPresentationModel (sealed items), ChatPage (thin
 │   │                       #   Material), ChatPreparedDemoPage; aiui_shell.dart (menu:
@@ -78,7 +79,9 @@ aiui/
 │   │                       #   + conditional factory; web_audio_support.dart (pure logic)
 │   ├── providers/ protocols/
 │                           # planned per SPEC 17.3 (provider adapters; protocol adapters)
-├── plugins/                # EXTERNAL plugin clones, git-ignored (SPEC 11.2)
+├── plugins/                # external plugin clones are git-ignored (SPEC 11.2); the built-in
+│                           #   demo plugin plugins/demo/ (SPEC 12) IS tracked (part of the delivery)
+├── docs/                   # user-facing docs (SPEC 17.4): system.md / build.md / plugins.md
 ├── tool/
 │   ├── aiui.py             # build-time assembly: sync | run | build
 │   └── gen_schema.py       # schema → Dart generator (deterministic; --check mode)
@@ -536,7 +539,7 @@ Implemented today:
   (committed under `lib/l10n/generated/`). H3-03: ONE
   checked adapter `buildUiContent` (`ui_content.dart`) validates the SDK's opaque UI content and
   contains builder failures (non-widget/throw → localized `UiContentError`), no scattered casts.
-- **Demo plugin (implemented, SPEC §12, `plugins/demo/` — separate git project, git-ignored):**
+- **Demo plugin (implemented, SPEC §12, `plugins/demo/` — part of the main delivery, TRACKED):**
   id `demo` (package `aiui_demo_plugin`), built through `tool/aiui.py`. Exercises every extension
   point: `context.build` hook (copyWith codex then next), `SettingsContribution`
   `plugins.demo.settings` (enabled/codices[]/selected), `addMenuItem` + `registerScreen`
@@ -551,6 +554,14 @@ Implemented today:
   F-9: one Brave policy at bootstrap (runtime `braveToolsEnabled` ??
   `options.includeBraveTools` ?? compile-time) forces the descriptor's `includeBraveTools` to it, so
   "settings present" and "tools registered" never diverge.
+- **`aiuisrv1` node stub (implemented, SPEC §9.4):** `lib/nodes/aiuisrv1_node.dart` — kind
+  `aiuisrv1`, `HostedNode` thin pipe; ports `audio_in`/`event_in` → `audio_out`/`event_out`
+  (qwenaudio-like), NO tool events and NO client-side context. The default
+  `UnavailableAiuisrvTransport` fails every use with a non-fatal `session.error`
+  (`aiuisrv_unavailable`, fatal:false) — no audio, no fabricated text; a real transport is added
+  later behind the `AiuisrvTransport` seam (fixed logical endpoint `/ws/v1/session`; never
+  contacted in Stage 1 — no server). Server-originated tool/confirmation/task events are rejected
+  with `aiuisrv_unsupported_event` (they never reach client tool execution).
 - **App shell (`lib/main.dart` + `lib/app/bootstrap.dart`)** — Flutter entry
   (`hk.emertech.aiui`, display name "aiui"), placeholder page. Bootstrap builds
   `AiuiRuntime`: registry → `registerGeneratedPlugins` → freeze → start plugins; the shell
@@ -618,13 +629,15 @@ Implemented today:
   against caller-supplied `NodeKindDescriptor`s until factories land (step 3). A graph may
   omit `links` (empty); exact-duplicate links are deduplicated structurally (first
   occurrence kept).
-- **Settings data (smoke level):** JSON5 document → `aiset_core` lossless CST → descriptor
-  validation → `AisetEditorController` draft/apply (verified by `test/aiset_connection_test.dart`
-  and the Web compile probe). The real single `AppConfig` integration is SPEC §10, step 8.
-- **Secrets:** `.env` (untracked) holds `BRAVE_API_KEY` (web_search + web_fetch/LLM Context)
-  and `DASHSCOPE_API_KEY` (Qwen Audio Live); values are user-provided. The app does not read
-  `.env` by itself yet; runtime injection comes with the settings layer. No secrets in
-  tracked files or logs.
+- **Settings data (implemented, SPEC §10 — see §2 "Settings foundation"):** JSON5 document →
+  `aiset_core` lossless CST → descriptor validation → `AisetEditorController` draft/apply; the ONE
+  `AppConfig` (`aiui.config`) flows through the `AppConfigRuntime` headless controller
+  (open/export/preview/import/commit/repair) with storage adapters, plugin MountLayers, a unified
+  semantic validator and version-gated migration.
+- **Secrets (implemented):** `credential_ref` → `CredentialRefSecretsProvider` reading the process
+  environment and an optional `.env` (`AIUI_ENV_FILE`, environment wins); `BRAVE_API_KEY` and
+  `DASHSCOPE_API_KEY` are the settled variable names. Secrets are never exported (a secret-stripped
+  copy is labelled) and never logged; the Web build holds no secrets (server/proxy supplies them).
 
 - **Tool execution flow (implemented):** model node `event/tool.call` → router interception
   → duplicate-call_id guard → ToolRegistry lookup (enabled check) → arguments deep-frozen →

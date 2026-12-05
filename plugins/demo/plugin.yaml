@@ -1,0 +1,5 @@
+id: demo
+api_version: 1
+entrypoint: demo.dart
+factory: createDemoPlugin
+requires: []
