@@ -265,6 +265,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsPresetDefault => 'Default';
 
   @override
+  String get themeSignal => 'Signal';
+
+  @override
+  String get themeAurora => 'Aurora';
+
+  @override
+  String get themeEmber => 'Ember';
+
+  @override
   String get settingsDensity => 'Density';
 
   @override

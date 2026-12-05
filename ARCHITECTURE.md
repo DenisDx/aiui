@@ -1,6 +1,6 @@
 # aiui Architecture
 
-Revision 35 — Stage 1 step 11: aiuisrv1 stub node + docs/ set (accepted 2026-12-05).
+Revision 36 — Stage 1: built-in theme presets (Signal/Aurora/Ember) + theme polish (accepted 2026-12-05).
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
@@ -529,12 +529,21 @@ Implemented today:
   like `spacing.medium`) and projected into Material 3 `ColorScheme`/`TextTheme`/`ThemeData` and an
   aiset `AisetTheme`. Resolution order: built-in defaults → selected `ThemePreset` → explicitly
   stored user `ui` values (descriptor defaults must NOT defeat a preset) → `ThemeProvider`
-  (standard impl runs the `ui.theme` hook last; a plugin can wrap/replace it). Theme/locale changes
+  (standard impl runs the `ui.theme` hook last; a plugin can wrap/replace it). Built-in theme
+  presets (`assets/themes.json` + `aiui_builtin_themes.dart`): `signal`/`aurora`/`ember`, each a
+  `ThemePreset` with `palettes.light`/`palettes.dark`, registered in bootstrap and selectable via
+  `ui.theme_preset` (a free string — preset ids are runtime-discovered, no static enum); names
+  localized (`themeSignal`/`themeAurora`/`themeEmber`). The draft JSON uses the
+  `spec_ui_theme.md` vocabulary (`colors`/`shape`/`spacing`/`typography.roles`); the loader maps it
+  to the internal token names (`tertiary`→`info`, `on_*` derived by WCAG, `focus_ring`/`link`→
+  `primary` until distinct roles exist — F3). Theme/locale changes
   apply LIVE (no restart, no session loss) through the one AppConfig; invalid → last working config
   kept. Adaptive layout (`aiui_layout.dart`) chooses `compact`/`medium`/`expanded` by available
   space (`ui.layout.*`), not platform. Localization: all user-visible strings in ARB
   (`lib/l10n/`: en/ru/zh/zh-Hans/yue) with intl date/number/plural formatting; UI/STT/LLM/TTS
-  languages are INDEPENDENT; plugin bundles namespaced via `registerLocalization`. ARB output is
+  languages are INDEPENDENT; plugin bundles namespaced via `registerLocalization` (yue has no
+  Material/Cupertino localization delegate — app ARB is localized, Material chrome falls back; F4).
+  ARB output is
   generated: `flutter: generate: true` + `l10n.yaml`; regenerate with `flutter gen-l10n`
   (committed under `lib/l10n/generated/`). H3-03: ONE
   checked adapter `buildUiContent` (`ui_content.dart`) validates the SDK's opaque UI content and

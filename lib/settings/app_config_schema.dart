@@ -1174,6 +1174,12 @@ Map<String, Object?> _descriptorMap({
             maxLength: 64,
             apply: 'live',
             title: 'Theme preset',
+            // The valid ids are discovered from the registry (built-in
+            // presets plus plugin contributions) and offered by the Appearance
+            // panel; a static enum would reject plugin presets.
+            description:
+                'Built-in and registered plugin preset id; choose one in the '
+                'Appearance panel.',
           ),
           'density': _stringNode(
             defaultValue: 'standard',

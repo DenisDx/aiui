@@ -233,7 +233,10 @@ void main() {
         );
         expect(runtime.registry.menuItems, isEmpty);
         expect(runtime.registry.screens, isEmpty);
-        expect(runtime.registry.themePresets, isEmpty);
+        expect(
+          runtime.registry.themePresets.map((preset) => preset.id),
+          isNot(contains('demo')),
+        );
         // The settings contribution is still collected so the flag stays
         // editable in the generated settings tree.
         expect(

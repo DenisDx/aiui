@@ -21,6 +21,7 @@ import '../nodes/qwen/qwen_ws_transport.dart';
 import '../nodes/qwenaudio_node.dart';
 import '../presentation/chat_backend.dart';
 import '../presentation/settings_page.dart';
+import '../presentation/theme/aiui_builtin_themes.dart';
 import '../presentation/theme/aiui_theme_provider.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
@@ -367,6 +368,12 @@ Future<AiuiRuntime> bootstrapAiui({
   }
   registerGeneratedPlugins(registry);
   host.registerAll();
+  // Built-in presets ship with the application (not a plugin), so they are
+  // always selectable and are registered before the registry freezes
+  // (SPEC §16.3). Plugins may still contribute additional presets.
+  for (final preset in await loadBuiltInThemePresets()) {
+    registry.registerTheme(preset);
+  }
   final pluginContributions = <AppConfigPluginContribution>[];
   for (final registration in registry.settingsBranchRegistrations) {
     final branch = registration.branch;

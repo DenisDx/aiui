@@ -250,6 +250,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsPresetDefault => '默认';
 
   @override
+  String get themeSignal => '信号';
+
+  @override
+  String get themeAurora => '极光';
+
+  @override
+  String get themeEmber => '余烬';
+
+  @override
   String get settingsDensity => '密度';
 
   @override
@@ -803,6 +812,15 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsPresetDefault => '默认';
+
+  @override
+  String get themeSignal => '信号';
+
+  @override
+  String get themeAurora => '极光';
+
+  @override
+  String get themeEmber => '余烬';
 
   @override
   String get settingsDensity => '密度';

@@ -100,7 +100,7 @@ class SettingsEditorView extends StatefulWidget {
   /// The picker used to choose a repaired document; `null` disables repair.
   final AppConfigFilePicker? filePicker;
 
-  /// Theme presets registered by plugins (SPEC §16.3).
+  /// Theme presets registered by the application or a plugin (SPEC §16.3).
   final List<ThemePreset> presets;
 
   /// Namespaced ARB bundles registered by plugins (SPEC §16.5).
@@ -273,18 +273,24 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
   Future<void> _resetGroup(String path) async {
     final defaults = _defaults();
     if (path == 'theme') {
-      // The theme group is spread over several top-level keys.
+      // The theme group is spread over several top-level keys. An empty stored
+      // palette keeps the built-in/pro preset role fallback reachable; writing
+      // the full default palette would pin those roles and stop a later preset
+      // from changing the colours (SPEC §16.2 inherited roles).
       await _apply(<String, Object?>{
         for (final key in const <String>[
           'theme_mode',
           'theme_preset',
           'density',
           'spacing',
-          'palettes',
           'typography',
           'geometry',
         ])
           '/ui/$key': defaults[key],
+        '/ui/palettes': const <String, Object?>{
+          'light': <String, Object?>{},
+          'dark': <String, Object?>{},
+        },
       });
       return;
     }
@@ -425,9 +431,7 @@ class _AppearancePanel extends StatelessWidget {
       for (final preset in presets)
         DropdownMenuItem<String>(
           value: preset.id,
-          child: Text(
-            catalog.label(preset.labelKey, locale, fallback: preset.id),
-          ),
+          child: Text(localizedThemePresetName(l10n, preset, catalog, locale)),
         ),
     ];
     return Theme(

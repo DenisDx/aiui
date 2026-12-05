@@ -7,6 +7,7 @@ import 'package:aiui/presentation/chat_backend.dart';
 import 'package:aiui/presentation/chat_page.dart';
 import 'package:aiui/presentation/chat_presentation_model.dart';
 import 'package:aiui/presentation/l10n/l10n.dart';
+import 'package:aiui/presentation/theme/aiui_builtin_themes.dart';
 import 'package:aiui/presentation/theme/aiui_theme_provider.dart';
 import 'package:aiui/presentation/theme/aiui_tokens.dart';
 import 'package:aiui/presentation/ui_content.dart';
@@ -226,6 +227,97 @@ void main() {
     );
   });
 
+  group('built-in themes', () {
+    List<ThemePreset> readPresets() =>
+        parseBuiltInThemePresets(File('assets/themes.json').readAsStringSync());
+
+    test(
+      'the tracked asset defines three presets in both brightnesses',
+      () async {
+        final presets = readPresets();
+        expect(presets.map((preset) => preset.id), builtInThemePresetIds);
+        expect(presets.map((preset) => preset.labelKey), <String>[
+          'themeSignal',
+          'themeAurora',
+          'themeEmber',
+        ]);
+        for (final preset in presets) {
+          final palettes = preset.defaults['palettes'] as Map<String, Object?>;
+          final light = (palettes['light'] as Map).cast<String, Object?>();
+          final dark = (palettes['dark'] as Map).cast<String, Object?>();
+          expect(light['primary'], isA<String>());
+          expect(dark['primary'], isA<String>());
+          expect(light['primary'], isNot(dark['primary']));
+          // Derived on-colours and the tertiary-to-info mapping are present.
+          expect(light['on_primary'], isA<String>());
+          expect(dark['on_secondary'], isA<String>());
+          expect(light['info'], isA<String>());
+          expect(preset.defaults['spacing'], isA<Map>());
+          expect(preset.defaults['geometry'], isA<Map>());
+          expect(preset.defaults['typography'], isA<Map>());
+        }
+        final signal = presets.firstWhere((preset) => preset.id == 'signal');
+        final light = ((signal.defaults['palettes'] as Map)['light'] as Map)
+            .cast<String, Object?>();
+        expect(light['primary'], '#1f5fd6');
+        expect(light['info'], '#2b7a7c');
+        expect(aiuiParseColor(light['on_primary']), const Color(0xFFFFFFFF));
+      },
+    );
+
+    test('a built-in preset resolves to light and dark palettes', () async {
+      final registry = AiuiRegistryImpl(logChains: false);
+      for (final preset in readPresets()) {
+        registry.registerTheme(preset);
+      }
+      registry.freeze();
+      final resolver = AiuiThemeResolver(registry);
+      final values = AppConfigValues.fromRoot(<String, Object?>{
+        'ui': <String, Object?>{'theme_preset': 'aurora'},
+      });
+      final light = await resolver.resolve(
+        values: values,
+        brightness: ThemeBrightness.light,
+        userUi: const <String, Object?>{},
+      );
+      final dark = await resolver.resolve(
+        values: values,
+        brightness: ThemeBrightness.dark,
+        userUi: const <String, Object?>{},
+      );
+      expect(light.palette.primary, const Color(0xFF5B36D6));
+      expect(dark.palette.primary, const Color(0xFF9B7BFF));
+      expect(light.palette.surface, const Color(0xFFFFFFFF));
+      expect(dark.palette.background, const Color(0xFF0D0B16));
+    });
+
+    test('preset names are localized in every delivered UI locale', () {
+      const expected = <String, String>{
+        'en': 'Signal',
+        'ru': 'Сигнал',
+        'zh': '信号',
+        'zh-Hans': '信号',
+        'yue': '訊號',
+      };
+      const preset = ThemePreset(id: 'signal', labelKey: 'themeSignal');
+      for (final entry in expected.entries) {
+        final locale = parseLocaleTag(entry.key)!;
+        final l10n = lookupAppLocalizations(locale);
+        expect(l10n.themeSignal, entry.value, reason: entry.key);
+        expect(
+          localizedThemePresetName(
+            l10n,
+            preset,
+            PluginLocalizationCatalog(const <ArbBundle>[]),
+            locale,
+          ),
+          entry.value,
+          reason: entry.key,
+        );
+      }
+    });
+  });
+
   group('localization', () {
     test('manual, system and unsupported locales resolve per SPEC §16.5', () {
       final manual = AppConfigValues.fromRoot(<String, Object?>{
@@ -331,6 +423,56 @@ void main() {
             );
           }
         }
+      }
+    });
+
+    testWidgets('all five UI locales change visible strings', (tester) async {
+      const expectedTitles = <String, String>{
+        'en': 'aiui chat demo',
+        'ru': 'демо-чат aiui',
+        'zh': 'aiui 聊天演示',
+        'zh-Hans': 'aiui 聊天演示',
+        'yue': 'aiui 對話示範',
+      };
+      const expectedEmpty = <String, String>{
+        'en': 'No messages yet',
+        'ru': 'Сообщений пока нет',
+        'zh': '还没有消息',
+        'zh-Hans': '还没有消息',
+        'yue': '仲未有訊息',
+      };
+      for (final entry in expectedTitles.entries) {
+        final locale = parseLocaleTag(entry.key)!;
+        await tester.pumpWidget(
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Localizations(
+              locale: locale,
+              delegates: const <LocalizationsDelegate<dynamic>>[
+                AppLocalizations.delegate,
+                DefaultWidgetsLocalizations.delegate,
+              ],
+              child: Builder(
+                builder: (context) {
+                  final l10n = aiuiL10n(context);
+                  return Column(
+                    children: <Widget>[
+                      Text(l10n.chatDemoTitle),
+                      Text(l10n.chatNoMessages),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(entry.value), findsOneWidget, reason: entry.key);
+        expect(
+          find.text(expectedEmpty[entry.key]!),
+          findsOneWidget,
+          reason: entry.key,
+        );
       }
     });
   });
@@ -525,6 +667,58 @@ void main() {
       await tester.pumpAndSettle();
       expect(runtime.appConfig.values.uiThemePreset, 'default');
       expect(runtime.appConfig.values.uiThemeMode, 'system');
+    });
+    testWidgets('built-in Signal preset is selectable and applies live', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1000, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final runtime = await bootstrap();
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.runAsync(runtime.dispose);
+      });
+      await tester.pumpWidget(app(runtime));
+      await tester.pumpAndSettle();
+      await dismissPreparedDialog(tester);
+
+      final names = runtime.registry.themePresets.map((preset) => preset.id);
+      expect(names, containsAll(<String>['signal', 'aurora', 'ember']));
+
+      await tester.tap(find.byKey(const Key('aiui-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('aiui-menu-settings')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('settings-theme-preset')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Signal').last);
+      await tester.pumpAndSettle();
+
+      expect(runtime.appConfig.values.uiThemePreset, 'signal');
+      final material = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(material.theme!.colorScheme.primary, const Color(0xFF1F5FD6));
+      expect(
+        material.theme!.colorScheme.primaryContainer,
+        isNot(material.theme!.colorScheme.primary),
+      );
+
+      // The dark variant of the same preset is respected by theme_mode.
+      final controller = runtime.appConfig.controller!;
+      await controller.editor.stageOperation(
+        const AisetOperation(
+          kind: AisetOperationKind.set,
+          path: '/ui/theme_mode',
+          valueText: '"dark"',
+        ),
+      );
+      await controller.editor.applyPending();
+      await tester.pumpAndSettle();
+      final dark = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(dark.themeMode, ThemeMode.dark);
+      expect(dark.darkTheme!.colorScheme.primary, const Color(0xFF4F8CFF));
     });
   });
 

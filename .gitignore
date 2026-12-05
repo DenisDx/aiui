@@ -10,6 +10,7 @@
 /AGENTS.md
 local_*.md
 local_*.*
+local_*/
 # Local replacement/correction documents are .md; narrowed from `local_*` so SPEC-named
 # node sources like lib/nodes/local_chat*.dart stay tracked.
 

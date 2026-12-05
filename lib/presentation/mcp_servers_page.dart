@@ -122,13 +122,28 @@ class _McpServersScreenState extends State<McpServersScreen> {
       return Center(
         child: Padding(
           padding: EdgeInsets.all(tokens.spacing.large),
-          child: Text(l10n.mcpNoServers),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.hub_outlined,
+                size: tokens.spacing.extraLarge * 2,
+                color: tokens.palette.onSurfaceVariant.withValues(alpha: 0.7),
+              ),
+              SizedBox(height: tokens.spacing.small),
+              Text(
+                l10n.mcpNoServers,
+                style: Theme.of(context).textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       );
     }
-    return ListView.separated(
+    return ListView.builder(
+      padding: EdgeInsets.symmetric(vertical: tokens.spacing.small),
       itemCount: servers.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, index) {
         final server = servers[index];
         return _ServerTile(
@@ -173,45 +188,69 @@ class _ServerTile extends StatelessWidget {
     final allowed = server.allowedTools.isEmpty
         ? l10n.mcpAllTools
         : l10n.mcpAllowedList(server.allowedTools.join(', '));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        ListTile(
-          title: Text(server.id),
-          subtitle: Text('$endpoint\n$allowed'),
-          isThreeLine: true,
-        ),
-        SwitchListTile(
-          key: Key('mcp-enabled-$index'),
-          title: Text(l10n.mcpUseServer),
-          subtitle: Text(l10n.mcpUseServerHint),
-          value: server.enabled,
-          onChanged: busy ? null : onEnabled,
-        ),
-        SwitchListTile(
-          key: Key('mcp-approved-$index'),
-          title: Text(l10n.mcpApproved),
-          subtitle: Text(
-            server.approved ? l10n.mcpApprovedHint : l10n.mcpNotApprovedHint,
-          ),
-          value: server.approved,
-          onChanged: busy ? null : onApproved,
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            tokens.spacing.medium,
-            0,
-            tokens.spacing.medium,
-            tokens.spacing.small,
-          ),
-          child: OutlinedButton.icon(
-            key: Key('mcp-allowed-tools-$index'),
-            onPressed: busy ? null : onEditAllowedTools,
-            icon: const Icon(Icons.list_alt),
-            label: Text(l10n.mcpEditAllowedTools),
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.extraSmall,
+      ),
+      child: Material(
+        color: tokens.palette.surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(tokens.geometry.radiusMedium),
+          side: BorderSide(
+            color: tokens.palette.outline.withValues(alpha: 0.4),
+            width: tokens.geometry.borderWidth,
           ),
         ),
-      ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            ListTile(
+              leading: const Icon(Icons.dns_outlined),
+              title: Text(server.id),
+              subtitle: Text('$endpoint\n$allowed'),
+              isThreeLine: true,
+            ),
+            Divider(
+              height: 1,
+              color: tokens.palette.outline.withValues(alpha: 0.4),
+            ),
+            SwitchListTile(
+              key: Key('mcp-enabled-$index'),
+              title: Text(l10n.mcpUseServer),
+              subtitle: Text(l10n.mcpUseServerHint),
+              value: server.enabled,
+              onChanged: busy ? null : onEnabled,
+            ),
+            SwitchListTile(
+              key: Key('mcp-approved-$index'),
+              title: Text(l10n.mcpApproved),
+              subtitle: Text(
+                server.approved
+                    ? l10n.mcpApprovedHint
+                    : l10n.mcpNotApprovedHint,
+              ),
+              value: server.approved,
+              onChanged: busy ? null : onApproved,
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                tokens.spacing.medium,
+                0,
+                tokens.spacing.medium,
+                tokens.spacing.small,
+              ),
+              child: OutlinedButton.icon(
+                key: Key('mcp-allowed-tools-$index'),
+                onPressed: busy ? null : onEditAllowedTools,
+                icon: const Icon(Icons.list_alt),
+                label: Text(l10n.mcpEditAllowedTools),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

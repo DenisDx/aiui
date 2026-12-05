@@ -1,0 +1,254 @@
+[
+ {
+  "id": "base",
+  "name": "base",
+  "parent": null,
+  "mode": "dark",
+  "typography": {
+   "font_family": "Arial, Helvetica, sans-serif",
+   "font_family_mono": "ui-monospace, Menlo, monospace",
+   "roles": {
+    "display": {
+     "size": 57,
+     "weight": 700,
+     "line_height": 1.15
+    },
+    "headline": {
+     "size": 36,
+     "weight": 600,
+     "line_height": 1.2
+    },
+    "title": {
+     "size": 22,
+     "weight": 600,
+     "line_height": 1.3
+    },
+    "body": {
+     "size": 16,
+     "weight": 400,
+     "line_height": 1.5
+    },
+    "label": {
+     "size": 14,
+     "weight": 500,
+     "line_height": 1.4
+    }
+   }
+  },
+  "shape": {
+   "radius_sm": 6,
+   "radius_md": 10,
+   "radius_lg": 16,
+   "radius_full": 9999,
+   "border_width": 1
+  },
+  "spacing": {
+   "xs": 4,
+   "sm": 8,
+   "md": 16,
+   "lg": 24,
+   "xl": 32,
+   "section_padding": 64
+  },
+  "state_layers": {
+   "hover": 0.08,
+   "pressed": 0.12,
+   "focus": 0.12
+  },
+  "motion": {
+   "durations": {
+    "short": 120,
+    "medium": 160,
+    "long": 300
+   },
+   "easing": {
+    "standard": "cubic-bezier(0.2,0,0,1)"
+   }
+  },
+  "css": {
+   "shadows": {
+    "sm": "0 1px 2px rgba(0,0,0,.3)",
+    "md": "0 4px 12px rgba(0,0,0,.35)",
+    "lg": "0 12px 32px rgba(0,0,0,.4)"
+   },
+   "layout": {
+    "container_max_width": 960
+   },
+   "breakpoints": {
+    "mobile_max": 768,
+    "tablet_max": 1024
+   }
+  },
+  "flutter": {
+   "elevation": {
+    "l1": 1,
+    "l2": 3,
+    "l3": 6
+   },
+   "density": "standard",
+   "breakpoints": {
+    "compact_max": 600,
+    "medium_max": 840
+   }
+  }
+ },
+ {
+  "id": "signal-night",
+  "name": "Signal (blue) night",
+  "parent": "base",
+  "mode": "dark",
+  "colors": {
+   "background": "#0f1115",
+   "on_background": "#e8eaed",
+   "surface": "#161a22",
+   "on_surface": "#e8eaed",
+   "surface_variant": "#1d232d",
+   "on_surface_variant": "#9aa3ad",
+   "primary": "#4f8cff",
+   "secondary": "#8b93a7",
+   "tertiary": "#5f9ea0",
+   "error": "#f0616d",
+   "success": "#3ecf8e",
+   "warning": "#f5a623",
+   "outline": "#2a3039",
+   "focus_ring": "#4f8cff",
+   "link": "#4f8cff"
+  }
+ },
+ {
+  "id": "signal-day",
+  "name": "Signal (blue) day",
+  "parent": "base",
+  "mode": "light",
+  "colors": {
+   "background": "#f7f9fc",
+   "on_background": "#14181f",
+   "surface": "#ffffff",
+   "on_surface": "#14181f",
+   "surface_variant": "#eef2f8",
+   "on_surface_variant": "#4a5565",
+   "primary": "#1f5fd6",
+   "secondary": "#5b6578",
+   "tertiary": "#2b7a7c",
+   "error": "#c62d3b",
+   "success": "#12805a",
+   "warning": "#a86400",
+   "outline": "#d5dbe5",
+   "focus_ring": "#1f5fd6",
+   "link": "#1f5fd6"
+  },
+  "css": {
+   "shadows": {
+    "sm": "0 1px 2px rgba(20,30,50,.12)",
+    "md": "0 4px 12px rgba(20,30,50,.14)",
+    "lg": "0 12px 32px rgba(20,30,50,.18)"
+   }
+  }
+ },
+ {
+  "id": "aurora-night",
+  "name": "Aurora (violet-cyan) night",
+  "parent": "base",
+  "mode": "dark",
+  "colors": {
+   "background": "#0d0b16",
+   "on_background": "#ece9f5",
+   "surface": "#15121f",
+   "on_surface": "#ece9f5",
+   "surface_variant": "#1e1a2c",
+   "on_surface_variant": "#a49fb8",
+   "primary": "#9b7bff",
+   "secondary": "#7fa0c9",
+   "tertiary": "#2fd4c4",
+   "error": "#f0616d",
+   "success": "#3ecf8e",
+   "warning": "#f5a623",
+   "outline": "#2c2740",
+   "focus_ring": "#9b7bff",
+   "link": "#9b7bff"
+  }
+ },
+ {
+  "id": "aurora-day",
+  "name": "Aurora (violet-cyan) day",
+  "parent": "base",
+  "mode": "light",
+  "colors": {
+   "background": "#faf8ff",
+   "on_background": "#18142a",
+   "surface": "#ffffff",
+   "on_surface": "#18142a",
+   "surface_variant": "#f1edfb",
+   "on_surface_variant": "#544d6e",
+   "primary": "#5b36d6",
+   "secondary": "#4a6d96",
+   "tertiary": "#0b7f76",
+   "error": "#c62d3b",
+   "success": "#12805a",
+   "warning": "#a86400",
+   "outline": "#ddd6f0",
+   "focus_ring": "#5b36d6",
+   "link": "#5b36d6"
+  },
+  "css": {
+   "shadows": {
+    "sm": "0 1px 2px rgba(20,30,50,.12)",
+    "md": "0 4px 12px rgba(20,30,50,.14)",
+    "lg": "0 12px 32px rgba(20,30,50,.18)"
+   }
+  }
+ },
+ {
+  "id": "ember-night",
+  "name": "Ember (amber-teal) night",
+  "parent": "base",
+  "mode": "dark",
+  "colors": {
+   "background": "#12100d",
+   "on_background": "#f0ebe3",
+   "surface": "#1b1814",
+   "on_surface": "#f0ebe3",
+   "surface_variant": "#25211b",
+   "on_surface_variant": "#aaa293",
+   "primary": "#ff9d3c",
+   "secondary": "#b5a58a",
+   "tertiary": "#3fb8a5",
+   "error": "#f0616d",
+   "success": "#3ecf8e",
+   "warning": "#f5a623",
+   "outline": "#332e25",
+   "focus_ring": "#ff9d3c",
+   "link": "#ff9d3c"
+  }
+ },
+ {
+  "id": "ember-day",
+  "name": "Ember (amber-teal) day",
+  "parent": "base",
+  "mode": "light",
+  "colors": {
+   "background": "#fbf8f3",
+   "on_background": "#1d1912",
+   "surface": "#ffffff",
+   "on_surface": "#1d1912",
+   "surface_variant": "#f4eee4",
+   "on_surface_variant": "#625a49",
+   "primary": "#b85c00",
+   "secondary": "#7a6a48",
+   "tertiary": "#0f7a6b",
+   "error": "#c62d3b",
+   "success": "#12805a",
+   "warning": "#8f5a00",
+   "outline": "#e3dacb",
+   "focus_ring": "#b85c00",
+   "link": "#b85c00"
+  },
+  "css": {
+   "shadows": {
+    "sm": "0 1px 2px rgba(20,30,50,.12)",
+    "md": "0 4px 12px rgba(20,30,50,.14)",
+    "lg": "0 12px 32px rgba(20,30,50,.18)"
+   }
+  }
+ }
+]

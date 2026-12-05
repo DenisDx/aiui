@@ -177,3 +177,16 @@ Change:
   self-contained under `plugins/demo` and built through `tool/aiui.py` without changing aiui app
   sources; it is always present, so `git pull` keeps building.
 Reference: step10-demo-plugin (accepted 2026-12-05).
+## Built-in theme presets (Signal / Aurora / Ember)
+
+Affected: SPEC.md §16.3 (theme presets, `ui.theme_preset`)
+Approval: user instruction 2026-12-05 (theme names are in a draft .json; add them as app themes)
+State: implemented
+Change:
+- Three built-in theme presets ship with the app: `signal` (blue), `aurora` (violet-cyan),
+  `ember` (amber-teal), each with a light and a dark palette layered over a shared base.
+- They are loaded from a tracked asset `assets/themes.json` (format per `spec_ui_theme.md`) and
+  selectable via `ui.theme_preset` (a free string; preset ids are runtime-discovered, not a static
+  enum). The built-in default remains `default`.
+- Preset names are localized (en/ru/zh/zh-Hans/yue): `themeSignal`/`themeAurora`/`themeEmber`.
+Reference: `spec_ui_theme.md` (theme format); `local_draft_aiui_themes.json` (source draft).

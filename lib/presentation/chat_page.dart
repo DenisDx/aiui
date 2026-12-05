@@ -247,7 +247,37 @@ class _ChatPageState extends State<ChatPage> {
     final items = widget.model.items;
     final tokens = AiuiTokens.of(context);
     if (items.isEmpty) {
-      return Center(child: Text(aiuiL10n(context).chatNoMessages));
+      final theme = Theme.of(context);
+      final l10n = aiuiL10n(context);
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(tokens.spacing.large),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.forum_outlined,
+                size: tokens.spacing.extraLarge * 2,
+                color: tokens.palette.onSurfaceVariant.withValues(alpha: 0.7),
+              ),
+              SizedBox(height: tokens.spacing.small),
+              Text(
+                l10n.chatNoMessages,
+                style: theme.textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              SizedBox(height: tokens.spacing.extraSmall),
+              Text(
+                l10n.chatTypeMessage,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: tokens.palette.onSurfaceVariant,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      );
     }
     return ListView.builder(
       padding: EdgeInsets.all(tokens.spacing.medium * tokens.density.scale),
@@ -260,54 +290,65 @@ class _ChatPageState extends State<ChatPage> {
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
     final canAttach = widget.filePicker != null;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        tokens.spacing.small,
-        tokens.spacing.extraSmall,
-        tokens.spacing.small,
-        tokens.spacing.small,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: <Widget>[
-          IconButton(
-            key: const Key('chat-attach'),
-            tooltip: l10n.chatAttach,
-            onPressed: canAttach ? _pickAttachment : null,
-            icon: const Icon(Icons.attach_file),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: tokens.palette.surface,
+        border: BorderDirectional(
+          top: BorderSide(
+            color: tokens.palette.outline.withValues(alpha: 0.4),
+            width: tokens.geometry.borderWidth,
           ),
-          Expanded(
-            child: TextField(
-              key: const Key('chat-input'),
-              controller: _input,
-              minLines: 1,
-              maxLines: 5,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _send(),
-              decoration: InputDecoration(
-                hintText: l10n.chatTypeMessage,
-                border: const OutlineInputBorder(),
-                isDense: true,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: tokens.spacing.small,
-                  vertical: tokens.spacing.small,
+        ),
+      ),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          tokens.spacing.small,
+          tokens.spacing.extraSmall,
+          tokens.spacing.small,
+          tokens.spacing.small,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            IconButton(
+              key: const Key('chat-attach'),
+              tooltip: l10n.chatAttach,
+              onPressed: canAttach ? _pickAttachment : null,
+              icon: const Icon(Icons.attach_file),
+            ),
+            Expanded(
+              child: TextField(
+                key: const Key('chat-input'),
+                controller: _input,
+                minLines: 1,
+                maxLines: 5,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _send(),
+                decoration: InputDecoration(
+                  hintText: l10n.chatTypeMessage,
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: tokens.spacing.small,
+                    vertical: tokens.spacing.small,
+                  ),
                 ),
               ),
             ),
-          ),
-          IconButton(
-            key: const Key('chat-stop'),
-            tooltip: l10n.chatStopAnswer,
-            onPressed: widget.model.cancel,
-            icon: const Icon(Icons.stop_circle_outlined),
-          ),
-          IconButton.filled(
-            key: const Key('chat-send'),
-            tooltip: l10n.chatSend,
-            onPressed: _send,
-            icon: const Icon(Icons.send),
-          ),
-        ],
+            IconButton(
+              key: const Key('chat-stop'),
+              tooltip: l10n.chatStopAnswer,
+              onPressed: widget.model.cancel,
+              icon: const Icon(Icons.stop_circle_outlined),
+            ),
+            IconButton.filled(
+              key: const Key('chat-send'),
+              tooltip: l10n.chatSend,
+              onPressed: _send,
+              icon: const Icon(Icons.send),
+            ),
+          ],
+        ),
       ),
     );
   }

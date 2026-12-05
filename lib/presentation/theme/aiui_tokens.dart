@@ -1099,23 +1099,57 @@ final class AiuiTokens extends ThemeExtension<AiuiTokens> {
       AiuiTokens.builtIn(ThemeBrightness.light);
 
   /// Projects the palette into a Material 3 [ColorScheme].
-  ColorScheme toColorScheme(Brightness brightness) => ColorScheme(
-    brightness: brightness,
-    primary: palette.primary,
-    onPrimary: palette.onPrimary,
-    secondary: palette.secondary,
-    onSecondary: palette.onSecondary,
-    tertiary: palette.info,
-    onTertiary: _onColor(palette.info),
-    error: palette.error,
-    onError: _onColor(palette.error),
-    surface: palette.surface,
-    onSurface: palette.onSurface,
-    surfaceContainerHighest: palette.surfaceVariant,
-    onSurfaceVariant: palette.onSurfaceVariant,
-    outline: palette.outline,
-    outlineVariant: palette.outline.withValues(alpha: 0.5),
-  );
+  ///
+  /// The token model has no container roles yet (see `spec_ui_theme.md` §5.1),
+  /// so the Material container colours are derived as a low-opacity tint of the
+  /// matching role over [AiuiPalette.surface]. Standard widgets (message
+  /// bubbles, chips, cards) therefore keep a coherent look instead of falling
+  /// back to a full-strength role colour.
+  ColorScheme toColorScheme(Brightness brightness) {
+    Color tint(Color role, [double alpha = 0.14]) =>
+        Color.alphaBlend(role.withValues(alpha: alpha), palette.surface);
+    final primaryContainer = tint(palette.primary);
+    final secondaryContainer = tint(palette.secondary);
+    final tertiaryContainer = tint(palette.info);
+    final errorContainer = tint(palette.error, 0.16);
+    final surfaceContainer = Color.alphaBlend(
+      palette.surfaceVariant.withValues(alpha: 0.55),
+      palette.surface,
+    );
+    return ColorScheme(
+      brightness: brightness,
+      primary: palette.primary,
+      onPrimary: palette.onPrimary,
+      secondary: palette.secondary,
+      onSecondary: palette.onSecondary,
+      tertiary: palette.info,
+      onTertiary: _onColor(palette.info),
+      error: palette.error,
+      onError: _onColor(palette.error),
+      surface: palette.surface,
+      onSurface: palette.onSurface,
+      surfaceContainerHighest: palette.surfaceVariant,
+      onSurfaceVariant: palette.onSurfaceVariant,
+      outline: palette.outline,
+      outlineVariant: palette.outline.withValues(alpha: 0.5),
+    ).copyWith(
+      primaryContainer: primaryContainer,
+      onPrimaryContainer: _onColor(primaryContainer),
+      secondaryContainer: secondaryContainer,
+      onSecondaryContainer: _onColor(secondaryContainer),
+      tertiaryContainer: tertiaryContainer,
+      onTertiaryContainer: _onColor(tertiaryContainer),
+      errorContainer: errorContainer,
+      onErrorContainer: _onColor(errorContainer),
+      surfaceContainerLow: surfaceContainer,
+      surfaceContainer: surfaceContainer,
+      surfaceContainerHigh: palette.surfaceVariant,
+      inverseSurface: palette.onSurface,
+      onInverseSurface: palette.surface,
+      inversePrimary: palette.primary,
+      surfaceTint: palette.primary,
+    );
+  }
 
   /// Projects typography into a Material 3 [TextTheme].
   TextTheme toTextTheme() {
@@ -1364,6 +1398,16 @@ final class AiuiTokens extends ThemeExtension<AiuiTokens> {
     conversation,
   );
 }
+
+/// Parses a token colour (`#RRGGBB`, `#AARRGGBB`, an ARGB int or a [Color]).
+Color? aiuiParseColor(Object? value) => _parseColor(value);
+
+/// The WCAG-friendly foreground for [fill] (`black` or `white`), used to derive
+/// `on_*` roles that a theme document omits (`spec_ui_theme.md` §7).
+Color aiuiOnColor(Color fill) => _onColor(fill);
+
+/// Encodes a colour in the `#AARRGGBB` token form.
+String aiuiEncodeColor(Color color) => _encodeColor(color);
 
 const Set<String> _flatTokenNames = <String>{
   AiuiTokenKeys.spacingNone,

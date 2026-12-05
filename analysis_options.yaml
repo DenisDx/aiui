@@ -17,6 +17,7 @@ analyzer:
     # aiset-flutter is a separate read-only clone with its own analyzer
     # configuration and package setup; aiui does not analyze it.
     - packages/aiset_flutter/**
+    - ios/**
 
 linter:
   # The lint rules applied to this project can be customized in the

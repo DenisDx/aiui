@@ -264,6 +264,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsPresetDefault => 'По умолчанию';
 
   @override
+  String get themeSignal => 'Сигнал';
+
+  @override
+  String get themeAurora => 'Аврора';
+
+  @override
+  String get themeEmber => 'Эмбер';
+
+  @override
   String get settingsDensity => 'Плотность';
 
   @override

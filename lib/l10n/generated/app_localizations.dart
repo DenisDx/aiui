@@ -530,6 +530,24 @@ abstract class AppLocalizations {
   /// **'Default'**
   String get settingsPresetDefault;
 
+  /// No description provided for @themeSignal.
+  ///
+  /// In en, this message translates to:
+  /// **'Signal'**
+  String get themeSignal;
+
+  /// No description provided for @themeAurora.
+  ///
+  /// In en, this message translates to:
+  /// **'Aurora'**
+  String get themeAurora;
+
+  /// No description provided for @themeEmber.
+  ///
+  /// In en, this message translates to:
+  /// **'Ember'**
+  String get themeEmber;
+
   /// No description provided for @settingsDensity.
   ///
   /// In en, this message translates to:

@@ -250,6 +250,15 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsPresetDefault => '預設';
 
   @override
+  String get themeSignal => '訊號';
+
+  @override
+  String get themeAurora => '極光';
+
+  @override
+  String get themeEmber => '餘燼';
+
+  @override
   String get settingsDensity => '密度';
 
   @override

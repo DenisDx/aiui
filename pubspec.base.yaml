@@ -65,6 +65,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # Built-in theme presets (SPEC §16.3): copied from the theme-format draft so
+  # the same documents can also drive the website adapter.
+  assets:
+    - assets/themes.json
   # Localization generation is enabled so `flutter gen-l10n`/builds can
   # regenerate `lib/l10n/generated/` from `l10n.yaml`. The generated Dart is
   # still COMMITTED (deterministic diffs, CI `gen-l10n` check); rerun

@@ -11,7 +11,7 @@ library;
 // generated localizations and this formatting helper.
 // ignore: depend_on_referenced_packages
 import 'package:intl/intl.dart';
-import 'package:aiui_sdk/aiui_sdk.dart' show ArbBundle;
+import 'package:aiui_sdk/aiui_sdk.dart' show ArbBundle, ThemePreset;
 import 'package:flutter/widgets.dart';
 
 import '../../settings/app_config_schema.dart';
@@ -85,6 +85,23 @@ final class PluginLocalizationCatalog {
   String label(String key, Locale locale, {required String fallback}) =>
       resolve(key, locale) ?? fallback;
 }
+
+/// Resolves a theme preset name (SPEC §16.3).
+///
+/// Built-in preset keys live in the application ARB (`themeSignal` etc.);
+/// plugin presets keep using their namespaced [PluginLocalizationCatalog]
+/// bundle. An unresolved key falls back to the preset id, never to the raw key.
+String localizedThemePresetName(
+  AppLocalizations l10n,
+  ThemePreset preset,
+  PluginLocalizationCatalog catalog,
+  Locale locale,
+) => switch (preset.labelKey) {
+  'themeSignal' => l10n.themeSignal,
+  'themeAurora' => l10n.themeAurora,
+  'themeEmber' => l10n.themeEmber,
+  _ => catalog.label(preset.labelKey, locale, fallback: preset.id),
+};
 
 /// A supported BCP-47 tag normalized to the generated locale key form.
 String normalizeLocale(Locale locale) {
