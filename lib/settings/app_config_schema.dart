@@ -239,6 +239,7 @@ final class QwenProviderSettings {
     required this.workspaceId,
     required this.region,
     required this.model,
+    required this.baseUrl,
     required this.voice,
   });
 
@@ -256,6 +257,12 @@ final class QwenProviderSettings {
 
   /// Frontend realtime model id.
   final String model;
+
+  /// Optional explicit Live WebSocket base (bare host or `wss://` URL).
+  ///
+  /// When set it replaces the `{workspace}.{region}.maas.aliyuncs.com` host;
+  /// the fixed Live path and service model query still apply.
+  final String? baseUrl;
 
   /// Optional voice.
   final String? voice;
@@ -389,7 +396,10 @@ final class AppConfigValues {
     model:
         _asString(_asMap(_asMap(root['providers'])?['qwen'])?['model']) ??
         'qwen-audio-4.0-realtime-preview',
-    voice: _asStringOrNull(
+    baseUrl: _asNonEmptyStringOrNull(
+      _asMap(_asMap(root['providers'])?['qwen'])?['base_url'],
+    ),
+    voice: _asNonEmptyStringOrNull(
       _asMap(_asMap(root['providers'])?['qwen'])?['voice'],
     ),
   );
@@ -448,9 +458,11 @@ final class AppConfigValues {
     return value == null || value.isEmpty ? null : value;
   }
 
-  /// Default Brave search language.
-  String? get braveLanguage =>
-      _asString(_asMap(rawTools['web_search'])?['language']);
+  /// Default Brave search language (`''` means auto/unset).
+  String? get braveLanguage {
+    final value = _asString(_asMap(rawTools['web_search'])?['language']);
+    return value == null || value.isEmpty ? null : value;
+  }
 
   /// Maximum `web_search` results.
   int get maxSearchResults =>
@@ -1076,8 +1088,19 @@ Map<String, Object?> _descriptorMap({
       ),
       'providers': _object(
         <String, Object?>{
+          // The environment values are supplied as `${AIUI_QWEN_*}` placeholders
+          // by a low-precedence mount layer (see `AppConfigRuntime`), not as
+          // descriptor defaults: aiset checks a default against the node
+          // constraints before substitution, so a placeholder default cannot
+          // satisfy `enum`/`max_length`, and a bool default cannot be a string.
+          // After substitution the resolved value is validated normally, and a
+          // value stored in the document still wins (SPEC §10.1).
           'qwen': _object(<String, Object?>{
-            'enabled': _boolNode(defaultValue: false, apply: 'restart'),
+            'enabled': _boolNode(
+              defaultValue: false,
+              envConvert: true,
+              apply: 'restart',
+            ),
             'credential_ref': _stringNode(
               defaultValue: 'DASHSCOPE_API_KEY',
               minLength: 1,
@@ -1091,24 +1114,44 @@ Map<String, Object?> _descriptorMap({
             'workspace_id': _stringNode(
               defaultValue: '',
               maxLength: 128,
+              envAllowed: true,
               apply: 'restart',
               title: 'Workspace id',
             ),
             'region': _stringNode(
               defaultValue: 'ap-southeast-1',
               enumValues: const <String>['ap-southeast-1', 'cn-beijing'],
+              envAllowed: true,
               apply: 'restart',
               title: 'Region',
             ),
             'model': _stringNode(
               defaultValue: 'qwen-audio-4.0-realtime-preview',
               enumValues: const <String>['qwen-audio-4.0-realtime-preview'],
+              envAllowed: true,
               apply: 'restart',
               title: 'Realtime model',
+            ),
+            // Optional explicit Live base (bare host or wss:// URL). Empty uses
+            // the workspace/region host. Later passed to the aiui-services
+            // proxy as `aiui_base`.
+            'base_url': _stringNode(
+              defaultValue: '',
+              maxLength: 253,
+              pattern:
+                  r'^$|^(?:(?:wss|https)://)?[A-Za-z0-9][A-Za-z0-9.-]*'
+                  r'(?::[0-9]{1,5})?(?:[/?#][^\s]*)?$',
+              envAllowed: true,
+              apply: 'restart',
+              title: 'Base URL',
+              description:
+                  'Optional WebSocket base (bare host or wss URL). It replaces '
+                  'the workspace/region host; the Live path is unchanged.',
             ),
             'voice': _stringNode(
               nullable: true,
               maxLength: 64,
+              envAllowed: true,
               apply: 'restart',
               title: 'Voice',
             ),
@@ -1720,13 +1763,16 @@ Map<String, Object?> _braveSearchNode() => _object(
     'country': _stringNode(
       defaultValue: '',
       maxLength: 8,
+      envAllowed: true,
       apply: 'live',
       title: 'Search country',
     ),
     'language': _stringNode(
-      defaultValue: 'en',
-      minLength: 2,
+      // Empty means "let Brave choose". The environment placeholder supplies
+      // `AIUI_BRAVE_LANGUAGE` when it is set; an unset variable stays empty.
+      defaultValue: '',
       maxLength: 16,
+      envAllowed: true,
       apply: 'live',
       title: 'Search language',
     ),
@@ -1902,10 +1948,13 @@ Map<String, Object?> _arrayNode(Map<String, Object?> item, {String? title}) =>
 
 Map<String, Object?> _boolNode({
   bool? defaultValue,
+  bool envConvert = false,
   String apply = 'restart',
 }) => <String, Object?>{
   'type': 'bool',
   'default': ?defaultValue,
+  if (envConvert)
+    'env': <String, Object?>{'allowed': true, 'convert': 'bool'},
   'apply': apply,
 };
 
@@ -1950,6 +1999,7 @@ Map<String, Object?> _stringNode({
   String? pattern,
   List<String>? enumValues,
   bool nullable = false,
+  bool envAllowed = false,
   String apply = 'restart',
   String? title,
   String? description,
@@ -1961,6 +2011,8 @@ Map<String, Object?> _stringNode({
   'max_length': ?maxLength,
   'pattern': ?pattern,
   'enum': ?enumValues,
+  if (envAllowed)
+    'env': <String, Object?>{'allowed': true},
   'apply': apply,
   'title': ?title,
   'description': ?description,
@@ -2007,7 +2059,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
         'enabled': true,
         'credential_ref': 'BRAVE_API_KEY',
         'country': '',
-        'language': 'en',
+        'language': '',
         'max_results': 5,
       },
     if (includeBraveTools)
@@ -2048,6 +2100,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
         'workspace_id': '',
         'region': 'ap-southeast-1',
         'model': 'qwen-audio-4.0-realtime-preview',
+        'base_url': '',
         'voice': null,
       },
     },
@@ -2212,6 +2265,13 @@ List<Object?> _asList(Object? value) {
 String? _asString(Object? value) => value is String ? value : null;
 
 String? _asStringOrNull(Object? value) => value is String ? value : null;
+
+/// An optional string where the empty string means "not set".
+///
+/// Resolved environment placeholders use the empty string for an unset
+/// variable; the Qwen service default applies only to a genuinely absent voice.
+String? _asNonEmptyStringOrNull(Object? value) =>
+    value is String && value.trim().isNotEmpty ? value : null;
 
 num? _asNum(Object? value) => value is num ? value : null;
 

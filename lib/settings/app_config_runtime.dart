@@ -20,6 +20,7 @@ import 'package:aiset_flutter/aiset_flutter.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 
 import '../tools/platform_capabilities.dart';
+import '../tools/secrets.dart';
 import 'app_config_import_safety.dart';
 import 'app_config_schema.dart';
 import 'app_config_storage.dart';
@@ -137,6 +138,107 @@ List<MountLayer> appConfigPluginLayers(
         source: jsonEncode(contribution.defaults),
       ),
 ];
+
+/// The prefix that marks a non-secret configuration variable (`SPEC.md` §10.4).
+const String appConfigEnvPrefix = 'AIUI_';
+
+/// Configuration variables an environment or `.env` may supply.
+///
+/// Only these names are read from the platform source, and
+/// [filterConfigEnvironment] keeps only names carrying [appConfigEnvPrefix].
+/// Secret names such as `BRAVE_API_KEY` and `DASHSCOPE_API_KEY` have no prefix,
+/// so they stay on the `credential_ref` path and are never reachable through
+/// `${...}` substitution.
+const List<String> appConfigEnvNames = <String>[
+  'AIUI_QWEN_ENABLED',
+  'AIUI_QWEN_WORKSPACE_ID',
+  'AIUI_QWEN_REGION',
+  'AIUI_QWEN_MODEL',
+  'AIUI_QWEN_BASE_URL',
+  'AIUI_QWEN_VOICE',
+  'AIUI_BRAVE_COUNTRY',
+  'AIUI_BRAVE_LANGUAGE',
+];
+
+/// Keeps only configuration variables, dropping every other name.
+Map<String, String> filterConfigEnvironment(Map<String, String> values) {
+  final result = <String, String>{};
+  values.forEach((name, value) {
+    if (name.startsWith(appConfigEnvPrefix)) result[name] = value;
+  });
+  return result;
+}
+
+/// Builds the `${...}` resolver layers for the main configuration.
+///
+/// Values come from [secrets] — the process environment over `.env` on native,
+/// and nothing on Web — matching the credential path's precedence. Only
+/// [appConfigEnvNames] are consulted, so an arbitrary environment variable (and
+/// in particular a secret) cannot be substituted into the document.
+Resolver buildAppConfigResolver([SecretsProvider? secrets]) {
+  final source = secrets ?? createPlatformSecretsProvider();
+  final values = <String, String>{};
+  for (final name in appConfigEnvNames) {
+    final value = source.lookup(name);
+    if (value != null) values[name] = value;
+  }
+  return Resolver(environment: filterConfigEnvironment(values));
+}
+
+/// Supplies the configuration's `${AIUI_*}` placeholders as a mount layer.
+///
+/// A placeholder cannot be a descriptor `default`: aiset checks a default
+/// against the node constraints (`enum`, lengths, type) before substitution, so
+/// `${AIUI_QWEN_REGION:-…}` would fail the `region` enum and
+/// `${AIUI_QWEN_ENABLED:-false}` cannot be a bool default. Mount-layer values
+/// are ordinary stored values: the resolver substitutes them and the node
+/// constraints see the resolved value. The layer only fills a field the
+/// document does not set, so a user value still wins (`SPEC.md` §10.1,
+/// amendment 7).
+///
+/// Only variables actually present are mounted, so an unset environment leaves
+/// the descriptor defaults and the ordinary editor controls untouched. The
+/// Brave entries are omitted on Web, where the descriptor has no Brave branch.
+List<MountLayer> appConfigEnvironmentLayers(
+  Resolver resolver, {
+  required bool includeBraveTools,
+}) {
+  final env = resolver.environment;
+  final qwen = <String, Object?>{
+    if (env.containsKey('AIUI_QWEN_ENABLED'))
+      'enabled': r'${AIUI_QWEN_ENABLED:-false}',
+    if (env.containsKey('AIUI_QWEN_WORKSPACE_ID'))
+      'workspace_id': r'${AIUI_QWEN_WORKSPACE_ID}',
+    if (env.containsKey('AIUI_QWEN_REGION'))
+      'region': r'${AIUI_QWEN_REGION:-ap-southeast-1}',
+    if (env.containsKey('AIUI_QWEN_MODEL'))
+      'model': r'${AIUI_QWEN_MODEL:-qwen-audio-4.0-realtime-preview}',
+    if (env.containsKey('AIUI_QWEN_BASE_URL'))
+      'base_url': r'${AIUI_QWEN_BASE_URL}',
+    if (env.containsKey('AIUI_QWEN_VOICE'))
+      'voice': r'${AIUI_QWEN_VOICE:-}',
+  };
+  final brave = <String, Object?>{
+    if (includeBraveTools && env.containsKey('AIUI_BRAVE_COUNTRY'))
+      'country': r'${AIUI_BRAVE_COUNTRY:-}',
+    if (includeBraveTools && env.containsKey('AIUI_BRAVE_LANGUAGE'))
+      'language': r'${AIUI_BRAVE_LANGUAGE:-}',
+  };
+  final root = <String, Object?>{
+    if (qwen.isNotEmpty)
+      'providers': <String, Object?>{
+        'qwen': qwen,
+      },
+    if (brave.isNotEmpty)
+      'tools': <String, Object?>{
+        'web_search': brave,
+      },
+  };
+  if (root.isEmpty) return const <MountLayer>[];
+  return <MountLayer>[
+    MountLayer(owner: 'environment', target: '', source: jsonEncode(root)),
+  ];
+}
 
 /// The `SettingsBranch` of the main configuration.
 ///
@@ -1215,10 +1317,17 @@ final class AppConfigRuntime {
   /// starts with descriptor defaults and the diagnostics explain why the
   /// stored configuration was not used. An invalid stored document is never
   /// overwritten (SPEC §10.4).
+  ///
+  /// [resolver] supplies the `${AIUI_*}` values from the process environment
+  /// and `.env` (`SPEC.md` §10.4). Tests and embedding may inject one. Without
+  /// one, the platform source is read only for the platform storage mode: an
+  /// in-memory document is deterministic and never changes with the developer's
+  /// `.env` unless a resolver is passed explicitly.
   static Future<AppConfigRuntime> open(
     AppConfigBootstrapOptions options, {
     AppConfigMigrator migrator = const AppConfigMigrator(),
     Future<void> Function()? backupBeforeMigration,
+    Resolver? resolver,
   }) async {
     final descriptor = _descriptorFor(options);
     final fragments = <DescriptorFragment>[
@@ -1226,7 +1335,18 @@ final class AppConfigRuntime {
         for (final fragment in contribution.fragments)
           DescriptorFragment(source: fragment.source, mount: fragment.mount),
     ];
-    final layers = appConfigPluginLayers(options.pluginContributions);
+    final effectiveResolver =
+        resolver ??
+        (options.mode == AppConfigStorageMode.platform
+            ? buildAppConfigResolver()
+            : const Resolver());
+    final layers = <MountLayer>[
+      ...appConfigPluginLayers(options.pluginContributions),
+      ...appConfigEnvironmentLayers(
+        effectiveResolver,
+        includeBraveTools: options.braveToolsIncluded,
+      ),
+    ];
     final effectiveMigrator = _withPluginMigrations(migrator, options);
     final choice = switch (options.mode) {
       AppConfigStorageMode.memory => createMemoryAppConfigStorage(
@@ -1292,6 +1412,7 @@ final class AppConfigRuntime {
         ),
         fragments: fragments,
         layers: layers,
+        resolver: effectiveResolver,
         lastKnownGood: resolved.lastKnownGood,
       ).run();
     } on Object catch (error) {
@@ -1327,6 +1448,7 @@ final class AppConfigRuntime {
           descriptorSource: descriptor,
           fragments: fragments,
           layers: layers,
+          resolver: effectiveResolver,
         );
         final validator = AppConfigEffectiveValidator(
           registration: registration,

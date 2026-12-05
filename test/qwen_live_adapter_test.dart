@@ -57,6 +57,52 @@ void main() {
     );
   });
 
+  test('an explicit base URL replaces the workspace/region host', () {
+    final bare = QwenConfig(
+      workspaceId: 'ws-1',
+      baseUrl: 'ws-xxx.ap-southeast-1.maas.aliyuncs.com',
+    );
+    expect(bare.baseUrl, 'ws-xxx.ap-southeast-1.maas.aliyuncs.com');
+    expect(
+      bare.upstreamUri.toString(),
+      'wss://ws-xxx.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/live'
+      '?model=qwen-audio-3.1-live',
+    );
+
+    final prefixed = QwenConfig(
+      workspaceId: 'ws-1',
+      baseUrl: 'wss://proxy.example.test',
+    );
+    expect(prefixed.baseUrl, 'proxy.example.test');
+    expect(prefixed.upstreamUri.scheme, 'wss');
+    expect(prefixed.upstreamUri.host, 'proxy.example.test');
+    expect(prefixed.upstreamUri.path, qwenLivePath);
+    expect(
+      prefixed.upstreamUri.queryParameters['model'],
+      qwenLiveServiceModel,
+    );
+
+    // https is normalized to its authority; the extra path is ignored.
+    final https = QwenConfig(
+      workspaceId: 'ws-1',
+      baseUrl: 'https://proxy.example.test:8443/ignored',
+    );
+    expect(https.baseUrl, 'proxy.example.test:8443');
+    expect(https.upstreamUri.host, 'proxy.example.test');
+    expect(https.upstreamUri.port, 8443);
+    expect(https.upstreamUri.path, qwenLivePath);
+
+    // Empty means "use the workspace/region construction".
+    final empty = QwenConfig(workspaceId: 'ws-1', baseUrl: '');
+    expect(empty.baseUrl, isNull);
+    expect(empty.upstreamUri.host, 'ws-1.ap-southeast-1.maas.aliyuncs.com');
+
+    expect(
+      () => QwenConfig(workspaceId: 'ws-1', baseUrl: 'ws://proxy.test'),
+      throwsArgumentError,
+    );
+  });
+
   test('only the live-verified frontend model is accepted (H6C-01)', () {
     expect(QwenConfig(workspaceId: 'ws-1').model, qwenDefaultModel);
     // The research listed a second candidate, but it is not validated live yet.

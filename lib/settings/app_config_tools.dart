@@ -49,6 +49,7 @@ QwenConfig? qwenConfigFrom(AppConfigValues values) {
       workspaceId: settings.workspaceId,
       region: settings.region,
       model: settings.model,
+      baseUrl: settings.baseUrl,
       voice: settings.voice,
     );
   } on ArgumentError {

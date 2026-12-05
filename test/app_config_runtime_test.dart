@@ -49,6 +49,7 @@ void main() {
     );
     final runtime = await AppConfigRuntime.open(
       AppConfigBootstrapOptions.platform(filePath: file.path),
+      resolver: const Resolver(),
     );
     addTearDown(() async {
       await runtime.dispose();
@@ -92,6 +93,7 @@ void main() {
       final original = file.readAsStringSync();
       final runtime = await AppConfigRuntime.open(
         AppConfigBootstrapOptions.platform(filePath: file.path),
+        resolver: const Resolver(),
       );
       addTearDown(() async {
         await runtime.dispose();
@@ -561,6 +563,7 @@ void main() {
 
     final runtime = await AppConfigRuntime.open(
       AppConfigBootstrapOptions.platform(filePath: file.path),
+      resolver: const Resolver(),
       migrator: const AppConfigMigrator(
         steps: <int, AppConfigMigrationStep>{0: _bumpToVersionOne},
       ),

@@ -1,7 +1,8 @@
 /// Qwen Audio Live connection settings (SPEC §9.3, SPEC_.md transport amendment).
 ///
 /// The service endpoint (`qwen-audio-3.1-live` on `/api-ws/v1/live`) is fixed;
-/// only the workspace, the region and the frontend model are user settings.
+/// the workspace, region, frontend model and an optional explicit WebSocket
+/// base are user settings.
 /// The DashScope key is never part of this object: it is read from the
 /// `SecretsProvider` at connect time (SPEC 13).
 library;
@@ -44,6 +45,7 @@ final class QwenConfig {
     required this.workspaceId,
     required this.region,
     required this.model,
+    required this.baseUrl,
     required this.voice,
     required this.inputSampleRate,
     required this.outputSampleRate,
@@ -55,13 +57,17 @@ final class QwenConfig {
   /// [workspaceId] is the DashScope workspace (a setting, never a secret).
   /// [region] defaults to Singapore; [model] is the frontend speech model and
   /// must be a live-verified model (only [qwenDefaultModel] today, H6C-01).
-  /// [proxyOrigin] is the origin of the Web build's same-origin auth proxy and
-  /// is ignored by native transports. Throws [ArgumentError] for a malformed
-  /// workspace, region, model, sample rate or proxy origin.
+  /// [baseUrl], when set, is a bare host or a `wss://`/`https://` URL that
+  /// replaces the `{workspaceId}.{region}.maas.aliyuncs.com` host; it is
+  /// normalized to an authority and always used over `wss`. [proxyOrigin] is
+  /// the origin of the Web build's same-origin auth proxy and is ignored by
+  /// native transports. Throws [ArgumentError] for a malformed workspace,
+  /// region, model, base URL, sample rate or proxy origin.
   factory QwenConfig({
     required String workspaceId,
     String region = qwenDefaultRegion,
     String model = qwenDefaultModel,
+    String? baseUrl,
     String? voice,
     int inputSampleRate = qwenInputSampleRate,
     int outputSampleRate = qwenOutputSampleRate,
@@ -103,6 +109,7 @@ final class QwenConfig {
             'verified set only after live validation',
       );
     }
+    final base = _normalizeBaseUrl(baseUrl);
     if (voice != null && voice.trim().isEmpty) {
       throw ArgumentError.value(voice, 'voice', 'voice must not be empty');
     }
@@ -135,6 +142,7 @@ final class QwenConfig {
       workspaceId: workspace,
       region: zone,
       model: frontendModel,
+      baseUrl: base,
       voice: voice?.trim(),
       inputSampleRate: inputSampleRate,
       outputSampleRate: outputSampleRate,
@@ -151,6 +159,13 @@ final class QwenConfig {
   /// Frontend speech model id used in `session.update`.
   final String model;
 
+  /// Optional explicit Live base as a normalized `host[:port]`.
+  ///
+  /// `null` means the host is built from [workspaceId] and [region]. A set
+  /// value replaces only the host; the Live path and service-model query are
+  /// fixed.
+  final String? baseUrl;
+
   /// Optional voice id; the service default is used when `null`.
   final String? voice;
 
@@ -164,12 +179,28 @@ final class QwenConfig {
   final Uri? proxyOrigin;
 
   /// Upstream Live WebSocket URI. It contains no credential.
-  Uri get upstreamUri => Uri(
-    scheme: 'wss',
-    host: '$workspaceId.$region.maas.aliyuncs.com',
-    path: qwenLivePath,
-    queryParameters: <String, String>{'model': qwenLiveServiceModel},
-  );
+  ///
+  /// An explicit [baseUrl] replaces the workspace/region host; the fixed Live
+  /// path and service-model query are always kept.
+  Uri get upstreamUri {
+    final base = baseUrl;
+    if (base != null) {
+      final authority = Uri.parse('wss://$base');
+      return Uri(
+        scheme: 'wss',
+        host: authority.host,
+        port: authority.hasPort ? authority.port : null,
+        path: qwenLivePath,
+        queryParameters: <String, String>{'model': qwenLiveServiceModel},
+      );
+    }
+    return Uri(
+      scheme: 'wss',
+      host: '$workspaceId.$region.maas.aliyuncs.com',
+      path: qwenLivePath,
+      queryParameters: <String, String>{'model': qwenLiveServiceModel},
+    );
+  }
 
   /// Same-origin auth-proxy URI for the Web build.
   ///
@@ -208,6 +239,7 @@ final class QwenConfig {
     String? workspaceId,
     String? region,
     String? model,
+    String? baseUrl,
     String? voice,
     int? inputSampleRate,
     int? outputSampleRate,
@@ -216,6 +248,7 @@ final class QwenConfig {
     workspaceId: workspaceId ?? this.workspaceId,
     region: region ?? this.region,
     model: model ?? this.model,
+    baseUrl: baseUrl ?? this.baseUrl,
     voice: voice ?? this.voice,
     inputSampleRate: inputSampleRate ?? this.inputSampleRate,
     outputSampleRate: outputSampleRate ?? this.outputSampleRate,
@@ -225,6 +258,53 @@ final class QwenConfig {
   static final RegExp _workspacePattern = RegExp(r'^[A-Za-z0-9][\w-]*$');
   static final RegExp _regionPattern = RegExp(r'^[a-z0-9]+(-[a-z0-9]+)*$');
   static final RegExp _modelPattern = RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]*$');
+  static final RegExp _basePattern = RegExp(
+    r'^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$',
+  );
+
+  /// Normalizes an explicit base to `host[:port]`.
+  ///
+  /// Accepts a bare host or a `wss://`/`https://` URL. A different scheme, an
+  /// empty host, a path-only value or an invalid port is rejected; the path and
+  /// query are ignored because the Live path is fixed.
+  static String? _normalizeBaseUrl(String? raw) {
+    if (raw == null) return null;
+    var value = raw.trim();
+    if (value.isEmpty) return null;
+    final lower = value.toLowerCase();
+    if (lower.startsWith('wss://')) {
+      value = value.substring('wss://'.length);
+    } else if (lower.startsWith('https://')) {
+      value = value.substring('https://'.length);
+    } else if (value.contains('://')) {
+      throw ArgumentError.value(
+        raw,
+        'baseUrl',
+        'baseUrl must be a bare host or a wss:// URL',
+      );
+    }
+    final cut = value.indexOf(RegExp(r'[/?#]'));
+    if (cut >= 0) value = value.substring(0, cut);
+    if (!_basePattern.hasMatch(value)) {
+      throw ArgumentError.value(
+        raw,
+        'baseUrl',
+        'baseUrl must be a host name with an optional port',
+      );
+    }
+    final colon = value.indexOf(':');
+    if (colon >= 0) {
+      final port = int.tryParse(value.substring(colon + 1));
+      if (port == null || port < 1 || port > 65535) {
+        throw ArgumentError.value(
+          raw,
+          'baseUrl',
+          'baseUrl port must be between 1 and 65535',
+        );
+      }
+    }
+    return value;
+  }
 
   /// Frontend models validated against the live service.
   ///
