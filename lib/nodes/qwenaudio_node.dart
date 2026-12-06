@@ -45,9 +45,54 @@ const Duration qwenResponseIdleTimeout = Duration(milliseconds: 800);
 /// Default deadline for `session.updated`.
 const Duration qwenReadyTimeout = Duration(seconds: 10);
 
+/// Flush interval for high-rate inbound server events in the debug log.
+///
+/// The Live dialect streams `session.output_audio.delta` roughly 50 times per
+/// second. Emitting one log entry per frame floods the UI (a `setState` and
+/// list rebuild on the Web main isolate) and can starve audio playback, so the
+/// node coalesces them into one entry twice per second.
+const Duration qwenServerEventFlushInterval = Duration(milliseconds: 500);
+
+/// Connection state of the model session, for the voice control panel.
+///
+/// [disconnected] also covers a session the user explicitly hung up; the next
+/// explicit reconnect (or microphone start after a reconnect) opens a fresh
+/// WebSocket session. [error] means the last connection attempt or an
+/// established session failed; the panel offers reconnect.
+enum QwenConnectionState {
+  /// No model session is open.
+  disconnected,
+
+  /// A connection is being established.
+  connecting,
+
+  /// The session is established and ready for audio.
+  connected,
+
+  /// The connection attempt or the established session failed.
+  error,
+}
+
+/// Latest per-session model usage snapshot.
+///
+/// [values] holds every numeric field reported by `session.usage.updated`
+/// (currently `seconds`). The provider reports cumulative session totals, so
+/// each field keeps the last reported value; the node clears them on
+/// disconnect and reconnect.
+final class QwenUsageTotals {
+  /// Creates a usage snapshot.
+  const QwenUsageTotals(this.values);
+
+  /// Latest reported cumulative value per numeric usage field.
+  final Map<String, num> values;
+
+  /// Latest reported cumulative session seconds, or zero before the first
+  /// report.
+  int get seconds => (values['seconds'] ?? 0).toInt();
+}
+
 /// The `qwenaudio` node.
-final class QwenAudioNode implements Node, HostedNode {
-  /// Creates the node.
+final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
   ///
   /// [contextProvider] supplies the session context at connection time.
   /// [adapter] is injectable for tests; without it a [QwenLiveAdapter] uses
@@ -192,6 +237,15 @@ final class QwenAudioNode implements Node, HostedNode {
   bool _available = true;
   bool _unavailableReported = false;
   bool _disposed = false;
+  bool _userDisconnected = false;
+  QwenConnectionState _connection = QwenConnectionState.disconnected;
+  final StreamController<QwenConnectionState> _connectionChanges =
+      StreamController<QwenConnectionState>.broadcast();
+  final StreamController<QwenServerEvent> _serverEvents =
+      StreamController<QwenServerEvent>.broadcast();
+  final StreamController<QwenUsageTotals> _usageChanges =
+      StreamController<QwenUsageTotals>.broadcast();
+  final Map<String, num> _usageTotals = <String, num>{};
   int _seq = 0;
   int _responseCounter = 0;
   int _inputSegmentCounter = 0;
@@ -216,6 +270,12 @@ final class QwenAudioNode implements Node, HostedNode {
       <String, AudioDescriptor>{};
   final Map<String, String> _delegationByTask = <String, String>{};
 
+  /// Pending coalesced audio log entries and their flush timer.
+  QwenTimerHandle? _serverEventFlushTimer;
+  int _pendingAudioLogCount = 0;
+  int _pendingAudioLogBytes = 0;
+  String? _pendingAudioLogEventId;
+
   /// Last non-null provider `response_id` seen from model-originated events.
   String? _providerResponseId;
 
@@ -238,6 +298,119 @@ final class QwenAudioNode implements Node, HostedNode {
   @override
   void bindHost(NodeHost host) => _host = host;
 
+  /// Current model-connection state shown in the voice panel.
+  QwenConnectionState get connectionState => _connection;
+
+  /// Connection-state transitions (connecting, connected, disconnected, error).
+  Stream<QwenConnectionState> get connectionChanges =>
+      _connectionChanges.stream;
+
+  /// Every inbound server event, summarized for the debug event log.
+  ///
+  /// The stream is broadcast and carries no audio bodies (the adapter replaces
+  /// them with length markers). It is wired regardless of the debug setting.
+  Stream<QwenServerEvent> get serverEvents => _serverEvents.stream;
+
+  /// Latest reported cumulative model usage per field, refreshed on every
+  /// `session.usage.updated`.
+  QwenUsageTotals get usage =>
+      QwenUsageTotals(Map<String, num>.unmodifiable(_usageTotals));
+
+  /// Usage snapshots for the voice panel (empty after a disconnect/reconnect).
+  Stream<QwenUsageTotals> get usageChanges => _usageChanges.stream;
+
+  /// Binds [session] and starts the model connection unless the user hung up.
+  ///
+  /// The connection is normally opened by the first captured audio frame; the
+  /// explicit [reconnect] control uses this seam too. It never opens the
+  /// microphone and is idempotent while an attempt is running or established.
+  Future<void> ensureConnected(SessionHandle session) async {
+    if (_disposed) return;
+    _session = session;
+    if (_userDisconnected || _initFuture != null) return;
+    final init = _initFuture = _initialize(session);
+    try {
+      await init;
+    } on Object {
+      _failInitialization(
+        'initialization_failed',
+        'the Qwen Audio session could not be initialized',
+      );
+    }
+  }
+
+  /// Closes the current model session and opens a fresh one for [session].
+  ///
+  /// The router session is unchanged: only the provider WebSocket session is
+  /// terminated (SPEC §9.3). Microphone capture is deliberately not touched.
+  Future<void> reconnect(SessionHandle session) async {
+    if (_disposed) return;
+    await disconnect();
+    if (_disposed) return;
+    _userDisconnected = false;
+    await ensureConnected(session);
+  }
+
+  /// Terminates the provider model session without stopping the microphone.
+  ///
+  /// After this call audio and model events are ignored until an explicit
+  /// [reconnect] (or [ensureConnected] with a cleared hang-up flag). Pending
+  /// transcripts are flushed to the chat as finals so nothing the user already
+  /// said is lost. Safe to call before any session was opened.
+  Future<void> disconnect() async {
+    if (_disposed) return;
+    _userDisconnected = true;
+    final init = _initFuture;
+    _initFuture = null;
+    if (init != null) {
+      try {
+        await init;
+      } on Object {
+        // The connect failure was already reported by the initializer.
+      }
+    }
+    _cancelTimer(_inputFinalTimer);
+    _inputFinalTimer = null;
+    _cancelTimer(_responseIdleTimer);
+    _responseIdleTimer = null;
+    if (_host != null && _session != null) {
+      _finalizeInputTranscript();
+      _finishResponse('disconnected');
+    }
+    _inputText = null;
+    _inputSegmentId = null;
+    _inputTurnId = null;
+    _transcriptRevision = 0;
+    _inputFrames.clear();
+    _inputConverters.clear();
+    _inputDescriptors.clear();
+    _cancelledProviderResponses.clear();
+    _clearResponseState();
+    _resetUsage();
+    _resetServerEventLog();
+    _initFailed = false;
+    _available = true;
+    _unavailableReported = false;
+    _formatErrorReported = false;
+    _oddByteReported = false;
+    final qwen = _qwen;
+    _qwen = null;
+    if (qwen != null) {
+      try {
+        await qwen.close();
+      } on Object {
+        // The session object may already be closed; disconnect still wins.
+      }
+    }
+    if (!_disposed) _setConnection(QwenConnectionState.disconnected);
+  }
+
+  void _setConnection(QwenConnectionState next) {
+    if (_connection == next) return;
+    _connection = next;
+    if (!_connectionChanges.isClosed) _connectionChanges.add(next);
+  }
+
   /// Closes the model session and cancels local timers.
   ///
   /// The router has no node-disposal hook in Stage 1; the composition owner
@@ -247,6 +420,7 @@ final class QwenAudioNode implements Node, HostedNode {
     _disposed = true;
     _cancelTimer(_inputFinalTimer);
     _cancelTimer(_responseIdleTimer);
+    _resetServerEventLog();
     final init = _initFuture;
     if (init != null) {
       try {
@@ -256,12 +430,28 @@ final class QwenAudioNode implements Node, HostedNode {
       }
     }
     await _qwen?.close();
+    _setConnection(QwenConnectionState.disconnected);
+    await _connectionChanges.close();
+    await _serverEvents.close();
+    await _usageChanges.close();
   }
 
   @override
   Future<void> onPacket(Packet packet, SessionHandle session) async {
     if (_disposed) return;
     _session = session;
+    if (_userDisconnected) {
+      // The user hung up: never reopen the model implicitly. Only an explicit
+      // reconnect may do that, while an unsolicited command is reported.
+      if (packet is EventPacket &&
+          (packet.kind == EventKinds.textInput ||
+              packet.kind == EventKinds.toolResult ||
+              packet.kind == EventKinds.taskCompleted ||
+              packet.kind == EventKinds.taskFailed)) {
+        _reportUnavailable();
+      }
+      return;
+    }
     final initialized = _initFuture ??= _initialize(session);
     try {
       await initialized;
@@ -307,6 +497,10 @@ final class QwenAudioNode implements Node, HostedNode {
   }
 
   Future<void> _initialize(SessionHandle session) async {
+    if (_disposed || _userDisconnected) return;
+    _setConnection(QwenConnectionState.connecting);
+    // Usage belongs to one provider session; a reconnect starts fresh.
+    _resetUsage();
     // A new provider session has its own response-id space (N6C-01).
     _cancelledProviderResponses.clear();
     QwenInitialContextSnapshot snapshot;
@@ -349,7 +543,7 @@ final class QwenAudioNode implements Node, HostedNode {
       );
       return;
     }
-    if (_disposed) {
+    if (_disposed || _userDisconnected) {
       await qwen.close();
       return;
     }
@@ -375,6 +569,11 @@ final class QwenAudioNode implements Node, HostedNode {
       );
       return;
     }
+    if (_disposed || _userDisconnected) {
+      await qwen.close();
+      return;
+    }
+    _setConnection(QwenConnectionState.connected);
   }
 
   Future<QwenRealtimeSession> _connectWithRetry(
@@ -388,6 +587,8 @@ final class QwenAudioNode implements Node, HostedNode {
       onDelegation: _onDelegation,
       onSessionEnded: _onSessionEnded,
       onError: _onAdapterError,
+      onServerEvent: _onServerEvent,
+      onUsage: _onUsage,
     );
     try {
       return await _adapter.connect(sessionConfig, callbacks);
@@ -406,6 +607,7 @@ final class QwenAudioNode implements Node, HostedNode {
     if (_initFailed) return;
     _initFailed = true;
     _available = false;
+    _setConnection(QwenConnectionState.error);
     _emitError(code, message);
   }
 
@@ -1008,17 +1210,98 @@ final class QwenAudioNode implements Node, HostedNode {
   }
 
   void _onSessionEnded(QwenSessionEnd end) {
-    if (_disposed) return;
+    if (_disposed || _userDisconnected) return;
     _available = false;
+    _setConnection(QwenConnectionState.error);
     _finishResponse('session_closed');
     _finalizeInputTranscript();
     _emitError('session_closed', 'the model session ended (${end.reason})');
   }
 
-  void _onAdapterError(QwenAdapterError error) {
+  /// Re-emits an inbound server event for the optional debug log.
+  ///
+  /// Low-rate events are forwarded immediately. `session.output_audio.delta`
+  /// arrives about 50 times per second, so it is coalesced into one entry per
+  /// [qwenServerEventFlushInterval]; a flood of audio frames therefore never
+  /// drives a matching flood of widget rebuilds.
+  void _onServerEvent(QwenServerEvent event) {
+    // The log is optional: with no listener (setting off) nothing is retained
+    // or scheduled, so inbound events stay on the audio path only.
+    if (_disposed || _serverEvents.isClosed || !_serverEvents.hasListener) {
+      return;
+    }
+    if (event.type == 'session.output_audio.delta') {
+      _pendingAudioLogCount += event.repeatCount;
+      _pendingAudioLogBytes += event.payloadBytes ?? 0;
+      _pendingAudioLogEventId = event.eventId;
+      _serverEventFlushTimer ??= _timers.schedule(
+        qwenServerEventFlushInterval,
+        _flushServerEvents,
+      );
+      return;
+    }
+    _serverEvents.add(event);
+  }
+
+  /// Emits the audio events accumulated since the previous flush as one entry.
+  void _flushServerEvents() {
+    _serverEventFlushTimer = null;
+    final count = _pendingAudioLogCount;
+    if (count == 0) return;
+    final bytes = _pendingAudioLogBytes;
+    final eventId = _pendingAudioLogEventId;
+    _pendingAudioLogCount = 0;
+    _pendingAudioLogBytes = 0;
+    _pendingAudioLogEventId = null;
+    if (_disposed || _serverEvents.isClosed || !_serverEvents.hasListener) {
+      return;
+    }
+    _serverEvents.add(
+      QwenServerEvent(
+        type: 'session.output_audio.delta',
+        eventId: eventId,
+        repeatCount: count,
+        payloadBytes: bytes,
+      ),
+    );
+  }
+
+  /// Cancels the coalescing timer and drops pending audio log state.
+  void _resetServerEventLog() {
+    _cancelTimer(_serverEventFlushTimer);
+    _serverEventFlushTimer = null;
+    _pendingAudioLogCount = 0;
+    _pendingAudioLogBytes = 0;
+    _pendingAudioLogEventId = null;
+  }
+
+  /// Records a `session.usage.updated` report and publishes the snapshot.
+  ///
+  /// The provider sends cumulative session totals, so each field keeps the
+  /// latest value instead of being summed; fields absent from a report retain
+  /// their previous value.
+  void _onUsage(QwenUsageUpdate update) {
     if (_disposed) return;
+    for (final entry in update.values.entries) {
+      _usageTotals[entry.key] = entry.value;
+    }
+    _publishUsage();
+  }
+
+  void _resetUsage() {
+    _usageTotals.clear();
+    _publishUsage();
+  }
+
+  void _publishUsage() {
+    if (_disposed || _usageChanges.isClosed) return;
+    _usageChanges.add(usage);
+  }
+
+  void _onAdapterError(QwenAdapterError error) {    if (_disposed || _userDisconnected) return;
     if (error.code == 'transport_error' || error.code == 'connection_lost') {
       _available = false;
+      _setConnection(QwenConnectionState.error);
       _finishResponse('connection_lost');
     }
     _emitError(error.code, error.message);

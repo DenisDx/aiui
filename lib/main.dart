@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:aiui_sdk/aiui_sdk.dart' show ThemeBrightness;
 
 import 'app/bootstrap.dart';
+import 'l10n/aiui_localizations_delegates.dart';
 import 'presentation/aiui_shell.dart';
 import 'presentation/l10n/l10n.dart';
 import 'presentation/theme/aiui_theme_provider.dart';
@@ -151,7 +152,7 @@ class _AiuiAppState extends State<AiuiApp> with WidgetsBindingObserver {
             followsSystem: true,
           )
         : resolveUiLocale(values, _systemLocales);
-    final locale =
+    var locale =
         values != null &&
             values.uiLocalizationMode == 'system' &&
             !values.uiFollowSystemChanges
@@ -162,6 +163,13 @@ class _AiuiAppState extends State<AiuiApp> with WidgetsBindingObserver {
         values.uiFollowSystemChanges) {
       _lockedSystemLocale = null;
     }
+    // Fail-safe (SPEC §16.5): a locale whose framework strings cannot be
+    // resolved falls back to English with the existing unsupported-locale
+    // notice instead of throwing "No MaterialLocalizations found".
+    final frameworkSafe = frameworkSafeLocale(locale);
+    locale = frameworkSafe.locale;
+    final showLocaleNotice =
+        frameworkSafe.fellBack || resolved.unsupportedManual;
     final platformBrightness =
         WidgetsBinding.instance.platformDispatcher.platformBrightness;
     final brightness = resolveBrightness(themeMode, platformBrightness);
@@ -187,9 +195,18 @@ class _AiuiAppState extends State<AiuiApp> with WidgetsBindingObserver {
           : activeTokens.scaledDuration(kThemeAnimationDuration),
       locale: locale,
       supportedLocales: AppLocalizations.supportedLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: aiuiLocalizationsDelegates,
       builder: (context, child) {
         var content = child ?? const SizedBox.shrink();
+        // Warm the CJK fallback font during startup so selecting zh-Hans or
+        // yue does not flash tofu while the browser downloads the font.
+        content = Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            content,
+            const _CjkFallbackWarmup(),
+          ],
+        );
         if (!activeTokens.typography.respectSystemTextScaling) {
           final media = MediaQuery.of(context);
           content = MediaQuery(
@@ -197,7 +214,7 @@ class _AiuiAppState extends State<AiuiApp> with WidgetsBindingObserver {
             child: content,
           );
         }
-        if (resolved.unsupportedManual && !_localeNoticeDismissed) {
+        if (showLocaleNotice && !_localeNoticeDismissed) {
           content = _LocaleFallbackNotice(
             message: l10n.settingsUnsupportedLocale(
               values?.uiSelectedLocale ?? locale.toLanguageTag(),
@@ -209,6 +226,41 @@ class _AiuiAppState extends State<AiuiApp> with WidgetsBindingObserver {
         return content;
       },
       home: AiuiShell(runtime: widget.runtime),
+    );
+  }
+}
+
+/// Body text used to prime the CJK fallback font.
+///
+/// Any Han glyph makes the web engine request the same CJK fallback font, so a
+/// short representative sample is enough; the widget stays laid out and painted
+/// at a near-zero opacity for the life of the app so neither shaping nor paint
+/// can defer the download until the first Chinese string appears.
+const String _cjkWarmupText =
+    '中文简体繁體廣東話對話示範仲未有訊息設定語言主題外觀';
+
+/// Invisible CJK text that warms the fallback font before a locale switch.
+class _CjkFallbackWarmup extends StatelessWidget {
+  const _CjkFallbackWarmup();
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: Opacity(
+            opacity: 0.01,
+            child: ClipRect(
+              child: Text(
+                _cjkWarmupText,
+                key: const Key('cjk-fallback-warmup'),
+                softWrap: false,
+                style: const TextStyle(fontSize: 8),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

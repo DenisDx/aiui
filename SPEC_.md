@@ -190,3 +190,108 @@ Change:
   enum). The built-in default remains `default`.
 - Preset names are localized (en/ru/zh/zh-Hans/yue): `themeSignal`/`themeAurora`/`themeEmber`.
 Reference: `spec_ui_theme.md` (theme format); `local_draft_aiui_themes.json` (source draft).
+
+## Debug-only secrets (no secrets compiled into release builds)
+
+Affected: SPEC.md §10.4 (secrets), §4.2/§9.3 (key access)
+Approval: user instruction 2026-12-05
+State: implemented
+Change:
+- API keys (DashScope, Brave) are NEVER compiled into a release APK or Web build. They are
+  debug/test-only and are injected at runtime.
+- Native: keys come from the process environment plus `.env` (`AIUI_ENV_FILE` override) — already
+  implemented (CredentialRefSecretsProvider).
+- Web: the Web build holds no secrets by policy; for local debugging the keys are injected at
+  runtime from a loaded debug config (see the next amendment).
+
+## Debug config injection (local debugging)
+
+Affected: SPEC.md §10.3 (save/load config), new debug workflow
+Approval: user instruction 2026-12-05
+State: implemented
+Change:
+- For local debugging, a config artifact (the one `aiui.config` json5) may be exported, edited to
+  include the needed settings and secrets, and loaded into the running app ("Load configuration…").
+- A Python helper performs the secret injection (reads a config template + secrets from a secure
+  source and writes the debug config), so agents never view or edit the secret-bearing config by
+  hand, and must not read it without asking.
+- The debug config MAY carry raw secret values (a debug-only path); the production config keeps
+  `credential_ref` references and never stores raw secrets. Raw secrets must never reach a release
+  build, an export, a log, or shared memory.
+
+## Debug CORS for local addresses
+
+Affected: SPEC.md §7.6 / §18 (web↔server connectivity); server §18.1/§19 (origin handling)
+Approval: user instruction 2026-12-05
+State: partially implemented (client side; server-side CORS/origin-allowlist pending)
+Change:
+- In DEBUG builds (not release), the client may connect to a server on a LOCAL address — loopback
+  (127.0.0.0/8), `localhost`, and RFC1918 private ranges (e.g. 192.168.x.x) — on a DIFFERENT port
+  than the app origin, so web and mobile apps can be debugged against a local server on the same
+  machine or LAN.
+- The server, in its development mode, allows CORS from those local origins for HTTP and accepts
+  them for WebSocket; production keeps strict origin validation.
+- Production deployment remains same-origin (the server serves the web build); this is a dev-only
+  convenience, never enabled in release builds.
+
+## Authentication: cipher-agnostic post-quantum keys (ML-DSA-65 + ECDSA P-384) with a per-user key list
+
+Affected: SPEC.md §7.6 (Authentication), §A.4 (User identification), §1.4 (deferred item
+«Authentication by secp256k1 key»), Appendix B (deferred register «Secp256k1 authentication … Stage 3»)
+Approval: user instruction 2026-12-06 — move off the secp256k1 curve to a cipher-agnostic scheme
+(ML-DSA-65 + ECDSA P-384) with a new domain-separated challenge-response and a per-user key list.
+State: confirmed requirement (not yet implemented; Stage 3)
+Change:
+- Authentication moves off **secp256k1** (the BIP-32/secp256k1 password-derived key of `aiui.md`) to a
+  **cipher-agnostic** scheme: the wire protocol fixes the format, not a single algorithm, and every key
+  declares its own algorithm. The first supported algorithms are **ML-DSA-65** (post-quantum
+  signature) and **ECDSA P-384** (classical). Client libraries: Flutter `pqcrypto` (pure Dart —
+  ML-DSA, SLH-DSA); JavaScript `@noble/post-quantum`; Python `liboqs-python`.
+- **Challenge-response.** The server sends a 32-byte `nonce` with a 60-second TTL.
+- The client signs a **domain-separated** structure, not the raw nonce:
+  `"myapp-auth-v2" || alg_id || nonce || server_id/origin || timestamp`
+  (algorithm id, the 32-byte nonce, the server identifier or origin, and the signing time).
+- The client sends `{key_id, alg, sig}` (key identifier, algorithm, signature).
+- The server stores, per user, a **list of keys** `{key_id, alg, public_key, status}`, so keys can be
+  rotated and migrated without a protocol change: add a new key, revoke an old one via status.
+- The single-public-key user record and the BIP-32/secp256k1 derivation are replaced by this key list;
+  the registration and key-change flows of §A.4 follow the same key-list model.
+Reference: server-side mirror in `/workspace/aiui_services/SPEC.md` §5.3 (to be updated to this scheme
+by the server team).
+
+## Qwen Web proxy: aiui_services provider-proxy pipe (subprotocol auth) replaces the first-message relay
+
+Affected: SPEC_.md «Qwen Audio Live transport» (the Web proxy bullet); SPEC.md §9.3 (qwenaudio)
+Approval: user instruction 2026-12-06 — adapt the Web transport to the aiui_services provider-proxy
+contract (`aiui_services/docs/aiui_proxy_contract.md`) and add a configurable server API token.
+State: implemented (2026-12-06; client side)
+Change:
+- The Web build connects to the aiui_services provider-proxy **pipe**, NOT the earlier first-message
+  transparent relay. This replaces the «first WS message carries the key» provision of the «Qwen Audio
+  Live transport» amendment.
+  URL: `{ws|wss}://{server}/ws/v1/proxy/dashscope/api-ws/v1/live?aiui_base={wss upstream origin}&model={service model}`.
+  `provider`=`dashscope`; `{upstream_path}`=`api-ws/v1/live`; `aiui_base` is the upstream origin
+  (`wss://{workspaceId}.{region}.maas.aliyuncs.com`, or the explicit base) and `model` the live service
+  model, both forwarded upstream. There is **no separate auth/ready frame**: after the upgrade the proxy
+  forwards all text and binary frames unchanged in both directions.
+- Credentials ride in WebSocket **subprotocol tokens** (a browser cannot set WS headers):
+  `aiui.v1, aiui.auth.<base64url server API token>, aiui.key.<base64url DashScope key>` (base64url,
+  padding stripped). No credential ever appears in the URL.
+- A new server credential `AIUI_SERVER_API_TOKEN` (the stable per-account API token) is configurable
+  via `debug.server_api_token_ref` (default `AIUI_SERVER_API_TOKEN`); the DashScope key stays
+  `DASHSCOPE_API_KEY`. Native is unchanged: direct WSS with `Authorization: Bearer <DashScope key>`.
+Reference: `/workspace/aiui_services/docs/aiui_proxy_contract.md` (§2, §4); implementation
+`step-proxy-contract` (accepted 2026-12-06).
+
+## Qwen frontend model: free-text input, two verified ids, unverified = warning
+
+Affected: SPEC_.md «Qwen Audio Live transport» (the H6C-01 model-verification provision); SPEC.md §9.3
+Approval: user instruction 2026-12-06 (the model field must be a free string; allow ids not in the list)
+State: implemented
+Change:
+- `providers.qwen.model` is a FREE-TEXT field (no closed enum). The two documented frontend models are
+  `qwen-audio-4.0-realtime-preview` (default) and `qwen-audio-3.1-realtime-flash`.
+- Any other well-formed model id (letters/digits/`.`/`-`/`_`) is ACCEPTED and the provider is NOT
+  disabled. An id outside the two verified ids yields a non-fatal `qwen_model_unverified` warning instead
+  of the previous hard config error (H6C-01 is superseded by this).
+Reference: `step-width-drag-and-model-string` (accepted 2026-12-06).

@@ -375,6 +375,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatStopAnswer => '停止当前回答';
 
   @override
+  String get chatStartVoice => '开始语音输入';
+
+  @override
+  String get chatStopVoice => '停止语音输入';
+
+  @override
+  String get chatListening => '正在聆听';
+
+  @override
+  String get chatRecording => '录音中';
+
+  @override
+  String get chatStartingMicrophone => '正在启动麦克风…';
+
+  @override
+  String get chatMicrophoneOff => '麦克风已关闭';
+
+  @override
+  String get chatMicrophoneUnavailable => '麦克风不可用';
+
+  @override
   String get chatSend => '发送';
 
   @override
@@ -568,6 +589,79 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String settingsContrastWarning(String roles) {
     return '调色板角色的文本对比度偏低：$roles。';
+  }
+
+  @override
+  String get voiceModelDisconnected => '模型未连接';
+
+  @override
+  String get voiceModelConnecting => '正在连接模型…';
+
+  @override
+  String get voiceModelConnected => '模型已连接';
+
+  @override
+  String get voiceModelError => '模型连接失败';
+
+  @override
+  String get chatHangUp => '结束语音会话';
+
+  @override
+  String get chatReconnect => '重新连接模型';
+
+  @override
+  String chatHeard(String text) {
+    return '听到：$text';
+  }
+
+  @override
+  String get a11yAudioSpectrum => '实时音频频谱';
+
+  @override
+  String get a11yAudioWaveform => '实时麦克风波形';
+
+  @override
+  String a11yVoiceConnection(String status) {
+    return '模型连接：$status';
+  }
+
+  @override
+  String get voiceModelEvents => '模型事件';
+
+  @override
+  String get voiceModelEventsEmpty => '等待模型事件…';
+
+  @override
+  String get voiceModelEventsCopyAll => '全部复制';
+
+  @override
+  String get voiceModelEventsFilterHint => '过滤：词、+词、-词、\"两个 词\"';
+
+  @override
+  String get voiceModelEventsFilterTooltip =>
+      '空格分隔的标记。词或 +词 显示包含它的条目；-词 隐藏这些条目。引号保留空格；不区分大小写。';
+
+  @override
+  String get voiceModelEventsWordWrap => '自动换行';
+
+  @override
+  String get voiceModelEventsWordWrapTooltip => '在行内换行长日志行';
+
+  @override
+  String get voiceModelEventsTruncate => '截断长消息';
+
+  @override
+  String get voiceModelEventsTruncateTooltip => '缩短日志中的长内容。音频始终省略。';
+
+  @override
+  String get voiceModelEventsResizeTooltip => '拖动以调整日志高度';
+
+  @override
+  String get voiceModelUsageTooltip => '本会话累计的模型用量';
+
+  @override
+  String voiceModelUsage(String value) {
+    return '模型用量：$value';
   }
 }
 
@@ -939,6 +1033,27 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get chatStopAnswer => '停止当前回答';
 
   @override
+  String get chatStartVoice => '开始语音输入';
+
+  @override
+  String get chatStopVoice => '停止语音输入';
+
+  @override
+  String get chatListening => '正在聆听';
+
+  @override
+  String get chatRecording => '录音中';
+
+  @override
+  String get chatStartingMicrophone => '正在启动麦克风…';
+
+  @override
+  String get chatMicrophoneOff => '麦克风已关闭';
+
+  @override
+  String get chatMicrophoneUnavailable => '麦克风不可用';
+
+  @override
   String get chatSend => '发送';
 
   @override
@@ -1132,5 +1247,78 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String settingsContrastWarning(String roles) {
     return '调色板角色的文本对比度偏低：$roles。';
+  }
+
+  @override
+  String get voiceModelDisconnected => '模型未连接';
+
+  @override
+  String get voiceModelConnecting => '正在连接模型…';
+
+  @override
+  String get voiceModelConnected => '模型已连接';
+
+  @override
+  String get voiceModelError => '模型连接失败';
+
+  @override
+  String get chatHangUp => '结束语音会话';
+
+  @override
+  String get chatReconnect => '重新连接模型';
+
+  @override
+  String chatHeard(String text) {
+    return '听到：$text';
+  }
+
+  @override
+  String get a11yAudioSpectrum => '实时音频频谱';
+
+  @override
+  String get a11yAudioWaveform => '实时麦克风波形';
+
+  @override
+  String a11yVoiceConnection(String status) {
+    return '模型连接：$status';
+  }
+
+  @override
+  String get voiceModelEvents => '模型事件';
+
+  @override
+  String get voiceModelEventsEmpty => '等待模型事件…';
+
+  @override
+  String get voiceModelEventsCopyAll => '全部复制';
+
+  @override
+  String get voiceModelEventsFilterHint => '过滤：词、+词、-词、\"两个 词\"';
+
+  @override
+  String get voiceModelEventsFilterTooltip =>
+      '空格分隔的标记。词或 +词 显示包含它的条目；-词 隐藏这些条目。引号保留空格；不区分大小写。';
+
+  @override
+  String get voiceModelEventsWordWrap => '自动换行';
+
+  @override
+  String get voiceModelEventsWordWrapTooltip => '在行内换行长日志行';
+
+  @override
+  String get voiceModelEventsTruncate => '截断长消息';
+
+  @override
+  String get voiceModelEventsTruncateTooltip => '缩短日志中的长内容。音频始终省略。';
+
+  @override
+  String get voiceModelEventsResizeTooltip => '拖动以调整日志高度';
+
+  @override
+  String get voiceModelUsageTooltip => '本会话累计的模型用量';
+
+  @override
+  String voiceModelUsage(String value) {
+    return '模型用量：$value';
   }
 }

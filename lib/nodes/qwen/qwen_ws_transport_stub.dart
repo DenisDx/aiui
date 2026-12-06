@@ -18,6 +18,12 @@ final class UnavailableQwenWsTransport implements QwenWsTransport {
   Stream<String> get messages => const Stream<String>.empty();
 
   @override
+  int? get closeCode => null;
+
+  @override
+  String? get closeReason => null;
+
+  @override
   Future<void> connect(
     QwenWsConnectRequest request, {
     required Duration timeout,

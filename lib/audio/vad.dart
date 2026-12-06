@@ -7,9 +7,9 @@
 /// whether confirmed speech is a barge-in.
 library;
 
-import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'audio_level.dart';
 import 'pcm_converter.dart';
 
 /// One frame presented to a [Vad].
@@ -94,8 +94,7 @@ final class VadConfig {
 ///
 /// Computes the normalized RMS of each frame and requires [VadConfig.minSpeech]
 /// or [VadConfig.minSilence] of consistent evidence before changing state. It
-/// supports mono PCM16LE and PCM32LE float; other formats throw
-/// [UnsupportedError] so a misconfiguration is explicit.
+/// supports mono PCM16LE and PCM32LE float through [normalizedRms].
 final class EnergyVad implements Vad {
   /// Creates an energy VAD with [config].
   EnergyVad([this.config = const VadConfig()]);
@@ -151,28 +150,8 @@ final class EnergyVad implements Vad {
     _silenceMs = 0;
   }
 
-  double _normalizedRms(VadFrame frame) {
-    final bytes = frame.pcm;
-    if (bytes.isEmpty) return 0;
-    final sampleBytes = frame.format.bytesPerSample;
-    if (bytes.length < sampleBytes) return 0;
-    final data = ByteData.sublistView(bytes);
-    final count = bytes.length ~/ sampleBytes;
-    var sum = 0.0;
-    switch (frame.format.sampleFormat) {
-      case PcmSampleFormat.s16le:
-        for (var index = 0; index < count; index++) {
-          final sample = data.getInt16(index * 2, Endian.little) / 32768.0;
-          sum += sample * sample;
-        }
-      case PcmSampleFormat.f32le:
-        for (var index = 0; index < count; index++) {
-          final sample = data.getFloat32(index * 4, Endian.little);
-          sum += sample * sample;
-        }
-    }
-    return math.sqrt(sum / count);
-  }
+  double _normalizedRms(VadFrame frame) =>
+      normalizedRms(frame.pcm, frame.format);
 
   double _durationMs(Duration duration) =>
       duration.inMicroseconds / Duration.microsecondsPerMillisecond;

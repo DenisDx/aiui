@@ -35,6 +35,17 @@ bool resetImportedMcpApprovals(Object? root) {
   return changed;
 }
 
+/// Removes the debug-only `debug_secrets` section from [root].
+///
+/// A release build must never read raw debug secrets, so an imported or
+/// repaired document is stripped before it is stored (SPEC_.md debug-secrets
+/// amendment). Debug builds keep the section so the runtime can seed the
+/// `SecretsProvider`. Returns whether anything changed.
+bool stripDebugSecrets(Object? root) {
+  if (root is! Map) return false;
+  return root.remove('debug_secrets') != null;
+}
+
 /// Renders a stored tree as JSON5.
 ///
 /// This is the canonical whole-document rendering used after an import-safety

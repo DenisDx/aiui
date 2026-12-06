@@ -4,6 +4,7 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:aiui/nodes/qwen/qwen_adapter.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
 import 'package:aiui/nodes/qwen/qwen_ws_transport.dart';
@@ -1142,5 +1143,249 @@ void main() {
 
     await first.dispose();
     await second.dispose();
+  });
+
+  test(
+    'connection state follows connect, hang-up and a fresh reconnect',
+    () async {
+      final server = FakeQwenServer();
+      final host = RecordingQwenHost();
+      final session = FakeQwenSession('s1');
+      final node = QwenAudioNode(
+        id: 'qwen',
+        config: _config(),
+        secrets: _secrets(),
+        contextProvider: (_) async => const QwenInitialContextSnapshot(),
+        transportFactory: server.create,
+        useWebProxy: false,
+        timers: ManualQwenTimerScheduler(),
+        clock: () => 1000,
+        readyTimeout: const Duration(seconds: 1),
+        retryDelay: Duration.zero,
+      );
+      node.bindHost(host);
+      final states = <QwenConnectionState>[];
+      final subscription = node.connectionChanges.listen(states.add);
+      addTearDown(subscription.cancel);
+      addTearDown(node.dispose);
+
+      expect(node.connectionState, QwenConnectionState.disconnected);
+
+      final init = node.onPacket(
+        _audio(kind: 'start', streamId: 'mic'),
+        session,
+      );
+      await pumpUntil(
+        () => server.transports.any(
+          (transport) => transport.connected && transport.sent.isNotEmpty,
+        ),
+      );
+      expect(node.connectionState, QwenConnectionState.connecting);
+      final transport = server.last;
+      transport.serverSend(<String, Object?>{
+        'type': 'session.created',
+        'event_id': 'evt_created',
+        'session': <String, Object?>{'id': 'sess_1'},
+      });
+      transport.serverSend(<String, Object?>{
+        'type': 'session.updated',
+        'event_id': 'evt_updated',
+        'session': <String, Object?>{'id': 'sess_1'},
+      });
+      await init;
+      expect(node.connectionState, QwenConnectionState.connected);
+      await pumpUntil(() => states.length >= 2);
+      expect(states, <QwenConnectionState>[
+        QwenConnectionState.connecting,
+        QwenConnectionState.connected,
+      ]);
+
+      // Hang-up really closes the provider WebSocket.
+      await node.disconnect();
+      expect(node.connectionState, QwenConnectionState.disconnected);
+      expect(transport.closed, isTrue);
+      expect(
+        transport.sent.any((frame) => frame.contains('session.close')),
+        isTrue,
+      );
+      // The close handshake is not reported as a connection error.
+      expect(host.ofKind(EventKinds.sessionError), isEmpty);
+
+      // Audio arriving while hung up must not reopen the model implicitly.
+      await node.onPacket(
+        _audio(kind: 'data', streamId: 'mic', data: Uint8List(640)),
+        session,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(server.transports, hasLength(1));
+      expect(node.connectionState, QwenConnectionState.disconnected);
+
+      // Reconnect opens a fresh provider session on a new transport.
+      final reconnect = node.reconnect(session);
+      await pumpUntil(
+        () =>
+            server.transports.length == 2 &&
+            server.last.connected &&
+            server.last.sent.isNotEmpty,
+      );
+      server.last.serverSend(<String, Object?>{
+        'type': 'session.created',
+        'event_id': 'evt_created_2',
+        'session': <String, Object?>{'id': 'sess_2'},
+      });
+      server.last.serverSend(<String, Object?>{
+        'type': 'session.updated',
+        'event_id': 'evt_updated_2',
+        'session': <String, Object?>{'id': 'sess_2'},
+      });
+      await reconnect;
+      expect(node.connectionState, QwenConnectionState.connected);
+      expect(server.transports, hasLength(2));
+    },
+  );
+
+  test('a connect failure reports the error connection state', () async {
+    final server = FakeQwenServer()
+      ..connectErrors.add(
+        const QwenWsTransportException('the WebSocket connection failed'),
+      )
+      ..connectErrors.add(
+        const QwenWsTransportException('the WebSocket connection failed'),
+      );
+    final node = QwenAudioNode(
+      id: 'qwen',
+      config: _config(),
+      secrets: _secrets(),
+      contextProvider: (_) async => const QwenInitialContextSnapshot(),
+      transportFactory: server.create,
+      useWebProxy: false,
+      timers: ManualQwenTimerScheduler(),
+      readyTimeout: const Duration(seconds: 1),
+      retryDelay: Duration.zero,
+    );
+    final host = RecordingQwenHost();
+    node.bindHost(host);
+    addTearDown(node.dispose);
+
+    await node.onPacket(
+      _audio(kind: 'start', streamId: 'mic'),
+      FakeQwenSession('s1'),
+    );
+    expect(node.connectionState, QwenConnectionState.error);
+    expect(
+      host.lastOfKind(EventKinds.sessionError).payload?['code'],
+      'transport_error',
+    );
+  });
+
+  test('server events and usage keep latest cumulative totals, then reset on '
+      'reconnect', () async {
+    final fixture = await _start();
+    addTearDown(fixture.dispose);
+    final events = <QwenServerEvent>[];
+    final usage = <QwenUsageTotals>[];
+    final eventSubscription = fixture.node.serverEvents.listen(events.add);
+    final usageSubscription = fixture.node.usageChanges.listen(usage.add);
+    addTearDown(eventSubscription.cancel);
+    addTearDown(usageSubscription.cancel);
+
+    fixture.transport.serverSend(<String, Object?>{
+      'type': 'session.output_transcript.delta',
+      'event_id': 'evt_out',
+      'delta': 'hi',
+    });
+    // The provider reports cumulative session totals: each report replaces the
+    // previous value per field rather than adding to it.
+    fixture.transport.serverSend(<String, Object?>{
+      'type': 'session.usage.updated',
+      'event_id': 'evt_u1',
+      'usage': <String, Object?>{'seconds': 5, 'input_tokens': 3},
+    });
+    fixture.transport.serverSend(<String, Object?>{
+      'type': 'session.usage.updated',
+      'event_id': 'evt_u2',
+      'usage': <String, Object?>{'seconds': 7, 'input_tokens': 4},
+    });
+    fixture.transport.serverSend(<String, Object?>{
+      'type': 'session.usage.updated',
+      'event_id': 'evt_u3',
+      'usage': <String, Object?>{'seconds': 10},
+    });
+    await pumpUntil(
+      () => fixture.node.usage.seconds == 10 && events.isNotEmpty,
+    );
+
+    expect(
+      events.map((event) => event.type),
+      contains('session.output_transcript.delta'),
+    );
+    expect(fixture.node.usage.seconds, 10);
+    // A field absent from the latest report keeps its last reported value.
+    expect(fixture.node.usage.values['input_tokens'], 4);
+    expect(usage.last.seconds, 10);
+
+    final reconnect = fixture.node.reconnect(fixture.session);
+    await pumpUntil(
+      () =>
+          fixture.server.transports.length == 2 &&
+          fixture.server.last.sent.isNotEmpty,
+    );
+    fixture.server.last.serverSend(<String, Object?>{
+      'type': 'session.updated',
+      'event_id': 'evt_updated_2',
+      'session': <String, Object?>{'id': 'sess_2'},
+    });
+    await reconnect;
+
+    expect(fixture.node.usage.seconds, 0);
+    expect(fixture.node.usage.values, isEmpty);
+    expect(usage.last.seconds, 0);
+
+    fixture.server.last.serverSend(<String, Object?>{
+      'type': 'session.usage.updated',
+      'event_id': 'evt_u4',
+      'usage': <String, Object?>{'seconds': 3},
+    });
+    await pumpUntil(() => fixture.node.usage.seconds == 3);
+    expect(fixture.node.usage.seconds, 3);
+  });
+
+  test('high-rate audio events are coalesced into one log entry', () async {
+    final fixture = await _start();
+    addTearDown(fixture.dispose);
+    final events = <QwenServerEvent>[];
+    final subscription = fixture.node.serverEvents.listen(events.add);
+    addTearDown(subscription.cancel);
+
+    final audio = base64Encode(List<int>.filled(960, 3));
+    for (var index = 0; index < 3; index++) {
+      fixture.transport.serverSend(<String, Object?>{
+        'type': 'session.output_audio.delta',
+        'event_id': 'evt_audio_$index',
+        'delta': audio,
+      });
+    }
+    // Three deltas became three playback frames, so all were processed.
+    await pumpUntil(() => fixture.host.audio.length >= 3);
+
+    // No per-frame log entry reached the UI before the flush deadline.
+    expect(
+      events.where((event) => event.type == 'session.output_audio.delta'),
+      isEmpty,
+    );
+
+    fixture.timers.advance(qwenServerEventFlushInterval);
+    await pumpUntil(
+      () => events.any((event) => event.type == 'session.output_audio.delta'),
+    );
+
+    final coalesced = events
+        .where((event) => event.type == 'session.output_audio.delta')
+        .toList();
+    expect(coalesced, hasLength(1));
+    expect(coalesced.single.repeatCount, 3);
+    expect(coalesced.single.payloadBytes, 3 * 960);
+    expect(coalesced.single.eventId, 'evt_audio_2');
+    expect(coalesced.single.summary, isEmpty);
   });
 }

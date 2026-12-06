@@ -19,6 +19,9 @@ library;
 
 import 'dart:convert';
 
+import '../tools/secrets.dart';
+import 'debug_config.dart';
+
 /// The registered document id of the single main configuration.
 const String appConfigDocumentId = 'aiui.config';
 
@@ -45,6 +48,14 @@ const List<String> appConfigBranches = <String>[
   'diagnostics',
   'plugins',
 ];
+
+/// Debug-only root branches (SPEC_.md debug amendments).
+///
+/// They are part of the descriptor in every build but are not part of the
+/// ordinary user branch set: `debug_secrets` is absent from the defaults (a
+/// first-run document must not carry a secret section) and is ignored/stripped
+/// in release builds.
+const List<String> appConfigDebugBranches = <String>['debug', 'debug_secrets'];
 
 /// One semantic validation problem.
 ///
@@ -295,7 +306,7 @@ final class AppConfigValues {
     final defaults = AppConfigSchema.defaults(
       includeBraveTools: includeBraveTools,
     );
-    final map = _asMap(root) ?? <String, Object?>{};
+    final map = _migrateModelEventsLog(_asMap(root) ?? <String, Object?>{});
     final merged = _deepMerge(defaults, map);
     final tools = _asMap(merged['tools']) ?? <String, Object?>{};
     final policies = _asMap(merged['policies']) ?? <String, Object?>{};
@@ -374,6 +385,54 @@ final class AppConfigValues {
 
   /// Whether raw audio may be recorded.
   bool get recordRawAudio => _asBool(rawPolicies['record_raw_audio']) ?? false;
+
+  /// Raw debug secrets (`debug_secrets`), restricted to the supported names.
+  ///
+  /// This is a DEBUG-only path (SPEC_.md debug-secrets amendment). A release
+  /// build returns no values even when a stored document carries the section;
+  /// the section is also removed on a release import. The values are never
+  /// logged, exported or echoed through [toString].
+  Map<String, String> get debugSecrets {
+    if (!debugConfigEnabled) return const <String, String>{};
+    final map = _asMap(root['debug_secrets']);
+    if (map == null) return const <String, String>{};
+    final result = <String, String>{};
+    for (final name in SecretNames.all) {
+      final value = map[name];
+      if (value is String && value.isNotEmpty) result[name] = value;
+    }
+    return Map<String, String>.unmodifiable(result);
+  }
+
+  /// `debug.server_base_url`, or `null` when unset.
+  ///
+  /// The value is a debug-only local server origin; [parseDebugServerOrigin]
+  /// rejects a malformed value so the same-origin behavior stays in force.
+  String? get debugServerBaseUrl =>
+      _asNonEmptyStringOrNull(_asMap(root['debug'])?['server_base_url']);
+
+  /// `debug.server_api_token_ref`, or `AIUI_SERVER_API_TOKEN` when unset.
+  ///
+  /// The value names the secret holding the stable per-account aiui server
+  /// token the Web Qwen proxy sends in its WebSocket subprotocols.
+  String get serverApiTokenRef =>
+      _asString(_asMap(root['debug'])?['server_api_token_ref']) ??
+      SecretNames.serverApiToken;
+
+  /// `diagnostics.model_events_log`, default `false`.
+  ///
+  /// Shows a live log of every inbound model event in the voice panel. It works
+  /// in release builds and never affects the wire protocol; audio bodies and
+  /// secrets stay elided/redacted.
+  ///
+  /// A document written before the move to `diagnostics` is still honoured
+  /// through its legacy `debug.model_events_log` value until it is saved again.
+  bool get modelEventsLog {
+    final diagnostics = _asMap(root['diagnostics']);
+    final current = diagnostics?['model_events_log'];
+    if (current is bool) return current;
+    return _asBool(_asMap(root['debug'])?['model_events_log']) ?? false;
+  }
 
   /// The configured Qwen provider settings.
   QwenProviderSettings get qwen => QwenProviderSettings(
@@ -533,6 +592,7 @@ final class AppConfigValues {
   /// credential-ref secret provider.
   Map<String, String> get credentialRefs => <String, String>{
     'DASHSCOPE_API_KEY': qwen.credentialRef,
+    'AIUI_SERVER_API_TOKEN': serverApiTokenRef,
     if (bravePresent) 'BRAVE_API_KEY': braveCredentialRef,
   };
 }
@@ -1127,10 +1187,14 @@ Map<String, Object?> _descriptorMap({
             ),
             'model': _stringNode(
               defaultValue: 'qwen-audio-4.0-realtime-preview',
-              enumValues: const <String>['qwen-audio-4.0-realtime-preview'],
               envAllowed: true,
               apply: 'restart',
               title: 'Realtime model',
+              description:
+                  'Frontend model id. Known models: '
+                  'qwen-audio-4.0-realtime-preview, '
+                  'qwen-audio-3.1-realtime-flash. Other ids are accepted '
+                  'but unverified.',
             ),
             // Optional explicit Live base (bare host or wss:// URL). Empty uses
             // the workspace/region host. Later passed to the aiui-services
@@ -1318,6 +1382,28 @@ Map<String, Object?> _descriptorMap({
               maximum: 8192,
               apply: 'live',
               title: 'Expanded layout minimum width',
+            ),
+            'max_width_px': _intNode(
+              defaultValue: 600,
+              minimum: 320,
+              maximum: 8192,
+              apply: 'live',
+              title: 'Working-area pixel threshold',
+              description:
+                  'Pixel threshold for the central working area. Below this '
+                  'viewport width the content always uses the full width; at '
+                  'or above it the width is max(threshold, viewport × share).',
+            ),
+            'width_percent': _intNode(
+              defaultValue: 100,
+              minimum: 1,
+              maximum: 100,
+              apply: 'live',
+              title: 'Working-area width share (%)',
+              description:
+                  'Share of the viewport width used by the central working '
+                  'area once the viewport reaches the pixel threshold, from 1 '
+                  'to 100. A value of 100 always uses the full viewport width.',
             ),
             'content_max_width': _intNode(
               defaultValue: 1440,
@@ -1676,6 +1762,17 @@ Map<String, Object?> _descriptorMap({
             title: 'Diagnostic level',
           ),
           'log_audio': _boolNode(defaultValue: false, apply: 'restart'),
+          // No descriptor default: an unset value lets the legacy
+          // `debug.model_events_log` location still apply after the move.
+          'model_events_log': _boolNode(
+            apply: 'live',
+            title: 'Show model events',
+            description:
+                'Show a live, capped log of every inbound model event (type '
+                'and compact payload) in the voice panel, in debug and release '
+                'builds. Audio bodies are replaced by length markers and never '
+                'shown; secrets are redacted. Off by default.',
+          ),
         },
         title: 'Diagnostics',
         apply: 'live',
@@ -1689,10 +1786,58 @@ Map<String, Object?> _descriptorMap({
             'key_pattern': '^[a-z][a-z0-9_]*\$',
             'additional_children': _pluginNode(),
           }),
+      // DEBUG-only local server target (SPEC_.md debug-CORS amendment). An empty
+      // value keeps the same-origin Web behavior; release builds never read it.
+      'debug': _object(
+        <String, Object?>{
+          'server_base_url': _stringNode(
+            defaultValue: '',
+            maxLength: 512,
+            pattern:
+                r'^$|^https?://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?'
+                r'(?::[0-9]{1,5})?$',
+            apply: 'restart',
+            title: 'Debug server base URL',
+            description:
+                'DEBUG builds only: origin of a local server on a different port '
+                '(for example http://localhost:8081). Empty keeps the same '
+                'origin. Ignored in release builds.',
+          ),
+          'server_api_token_ref': _stringNode(
+            defaultValue: 'AIUI_SERVER_API_TOKEN',
+            minLength: 1,
+            maxLength: 128,
+            apply: 'restart',
+            title: 'Server API token reference',
+            description:
+                'Name of the secret entry holding the stable per-account aiui '
+                'server API token used by the Web provider proxy; the token '
+                'value is never stored in this document.',
+          ),
+        },
+        title: 'Debug (debug builds only)',
+        apply: 'restart',
+      ),
+      // Raw debug secrets (SPEC_.md debug-secrets amendment). The section is a
+      // secret subtree: export always omits it, and a release import removes it.
+      'debug_secrets': _debugSecretsNode(),
     }, title: 'aiui settings'),
   };
   return _preserveExtensions(root);
 }
+
+/// The `debug_secrets` node: a name → raw value map for local debugging only.
+Map<String, Object?> _debugSecretsNode() => <String, Object?>{
+  'type': 'object',
+  'apply': 'restart',
+  'title': 'Debug secrets',
+  'description':
+      'DEBUG builds only. Raw API key values injected by '
+      'tool/inject_debug_secrets.py; never exported and ignored in release.',
+  'secret': true,
+  'key_pattern': '^[A-Za-z_][A-Za-z0-9_]*\$',
+  'additional_children': _stringNode(maxLength: 4096),
+};
 
 /// The `plugins.<id>` node shared by predeclared ids and future plugins.
 Map<String, Object?> _pluginNode() => _object(<String, Object?>{
@@ -1956,12 +2101,15 @@ Map<String, Object?> _boolNode({
   bool? defaultValue,
   bool envConvert = false,
   String apply = 'restart',
+  String? title,
+  String? description,
 }) => <String, Object?>{
   'type': 'bool',
   'default': ?defaultValue,
-  if (envConvert)
-    'env': <String, Object?>{'allowed': true, 'convert': 'bool'},
+  if (envConvert) 'env': <String, Object?>{'allowed': true, 'convert': 'bool'},
   'apply': apply,
+  'title': ?title,
+  'description': ?description,
 };
 
 Map<String, Object?> _intNode({
@@ -2017,8 +2165,7 @@ Map<String, Object?> _stringNode({
   'max_length': ?maxLength,
   'pattern': ?pattern,
   'enum': ?enumValues,
-  if (envAllowed)
-    'env': <String, Object?>{'allowed': true},
+  if (envAllowed) 'env': <String, Object?>{'allowed': true},
   'apply': apply,
   'title': ?title,
   'description': ?description,
@@ -2158,6 +2305,8 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
       'layout': <String, Object?>{
         'medium_min_width': 720,
         'expanded_min_width': 1200,
+        'max_width_px': 600,
+        'width_percent': 100,
         'content_max_width': 1440,
         'conversation_max_width': 800,
         'secondary_panel_width': 320,
@@ -2246,12 +2395,36 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
       'enabled': false,
       'level': 'warning',
       'log_audio': false,
+      'model_events_log': false,
     },
     'plugins': <String, Object?>{},
+    'debug': <String, Object?>{
+      'server_base_url': '',
+      'server_api_token_ref': 'AIUI_SERVER_API_TOKEN',
+    },
   };
 }
 
 // -- typed helpers -----------------------------------------------------------
+
+/// Copies a legacy `debug.model_events_log` value into `diagnostics` when the
+/// new location is absent, so a document written before the move keeps its
+/// setting. An explicit value in the new location always wins.
+Map<String, Object?> _migrateModelEventsLog(Map<String, Object?> source) {
+  final diagnostics = _asMap(source['diagnostics']);
+  if (diagnostics != null && diagnostics.containsKey('model_events_log')) {
+    return source;
+  }
+  final legacy = _asMap(source['debug'])?['model_events_log'];
+  if (legacy is! bool) return source;
+  return <String, Object?>{
+    ...source,
+    'diagnostics': <String, Object?>{
+      ...?diagnostics,
+      'model_events_log': legacy,
+    },
+  };
+}
 
 Map<String, Object?>? _asMap(Object? value) {
   if (value is Map<String, Object?>) return value;

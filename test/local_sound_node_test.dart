@@ -482,6 +482,41 @@ void main() {
     );
   });
 
+  group('capture ownership', () {
+    test('audio_in playback never opens capture; start() opens it', () async {
+      final backend = FakePlatformAudioBackend();
+      final host = RecordingLocalSoundHost();
+      final session = FakeLocalSoundSession('s1');
+      final node = LocalSoundNode(
+        id: 'snd',
+        backend: backend,
+        clock: () => 1000,
+      );
+      node.bindHost(host);
+      addTearDown(() async {
+        await node.dispose();
+        await backend.dispose();
+      });
+
+      // Playback delivered through the composition seam must not request the
+      // microphone; only the explicit talk control opens capture.
+      await node.onPacket(_audioStart(), session);
+      await node.onPacket(_audioData(), session);
+      await node.onPacket(_audioEnd(), session);
+      await pumpUntil(() => backend.played.isNotEmpty);
+
+      expect(backend.startCaptureCalls, 0);
+      expect(backend.captureStarted, isFalse);
+      expect(backend.played, isNotEmpty);
+      expect(node.state, LocalSoundState.idle);
+
+      await node.start(session);
+      expect(backend.startCaptureCalls, 1);
+      expect(backend.captureStarted, isTrue);
+      expect(node.state, LocalSoundState.listening);
+    });
+  });
+
   group('device state and processing', () {
     test(
       'suspension and device loss are honest, never false listening',

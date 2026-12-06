@@ -16,15 +16,28 @@ const String qwenBeijingRegion = 'cn-beijing';
 /// Default frontend model used in `session.update.session.model`.
 const String qwenDefaultModel = 'qwen-audio-4.0-realtime-preview';
 
+/// The other valid frontend model (Alibaba realtime documentation).
+const String qwenFlashModel = 'qwen-audio-3.1-realtime-flash';
+
 /// The service selected by the URL query (`?model=`), not the frontend model.
 const String qwenLiveServiceModel = 'qwen-audio-3.1-live';
 
-/// WebSocket path of the Live dialect.
+/// WebSocket path of the Live dialect on the provider.
 const String qwenLivePath = '/api-ws/v1/live';
 
-/// Same-origin Web auth-proxy path (SPEC_.md; contract in
-/// `aiui_services_request.md` §3.4).
-const String qwenLiveProxyPath = '/proxy/live';
+/// Provider name in the aiui provider-proxy contract.
+const String qwenProxyProvider = 'dashscope';
+
+/// Upstream path forwarded by the provider proxy (no leading slash).
+const String qwenLiveUpstreamPath = 'api-ws/v1/live';
+
+/// Web provider-proxy path for the Live dialect (`aiui_proxy_contract.md` §4).
+///
+/// The proxy is a transparent pipe: no auth frame, credentials travel in the
+/// WebSocket subprotocol tokens.
+const String qwenLiveProxyPath =
+    '/ws/v1/proxy/$qwenProxyProvider/'
+    '$qwenLiveUpstreamPath';
 
 /// Input audio format required by the Live dialect: 16 kHz mono PCM16LE.
 const int qwenInputSampleRate = 16000;
@@ -50,19 +63,21 @@ final class QwenConfig {
     required this.inputSampleRate,
     required this.outputSampleRate,
     required this.proxyOrigin,
+    required this.debugLocalServer,
   });
 
   /// Creates a configuration.
   ///
   /// [workspaceId] is the DashScope workspace (a setting, never a secret).
-  /// [region] defaults to Singapore; [model] is the frontend speech model and
-  /// must be a live-verified model (only [qwenDefaultModel] today, H6C-01).
+  /// [region] defaults to Singapore; [model] is the frontend speech model. Its
+  /// format is validated; unknown ids are accepted but reported as unverified
+  /// through [modelIsVerified].
   /// [baseUrl], when set, is a bare host or a `wss://`/`https://` URL that
   /// replaces the `{workspaceId}.{region}.maas.aliyuncs.com` host; it is
   /// normalized to an authority and always used over `wss`. [proxyOrigin] is
-  /// the origin of the Web build's same-origin auth proxy and is ignored by
-  /// native transports. Throws [ArgumentError] for a malformed workspace,
-  /// region, model, base URL, sample rate or proxy origin.
+  /// the origin of the Web build's provider proxy and is ignored by native
+  /// transports. Throws [ArgumentError] for a malformed workspace, region,
+  /// model, base URL, sample rate or proxy origin.
   factory QwenConfig({
     required String workspaceId,
     String region = qwenDefaultRegion,
@@ -72,6 +87,7 @@ final class QwenConfig {
     int inputSampleRate = qwenInputSampleRate,
     int outputSampleRate = qwenOutputSampleRate,
     Uri? proxyOrigin,
+    bool debugLocalServer = false,
   }) {
     final workspace = workspaceId.trim();
     if (!_workspacePattern.hasMatch(workspace)) {
@@ -100,15 +116,6 @@ final class QwenConfig {
             '"-" and "_"',
       );
     }
-    if (!_verifiedModels.contains(frontendModel)) {
-      throw ArgumentError.value(
-        model,
-        'model',
-        'the frontend model "$frontendModel" is unverified for Stage 1; only '
-            '"$qwenDefaultModel" has been validated live. Add a model to the '
-            'verified set only after live validation',
-      );
-    }
     final base = _normalizeBaseUrl(baseUrl);
     if (voice != null && voice.trim().isEmpty) {
       throw ArgumentError.value(voice, 'voice', 'voice must not be empty');
@@ -129,13 +136,14 @@ final class QwenConfig {
             'the samples',
       );
     }
-    if (proxyOrigin != null && !_validProxyOrigin(proxyOrigin)) {
+    if (proxyOrigin != null &&
+        !_validProxyOrigin(proxyOrigin, debugLocalServer)) {
       throw ArgumentError.value(
         proxyOrigin,
         'proxyOrigin',
         'the proxy origin must be an https URI with a host; plaintext http is '
-            'accepted only for the loopback development hosts localhost and '
-            '127.0.0.1',
+            'accepted only for a local development host (localhost, 127.0.0.1 '
+            'and, in a debug build, RFC1918 private addresses)',
       );
     }
     return QwenConfig._(
@@ -147,6 +155,7 @@ final class QwenConfig {
       inputSampleRate: inputSampleRate,
       outputSampleRate: outputSampleRate,
       proxyOrigin: proxyOrigin,
+      debugLocalServer: debugLocalServer,
     );
   }
 
@@ -158,6 +167,9 @@ final class QwenConfig {
 
   /// Frontend speech model id used in `session.update`.
   final String model;
+
+  /// Whether [model] is one of the documented (verified) frontend ids.
+  bool get modelIsVerified => _verifiedModels.contains(model);
 
   /// Optional explicit Live base as a normalized `host[:port]`.
   ///
@@ -175,8 +187,15 @@ final class QwenConfig {
   /// Required output sample rate (24 kHz).
   final int outputSampleRate;
 
-  /// Web load origin for the same-origin auth proxy, or `null` on native.
+  /// Web load origin for the provider proxy, or `null` on native.
   final Uri? proxyOrigin;
+
+  /// Whether a debug build may use a plaintext RFC1918 local server origin.
+  ///
+  /// Release builds leave this `false`, so the established loopback-only
+  /// plaintext exception is unchanged (R6C-03). The bootstrap sets it only for a
+  /// debug `debug.server_base_url`.
+  final bool debugLocalServer;
 
   /// Upstream Live WebSocket URI. It contains no credential.
   ///
@@ -202,12 +221,17 @@ final class QwenConfig {
     );
   }
 
-  /// Same-origin auth-proxy URI for the Web build.
+  /// Provider-proxy URI for the Web build (`aiui_proxy_contract.md` §4).
   ///
-  /// An `https` origin becomes `wss`; the only allowed plaintext origin — an
-  /// `http` loopback development host — becomes `ws` (R6C-03). The
-  /// credential-bearing path therefore never uses plaintext `ws` outside the
-  /// documented local-development exception.
+  /// The proxy is a plain pipe at
+  /// `/ws/v1/proxy/dashscope/api-ws/v1/live`; the upstream origin rides in the
+  /// reserved `aiui_base` query value and the service model in `model`. No
+  /// credential is ever part of this URL.
+  ///
+  /// An `https` origin becomes `wss`; a documented local-development `http`
+  /// origin becomes `ws` (R6C-03; SPEC_.md debug-CORS). The credential-bearing
+  /// path therefore never uses plaintext `ws` outside the local-development
+  /// exception.
   ///
   /// Throws [StateError] when no proxy origin was configured: the Web transport
   /// must fail explicitly instead of opening an unauthenticated connection.
@@ -215,22 +239,29 @@ final class QwenConfig {
     final origin = proxyOrigin;
     if (origin == null) {
       throw StateError(
-        'no Web auth-proxy origin is configured; set QwenConfig.proxyOrigin '
-        'to the origin the Web app was loaded from',
+        'no Web provider-proxy origin is configured; set '
+        'QwenConfig.proxyOrigin to the origin the Web app was loaded from',
       );
     }
+    final upstream = upstreamUri;
+    final upstreamOrigin = '${upstream.scheme}://${upstream.authority}';
     return Uri(
       scheme: origin.scheme == 'https' ? 'wss' : 'ws',
       host: origin.host,
       port: origin.hasPort ? origin.port : null,
       path: qwenLiveProxyPath,
+      queryParameters: <String, String>{
+        'aiui_base': upstreamOrigin,
+        'model': qwenLiveServiceModel,
+      },
     );
   }
 
   /// Whether the configured Web proxy uses plaintext HTTP.
   ///
-  /// True only for the loopback development exception; the Web adapter reports
-  /// a loud non-fatal warning when this is the case (R6C-03).
+  /// True for the documented local-development exception (loopback, and
+  /// RFC1918 private addresses in a debug build); the Web adapter reports a
+  /// loud non-fatal warning when this is the case (R6C-03).
   bool get proxyUsesInsecureTransport =>
       proxyOrigin != null && proxyOrigin!.scheme == 'http';
 
@@ -244,6 +275,7 @@ final class QwenConfig {
     int? inputSampleRate,
     int? outputSampleRate,
     Uri? proxyOrigin,
+    bool? debugLocalServer,
   }) => QwenConfig(
     workspaceId: workspaceId ?? this.workspaceId,
     region: region ?? this.region,
@@ -253,6 +285,7 @@ final class QwenConfig {
     inputSampleRate: inputSampleRate ?? this.inputSampleRate,
     outputSampleRate: outputSampleRate ?? this.outputSampleRate,
     proxyOrigin: proxyOrigin ?? this.proxyOrigin,
+    debugLocalServer: debugLocalServer ?? this.debugLocalServer,
   );
 
   static final RegExp _workspacePattern = RegExp(r'^[A-Za-z0-9][\w-]*$');
@@ -306,23 +339,45 @@ final class QwenConfig {
     return value;
   }
 
-  /// Frontend models validated against the live service.
+  /// Frontend models accepted for the Live session.
   ///
-  /// H6C-01: the SPEC_.md research lists two candidate frontend models,
-  /// but only the default has been validated live. An unverified model is an
-  /// explicit configuration error rather than a silently accepted value.
-  static const Set<String> _verifiedModels = <String>{qwenDefaultModel};
+  /// The Alibaba documentation lists these two frontend models. Other ids are
+  /// accepted (only their format is checked) but are not in this verified set.
+  static const Set<String> _verifiedModels = <String>{
+    qwenDefaultModel,
+    qwenFlashModel,
+  };
 
   /// A proxy origin is trusted only over TLS. Plaintext `http` is a documented
-  /// local-development exception for exactly `localhost` and `127.0.0.1`; no
-  /// other HTTP host is ever accepted (R6C-03).
-  static bool _validProxyOrigin(Uri origin) {
+  /// local-development exception: `localhost`/`127.0.0.1` in every build, plus
+  /// the loopback range and RFC1918 private addresses when [debugLocalServer]
+  /// is set. No other HTTP host is ever accepted (R6C-03; SPEC_.md debug-CORS).
+  static bool _validProxyOrigin(Uri origin, bool debugLocalServer) {
     if (origin.host.isEmpty) return false;
     if (origin.scheme == 'https') return true;
-    if (origin.scheme == 'http') return _isLoopbackDevelopmentHost(origin.host);
-    return false;
+    if (origin.scheme != 'http') return false;
+    if (_isLoopbackDevelopmentHost(origin.host)) return true;
+    return debugLocalServer && _isDebugLocalAddress(origin.host);
   }
 
   static bool _isLoopbackDevelopmentHost(String host) =>
       host == 'localhost' || host == '127.0.0.1';
+
+  /// The wider debug-only local address set: 127.0.0.0/8 and RFC1918 IPv4.
+  static bool _isDebugLocalAddress(String host) {
+    final parts = host.split('.');
+    if (parts.length != 4) return false;
+    final octets = <int>[];
+    for (final part in parts) {
+      final value = int.tryParse(part);
+      if (value == null || value < 0 || value > 255) return false;
+      octets.add(value);
+    }
+    final a = octets[0];
+    final b = octets[1];
+    return a == 127 ||
+        a == 10 ||
+        (a == 172 && b >= 16 && b <= 31) ||
+        (a == 192 && b == 168);
+  }
 }

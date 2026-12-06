@@ -228,6 +228,13 @@
   "chatAttach": "附加文件",
   "chatTypeMessage": "输入消息",
   "chatStopAnswer": "停止当前回答",
+  "chatStartVoice": "开始语音输入",
+  "chatStopVoice": "停止语音输入",
+  "chatListening": "正在聆听",
+  "chatRecording": "录音中",
+  "chatStartingMicrophone": "正在启动麦克风…",
+  "chatMicrophoneOff": "麦克风已关闭",
+  "chatMicrophoneUnavailable": "麦克风不可用",
   "chatSend": "发送",
   "chatConfirmationRequired": "需要确认",
   "chatAttachment": "附件：{name}",
@@ -384,6 +391,49 @@
   "@settingsContrastWarning": {
     "placeholders": {
       "roles": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceModelDisconnected": "模型未连接",
+  "voiceModelConnecting": "正在连接模型…",
+  "voiceModelConnected": "模型已连接",
+  "voiceModelError": "模型连接失败",
+  "chatHangUp": "结束语音会话",
+  "chatReconnect": "重新连接模型",
+  "chatHeard": "听到：{text}",
+  "@chatHeard": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yAudioSpectrum": "实时音频频谱",
+  "a11yAudioWaveform": "实时麦克风波形",
+  "a11yVoiceConnection": "模型连接：{status}",
+  "@a11yVoiceConnection": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceModelEvents": "模型事件",
+  "voiceModelEventsEmpty": "等待模型事件…",
+  "voiceModelEventsCopyAll": "全部复制",
+  "voiceModelEventsFilterHint": "过滤：词、+词、-词、\"两个 词\"",
+  "voiceModelEventsFilterTooltip": "空格分隔的标记。词或 +词 显示包含它的条目；-词 隐藏这些条目。引号保留空格；不区分大小写。",
+  "voiceModelEventsWordWrap": "自动换行",
+  "voiceModelEventsWordWrapTooltip": "在行内换行长日志行",
+  "voiceModelEventsTruncate": "截断长消息",
+  "voiceModelEventsTruncateTooltip": "缩短日志中的长内容。音频始终省略。",
+  "voiceModelEventsResizeTooltip": "拖动以调整日志高度",
+  "voiceModelUsageTooltip": "本会话累计的模型用量",
+  "voiceModelUsage": "模型用量：{value}",
+  "@voiceModelUsage": {
+    "placeholders": {
+      "value": {
         "type": "String"
       }
     }

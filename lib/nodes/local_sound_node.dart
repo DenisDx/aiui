@@ -24,6 +24,8 @@ import 'dart:typed_data';
 
 import 'package:aiui_sdk/aiui_sdk.dart';
 
+import '../audio/audio_level.dart';
+import '../audio/live_audio_analysis.dart';
 import '../audio/pcm_converter.dart';
 import '../audio/platform_audio_backend.dart';
 import '../audio/vad.dart';
@@ -279,11 +281,16 @@ final class LocalSoundNode implements Node, HostedNode {
   NodeHost? _host;
   SessionHandle? _session;
   Future<void>? _startFuture;
+  int _startGeneration = 0;
   bool _disposed = false;
 
   LocalSoundState _state = LocalSoundState.idle;
   final StreamController<LocalSoundState> _stateChanges =
       StreamController<LocalSoundState>.broadcast();
+  final StreamController<double> _captureLevels =
+      StreamController<double>.broadcast();
+  final StreamController<CaptureAudioFrame> _captureFrames =
+      StreamController<CaptureAudioFrame>.broadcast();
   StreamSubscription<AudioBackendState>? _backendStateSubscription;
 
   AudioCaptureSession? _captureSession;
@@ -325,6 +332,21 @@ final class LocalSoundNode implements Node, HostedNode {
   /// State transitions for the UI.
   Stream<LocalSoundState> get stateChanges => _stateChanges.stream;
 
+  /// Live normalized RMS amplitude (`0..1`) of each captured frame.
+  ///
+  /// The voice-chat recording panel subscribes to this to draw the microphone
+  /// level. It is a broadcast stream fed with one RMS value per captured frame;
+  /// it never carries audio samples itself.
+  Stream<double> get captureLevel => _captureLevels.stream;
+
+  /// Live normalized mono samples of each captured frame.
+  ///
+  /// The spectrum and waveform indicators subscribe here so both read the same
+  /// PCM instead of only the scalar RMS. The stream is broadcast, carries
+  /// `Float32List` samples in `-1..1` and is fed before the VAD/forwarding path,
+  /// so it reflects what the microphone really delivered.
+  Stream<CaptureAudioFrame> get captureFrames => _captureFrames.stream;
+
   /// Diagnostics snapshot.
   LocalSoundMetrics get metrics => _metrics.snapshot();
 
@@ -347,15 +369,19 @@ final class LocalSoundNode implements Node, HostedNode {
 
   /// Opens capture once and binds [session] for outbound envelopes.
   ///
-  /// The router calls this lazily from [onPacket]; a composition owner may call
-  /// it earlier. Repeated calls share one start future.
+  /// Capture is opened only by an explicit composition action (the talk
+  /// control); [onPacket] binds the session for playback but never starts
+  /// capture itself. Repeated calls share one start future.
   Future<void> start(SessionHandle session) {
     if (_disposed) return Future<void>.value();
     _session = session;
-    return _startFuture ??= _startCapture();
+    final existing = _startFuture;
+    if (existing != null) return existing;
+    final generation = ++_startGeneration;
+    return _startFuture = _startCapture(generation);
   }
 
-  Future<void> _startCapture() async {
+  Future<void> _startCapture(int generation) async {
     _setState(LocalSoundState.starting);
     final requested = AudioProcessingSettings(
       echoCancellation: config.requestEchoCancellation,
@@ -374,13 +400,17 @@ final class LocalSoundNode implements Node, HostedNode {
         onGap: _onCaptureGap,
         onError: _onBackendError,
       );
-      if (_disposed) {
+      if (_disposed || generation != _startGeneration) {
+        // A stop, a newer start or disposal superseded this open. Release the
+        // device and never report success (SPEC §9.1).
         await backend.stopCapture();
         return;
       }
       _captureSession = capture;
       backend.setPlaybackProgressCallback(_onPlaybackProgress);
-      _backendStateSubscription = backend.stateChanges.listen(_onBackendState);
+      _backendStateSubscription ??= backend.stateChanges.listen(
+        _onBackendState,
+      );
       if (!capture.processing.requestSatisfied && !_processingErrorReported) {
         _processingErrorReported = true;
         _emitError(
@@ -391,12 +421,41 @@ final class LocalSoundNode implements Node, HostedNode {
       }
       _applyBackendState(backend.state);
     } on Object {
+      if (_disposed || generation != _startGeneration) return;
+      // Allow a later start to retry after a failed open.
+      _startFuture = null;
       _setState(LocalSoundState.deviceUnavailable);
       _emitError(
         'audio_start_failed',
         'microphone capture could not be started',
       );
     }
+  }
+
+  /// Closes microphone capture and returns the node to [LocalSoundState.idle].
+  ///
+  /// This is the explicit stop seam for the recording toggle. A pending
+  /// [start] is invalidated so it cannot reopen capture after the stop; the
+  /// node can be started again afterwards. Playback is not affected.
+  Future<void> stopCapture() async {
+    if (_disposed) return;
+    _startGeneration++;
+    _startFuture = null;
+    _closeMicStream('stopped');
+    // The backend-state subscription is kept for the node's lifetime; a
+    // lingering `ready` event must not resurrect listening while capture is
+    // closed (see [_applyBackendState]).
+    _vad.reset();
+    _captureSession = null;
+    try {
+      await backend.stopCapture();
+    } on Object {
+      _emitError(
+        'audio_stop_failed',
+        'microphone capture could not be stopped',
+      );
+    }
+    if (!_disposed) _setState(LocalSoundState.idle);
   }
 
   /// Stops local playback without emitting `cancel`.
@@ -433,7 +492,6 @@ final class LocalSoundNode implements Node, HostedNode {
   Future<void> onPacket(Packet packet, SessionHandle session) async {
     if (_disposed) return;
     _session = session;
-    await start(session);
     if (packet is AudioPacket) {
       _onAudioIn(packet);
       return;
@@ -448,9 +506,11 @@ final class LocalSoundNode implements Node, HostedNode {
   /// Stops capture, playback and the state stream.
   Future<void> dispose() async {
     if (_disposed) return;
+    _startGeneration++;
     _closeMicStream('disposed');
     _disposed = true;
     _playback.clear();
+    _captureSession = null;
     _setState(LocalSoundState.stopped);
     await _backendStateSubscription?.cancel();
     _backendStateSubscription = null;
@@ -465,6 +525,8 @@ final class LocalSoundNode implements Node, HostedNode {
     } on Object {
       // Disposal must continue even when the platform call fails.
     }
+    await _captureLevels.close();
+    await _captureFrames.close();
     await _stateChanges.close();
   }
 
@@ -475,6 +537,7 @@ final class LocalSoundNode implements Node, HostedNode {
   void _onCaptureFrame(CapturedFrame frame) {
     final session = _session;
     if (_disposed || session == null) return;
+    _publishCaptureAudio(frame);
     if (_state != LocalSoundState.listening &&
         _state != LocalSoundState.active) {
       _metrics.droppedCaptureFrames++;
@@ -487,6 +550,26 @@ final class LocalSoundNode implements Node, HostedNode {
     if (decision.started) _onSpeechStarted(decision);
     if (decision.stopped) _onSpeechStopped(decision);
     _forwardCapture(frame, speech: decision.speech);
+  }
+
+  /// Publishes the captured samples and their RMS to the recording panel.
+  ///
+  /// Both values come from the same normalized sample array, so the level
+  /// graph and the waveform can never disagree about a frame. Publishing never
+  /// blocks capture.
+  void _publishCaptureAudio(CapturedFrame frame) {
+    if (_captureLevels.isClosed && _captureFrames.isClosed) return;
+    final samples = normalizedSamples(frame.pcm, frame.format);
+    if (!_captureLevels.isClosed) _captureLevels.add(rmsOfSamples(samples));
+    if (!_captureFrames.isClosed) {
+      _captureFrames.add(
+        CaptureAudioFrame(
+          samples: samples,
+          sampleRate: frame.format.sampleRate,
+          sampleOffset: frame.sampleOffset,
+        ),
+      );
+    }
   }
 
   void _onSpeechStarted(VadDecision decision) {
@@ -1167,6 +1250,13 @@ final class LocalSoundNode implements Node, HostedNode {
   }
 
   void _applyBackendState(AudioBackendState state) {
+    // Capture was closed by the user (or never opened): only an explicit start
+    // may reopen it. A lingering backend event must not flip the honest idle
+    // state to listening or suspended.
+    if (_captureSession == null &&
+        (_state == LocalSoundState.idle || _state == LocalSoundState.stopped)) {
+      return;
+    }
     switch (state) {
       case AudioBackendState.ready:
         if (_state == LocalSoundState.suspended ||

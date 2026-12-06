@@ -496,6 +496,88 @@ This file tracks only the current actionable state; it does not duplicate the SP
       to implemented+verified / event-level-only / live-pending (key/server). Then the Stage-1
       completion summary + remaining follow-ups.
 
+## Debug workflow (SPEC_.md amendments 2026-12-05; client side done)
+
+- [x] **step-debug-tooling** (accepted 2026-12-05, coordinator-verified): `tool/inject_debug_secrets.py`
+      (injects `debug_secrets`, never prints values); `debug_secrets` config subtree (secret:true,
+      stripped on export/import/repair in release, seeds `OverlaySecretsProvider` in debug only);
+      `debug.server_base_url` (debug-only server origin override for MCP origin preset + qwenaudio
+      Web proxy; `QwenConfig.debugLocalServer` permits RFC1918/127.0.0.0-8 in debug). flutter 427,
+      sdk 111, core 268, Python 61, web debug+release build OK. ARCHITECTURE rev 37. F2 (debug
+      branch visible in release UI), F4 (helper `--name` strictness) → optional follow-ups.
+
+## Queued (deferred follow-ups)
+
+- [x] **step-voice-graph** (accepted 2026-12-05, coordinator-verified): committed
+      `assets/voice_graph.json5` (local_sound ↔ qwenaudio + local_chat, 4 links); bootstrap builds
+      the production RouterImpl from the graph (Qwen-config-gated, plugin seam intact) + exposes
+      `AiuiRuntime.voiceGraph`; shell uses VoiceChatPage/RouterChatBackend (explicit mic start,
+      demo fallback). + **step-voice-graph-fixes** (F1 capture-on-playback removed; F2 mic ARB
+      labels). flutter 435, sdk 111, core 268, Python 61, build web OK. ARCHITECTURE rev 38.
+      Remaining for live voice: browser-runtime test (localhost/HTTPS + local server + secrets).
+- [x] **step-ui-fixes** (accepted 2026-12-05, uitester-verified on rebuilt dart2js bundle): UI-01
+      blocker fixed (`yue` → `zh-Hant` framework chrome via `lib/l10n/aiui_localizations_delegates.dart`
+      + `frameworkSafeLocale` English fail-safe), UI-02 (snackbar in new locale), UI-03 (floating +
+      route-scoped snackbar), UI-04 (hidden `_CjkFallbackWarmup` primes web CJK font), UI-05 (nav
+      ListTile wrapped in Material). flutter 442, sdk 111, core 268, Python 61, build web OK.
+      ARCHITECTURE rev 39. Residual: UI-07 (stray trailing quote in aiset non-default value a11y
+      labels — low, in `packages/aiset_flutter`; coder's regression asserts single quote, uitester
+      sees doubled in web DOM → snapshot-quoting vs real DOM unresolved).
+- [x] **step-proxy-contract** (accepted 2026-12-06, coordinator-verified): Web Qwen → aiui_services
+      provider-proxy pipe `/ws/v1/proxy/dashscope/api-ws/v1/live?aiui_base=…&model=…` (no auth frame),
+      creds in subprotocol `aiui.v1, aiui.auth.<b64url>, aiui.key.<b64url>`; new secret
+      `AIUI_SERVER_API_TOKEN` + `debug.server_api_token_ref`. Native unchanged (Bearer). flutter 448.
+      + **step-qwen-error-diagnostics** (accepted): missing token/key name the exact config field;
+      proxy refusal envelope + close code/reason surfaced. flutter 453. ARCHITECTURE rev 40.
+- [x] **step-record-panel** (accepted 2026-12-06, coordinator-verified): local_sound `captureLevel`
+      (broadcast Stream<double> RMS) + `stopCapture()`; `RecordingPanel`/`LevelHistory` (state badge +
+      rolling ~2 s amplitude graph + `chat-start-voice` mic toggle via RouterChatBackend.start/stop);
+      5 ARB keys ×5 locales. flutter 468, sdk 111, core 268, Python 62. ARCHITECTURE rev 41.
+      R3 (restart capture from suspended/unavailable) — pre-existing, deferred.
+- [x] **step-voice-panel** (accepted 2026-12-06, coordinator-verified): QwenAudioNode
+      `connectionState`/`connectionChanges` + `disconnect()`/`reconnect()` (hang-up closes provider WS
+      only); RouterChatBackend.hangUp/reconnect + `inputTranscripts` ("Heard:" line); local_sound
+      `captureFrames` (PCM Float32) + self-written FFT (`lib/audio/fft.dart`) → 24-band spectrum + 5 s
+      waveform (`live_audio_indicators.dart`). flutter 490, sdk 111, core 268, Python 62.
+      ARCHITECTURE rev 42. No pub dependency added.
+- [x] **step-model-events-debug** (+ step-usage-fix, accepted 2026-12-06): QwenRealtimeCallbacks
+      `onServerEvent`/`onUsage` → QwenAudioNode `serverEvents`/`usageChanges` (compact, audio-elided,
+      redacted summaries); `debug.model_events_log` (bool, default false, live) gates a 200-entry event
+      log in the panel; usage readout (QwenUsageTotals) = latest CUMULATIVE value per field (provider
+      sends cumulative `seconds`), reset on reconnect. flutter 496, sdk 111, core 268, Python 62.
+      ARCHITECTURE rev 43. F2: stale "accumulated usage" wording in router_chat_backend.dart:94 +
+      recording_panel.dart:88 (comments only) — deferred.
+- [x] **step-layout-and-log** (accepted 2026-12-06, coordinator-verified): `ui.layout.max_width_px`
+      (default 600) + `ui.layout.width_percent` (default 100) → `AiuiContentWidth.effectiveWidth`
+      (100=full width; else threshold then percent-share with pixel floor); model-event log
+      drag-resizable + SelectionArea + copy-all (`voiceModelEventsCopyAll`); compact breakpoint stacks
+      the recording panel vertically (320 px floor / 360 px clean). flutter 506, sdk 111, core 268,
+      Python 62. ARCHITECTURE rev 44. content_max_width now unused by AiuiContentWidth (still in
+      tokens/conversation) — note.
+- [x] **step-log-filter-perf** (accepted 2026-12-06, coordinator-verified): audio-delta coalescing
+      (500 ms, no-listener guard) fixes the log choking audio; include/exclude substring filter
+      (quotes keep spaces, `-` exclude, `+`/bare include, case-insensitive); word-wrap + truncation
+      toggles; tooltips on all panel controls (incl. filter syntax); flag moved to
+      `diagnostics.model_events_log` (default false, release-capable, legacy `debug.*` migrated).
+      flutter 514, sdk 111, core 268, Python 62. ARCHITECTURE rev 45. F1 (transcript deltas not
+      coalesced) / F2 (filter tooltip vs text selection) — optional.
+- [x] **step-resize-handle-position** + **step-resize-direction** (accepted 2026-12-06): log resize
+      handle moved to the bottom edge (travels with it); drag down grows / up shrinks.
+      flutter 514. F-RESIZE-1 resolved.
+- [x] **step-width-drag-and-model-string** (accepted 2026-12-06, coordinator-verified): Qwen model =
+      free-text (no enum; hint lists the 2 ids), `modelIsVerified` + non-fatal `qwen_model_unverified`
+      warning, provider stays enabled; `AiuiContentWidth` right-edge drag resize (session-only,
+      clamped, active only in the percent branch). flutter 518, sdk 111, core 268, Python 62.
+      ARCHITECTURE rev 46. SPEC_.md: model free-text amendment. F3 (resize-handle tooltip/semantics
+      label) — deferred follow-up.
+- [x] **step-settings-screen-audit** (accepted 2026-12-06, coordinator-verified): classified our vs
+      aiset. OUR fixes: 840 px shared form column + Flexible label (label↔value gap), storage/revision
+      wrap, compact-collapsed appearance panel, Reset theme clears nested overrides (was pinning
+      defaults), `showAbsent = true` (theme palette roles visible), dropdowns disabled while applying.
+      AISET (in local_aiset_bug_report1.md): AISET-1 toolbar/search scroll away, AISET-2 fixed 260 px
+      name column, AISET-3 absent-key view; AISET-4 "batch not summed" CLEARED (batch sums correctly).
+      flutter 523, sdk 111, core 268, Python 62. ARCHITECTURE rev 47.
+
 ## Queued (deferred follow-ups)
 
 - [ ] **step8b-followups** (→ coder_local once dispatchable): F8B-01 (descriptor-invalid doc →

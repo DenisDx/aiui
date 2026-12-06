@@ -228,6 +228,13 @@
   "chatAttach": "Attach a file",
   "chatTypeMessage": "Type a message",
   "chatStopAnswer": "Stop the current answer",
+  "chatStartVoice": "Start voice input",
+  "chatStopVoice": "Stop voice input",
+  "chatListening": "Listening",
+  "chatRecording": "Recording",
+  "chatStartingMicrophone": "Starting microphone…",
+  "chatMicrophoneOff": "Microphone off",
+  "chatMicrophoneUnavailable": "Microphone unavailable",
   "chatSend": "Send",
   "chatConfirmationRequired": "Confirmation required",
   "chatAttachment": "Attachment: {name}",
@@ -384,6 +391,49 @@
   "@settingsContrastWarning": {
     "placeholders": {
       "roles": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceModelDisconnected": "Model disconnected",
+  "voiceModelConnecting": "Connecting to model…",
+  "voiceModelConnected": "Model connected",
+  "voiceModelError": "Model connection failed",
+  "chatHangUp": "End voice session",
+  "chatReconnect": "Reconnect model",
+  "chatHeard": "Heard: {text}",
+  "@chatHeard": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yAudioSpectrum": "Live audio spectrum",
+  "a11yAudioWaveform": "Live microphone waveform",
+  "a11yVoiceConnection": "Model connection: {status}",
+  "@a11yVoiceConnection": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceModelEvents": "Model events",
+  "voiceModelEventsEmpty": "Waiting for model events…",
+  "voiceModelEventsCopyAll": "Copy all",
+  "voiceModelEventsFilterHint": "Filter: word, +word, -word, \"two words\"",
+  "voiceModelEventsFilterTooltip": "Space-separated tokens. word or +word includes entries containing it; -word excludes them. Quotes keep spaces; matching ignores case.",
+  "voiceModelEventsWordWrap": "Word wrap",
+  "voiceModelEventsWordWrapTooltip": "Wrap long log lines inside the row",
+  "voiceModelEventsTruncate": "Truncate long messages",
+  "voiceModelEventsTruncateTooltip": "Shorten long payloads in the log. Audio is always elided.",
+  "voiceModelEventsResizeTooltip": "Drag to resize the log",
+  "voiceModelUsageTooltip": "Cumulative model usage for this session",
+  "voiceModelUsage": "Model usage: {value}",
+  "@voiceModelUsage": {
+    "placeholders": {
+      "value": {
         "type": "String"
       }
     }

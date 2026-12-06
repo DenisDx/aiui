@@ -395,6 +395,27 @@ class AppLocalizationsRu extends AppLocalizations {
   String get chatStopAnswer => 'Остановить текущий ответ';
 
   @override
+  String get chatStartVoice => 'Начать голосовой ввод';
+
+  @override
+  String get chatStopVoice => 'Остановить голосовой ввод';
+
+  @override
+  String get chatListening => 'Слушаю';
+
+  @override
+  String get chatRecording => 'Запись';
+
+  @override
+  String get chatStartingMicrophone => 'Запуск микрофона…';
+
+  @override
+  String get chatMicrophoneOff => 'Микрофон выключен';
+
+  @override
+  String get chatMicrophoneUnavailable => 'Микрофон недоступен';
+
+  @override
   String get chatSend => 'Отправить';
 
   @override
@@ -593,5 +614,83 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String settingsContrastWarning(String roles) {
     return 'Низкий контраст текста в ролях палитры: $roles.';
+  }
+
+  @override
+  String get voiceModelDisconnected => 'Модель не подключена';
+
+  @override
+  String get voiceModelConnecting => 'Подключение к модели…';
+
+  @override
+  String get voiceModelConnected => 'Модель подключена';
+
+  @override
+  String get voiceModelError => 'Ошибка подключения к модели';
+
+  @override
+  String get chatHangUp => 'Завершить голосовой сеанс';
+
+  @override
+  String get chatReconnect => 'Переподключить модель';
+
+  @override
+  String chatHeard(String text) {
+    return 'Услышано: $text';
+  }
+
+  @override
+  String get a11yAudioSpectrum => 'Спектр живого звука';
+
+  @override
+  String get a11yAudioWaveform => 'Форма волны микрофона';
+
+  @override
+  String a11yVoiceConnection(String status) {
+    return 'Соединение с моделью: $status';
+  }
+
+  @override
+  String get voiceModelEvents => 'События модели';
+
+  @override
+  String get voiceModelEventsEmpty => 'Ожидание событий модели…';
+
+  @override
+  String get voiceModelEventsCopyAll => 'Копировать всё';
+
+  @override
+  String get voiceModelEventsFilterHint =>
+      'Фильтр: слово, +слово, -слово, \"два слова\"';
+
+  @override
+  String get voiceModelEventsFilterTooltip =>
+      'Токены через пробел. слово или +слово показывает записи с ним; -слово скрывает их. Кавычки сохраняют пробелы; регистр не важен.';
+
+  @override
+  String get voiceModelEventsWordWrap => 'Перенос слов';
+
+  @override
+  String get voiceModelEventsWordWrapTooltip =>
+      'Переносить длинные строки лога внутри строки';
+
+  @override
+  String get voiceModelEventsTruncate => 'Сокращать длинные сообщения';
+
+  @override
+  String get voiceModelEventsTruncateTooltip =>
+      'Сокращать длинные данные в логе. Аудио всегда скрыто.';
+
+  @override
+  String get voiceModelEventsResizeTooltip =>
+      'Перетащите, чтобы изменить высоту лога';
+
+  @override
+  String get voiceModelUsageTooltip =>
+      'Накопленное использование модели за сессию';
+
+  @override
+  String voiceModelUsage(String value) {
+    return 'Использование модели: $value';
   }
 }

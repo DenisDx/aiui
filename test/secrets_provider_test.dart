@@ -49,6 +49,17 @@ INVALID LINE
     expect(provider.lookup('BRAVE_API_KEY'), 'fallback-value');
   });
 
+  test('the server API token uses its configured reference', () {
+    final base = MapSecretsProvider(<String, String>{
+      'CUSTOM_SERVER': 'dummy-server-token',
+    });
+    final provider = CredentialRefSecretsProvider(base, <String, String>{
+      SecretNames.serverApiToken: 'CUSTOM_SERVER',
+    });
+
+    expect(provider.lookup(SecretNames.serverApiToken), 'dummy-server-token');
+  });
+
   test('providers never render secret values through toString', () {
     final provider = EnvironmentSecretsProvider(<String, String>{
       'BRAVE_API_KEY': 'dummy-secret-value',
@@ -60,5 +71,23 @@ INVALID LINE
       }).toString(),
       isNot(contains('dummy-secret-value')),
     );
+  });
+
+  test('overlay overrides the base and keeps fallbacks', () {
+    final base = MapSecretsProvider(<String, String>{
+      'BRAVE_API_KEY': 'env-brave',
+      'DASHSCOPE_API_KEY': 'env-dash',
+    });
+    final provider = OverlaySecretsProvider(base, <String, String>{
+      'BRAVE_API_KEY': 'debug-brave',
+      'DASHSCOPE_API_KEY': '',
+    });
+
+    expect(provider.lookup('BRAVE_API_KEY'), 'debug-brave');
+    // An empty override is not a value; the base still answers.
+    expect(provider.lookup('DASHSCOPE_API_KEY'), 'env-dash');
+    expect(provider.lookup('MISSING'), isNull);
+    expect(provider.toString(), isNot(contains('debug-brave')));
+    expect(provider.toString(), isNot(contains('env-brave')));
   });
 }

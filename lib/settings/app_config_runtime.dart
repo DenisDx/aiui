@@ -25,6 +25,7 @@ import 'app_config_import_safety.dart';
 import 'app_config_schema.dart';
 import 'app_config_storage.dart';
 import 'app_config_validation.dart';
+import 'debug_config.dart';
 import 'settings_file_picker.dart';
 
 /// The storage selection of the main configuration.
@@ -51,6 +52,7 @@ final class AppConfigBootstrapOptions {
     this.pluginContributions = const <AppConfigPluginContribution>[],
     this.toolNames = const <String>[],
     this.memoryStorage,
+    this.debugMode,
   }) : mode = AppConfigStorageMode.platform;
 
   /// Creates options over the explicit in-memory store.
@@ -63,6 +65,7 @@ final class AppConfigBootstrapOptions {
     this.pluginContributions = const <AppConfigPluginContribution>[],
     this.toolNames = const <String>[],
     this.memoryStorage,
+    this.debugMode,
   }) : mode = AppConfigStorageMode.memory,
        filePath = null;
 
@@ -88,8 +91,17 @@ final class AppConfigBootstrapOptions {
   /// Optional in-memory document supplied by a host or test.
   final AisetStorage? memoryStorage;
 
+  /// Overrides the build-level debug switch (tests prove the release behavior).
+  ///
+  /// `null` follows [debugConfigEnabled]. Debug-only configuration
+  /// (`debug_secrets`, `debug.server_base_url`) is read only when this is true.
+  final bool? debugMode;
+
   /// The effective Brave policy.
   bool get braveToolsIncluded => includeBraveTools ?? braveBuiltinsEnabled;
+
+  /// Whether debug-only configuration features are active.
+  bool get debugFeaturesEnabled => debugMode ?? debugConfigEnabled;
 
   /// Returns a copy with plugin-derived settings contributions.
   ///
@@ -116,12 +128,14 @@ final class AppConfigBootstrapOptions {
             includeBraveTools: includeBraveTools,
             pluginContributions: mergedContributions,
             toolNames: mergedTools,
+            debugMode: debugMode,
           )
         : AppConfigBootstrapOptions.memory(
             includeBraveTools: includeBraveTools,
             pluginContributions: mergedContributions,
             toolNames: mergedTools,
             memoryStorage: memoryStorage,
+            debugMode: debugMode,
           );
   }
 }
@@ -567,6 +581,7 @@ final class AppConfigController {
     required this.principal,
     required this.editor,
     required this.includeBraveTools,
+    this.debugFeaturesEnabled = false,
     this.migrator = const AppConfigMigrator(),
     this.backupBeforeMigration,
     this.reloadEditor,
@@ -587,6 +602,12 @@ final class AppConfigController {
 
   /// Whether Brave branches are part of the schema.
   final bool includeBraveTools;
+
+  /// Whether a release build must strip `debug_secrets` on import/repair.
+  ///
+  /// Debug builds keep the raw values so the runtime can seed its
+  /// `SecretsProvider`; a release import removes them before storing.
+  final bool debugFeaturesEnabled;
 
   /// The migration hook.
   final AppConfigMigrator migrator;
@@ -639,9 +660,20 @@ final class AppConfigController {
         failure?.message ?? 'The configuration could not be exported.',
       );
     }
+    var sourceText = result.sourceText!;
+    var secretStripped = result.secretStripped;
+    // Raw debug secrets are ALWAYS stripped, even on the explicit
+    // `includeSecrets` path: the debug section must never reach a file
+    // (SPEC_.md debug-secrets amendment). The default path already omits it
+    // because the descriptor marks the section secret.
+    final exportedRoot = parse(sourceText).storedValue();
+    if (stripDebugSecrets(exportedRoot)) {
+      sourceText = encodeAppConfigStoredTree(exportedRoot);
+      secretStripped = true;
+    }
     return AppConfigExport.success(
-      sourceText: result.sourceText!,
-      secretStripped: result.secretStripped,
+      sourceText: sourceText,
+      secretStripped: secretStripped,
     );
   }
 
@@ -808,8 +840,13 @@ final class AppConfigController {
     var migratedRoot = parse(source).storedValue();
     // Import safety (SPEC §7.6): a whole-document import never carries an MCP
     // approval from another installation. Only an explicit `approved: true`
-    // requires rewriting the candidate.
-    if (resetImportedMcpApprovals(migratedRoot)) {
+    // requires rewriting the candidate. A release build also removes raw debug
+    // secrets before they are stored; a debug build keeps them for seeding.
+    var rewritten = resetImportedMcpApprovals(migratedRoot);
+    if (!debugFeaturesEnabled && stripDebugSecrets(migratedRoot)) {
+      rewritten = true;
+    }
+    if (rewritten) {
       source = encodeAppConfigStoredTree(migratedRoot);
       migratedRoot = parse(source).storedValue();
     }
@@ -1245,7 +1282,11 @@ final class AppConfigRuntime {
       }
     }
     final migratedRoot = parse(source).storedValue();
-    if (resetImportedMcpApprovals(migratedRoot)) {
+    var rewritten = resetImportedMcpApprovals(migratedRoot);
+    if (!options.debugFeaturesEnabled && stripDebugSecrets(migratedRoot)) {
+      rewritten = true;
+    }
+    if (rewritten) {
       source = encodeAppConfigStoredTree(migratedRoot);
     }
     final validation = validator.validateStored(parse(source).storedValue());
@@ -1521,6 +1562,7 @@ final class AppConfigRuntime {
       principal: session.principal,
       editor: editor,
       includeBraveTools: options.braveToolsIncluded,
+      debugFeaturesEnabled: options.debugFeaturesEnabled,
       migrator: effectiveMigrator,
       backupBeforeMigration:
           backupBeforeMigration ?? resolved.backupBeforeMigration,

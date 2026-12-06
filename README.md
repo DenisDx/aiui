@@ -23,8 +23,10 @@ nodes and owns the session, context and tools. It works in two ways:
   export/import it as json5. The theme format (colors, typography, platform tags)
   is specified in `spec_ui_theme.md`.
 
-> A prepared chat demo runs out of the box with no keys or model. Live voice
-> needs your DashScope key + workspace (see below).
+> A prepared chat demo runs out of the box with no keys or model. The live voice
+> graph (mic ↔ Qwen Audio ↔ playback + transcript) is wired and uses the real
+> router; live voice needs your DashScope key + workspace, a secure context for
+> the microphone, and (on the Web) the proxy/server (see below).
 
 ## Install and configure
 
@@ -45,6 +47,24 @@ cp .env.example .env
 - **Qwen voice**: enable it and set the workspace/region in settings, or via
   `.env`: `AIUI_QWEN_ENABLED=true`, `AIUI_QWEN_WORKSPACE_ID=…`,
   `AIUI_QWEN_REGION=ap-southeast-1`.
+- **Recording panel**: the voice chat shows a compact strip with a mic start/stop
+  toggle, a model-connection badge with a hang-up/reconnect button, a "Heard:" line for your
+  transcribed speech, an instant FFT spectrum and a scrolling ~5 s amplitude waveform.
+- **Diagnostics**: `diagnostics.model_events_log` (default off, release-capable) shows a live log
+  of every event from the model, plus a per-session usage readout (session seconds). The log has a
+  live include/exclude filter (`word`/`+word` include, `-word` exclude, quotes keep spaces,
+  case-insensitive), word-wrap and truncation toggles, and a copy-all button.
+- **Layout**: `ui.layout.max_width_px` (default 600) + `ui.layout.width_percent` (default 100)
+  control the central working-area width (100 = full width; else pixel threshold then percent
+  share with a pixel floor). The recording panel stacks vertically on narrow screens (320 px
+  floor, 360 px clean). When the percent branch is active, the central area's right edge is
+  draggable to resize it for the session (not persisted).
+- **Qwen model**: `providers.qwen.model` is a free-text field — the two documented ids are
+  `qwen-audio-4.0-realtime-preview` and `qwen-audio-3.1-realtime-flash`; other well-formed ids are
+  accepted with a non-fatal warning.
+- **Settings**: the appearance panel and storage strip share an 840 px form column, the appearance
+  panel collapses on narrow screens, theme palette roles are listed (editable), and "Reset theme"
+  clears nested theme overrides instead of pinning defaults.
 - **Configuration**: one `aiui.config` document — native `settings.json5` in the
   app-private data dir (`AIUI_CONFIG_FILE` override), Web IndexedDB.
 
@@ -57,6 +77,18 @@ manifest and a Dart entry point; `tool/aiui.py` discovers and assembles them at
 build time. The demo plugin at `plugins/demo` is a complete, working example.
 
 Full guide: `docs/plugins.md`.
+
+## Debugging against a local server
+
+For local debugging you can point the app at a server on your machine/LAN and inject
+secrets without putting them into the build:
+
+- `python3 tool/inject_debug_secrets.py <config.json5>` writes the keys from the
+  environment/`.env` into a `debug_secrets` section (it never prints the values).
+- `debug.server_base_url` (debug builds only) overrides the same-origin target so the
+  web app can talk to a local server on a different port.
+- Both are debug-only: release builds ignore them and always strip `debug_secrets` on
+  export/import. Secrets never ship in a release APK/web build.
 
 ## Useful commands
 

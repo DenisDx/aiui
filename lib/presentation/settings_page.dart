@@ -25,6 +25,29 @@ import 'l10n/l10n.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
 
+/// The width cap shared with the aiset editor's own centered form.
+///
+/// The editor caps its tree at 840 logical pixels (`_kAisetFormMaxWidth` in
+/// aiset_flutter, private to that package). The appearance panel and the
+/// storage/revision line above it use the same cap so the whole settings page
+/// reads as one column on a desktop instead of a full-bleed header over a
+/// narrower form; on a phone the cap is inactive and the same widgets use the
+/// full viewport (SPEC §16.4 adaptivity).
+const double _kSettingsFormMaxWidth = 840;
+
+/// Centers [child] in the settings form column, filling the available width up
+/// to [_kSettingsFormMaxWidth].
+///
+/// `SizedBox(width: double.infinity)` is required because `Center` hands loose
+/// constraints down and a stretched `Column` child would otherwise shrink-wrap
+/// to its longest line.
+Widget _formWidth(Widget child) => Center(
+  child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: _kSettingsFormMaxWidth),
+    child: SizedBox(width: double.infinity, child: child),
+  ),
+);
+
 /// The routed settings screen.
 ///
 /// [registry] resolves the `settings.page` slot so a plugin can replace or wrap
@@ -75,9 +98,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       debugLabel: SlotNames.settingsPage,
     );
-    return Scaffold(
-      appBar: AppBar(title: Text(aiuiL10n(context).settingsTitle)),
-      body: content,
+    // Scope status messages to this route: a snackbar must not outlive a
+    // return to the chat and cover its composer.
+    return ScaffoldMessenger(
+      child: Scaffold(
+        appBar: AppBar(title: Text(aiuiL10n(context).settingsTitle)),
+        body: content,
+      ),
     );
   }
 }
@@ -136,7 +163,22 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
   void _bindController() {
     _controller?.editor.removeListener(_onChanged);
     _controller = widget.appConfig.controller;
-    _controller?.editor.addListener(_onChanged);
+    final editor = _controller?.editor;
+    if (editor != null) {
+      // The aiset default editor has no affordance for its absent-keys view,
+      // so declared keys with neither a stored value nor a descriptor default
+      // (notably every `ui.palettes.*` colour role) would be invisible and
+      // uneditable. The host opts in explicitly: the controller only adds the
+      // declared keys this principal may see. Applied after the frame because
+      // the setter notifies listeners (the root theme resolver included).
+      if (!editor.showAbsent) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !identical(_controller?.editor, editor)) return;
+          editor.showAbsent = true;
+        });
+      }
+      editor.addListener(_onChanged);
+    }
   }
 
   void _onChanged() {
@@ -251,8 +293,18 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
         return;
       }
       setState(() {});
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l10n.settingsChangesApplied)));
+      // Confirm only after the frame that installs the new appearance/locale,
+      // so the message is formatted in the new language (not one behind) and
+      // the snackbar is owned by this route (it never covers the chat input).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(aiuiL10n(context).settingsChangesApplied),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -273,20 +325,22 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
   Future<void> _resetGroup(String path) async {
     final defaults = _defaults();
     if (path == 'theme') {
-      // The theme group is spread over several top-level keys. An empty stored
-      // palette keeps the built-in/pro preset role fallback reachable; writing
-      // the full default palette would pin those roles and stop a later preset
-      // from changing the colours (SPEC §16.2 inherited roles).
+      // The theme group is spread over several top-level keys. Write the three
+      // scalar choices and CLEAR the nested overrides instead of copying the
+      // descriptor defaults into them: an absent key resolves to the descriptor
+      // default anyway, while a written value would pin the setting and stop a
+      // later preset from changing those roles (SPEC §16.2 inherited roles,
+      // §16.3 user values override a preset).
       await _apply(<String, Object?>{
         for (final key in const <String>[
           'theme_mode',
           'theme_preset',
           'density',
-          'spacing',
-          'typography',
-          'geometry',
         ])
           '/ui/$key': defaults[key],
+        '/ui/spacing': const <String, Object?>{},
+        '/ui/typography': const <String, Object?>{},
+        '/ui/geometry': const <String, Object?>{},
         '/ui/palettes': const <String, Object?>{
           'light': <String, Object?>{},
           'dark': <String, Object?>{},
@@ -353,45 +407,79 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
       );
     }
     final controller = config.controller!;
-    return Column(
-      children: <Widget>[
-        _AppearancePanel(
-          appConfig: config,
-          presets: widget.presets,
-          localizationBundles: widget.localizationBundles,
-          busy: _busy,
-          onApply: _apply,
-          onCancel: _cancelChanges,
-          onResetGroup: _resetGroup,
-        ),
-        Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.spacing.medium,
-            vertical: tokens.spacing.extraSmall,
-          ),
-          child: Row(
-            children: <Widget>[
-              Expanded(
-                child: Text(
-                  l10n.settingsStorage(config.storageLabel),
-                  style: Theme.of(context).textTheme.bodySmall,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Keep at least this much room for the tree; on a short/narrow screen
+        // the expanded appearance panel scrolls inside its own strip instead
+        // of pushing the tree off the page (SPEC §16.4 scrolling when space is
+        // short). A taller desktop window renders the panel at its natural
+        // height because the scroll view shrink-wraps.
+        final headerMax = constraints.maxHeight > 240
+            ? constraints.maxHeight - 240
+            : constraints.maxHeight;
+        return Column(
+          children: <Widget>[
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: headerMax),
+              child: SingleChildScrollView(
+                child: _formWidth(
+                  _AppearancePanel(
+                    appConfig: config,
+                    presets: widget.presets,
+                    localizationBundles: widget.localizationBundles,
+                    busy: _busy,
+                    onApply: _apply,
+                    onCancel: _cancelChanges,
+                    onResetGroup: _resetGroup,
+                  ),
                 ),
               ),
-              Text(
-                l10n.settingsRevision(controller.revision),
-                style: Theme.of(context).textTheme.bodySmall,
+            ),
+            _formWidth(
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: tokens.spacing.medium,
+                  vertical: tokens.spacing.extraSmall,
+                ),
+                // A `Wrap` instead of a `Row` with `Expanded`: the revision
+                // hash has no break opportunities and used to squeeze the
+                // storage label to a one-character-wide column on a phone.
+                // Each line now takes its natural width, the revision moves to
+                // its own run when it does not fit, and `spaceBetween` still
+                // pushes it to the right on a desktop row (SPEC §16.4 no
+                // clipping on narrow screens).
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: tokens.spacing.medium,
+                  runSpacing: tokens.spacing.extraSmall,
+                  children: <Widget>[
+                    Text(
+                      l10n.settingsStorage(config.storageLabel),
+                      style: Theme.of(context).textTheme.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      l10n.settingsRevision(controller.revision),
+                      style: Theme.of(context).textTheme.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: AisetEditor(
-            key: const Key('settings-editor'),
-            controller: controller.editor,
-          ),
-        ),
-      ],
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: AisetEditor(
+                key: const Key('settings-editor'),
+                controller: controller.editor,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -438,7 +526,12 @@ class _AppearancePanel extends StatelessWidget {
       data: Theme.of(context),
       child: ExpansionTile(
         key: const Key('settings-appearance'),
-        initiallyExpanded: true,
+        // On a compact phone the expanded panel (four fields, the contrast
+        // warning and six reset buttons) left too little room for the tree;
+        // start collapsed there so the tree is usable and the panel opens on
+        // demand. Desktop/tablet keep it open (SPEC §16.4 adaptivity).
+        initiallyExpanded:
+            MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
         title: Text(l10n.settingsAppearanceTitle),
         tilePadding: EdgeInsets.symmetric(horizontal: tokens.spacing.medium),
         childrenPadding: EdgeInsets.fromLTRB(
@@ -449,6 +542,7 @@ class _AppearancePanel extends StatelessWidget {
         ),
         children: <Widget>[
           _PresetDropdown(
+            label: l10n.settingsThemePreset,
             appConfig: appConfig,
             busy: busy,
             onApply: onApply,
@@ -458,6 +552,7 @@ class _AppearancePanel extends StatelessWidget {
             keyValue: const Key('settings-theme-mode'),
             label: l10n.settingsThemeMode,
             value: values.uiThemeMode,
+            busy: busy,
             items: <String, String>{
               'system': l10n.themeModeSystem,
               'light': l10n.themeModeLight,
@@ -470,6 +565,7 @@ class _AppearancePanel extends StatelessWidget {
             keyValue: const Key('settings-density'),
             label: l10n.settingsDensity,
             value: values.uiDensity,
+            busy: busy,
             items: <String, String>{
               'comfortable': l10n.densityComfortable,
               'standard': l10n.densityStandard,
@@ -478,7 +574,12 @@ class _AppearancePanel extends StatelessWidget {
             onChanged: (value) =>
                 onApply(<String, Object?>{'/ui/density': value}),
           ),
-          _LanguageDropdown(appConfig: appConfig, onApply: onApply),
+          _LanguageDropdown(
+            label: l10n.settingsLanguage,
+            appConfig: appConfig,
+            busy: busy,
+            onApply: onApply,
+          ),
           if (tokens.lowContrastRoles.isNotEmpty)
             Padding(
               padding: EdgeInsets.only(bottom: tokens.spacing.small),
@@ -543,14 +644,46 @@ class _AppearancePanel extends StatelessWidget {
   }
 }
 
+/// One appearance row: a label and its control.
+///
+/// `Flexible` (loose, not `Expanded`) keeps the control next to a short label:
+/// the previous `Row(children: [Expanded(label), control])` pushed the control
+/// to the far edge of a desktop window and left a huge label-to-value gap. A
+/// `Flexible` label takes only its natural width, so the control follows the
+/// label immediately; a longer translated label shrinks/wraps instead of
+/// overflowing (SPEC §16.4 adaptivity).
+class _SettingField extends StatelessWidget {
+  const _SettingField({required this.label, required this.control});
+
+  final String label;
+  final Widget control;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AiuiTokens.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: tokens.spacing.small),
+      child: Row(
+        children: <Widget>[
+          Flexible(child: Text(label)),
+          SizedBox(width: tokens.spacing.medium),
+          control,
+        ],
+      ),
+    );
+  }
+}
+
 class _PresetDropdown extends StatelessWidget {
   const _PresetDropdown({
+    required this.label,
     required this.appConfig,
     required this.busy,
     required this.onApply,
     required this.presetItems,
   });
 
+  final String label;
   final AppConfigRuntime appConfig;
   final bool busy;
   final Future<void> Function(Map<String, Object?> values) onApply;
@@ -558,25 +691,22 @@ class _PresetDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = aiuiL10n(context);
     final current = appConfig.values.uiThemePreset;
-    return Row(
-      children: <Widget>[
-        Expanded(child: Text(l10n.settingsThemePreset)),
-        DropdownButton<String>(
-          key: const Key('settings-theme-preset'),
-          value: presetItems.any((item) => item.value == current)
-              ? current
-              : 'default',
-          items: presetItems,
-          onChanged: busy
-              ? null
-              : (value) {
-                  if (value == null) return;
-                  onApply(<String, Object?>{'/ui/theme_preset': value});
-                },
-        ),
-      ],
+    return _SettingField(
+      label: label,
+      control: DropdownButton<String>(
+        key: const Key('settings-theme-preset'),
+        value: presetItems.any((item) => item.value == current)
+            ? current
+            : 'default',
+        items: presetItems,
+        onChanged: busy
+            ? null
+            : (value) {
+                if (value == null) return;
+                onApply(<String, Object?>{'/ui/theme_preset': value});
+              },
+      ),
     );
   }
 }
@@ -587,6 +717,7 @@ class _DropdownRow<T> extends StatelessWidget {
     required this.keyValue,
     required this.label,
     required this.value,
+    required this.busy,
     required this.items,
     required this.onChanged,
   });
@@ -594,34 +725,42 @@ class _DropdownRow<T> extends StatelessWidget {
   final Key keyValue;
   final String label;
   final T value;
+  final bool busy;
   final Map<T, String> items;
   final Future<void> Function(T value) onChanged;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Expanded(child: Text(label)),
-        DropdownButton<T>(
-          key: keyValue,
-          value: items.containsKey(value) ? value : items.keys.first,
-          items: <DropdownMenuItem<T>>[
-            for (final entry in items.entries)
-              DropdownMenuItem<T>(value: entry.key, child: Text(entry.value)),
-          ],
-          onChanged: (next) {
-            if (next != null) onChanged(next);
-          },
-        ),
-      ],
+    return _SettingField(
+      label: label,
+      control: DropdownButton<T>(
+        key: keyValue,
+        value: items.containsKey(value) ? value : items.keys.first,
+        items: <DropdownMenuItem<T>>[
+          for (final entry in items.entries)
+            DropdownMenuItem<T>(value: entry.key, child: Text(entry.value)),
+        ],
+        onChanged: busy
+            ? null
+            : (next) {
+                if (next != null) onChanged(next);
+              },
+      ),
     );
   }
 }
 
 class _LanguageDropdown extends StatelessWidget {
-  const _LanguageDropdown({required this.appConfig, required this.onApply});
+  const _LanguageDropdown({
+    required this.label,
+    required this.appConfig,
+    required this.busy,
+    required this.onApply,
+  });
 
+  final String label;
   final AppConfigRuntime appConfig;
+  final bool busy;
   final Future<void> Function(Map<String, Object?> values) onApply;
 
   @override
@@ -638,39 +777,39 @@ class _LanguageDropdown extends StatelessWidget {
             options.any((locale) => locale.toLanguageTag() == manual)
         ? manual
         : 'system';
-    return Row(
-      children: <Widget>[
-        Expanded(child: Text(l10n.settingsLanguage)),
-        DropdownButton<String>(
-          key: const Key('settings-language'),
-          value: selected,
-          items: <DropdownMenuItem<String>>[
+    return _SettingField(
+      label: label,
+      control: DropdownButton<String>(
+        key: const Key('settings-language'),
+        value: selected,
+        items: <DropdownMenuItem<String>>[
+          DropdownMenuItem<String>(
+            value: 'system',
+            child: Text(l10n.settingsLanguageSystem),
+          ),
+          for (final locale in options)
             DropdownMenuItem<String>(
-              value: 'system',
-              child: Text(l10n.settingsLanguageSystem),
+              value: locale.toLanguageTag(),
+              child: Text(_autonym(locale)),
             ),
-            for (final locale in options)
-              DropdownMenuItem<String>(
-                value: locale.toLanguageTag(),
-                child: Text(_autonym(locale)),
-              ),
-          ],
-          onChanged: (next) {
-            if (next == null) return;
-            if (next == 'system') {
-              onApply(<String, Object?>{
-                '/ui/localization/mode': 'system',
-                '/ui/localization/selected_locale': null,
-              });
-            } else {
-              onApply(<String, Object?>{
-                '/ui/localization/mode': 'manual',
-                '/ui/localization/selected_locale': next,
-              });
-            }
-          },
-        ),
-      ],
+        ],
+        onChanged: busy
+            ? null
+            : (next) {
+                if (next == null) return;
+                if (next == 'system') {
+                  onApply(<String, Object?>{
+                    '/ui/localization/mode': 'system',
+                    '/ui/localization/selected_locale': null,
+                  });
+                } else {
+                  onApply(<String, Object?>{
+                    '/ui/localization/mode': 'manual',
+                    '/ui/localization/selected_locale': next,
+                  });
+                }
+              },
+      ),
     );
   }
 

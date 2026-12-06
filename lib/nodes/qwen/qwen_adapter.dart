@@ -190,6 +190,67 @@ final class QwenSessionEnd {
   final String reason;
 }
 
+/// One inbound server event, summarized for the debug event log.
+///
+/// [summary] is a compact JSON rendering of the event with audio payloads
+/// replaced by length markers, so a diagnostic view never stores full base64.
+///
+/// High-rate events may be coalesced by a consumer (the `qwenaudio` node
+/// aggregates 50 Hz audio deltas); [repeatCount] and [payloadBytes] then
+/// describe how many wire events the single entry represents.
+final class QwenServerEvent {
+  /// Creates a summarized server event.
+  const QwenServerEvent({
+    required this.type,
+    this.eventId,
+    this.summary = '',
+    this.fullSummary = '',
+    this.repeatCount = 1,
+    this.payloadBytes,
+  }) : assert(repeatCount > 0);
+
+  /// Wire event type (for example `session.output_transcript.delta`).
+  final String type;
+
+  /// Provider `event_id`, when the event carries one.
+  ///
+  /// For a coalesced entry this is the most recent represented `event_id`.
+  final String? eventId;
+
+  /// Compact, audio-elided payload summary.
+  ///
+  /// Empty for a coalesced entry: its size is carried by [payloadBytes].
+  final String summary;
+
+  /// Untruncated variant of [summary], for the "truncate long messages: off"
+  /// view. It is still audio-elided and secret-redacted; empty when it would be
+  /// identical to [summary] (coalesced entries never carry one).
+  final String fullSummary;
+
+  /// Number of wire events represented by this entry.
+  ///
+  /// A single inbound event has `1`; a coalesced entry lists the count.
+  final int repeatCount;
+
+  /// Approximate decoded size of an elided binary payload, in bytes.
+  ///
+  /// Set by the adapter for audio deltas and accumulated by a coalescing
+  /// consumer; `null` when the event has no binary payload.
+  final int? payloadBytes;
+}
+
+/// One `session.usage.updated` report.
+///
+/// [values] holds every numeric field of the reported `usage` object, so a
+/// server that later adds token counters is surfaced without a protocol change.
+final class QwenUsageUpdate {
+  /// Creates a usage report.
+  const QwenUsageUpdate(this.values);
+
+  /// Numeric usage values from the server (currently `{"seconds": N}`).
+  final Map<String, num> values;
+}
+
 /// A non-fatal adapter failure.
 ///
 /// [message] is always secret-free: the adapter never embeds the API key, the
@@ -235,6 +296,8 @@ final class QwenRealtimeCallbacks {
     this.onDelegation,
     this.onSessionEnded,
     this.onError,
+    this.onServerEvent,
+    this.onUsage,
   });
 
   /// The session configuration took effect; audio may flow.
@@ -260,6 +323,12 @@ final class QwenRealtimeCallbacks {
 
   /// A non-fatal error after the session was established.
   final void Function(QwenAdapterError error)? onError;
+
+  /// Every inbound server event, summarized for diagnostics.
+  final void Function(QwenServerEvent event)? onServerEvent;
+
+  /// A `session.usage.updated` report.
+  final void Function(QwenUsageUpdate usage)? onUsage;
 }
 
 /// Creates a live Qwen session.

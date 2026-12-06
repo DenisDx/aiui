@@ -19,6 +19,7 @@ import 'l10n/l10n.dart';
 import 'mcp_servers_page.dart';
 import 'settings_page.dart';
 import 'ui_content.dart';
+import 'voice_chat_page.dart';
 
 /// The application shell widget.
 class AiuiShell extends StatefulWidget {
@@ -384,18 +385,24 @@ class _AiuiShellState extends State<AiuiShell> {
           catalog.label(item.labelKey, locale, fallback: item.id),
         ),
     ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        for (final entry in entries)
-          ListTile(
-            key: Key('shell-nav-${entry.$2}'),
-            dense: true,
-            leading: Icon(entry.$3),
-            title: Text(entry.$4),
-            onTap: () => _onMenuSelected(entry.$1),
-          ),
-      ],
+    // The secondary panel sits in a coloured container; a ListTile paints its
+    // background and ink on the nearest Material, so it needs its own
+    // transparent Material (otherwise Flutter reports invisible ink).
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          for (final entry in entries)
+            ListTile(
+              key: Key('shell-nav-${entry.$2}'),
+              dense: true,
+              leading: Icon(entry.$3),
+              title: Text(entry.$4),
+              onTap: () => _onMenuSelected(entry.$1),
+            ),
+        ],
+      ),
     );
   }
 
@@ -403,11 +410,34 @@ class _AiuiShellState extends State<AiuiShell> {
   Widget build(BuildContext context) {
     final runtime = _runtime;
     if (runtime == null) return const ChatPreparedDemoPage();
+    final layout = runtime.appConfig.values.uiLayout;
+    final maxWidthPx = _layoutInt(layout['max_width_px'], 600);
+    final widthPercent = _layoutInt(layout['width_percent'], 100);
+    final voice = runtime.voiceGraph;
+    if (voice != null) {
+      return VoiceChatPage(
+        router: voice.router,
+        chat: voice.chat,
+        sound: voice.sound,
+        model: voice.model,
+        filePicker: runtime.chatFilePicker,
+        actions: _appBarActions(),
+        secondaryPanel: _shellNavigation(runtime),
+        debugModelEvents: runtime.appConfig.values.modelEventsLog,
+        maxWidthPx: maxWidthPx,
+        widthPercent: widthPercent,
+      );
+    }
     return ChatPreparedDemoPage(
       filePicker: runtime.chatFilePicker,
       usePreparedFilePicker: false,
       actions: _appBarActions(),
       secondaryPanel: _shellNavigation(runtime),
+      maxWidthPx: maxWidthPx,
+      widthPercent: widthPercent,
     );
   }
 }
+
+/// Reads an integer `ui.layout` setting, falling back to the schema default.
+int _layoutInt(Object? value, int fallback) => value is int ? value : fallback;

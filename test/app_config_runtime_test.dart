@@ -760,6 +760,69 @@ void main() {
     expect(export.label, contains('Secret-stripped'));
     expect(export.sourceText, isNot(contains('dummy-secret')));
   });
+
+  test('debug_secrets are stripped from every export', () async {
+    final runtime = await AppConfigRuntime.open(
+      AppConfigBootstrapOptions.memory(
+        memoryStorage: AisetMemoryStorage(
+          initialText:
+              '{ schema_version: 1, policies: { export_secrets: true }, '
+              'debug_secrets: { BRAVE_API_KEY: "dummy-debug-value" } }',
+        ),
+      ),
+    );
+    addTearDown(runtime.dispose);
+    final controller = runtime.controller!;
+
+    final stripped = await controller.export();
+    expect(stripped.exported, isTrue);
+    expect(stripped.secretStripped, isTrue);
+    expect(stripped.sourceText, isNot(contains('dummy-debug-value')));
+    expect(stripped.sourceText, isNot(contains('debug_secrets')));
+
+    // Even the explicit secret export must never emit the raw debug section.
+    final explicit = await controller.export(includeSecrets: true);
+    expect(explicit.exported, isTrue);
+    expect(explicit.secretStripped, isTrue);
+    expect(explicit.sourceText, isNot(contains('dummy-debug-value')));
+    expect(explicit.sourceText, isNot(contains('debug_secrets')));
+  });
+
+  test('a debug import keeps debug_secrets for seeding', () async {
+    final runtime = await _openMemory();
+    addTearDown(runtime.dispose);
+    final controller = runtime.controller!;
+
+    final preview = await controller.previewText(
+      '{ schema_version: 1, '
+      'debug_secrets: { BRAVE_API_KEY: "dummy-debug-value" } }',
+    );
+    expect(preview.ready, isTrue, reason: preview.failureMessage);
+    final commit = await controller.commit(preview);
+    expect(commit.stored, isTrue, reason: commit.failureMessage);
+    expect(runtime.values.debugSecrets['BRAVE_API_KEY'], 'dummy-debug-value');
+  });
+
+  test('a release import strips debug_secrets', () async {
+    final runtime = await AppConfigRuntime.open(
+      const AppConfigBootstrapOptions.memory(debugMode: false),
+    );
+    addTearDown(runtime.dispose);
+    final controller = runtime.controller!;
+
+    final preview = await controller.previewText(
+      '{ schema_version: 1, '
+      'debug_secrets: { BRAVE_API_KEY: "dummy-debug-value" } }',
+    );
+    expect(preview.ready, isTrue, reason: preview.failureMessage);
+    final commit = await controller.commit(preview);
+    expect(commit.stored, isTrue, reason: commit.failureMessage);
+    expect(runtime.values.root.containsKey('debug_secrets'), isFalse);
+    expect(
+      jsonEncode(runtime.values.root),
+      isNot(contains('dummy-debug-value')),
+    );
+  });
 }
 
 String _bumpToVersionOne(String source) =>

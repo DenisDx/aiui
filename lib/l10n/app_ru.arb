@@ -228,6 +228,13 @@
   "chatAttach": "Прикрепить файл",
   "chatTypeMessage": "Введите сообщение",
   "chatStopAnswer": "Остановить текущий ответ",
+  "chatStartVoice": "Начать голосовой ввод",
+  "chatStopVoice": "Остановить голосовой ввод",
+  "chatListening": "Слушаю",
+  "chatRecording": "Запись",
+  "chatStartingMicrophone": "Запуск микрофона…",
+  "chatMicrophoneOff": "Микрофон выключен",
+  "chatMicrophoneUnavailable": "Микрофон недоступен",
   "chatSend": "Отправить",
   "chatConfirmationRequired": "Требуется подтверждение",
   "chatAttachment": "Вложение: {name}",
@@ -384,6 +391,49 @@
   "@settingsContrastWarning": {
     "placeholders": {
       "roles": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceModelDisconnected": "Модель не подключена",
+  "voiceModelConnecting": "Подключение к модели…",
+  "voiceModelConnected": "Модель подключена",
+  "voiceModelError": "Ошибка подключения к модели",
+  "chatHangUp": "Завершить голосовой сеанс",
+  "chatReconnect": "Переподключить модель",
+  "chatHeard": "Услышано: {text}",
+  "@chatHeard": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yAudioSpectrum": "Спектр живого звука",
+  "a11yAudioWaveform": "Форма волны микрофона",
+  "a11yVoiceConnection": "Соединение с моделью: {status}",
+  "@a11yVoiceConnection": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceModelEvents": "События модели",
+  "voiceModelEventsEmpty": "Ожидание событий модели…",
+  "voiceModelEventsCopyAll": "Копировать всё",
+  "voiceModelEventsFilterHint": "Фильтр: слово, +слово, -слово, \"два слова\"",
+  "voiceModelEventsFilterTooltip": "Токены через пробел. слово или +слово показывает записи с ним; -слово скрывает их. Кавычки сохраняют пробелы; регистр не важен.",
+  "voiceModelEventsWordWrap": "Перенос слов",
+  "voiceModelEventsWordWrapTooltip": "Переносить длинные строки лога внутри строки",
+  "voiceModelEventsTruncate": "Сокращать длинные сообщения",
+  "voiceModelEventsTruncateTooltip": "Сокращать длинные данные в логе. Аудио всегда скрыто.",
+  "voiceModelEventsResizeTooltip": "Перетащите, чтобы изменить высоту лога",
+  "voiceModelUsageTooltip": "Накопленное использование модели за сессию",
+  "voiceModelUsage": "Использование модели: {value}",
+  "@voiceModelUsage": {
+    "placeholders": {
+      "value": {
         "type": "String"
       }
     }

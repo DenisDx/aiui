@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/settings/app_config_schema.dart';
+import 'package:aiui/settings/debug_config.dart';
 import 'package:aiset_core/aiset_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,8 +16,15 @@ void main() {
       expect(descriptor.project, 'aiui');
       expect(descriptor.configVersion, '$appConfigSchemaVersion');
       final keys = descriptor.root.children!.keys.toSet();
-      expect(keys, <String>{'schema_version', ...appConfigBranches});
-      expect(keys.length, appConfigBranches.length + 1);
+      expect(keys, <String>{
+        'schema_version',
+        ...appConfigBranches,
+        ...appConfigDebugBranches,
+      });
+      expect(
+        keys.length,
+        appConfigBranches.length + appConfigDebugBranches.length + 1,
+      );
     });
 
     test('omits Brave branches on Web', () {
@@ -58,6 +67,39 @@ void main() {
           isEmpty,
         );
       }
+    });
+
+    test('the Qwen model is a free-text string with known ids in the hint', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      final node = descriptor.nodeAt('/providers/qwen/model');
+      expect(node, isNotNull);
+      expect(node!.type, 'string');
+      expect(node.enumValues, isNull);
+      final description = node.description!.resolve(language: 'en');
+      expect(description, contains(qwenDefaultModel));
+      expect(description, contains(qwenFlashModel));
+    });
+
+    test('the model event log is a normal diagnostics setting', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      expect(
+        descriptor.root.children!['diagnostics']!.children!['model_events_log'],
+        isNotNull,
+      );
+      expect(
+        descriptor.root.children!['debug']!.children!['model_events_log'],
+        isNull,
+      );
+      final defaults = AppConfigSchema.defaults(includeBraveTools: true);
+      final values = AppConfigValues.fromRoot(
+        defaults,
+        includeBraveTools: true,
+      );
+      expect(values.modelEventsLog, isFalse);
     });
 
     test('registered plugins extend the descriptor and tool declarations', () {
@@ -126,6 +168,18 @@ void main() {
       final issues = AppConfigSchema.validateMap(map, includeBraveTools: true);
       expect(issues.map((issue) => issue.code), contains('invalid_setting'));
       expect(issues.map((issue) => issue.path), contains('/ui/layout'));
+    });
+
+    test('declares the adaptive working-area width settings', () {
+      final map = defaults();
+      final ui = map['ui']! as Map<String, Object?>;
+      final layout = ui['layout']! as Map<String, Object?>;
+      expect(layout['max_width_px'], 600);
+      expect(layout['width_percent'], 100);
+
+      final values = AppConfigValues.fromRoot(map, includeBraveTools: true);
+      expect(values.uiLayout['max_width_px'], 600);
+      expect(values.uiLayout['width_percent'], 100);
     });
 
     test('rejects barge-in with audio disabled', () {
@@ -248,6 +302,102 @@ void main() {
         ),
       );
       expect(backups, 1);
+    });
+  });
+
+  group('debug configuration', () {
+    test('the descriptor declares the debug branches', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      expect(descriptor.nodeAt('/debug/server_base_url'), isNotNull);
+      expect(descriptor.nodeAt('/debug/server_api_token_ref'), isNotNull);
+      // The model event log moved to the normal diagnostics branch.
+      expect(
+        descriptor.root.children!['debug']!.children!['model_events_log'],
+        isNull,
+      );
+      final secrets = descriptor.nodeAt('/debug_secrets');
+      expect(secrets, isNotNull);
+      // The whole section is a secret subtree, so export always omits it.
+      expect(secrets!.secret, isTrue);
+    });
+
+    test('debug secrets are limited to the supported names', () {
+      final values = AppConfigValues.fromRoot(<String, Object?>{
+        'debug_secrets': <String, Object?>{
+          'DASHSCOPE_API_KEY': 'dummy-dashscope',
+          'BRAVE_API_KEY': 'dummy-brave',
+          'AIUI_SERVER_API_TOKEN': 'dummy-server',
+          'ARBITRARY_KEY': 'ignored',
+        },
+      }, includeBraveTools: true);
+
+      expect(values.debugSecrets, <String, String>{
+        'DASHSCOPE_API_KEY': 'dummy-dashscope',
+        'BRAVE_API_KEY': 'dummy-brave',
+        'AIUI_SERVER_API_TOKEN': 'dummy-server',
+      });
+    });
+
+    test('the server API token reference defaults and is configurable', () {
+      const defaultName = 'AIUI_SERVER_API_TOKEN';
+      final defaults = AppConfigValues.fromRoot(
+        const <String, Object?>{},
+        includeBraveTools: true,
+      );
+      expect(defaults.serverApiTokenRef, defaultName);
+      expect(defaults.credentialRefs[defaultName], defaultName);
+
+      final configured = AppConfigValues.fromRoot(<String, Object?>{
+        'debug': <String, Object?>{'server_api_token_ref': 'CUSTOM_SERVER'},
+      }, includeBraveTools: true);
+      expect(configured.serverApiTokenRef, 'CUSTOM_SERVER');
+      expect(configured.credentialRefs[defaultName], 'CUSTOM_SERVER');
+    });
+
+    test('an empty or invalid debug server URL resolves to null', () {
+      String? base(Object? value) => AppConfigValues.fromRoot(<String, Object?>{
+        'debug': <String, Object?>{'server_base_url': value},
+      }, includeBraveTools: true).debugServerBaseUrl;
+
+      expect(base('http://localhost:8081'), 'http://localhost:8081');
+      expect(base('  '), isNull);
+      expect(base(null), isNull);
+      expect(parseDebugServerOrigin('http://localhost:8081')!.port, 8081);
+      expect(
+        parseDebugServerOrigin('https://192.168.1.5:8443')!.host,
+        '192.168.1.5',
+      );
+      expect(parseDebugServerOrigin('http://localhost:8081/path'), isNull);
+      expect(parseDebugServerOrigin('ftp://localhost:8081'), isNull);
+      expect(parseDebugServerOrigin(''), isNull);
+    });
+
+    test('the model event log defaults to off and is configurable', () {
+      final defaults = AppConfigValues.fromRoot(
+        const <String, Object?>{},
+        includeBraveTools: true,
+      );
+      expect(defaults.modelEventsLog, isFalse);
+
+      final enabled = AppConfigValues.fromRoot(<String, Object?>{
+        'diagnostics': <String, Object?>{'model_events_log': true},
+      }, includeBraveTools: true);
+      expect(enabled.modelEventsLog, isTrue);
+
+      // A pre-move document still controls the log via the legacy location.
+      final legacy = AppConfigValues.fromRoot(<String, Object?>{
+        'debug': <String, Object?>{'model_events_log': true},
+      }, includeBraveTools: true);
+      expect(legacy.modelEventsLog, isTrue);
+
+      // An explicit value in the new location wins over the legacy one.
+      final overridden = AppConfigValues.fromRoot(<String, Object?>{
+        'debug': <String, Object?>{'model_events_log': true},
+        'diagnostics': <String, Object?>{'model_events_log': false},
+      }, includeBraveTools: true);
+      expect(overridden.modelEventsLog, isFalse);
     });
   });
 }

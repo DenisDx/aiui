@@ -104,6 +104,9 @@ final class FakePlatformAudioBackend implements PlatformAudioBackend {
   /// Whether capture is currently open.
   bool captureStarted = false;
 
+  /// Number of [startCapture] calls.
+  int startCaptureCalls = 0;
+
   /// Number of [stopCapture] calls.
   int stopCaptureCalls = 0;
 
@@ -151,6 +154,7 @@ final class FakePlatformAudioBackend implements PlatformAudioBackend {
     _onFrame = onFrame;
     _onGap = onGap;
     _onError = onError;
+    startCaptureCalls++;
     captureStarted = true;
     return AudioCaptureSession(format: captureFormat, processing: processing);
   }

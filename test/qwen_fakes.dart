@@ -28,6 +28,14 @@ final class FakeQwenTransport implements QwenWsTransport {
   bool connected = false;
   bool closed = false;
 
+  /// Peer close code reported after [serverDone].
+  @override
+  int? closeCode;
+
+  /// Peer close reason reported after [serverDone].
+  @override
+  String? closeReason;
+
   @override
   Stream<String> get messages => _messages.stream;
 
@@ -40,8 +48,6 @@ final class FakeQwenTransport implements QwenWsTransport {
     if (error != null) throw error;
     this.request = request;
     connected = true;
-    final first = request.firstMessage;
-    if (first != null) sent.add(first);
   }
 
   @override
@@ -73,6 +79,12 @@ final class FakeQwenTransport implements QwenWsTransport {
   /// Delivers a transport-level error to the adapter.
   void serverError(Object error) {
     if (!_messages.isClosed) _messages.addError(error);
+  }
+
+  /// Closes the inbound stream as a peer close with the configured
+  /// [closeCode]/[closeReason].
+  void serverDone() {
+    if (!_messages.isClosed) unawaited(_messages.close());
   }
 
   /// Sends one server event to the adapter.

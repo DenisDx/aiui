@@ -30,7 +30,10 @@ class ChatPage extends StatefulWidget {
     this.filePicker,
     this.title = 'aiui',
     this.actions = const <Widget>[],
+    this.recordingPanel,
     this.secondaryPanel,
+    this.maxWidthPx = 600,
+    this.widthPercent = 100,
   });
 
   /// Presentation state and commands.
@@ -45,8 +48,17 @@ class ChatPage extends StatefulWidget {
   /// Extra app-bar actions (the application menu).
   final List<Widget> actions;
 
+  /// Always-visible strip above the conversation (the voice recording panel).
+  final Widget? recordingPanel;
+
   /// Navigation/actions shown in the expanded secondary panel (SPEC §16.1).
   final Widget? secondaryPanel;
+
+  /// Pixel threshold of the adaptive working area (SPEC §16.4).
+  final int maxWidthPx;
+
+  /// Viewport share of the adaptive working area (SPEC §16.4).
+  final int widthPercent;
 
   @override
   State<ChatPage> createState() => _ChatPageState();
@@ -201,9 +213,12 @@ class _ChatPageState extends State<ChatPage> {
     final tokens = data.tokens;
     final staged = widget.model.stagedAttachments;
     return AiuiContentWidth(
+      maxWidthPx: widget.maxWidthPx,
+      widthPercent: widget.widthPercent,
       child: AiuiConversationWidth(
         child: Column(
           children: <Widget>[
+            if (widget.recordingPanel != null) widget.recordingPanel!,
             Expanded(child: _buildMessages(context)),
             if (staged.isNotEmpty)
               Align(
@@ -279,10 +294,12 @@ class _ChatPageState extends State<ChatPage> {
         ),
       );
     }
-    return ListView.builder(
-      padding: EdgeInsets.all(tokens.spacing.medium * tokens.density.scale),
-      itemCount: items.length,
-      itemBuilder: (context, index) => _ChatItemTile(item: items[index]),
+    return SelectionArea(
+      child: ListView.builder(
+        padding: EdgeInsets.all(tokens.spacing.medium * tokens.density.scale),
+        itemCount: items.length,
+        itemBuilder: (context, index) => _ChatItemTile(item: items[index]),
+      ),
     );
   }
 

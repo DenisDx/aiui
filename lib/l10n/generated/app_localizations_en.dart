@@ -395,6 +395,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatStopAnswer => 'Stop the current answer';
 
   @override
+  String get chatStartVoice => 'Start voice input';
+
+  @override
+  String get chatStopVoice => 'Stop voice input';
+
+  @override
+  String get chatListening => 'Listening';
+
+  @override
+  String get chatRecording => 'Recording';
+
+  @override
+  String get chatStartingMicrophone => 'Starting microphone…';
+
+  @override
+  String get chatMicrophoneOff => 'Microphone off';
+
+  @override
+  String get chatMicrophoneUnavailable => 'Microphone unavailable';
+
+  @override
   String get chatSend => 'Send';
 
   @override
@@ -593,5 +614,82 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String settingsContrastWarning(String roles) {
     return 'Low text contrast in palette roles: $roles.';
+  }
+
+  @override
+  String get voiceModelDisconnected => 'Model disconnected';
+
+  @override
+  String get voiceModelConnecting => 'Connecting to model…';
+
+  @override
+  String get voiceModelConnected => 'Model connected';
+
+  @override
+  String get voiceModelError => 'Model connection failed';
+
+  @override
+  String get chatHangUp => 'End voice session';
+
+  @override
+  String get chatReconnect => 'Reconnect model';
+
+  @override
+  String chatHeard(String text) {
+    return 'Heard: $text';
+  }
+
+  @override
+  String get a11yAudioSpectrum => 'Live audio spectrum';
+
+  @override
+  String get a11yAudioWaveform => 'Live microphone waveform';
+
+  @override
+  String a11yVoiceConnection(String status) {
+    return 'Model connection: $status';
+  }
+
+  @override
+  String get voiceModelEvents => 'Model events';
+
+  @override
+  String get voiceModelEventsEmpty => 'Waiting for model events…';
+
+  @override
+  String get voiceModelEventsCopyAll => 'Copy all';
+
+  @override
+  String get voiceModelEventsFilterHint =>
+      'Filter: word, +word, -word, \"two words\"';
+
+  @override
+  String get voiceModelEventsFilterTooltip =>
+      'Space-separated tokens. word or +word includes entries containing it; -word excludes them. Quotes keep spaces; matching ignores case.';
+
+  @override
+  String get voiceModelEventsWordWrap => 'Word wrap';
+
+  @override
+  String get voiceModelEventsWordWrapTooltip =>
+      'Wrap long log lines inside the row';
+
+  @override
+  String get voiceModelEventsTruncate => 'Truncate long messages';
+
+  @override
+  String get voiceModelEventsTruncateTooltip =>
+      'Shorten long payloads in the log. Audio is always elided.';
+
+  @override
+  String get voiceModelEventsResizeTooltip => 'Drag to resize the log';
+
+  @override
+  String get voiceModelUsageTooltip =>
+      'Cumulative model usage for this session';
+
+  @override
+  String voiceModelUsage(String value) {
+    return 'Model usage: $value';
   }
 }

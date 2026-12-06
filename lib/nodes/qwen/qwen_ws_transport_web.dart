@@ -1,10 +1,10 @@
 /// Web WebSocket transport (`dart:js_interop`).
 ///
 /// A browser WebSocket cannot set an `Authorization` header. The Web build
-/// therefore connects to the same-origin transparent auth proxy (SPEC_.md) and
-/// sends the upstream target plus the key in the first message; the proxy
-/// attaches the Bearer header to the upstream handshake. The key is never in
-/// the URL and never logged.
+/// therefore connects to the aiui provider proxy and carries the server token
+/// and the provider key as WebSocket subprotocol tokens
+/// (`aiui_proxy_contract.md` §4). The proxy is a transparent pipe, so there is
+/// no auth frame. Credentials are never in the URL and never logged.
 library;
 
 import 'dart:async';
@@ -14,7 +14,7 @@ import 'qwen_ws_transport.dart';
 
 @JS('WebSocket')
 extension type _WebSocket._(JSObject _) implements JSObject {
-  external factory _WebSocket(JSString url);
+  external factory _WebSocket(JSString url, JSArray<JSString> protocols);
   external void send(JSAny data);
   external void close();
   external set onopen(JSFunction handler);
@@ -28,14 +28,28 @@ extension type _MessageEvent._(JSObject _) implements JSObject {
   external JSAny? get data;
 }
 
+@JS('CloseEvent')
+extension type _CloseEvent._(JSObject _) implements JSObject {
+  external int? get code;
+  external String? get reason;
+}
+
 /// Browser WebSocket transport.
 final class WebQwenWsTransport implements QwenWsTransport {
   _WebSocket? _socket;
   final StreamController<String> _messages = StreamController<String>();
   bool _closed = false;
+  int? _closeCode;
+  String? _closeReason;
 
   @override
   Stream<String> get messages => _messages.stream;
+
+  @override
+  int? get closeCode => _closeCode;
+
+  @override
+  String? get closeReason => _closeReason;
 
   @override
   Future<void> connect(
@@ -48,7 +62,10 @@ final class WebQwenWsTransport implements QwenWsTransport {
     final opened = Completer<void>();
     final _WebSocket socket;
     try {
-      socket = _WebSocket(request.url.toString().toJS);
+      socket = _WebSocket(
+        request.url.toString().toJS,
+        request.subprotocols.map((value) => value.toJS).toList().toJS,
+      );
     } on Object {
       throw const QwenWsTransportException('the WebSocket connection failed');
     }
@@ -56,17 +73,7 @@ final class WebQwenWsTransport implements QwenWsTransport {
 
     socket.onopen = (() {
       if (opened.isCompleted) return;
-      try {
-        final first = request.firstMessage;
-        if (first != null) socket.send(first.toJS);
-        opened.complete();
-      } on Object {
-        opened.completeError(
-          const QwenWsTransportException(
-            'the WebSocket auth message could not be sent',
-          ),
-        );
-      }
+      opened.complete();
     }).toJS;
 
     socket.onmessage = ((JSObject event) {
@@ -88,6 +95,16 @@ final class WebQwenWsTransport implements QwenWsTransport {
     }).toJS;
 
     socket.onclose = ((JSObject event) {
+      // A proxy refusal completes the upgrade, sends one error frame and
+      // closes with code 1008 and the error code as the reason. Keep both so
+      // the adapter can report why the session never became ready.
+      try {
+        final close = _CloseEvent._(event);
+        _closeCode = close.code;
+        _closeReason = close.reason;
+      } on Object {
+        // Older engines may not expose the CloseEvent fields.
+      }
       if (!opened.isCompleted) {
         opened.completeError(
           const QwenWsTransportException('the WebSocket connection failed'),

@@ -179,6 +179,8 @@ class ChatPreparedDemoPage extends StatefulWidget {
     this.usePreparedFilePicker = true,
     this.actions = const <Widget>[],
     this.secondaryPanel,
+    this.maxWidthPx = 600,
+    this.widthPercent = 100,
   });
 
   /// Optional file picker.
@@ -194,6 +196,12 @@ class ChatPreparedDemoPage extends StatefulWidget {
 
   /// Navigation shown in the expanded secondary panel.
   final Widget? secondaryPanel;
+
+  /// Pixel threshold of the adaptive working area (`ui.layout.max_width_px`).
+  final int maxWidthPx;
+
+  /// Viewport share of the adaptive working area (`ui.layout.width_percent`).
+  final int widthPercent;
 
   @override
   State<ChatPreparedDemoPage> createState() => _ChatPreparedDemoPageState();
@@ -241,6 +249,8 @@ class _ChatPreparedDemoPageState extends State<ChatPreparedDemoPage> {
       title: l10n.chatDemoTitle,
       actions: widget.actions,
       secondaryPanel: widget.secondaryPanel,
+      maxWidthPx: widget.maxWidthPx,
+      widthPercent: widget.widthPercent,
     );
   }
 }

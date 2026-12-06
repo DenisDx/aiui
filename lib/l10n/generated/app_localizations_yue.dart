@@ -374,6 +374,27 @@ class AppLocalizationsYue extends AppLocalizations {
   String get chatStopAnswer => '停止目前回答';
 
   @override
+  String get chatStartVoice => '開始語音輸入';
+
+  @override
+  String get chatStopVoice => '停止語音輸入';
+
+  @override
+  String get chatListening => '聽緊';
+
+  @override
+  String get chatRecording => '錄音中';
+
+  @override
+  String get chatStartingMicrophone => '正在啟動麥克風…';
+
+  @override
+  String get chatMicrophoneOff => '麥克風已關閉';
+
+  @override
+  String get chatMicrophoneUnavailable => '麥克風無法使用';
+
+  @override
   String get chatSend => '傳送';
 
   @override
@@ -567,5 +588,78 @@ class AppLocalizationsYue extends AppLocalizations {
   @override
   String settingsContrastWarning(String roles) {
     return '調色板角色嘅文字對比度偏低：$roles。';
+  }
+
+  @override
+  String get voiceModelDisconnected => '模型未連接';
+
+  @override
+  String get voiceModelConnecting => '正連接模型…';
+
+  @override
+  String get voiceModelConnected => '模型已連接';
+
+  @override
+  String get voiceModelError => '模型連接失敗';
+
+  @override
+  String get chatHangUp => '結束語音會話';
+
+  @override
+  String get chatReconnect => '重新連接模型';
+
+  @override
+  String chatHeard(String text) {
+    return '聽到：$text';
+  }
+
+  @override
+  String get a11yAudioSpectrum => '即時音頻頻譜';
+
+  @override
+  String get a11yAudioWaveform => '即時麥克風波形';
+
+  @override
+  String a11yVoiceConnection(String status) {
+    return '模型連接：$status';
+  }
+
+  @override
+  String get voiceModelEvents => '模型事件';
+
+  @override
+  String get voiceModelEventsEmpty => '等待模型事件…';
+
+  @override
+  String get voiceModelEventsCopyAll => '全部複製';
+
+  @override
+  String get voiceModelEventsFilterHint => '過濾：字、+字、-字、\"兩個 字\"';
+
+  @override
+  String get voiceModelEventsFilterTooltip =>
+      '用空格分隔標記。字或 +字 會顯示包含佢嘅記錄；-字 會隱藏呢啲記錄。引號保留空格；唔分大細楷。';
+
+  @override
+  String get voiceModelEventsWordWrap => '自動換行';
+
+  @override
+  String get voiceModelEventsWordWrapTooltip => '喺行內換行長日誌行';
+
+  @override
+  String get voiceModelEventsTruncate => '截短長訊息';
+
+  @override
+  String get voiceModelEventsTruncateTooltip => '縮短日誌入面嘅長內容。音訊永遠省略。';
+
+  @override
+  String get voiceModelEventsResizeTooltip => '拖動嚟調整日誌高度';
+
+  @override
+  String get voiceModelUsageTooltip => '呢個工作階段累計嘅模型用量';
+
+  @override
+  String voiceModelUsage(String value) {
+    return '模型用量：$value';
   }
 }

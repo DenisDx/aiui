@@ -1,6 +1,6 @@
 # aiui Architecture
 
-Revision 36 — Stage 1: built-in theme presets (Signal/Aurora/Ember) + theme polish (accepted 2026-12-05).
+Revision 47 — Stage 1: settings screen layout/theme fixes + aiset defect report (accepted 2026-12-06).
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
@@ -419,11 +419,14 @@ Implemented today:
   `session.commentary.append`/`session.close`; server events
   `session.output_audio.delta`/`input_transcript.delta`/`output_transcript.delta`/
   `session.event`(function_call)/`session.delegation.created`/`session.closed`/`error`).
-  Transports: native WSS with `Authorization: Bearer` (dart:io); Web WSS to the
-  same-origin `wss://{origin}/proxy/live` with auth as the FIRST message
-  `{type:auth,target,token}` (key never in the URL; HTTPS-only `wss`, a loopback
-  localhost/127.0.0.1 `http` exception exists for development with a loud non-fatal
-  warning); conditional factory + injectable
+  Transports: native WSS with `Authorization: Bearer <DashScope key>` (dart:io); Web connects to the
+  aiui_services provider-proxy pipe `{ws|wss}://{origin}/ws/v1/proxy/dashscope/api-ws/v1/live?aiui_base=
+  {wss upstream origin}&model={service model}` — a transparent pipe with NO auth frame; credentials ride
+  in WebSocket subprotocols `aiui.v1, aiui.auth.<b64url server token>, aiui.key.<b64url DashScope key>`
+  (base64url, padding stripped; never in the URL; plaintext `ws` only for the documented local-development
+  loopback/RFC1918 exception with a loud non-fatal warning). Server token secret
+  `AIUI_SERVER_API_TOKEN` (`debug.server_api_token_ref`); provider key `DASHSCOPE_API_KEY`; redacted
+  errors. conditional factory + injectable
   transport; secret `DASHSCOPE_API_KEY`, redacted errors. `lib/nodes/qwenaudio_node.dart`
   (`Node`+`HostedNode`): lazy connect on first packet; canonical initial prompt merges
   ContextResult.notifications + initial session-log entries (dedup by task id) + enabled
@@ -442,7 +445,19 @@ Implemented today:
   every supplied provider response_id (wrapper→inner→item precedence) is retained for the
   MODEL-SESSION lifetime and rejected after the lift (§6.4); provider event_id propagated
   into outbound packets (injective length-prefixed encoding, namespaced by node id) +
-  bounded inbound dedup. Deferred (documented): Realtime dialect adapter,
+  bounded inbound dedup. The node exposes a session lifecycle for the panel: `connectionState`
+  + `connectionChanges` (`QwenConnectionState`: disconnected/connecting/connected/error) and
+  `disconnect()`/`reconnect(session)` — hang-up closes only the provider WS and leaves the mic
+  untouched; the session opens lazily on the first captured frame or an explicit reconnect. A
+  diagnostics seam also flows from the adapter to the panel: `serverEvents` (a broadcast stream of
+  compact, audio-elided, redacted `QwenServerEvent` summaries — `session.output_audio.delta` is
+  coalesced into one `×N (~B bytes)` entry every 500 ms, and no work is done while the stream has no
+  listener) and `usage`/`usageChanges` (`QwenUsageTotals`, latest cumulative value per field; the
+  Live provider reports `session.usage.updated` with cumulative `seconds` every ~5 s).
+  `diagnostics.model_events_log` (bool, default false, live, release-capable; legacy
+  `debug.model_events_log` is migrated) gates a 200-entry event log in the voice panel; the log has
+  an include/exclude substring filter, word-wrap and truncation toggles, tooltips, and copy-all.
+  Deferred (documented): Realtime dialect adapter,
   reference WS proxy, browser-runtime Web proxy test, node disposal/lifecycle hook,
   step-7 resamplers, attachments transport.
 - **`local_sound` node + audio backend/VAD seams (implemented, SPEC §9.1):**
@@ -459,7 +474,18 @@ Implemented today:
   for overruns/backend gaps. Barge-in `playback.progress` is emitted in the
   router-advanced (new) epoch with the played epoch in the payload (F7B1-02). No
   `event_in` port (SPEC §9.1) — stop-button/device-loss cancel reaches the node via the
-  composition seam (`stopPlayback()`/`handleCancel()`); open decision F7B1-01. Backends:
+  composition seam (`stopPlayback()`/`handleCancel()`); open decision F7B1-01. The node also
+  exposes `captureLevel` (broadcast `Stream<double>` of normalized RMS 0..1) and
+  `captureFrames` (broadcast `Stream<CaptureAudioFrame>` of normalized mono Float32 samples +
+  rate/offset, `lib/audio/live_audio_analysis.dart`), both derived from the SAME
+  `normalizedSamples` pass (`lib/audio/audio_level.dart`, shared with `EnergyVad`), plus
+  `stopCapture()` (restartable, start-generation counter). These drive the voice panel
+  (`lib/presentation/recording_panel.dart` + `live_audio_indicators.dart`): a state badge, a
+  24-band FFT spectrum and a 5 s scrolling waveform (self-written radix-2 in
+  `lib/audio/fft.dart`; no pub dependency), the `chat-start-voice` mic toggle wired through
+  `RouterChatBackend.start/stop`, and a model-events log (drag-resizable height, `SelectionArea`,
+  copy-all button) — with the compact breakpoint stacking these vertically.
+  Backends:
   Web — a pure `WebAudioBackend` state machine (`web_audio_support.dart`) over an injectable
   `WebAudioDriver` (`platform_audio_backend_web.dart` is now only the thin js_interop driver):
   getUserMedia + ScriptProcessorNode capture framed at the AudioContext rate and resampled;
@@ -523,7 +549,11 @@ Implemented today:
   aiset generated tree through the `settings.page` slot from `runtime.controller.editor`
   (AisetEditorController), `mcp_servers_page.dart` edits `enabled`/`approved`/`allowed_tools` (imported
   servers unapproved until approved; changes take effect at reload); Save/Load dialogs with
-  diff(review)/confirm/advisory apply-policy wording.
+  diff(review)/confirm/advisory apply-policy wording. The settings screen caps the appearance panel
+  and storage strip at a shared 840 px form column (matching the aiset editor), collapses the
+  appearance panel below the compact breakpoint, bounds the expanded strip, and opts the aiset
+  controller into `showAbsent = true` so declared theme palette roles are visible/editable (aiset
+  defects AISET-1/2/3 are documented in `local_aiset_bug_report1.md`, not fixed here).
 - **Theme/l10n (implemented, SPEC §16, `lib/presentation/theme/` + `lib/l10n/`):** semantic design
   tokens defined once (`aiui_tokens.dart`: spacing/palette/typography/geometry/density, flat names
   like `spacing.medium`) and projected into Material 3 `ColorScheme`/`TextTheme`/`ThemeData` and an
@@ -539,10 +569,22 @@ Implemented today:
   `primary` until distinct roles exist — F3). Theme/locale changes
   apply LIVE (no restart, no session loss) through the one AppConfig; invalid → last working config
   kept. Adaptive layout (`aiui_layout.dart`) chooses `compact`/`medium`/`expanded` by available
-  space (`ui.layout.*`), not platform. Localization: all user-visible strings in ARB
+  space (`ui.layout.*`), not platform; the central working area width is configurable via
+  `ui.layout.max_width_px` (default 600) + `ui.layout.width_percent` (default 100): `100` → full
+  width, else `viewport < max_width_px` → full width, else `max(max_width_px, viewport·percent/100)`
+  (`AiuiContentWidth.effectiveWidth`). The recording panel stacks vertically at the compact
+  breakpoint (~<720 px; 320 px best-effort floor, 360 px clean); the central area's right edge can be
+  dragged to resize it (session-only, widget-local override clamped to `[max_width_px, viewport]`,
+  active only when the percent branch is in effect). Localization: all user-visible
+  strings in ARB
   (`lib/l10n/`: en/ru/zh/zh-Hans/yue) with intl date/number/plural formatting; UI/STT/LLM/TTS
-  languages are INDEPENDENT; plugin bundles namespaced via `registerLocalization` (yue has no
-  Material/Cupertino localization delegate — app ARB is localized, Material chrome falls back; F4).
+  languages are INDEPENDENT; plugin bundles namespaced via `registerLocalization`. Cantonese `yue` is
+  a delivered bundle but the Flutter SDK ships no Material/Cupertino strings for it, so
+  `lib/l10n/aiui_localizations_delegates.dart` provides `AiuiMaterial/CupertinoLocalizationsDelegate`
+  that resolve `yue` → `zh-Hant` (Traditional Chinese) framework chrome while app strings come from
+  the `yue` ARB; `main.dart` also fails safe to English with a notice via `frameworkSafeLocale` for any
+  locale without framework strings. A hidden `_CjkFallbackWarmup` Text primes the web CJK fallback
+  font at startup (no font asset bundled), avoiding a tofu flash on first CJK locale switch.
   ARB output is
   generated: `flutter: generate: true` + `l10n.yaml`; regenerate with `flutter gen-l10n`
   (committed under `lib/l10n/generated/`). H3-03: ONE
@@ -571,6 +613,30 @@ Implemented today:
   later behind the `AiuisrvTransport` seam (fixed logical endpoint `/ws/v1/session`; never
   contacted in Stage 1 — no server). Server-originated tool/confirmation/task events are rejected
   with `aiuisrv_unsupported_event` (they never reach client tool execution).
+- **Live voice graph (implemented, SPEC §6.2/§9.1/§9.3):** `assets/voice_graph.json5`
+  declares three nodes (`local_sound`, `qwenaudio`, `local_chat`) and four links —
+  `local_sound.audio_out → qwenaudio.audio_in` (mic), `qwenaudio.audio_out →
+  local_sound.audio_in` (model voice), `qwenaudio.event_out → local_chat.event_in`
+  (transcript/text/status), `local_chat.event_out → qwenaudio.event_in` (typed text/
+  confirmations). Bootstrap loads and validates it via `loadGraphFromJson5` and builds the
+  production `RouterImpl` (only when Qwen config is available; an injected/plugin router still
+  wins); the node factories resolve by `kind`, so plugin node overrides apply. Successful standard
+  nodes are exposed as `AiuiRuntime.voiceGraph`. The shell uses `VoiceChatPage` + `RouterChatBackend`
+  when `voiceGraph != null`, else the prepared demo; the mic starts ONLY from the explicit
+  `chat-start-voice` control (`local_sound.start(session)` — `onPacket` plays `audio_in` WITHOUT
+  opening capture), and barge-in clears the epoch via the router cancel path.
+- **Debug tooling (implemented, SPEC_.md debug amendments, `lib/settings/debug_config.dart` +
+  `tool/inject_debug_secrets.py`):** `debug_secrets` is a `secret:true` config subtree (a map
+  secret-name → raw value) used ONLY in DEBUG — always stripped on export (even includeSecrets)
+  and on release import/repair; in debug the bootstrap seeds an `OverlaySecretsProvider`
+  (non-empty overrides win) so the DashScope/Brave keys reach the tools, MCP redaction and
+  qwenaudio without entering a release build. `debug.server_base_url` is a debug-only server origin
+  that overrides the same-origin target of the Web MCP `origin` preset and the qwenaudio Web proxy
+  (precedence: explicit injection > debug origin > `Uri.base`); `QwenConfig.debugLocalServer`
+  permits a plaintext RFC1918/127.0.0.0-8 origin in debug only. The helper
+  `tool/inject_debug_secrets.py` writes the `debug_secrets` section into a config json5 without
+  ever printing secret values. Release builds ignore both paths (server-side CORS is the server
+  team's).
 - **App shell (`lib/main.dart` + `lib/app/bootstrap.dart`)** — Flutter entry
   (`hk.emertech.aiui`, display name "aiui"), placeholder page. Bootstrap builds
   `AiuiRuntime`: registry → `registerGeneratedPlugins` → freeze → start plugins; the shell

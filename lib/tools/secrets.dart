@@ -22,6 +22,22 @@ abstract final class SecretNames {
   ///
   /// It is read at connect time and never written to a URL, log or diagnostic.
   static const String dashscopeApiKey = 'DASHSCOPE_API_KEY';
+
+  /// Stable per-account aiui server API token for the provider proxy.
+  ///
+  /// The Web Qwen proxy sends it as a WebSocket subprotocol credential; it is
+  /// read at connect time and never written to a URL, log or diagnostic.
+  static const String serverApiToken = 'AIUI_SERVER_API_TOKEN';
+
+  /// Every supported secret name, in a deterministic order.
+  ///
+  /// The debug secret injection only accepts these names, so an arbitrary key
+  /// in a debug configuration cannot reach a lookup or a diagnostic.
+  static const List<String> all = <String>[
+    braveApiKey,
+    dashscopeApiKey,
+    serverApiToken,
+  ];
 }
 
 /// Looks up secret values by name.
@@ -67,6 +83,36 @@ final class EnvironmentSecretsProvider implements SecretsProvider {
 
   @override
   String toString() => 'EnvironmentSecretsProvider(${_values.length} names)';
+}
+
+/// A provider that overlays runtime values over a base source.
+///
+/// The debug configuration seeds raw secrets here so they override the process
+/// environment and `.env` without being written anywhere else (SPEC_.md
+/// debug-secrets amendment). Only non-empty overrides are stored, and
+/// [toString] never renders a value.
+final class OverlaySecretsProvider implements SecretsProvider {
+  /// Creates a provider over [base] with [overrides] by name.
+  OverlaySecretsProvider(this.base, Map<String, String> overrides)
+    : _overrides = Map<String, String>.unmodifiable(<String, String>{
+        for (final entry in overrides.entries)
+          if (entry.value.isNotEmpty) entry.key: entry.value,
+      });
+
+  /// The underlying source.
+  final SecretsProvider base;
+
+  final Map<String, String> _overrides;
+
+  @override
+  String? lookup(String name) {
+    final override = _overrides[name];
+    if (override != null && override.isNotEmpty) return override;
+    return base.lookup(name);
+  }
+
+  @override
+  String toString() => 'OverlaySecretsProvider(${_overrides.length} overrides)';
 }
 
 /// Resolves canonical secret names through an `AppConfig` credential reference.

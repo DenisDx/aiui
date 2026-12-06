@@ -53,8 +53,10 @@ QwenConfig? qwenConfigFrom(AppConfigValues values) {
       voice: settings.voice,
     );
   } on ArgumentError {
-    // An invalid value is reported by semantic validation; bootstrap keeps the
-    // provider off rather than throwing during startup.
+    // A malformed value (for example an invalid workspace or model format) is
+    // reported by semantic validation; bootstrap keeps the provider off rather
+    // than throwing during startup. An unknown but well-formed model id is
+    // accepted and only surfaced as an unverified-model warning.
     return null;
   }
 }

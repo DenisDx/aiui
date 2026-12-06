@@ -1,6 +1,9 @@
 import 'package:aiui/app/bootstrap.dart';
+import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/settings/app_config_schema.dart';
+import 'package:aiui/tools/http_client.dart';
+import 'package:aiui/tools/mcp/mcp_config.dart';
 import 'package:aiui/tools/secrets.dart';
 import 'package:aiset_core/aiset_core.dart';
 import 'package:aiset_flutter/aiset_flutter.dart';
@@ -79,8 +82,9 @@ void main() {
     // Exactly one branch is the main document; the generated build also
     // contributes plugin branches (for example the demo plugin).
     expect(
-      runtime.registry.settingsBranches
-          .where((branch) => branch.path == appConfigDocumentId),
+      runtime.registry.settingsBranches.where(
+        (branch) => branch.path == appConfigDocumentId,
+      ),
       hasLength(1),
     );
     expect(
@@ -309,4 +313,194 @@ void main() {
 
     await runtime.dispose();
   });
+
+  test('debug builds seed debug_secrets over the environment', () async {
+    final requests = <HttpTransportRequest>[];
+    final storage = AisetMemoryStorage(
+      initialText:
+          '{ schema_version: 1, '
+          'debug_secrets: { BRAVE_API_KEY: "dummy-debug-brave" } }',
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: true,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: storage,
+      ),
+      secrets: MapSecretsProvider(<String, String>{
+        'BRAVE_API_KEY': 'dummy-env-brave',
+      }),
+      httpClient: _RecordingHttpClient(requests),
+    );
+    addTearDown(runtime.dispose);
+
+    final tool = runtime.registry.services.get<ToolRegistry>().find(
+      'web_search',
+    )!;
+    await tool.handler(
+      const ToolCall(
+        name: 'web_search',
+        arguments: <String, Object?>{'query': 'debug-secret-seam'},
+      ),
+    );
+
+    expect(requests, hasLength(1));
+    expect(
+      requests.single.headers['X-Subscription-Token'],
+      'dummy-debug-brave',
+    );
+  });
+
+  test('release builds ignore debug_secrets', () async {
+    final requests = <HttpTransportRequest>[];
+    final storage = AisetMemoryStorage(
+      initialText:
+          '{ schema_version: 1, '
+          'debug_secrets: { BRAVE_API_KEY: "dummy-debug-brave" } }',
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: true,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: storage,
+        debugMode: false,
+      ),
+      secrets: MapSecretsProvider(<String, String>{
+        'BRAVE_API_KEY': 'dummy-env-brave',
+      }),
+      httpClient: _RecordingHttpClient(requests),
+    );
+    addTearDown(runtime.dispose);
+
+    final tool = runtime.registry.services.get<ToolRegistry>().find(
+      'web_search',
+    )!;
+    await tool.handler(
+      const ToolCall(
+        name: 'web_search',
+        arguments: <String, Object?>{'query': 'release-secret-seam'},
+      ),
+    );
+
+    expect(requests, hasLength(1));
+    expect(requests.single.headers['X-Subscription-Token'], 'dummy-env-brave');
+  });
+
+  test('a debug server URL redirects the Web MCP preset', () async {
+    McpServerConfig? captured;
+    final storage = AisetMemoryStorage(
+      initialText:
+          '{ schema_version: 1, '
+          'debug: { server_base_url: "http://localhost:8081" } }',
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: storage,
+      ),
+      mcpClientFactory: (config) {
+        captured = config;
+        throw StateError('offline test server');
+      },
+    );
+    addTearDown(runtime.dispose);
+
+    expect(captured, isNotNull);
+    expect(captured!.host, 'localhost');
+    expect(captured!.port, 8081);
+    expect(captured!.tls, isFalse);
+    expect(captured!.id, 'origin');
+  });
+
+  test('a release build keeps the same-origin MCP preset', () async {
+    var created = 0;
+    final storage = AisetMemoryStorage(
+      initialText:
+          '{ schema_version: 1, '
+          'debug: { server_base_url: "http://localhost:8081" } }',
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: storage,
+        debugMode: false,
+      ),
+      mcpClientFactory: (_) {
+        created++;
+        throw StateError('offline test server');
+      },
+    );
+    addTearDown(runtime.dispose);
+
+    // Native has no Web origin, so a release build creates no preset.
+    expect(created, 0);
+  });
+
+  test('a debug local LAN server URL is accepted for the Qwen proxy', () async {
+    final storage = AisetMemoryStorage(
+      initialText:
+          '{ schema_version: 1, '
+          'debug: { server_base_url: "http://192.168.1.5:8081" } }',
+    );
+    // A private plaintext origin is accepted only because the debug URL is
+    // wired with the debug-local-server switch; otherwise QwenConfig would
+    // throw ArgumentError and bootstrap would fail.
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: storage,
+      ),
+      qwenConfig: QwenConfig(workspaceId: 'ws-local'),
+      mcpClientFactory: (_) => throw StateError('offline test server'),
+    );
+    addTearDown(runtime.dispose);
+    expect(runtime.appConfig.available, isTrue);
+  });
+}
+
+/// A fake HTTP client that records requests and returns an empty Brave result.
+final class _RecordingHttpClient implements HttpClientPort {
+  _RecordingHttpClient(this.requests);
+
+  final List<HttpTransportRequest> requests;
+
+  @override
+  Future<HttpTransportResponse> send(
+    HttpTransportRequest request, {
+    required Duration timeout,
+    int maxResponseBytes = defaultMaxResponseBytes,
+  }) => sendStreaming(
+    request,
+    timeout: timeout,
+    maxResponseBytes: maxResponseBytes,
+    onChunk: (_, _) => false,
+  );
+
+  @override
+  Future<HttpTransportResponse> sendStreaming(
+    HttpTransportRequest request, {
+    required Duration timeout,
+    required HttpStreamConsumer onChunk,
+    int maxResponseBytes = defaultMaxResponseBytes,
+  }) async {
+    requests.add(request);
+    return const HttpTransportResponse(
+      statusCode: 200,
+      headers: <String, String>{'content-type': 'application/json'},
+      body: '{"web":{"results":[]}}',
+    );
+  }
 }

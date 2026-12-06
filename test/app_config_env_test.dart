@@ -44,7 +44,9 @@ void main() {
     final resolver = buildAppConfigResolver(MapSecretsProvider());
 
     expect(
-      resolver.lookup('AIUI_QWEN_REGION', inlineDefault: 'ap-southeast-1').value,
+      resolver
+          .lookup('AIUI_QWEN_REGION', inlineDefault: 'ap-southeast-1')
+          .value,
       'ap-southeast-1',
     );
     expect(resolver.lookup('AIUI_QWEN_REGION').value, isEmpty);
@@ -76,6 +78,24 @@ void main() {
     expect(qwen.voice, 'Cherry');
   });
 
+  test('an arbitrary model id is accepted and stays enabled', () async {
+    final resolver = buildAppConfigResolver(
+      MapSecretsProvider(<String, String>{
+        'AIUI_QWEN_ENABLED': 'true',
+        'AIUI_QWEN_WORKSPACE_ID': 'ws-env',
+        'AIUI_QWEN_MODEL': 'qwen-audio-9.9-experimental',
+      }),
+    );
+    final runtime = await AppConfigRuntime.open(_memory(), resolver: resolver);
+    addTearDown(runtime.dispose);
+
+    expect(runtime.available, isTrue, reason: runtime.failureMessage);
+    final qwen = qwenConfigFrom(runtime.values);
+    expect(qwen, isNotNull);
+    expect(qwen!.model, 'qwen-audio-9.9-experimental');
+    expect(qwen.modelIsVerified, isFalse);
+  });
+
   test('AIUI_QWEN_BASE_URL reaches the Qwen connection', () async {
     final resolver = buildAppConfigResolver(
       MapSecretsProvider(<String, String>{
@@ -94,10 +114,7 @@ void main() {
     expect(qwen!.upstreamUri.host, 'proxy.example.test');
     expect(qwen.upstreamUri.scheme, 'wss');
     expect(qwen.upstreamUri.path, '/api-ws/v1/live');
-    expect(
-      qwen.upstreamUri.queryParameters['model'],
-      'qwen-audio-3.1-live',
-    );
+    expect(qwen.upstreamUri.queryParameters['model'], 'qwen-audio-3.1-live');
   });
 
   test('an enabled Qwen without a workspace id fails validation', () async {
@@ -115,18 +132,21 @@ void main() {
     );
   });
 
-  test('memory mode ignores the ambient environment without a resolver', () async {
-    final runtime = await AppConfigRuntime.open(_memory());
-    addTearDown(runtime.dispose);
+  test(
+    'memory mode ignores the ambient environment without a resolver',
+    () async {
+      final runtime = await AppConfigRuntime.open(_memory());
+      addTearDown(runtime.dispose);
 
-    expect(
-      runtime.available,
-      isTrue,
-      reason: '${runtime.failureCode}: ${runtime.failureMessage}',
-    );
-    expect(runtime.values.qwen.enabled, isFalse);
-    expect(runtime.values.qwen.workspaceId, isEmpty);
-  });
+      expect(
+        runtime.available,
+        isTrue,
+        reason: '${runtime.failureCode}: ${runtime.failureMessage}',
+      );
+      expect(runtime.values.qwen.enabled, isFalse);
+      expect(runtime.values.qwen.workspaceId, isEmpty);
+    },
+  );
 
   test('unset variables keep the built-in Qwen defaults', () async {
     final runtime = await AppConfigRuntime.open(

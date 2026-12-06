@@ -758,6 +758,48 @@ abstract class AppLocalizations {
   /// **'Stop the current answer'**
   String get chatStopAnswer;
 
+  /// No description provided for @chatStartVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Start voice input'**
+  String get chatStartVoice;
+
+  /// No description provided for @chatStopVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop voice input'**
+  String get chatStopVoice;
+
+  /// No description provided for @chatListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening'**
+  String get chatListening;
+
+  /// No description provided for @chatRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording'**
+  String get chatRecording;
+
+  /// No description provided for @chatStartingMicrophone.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting microphone…'**
+  String get chatStartingMicrophone;
+
+  /// No description provided for @chatMicrophoneOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone off'**
+  String get chatMicrophoneOff;
+
+  /// No description provided for @chatMicrophoneUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone unavailable'**
+  String get chatMicrophoneUnavailable;
+
   /// No description provided for @chatSend.
   ///
   /// In en, this message translates to:
@@ -1045,6 +1087,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Low text contrast in palette roles: {roles}.'**
   String settingsContrastWarning(String roles);
+
+  /// No description provided for @voiceModelDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Model disconnected'**
+  String get voiceModelDisconnected;
+
+  /// No description provided for @voiceModelConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting to model…'**
+  String get voiceModelConnecting;
+
+  /// No description provided for @voiceModelConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Model connected'**
+  String get voiceModelConnected;
+
+  /// No description provided for @voiceModelError.
+  ///
+  /// In en, this message translates to:
+  /// **'Model connection failed'**
+  String get voiceModelError;
+
+  /// No description provided for @chatHangUp.
+  ///
+  /// In en, this message translates to:
+  /// **'End voice session'**
+  String get chatHangUp;
+
+  /// No description provided for @chatReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect model'**
+  String get chatReconnect;
+
+  /// No description provided for @chatHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'Heard: {text}'**
+  String chatHeard(String text);
+
+  /// No description provided for @a11yAudioSpectrum.
+  ///
+  /// In en, this message translates to:
+  /// **'Live audio spectrum'**
+  String get a11yAudioSpectrum;
+
+  /// No description provided for @a11yAudioWaveform.
+  ///
+  /// In en, this message translates to:
+  /// **'Live microphone waveform'**
+  String get a11yAudioWaveform;
+
+  /// No description provided for @a11yVoiceConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Model connection: {status}'**
+  String a11yVoiceConnection(String status);
+
+  /// No description provided for @voiceModelEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'Model events'**
+  String get voiceModelEvents;
+
+  /// No description provided for @voiceModelEventsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for model events…'**
+  String get voiceModelEventsEmpty;
+
+  /// No description provided for @voiceModelEventsCopyAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy all'**
+  String get voiceModelEventsCopyAll;
+
+  /// No description provided for @voiceModelEventsFilterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter: word, +word, -word, \"two words\"'**
+  String get voiceModelEventsFilterHint;
+
+  /// No description provided for @voiceModelEventsFilterTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Space-separated tokens. word or +word includes entries containing it; -word excludes them. Quotes keep spaces; matching ignores case.'**
+  String get voiceModelEventsFilterTooltip;
+
+  /// No description provided for @voiceModelEventsWordWrap.
+  ///
+  /// In en, this message translates to:
+  /// **'Word wrap'**
+  String get voiceModelEventsWordWrap;
+
+  /// No description provided for @voiceModelEventsWordWrapTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrap long log lines inside the row'**
+  String get voiceModelEventsWordWrapTooltip;
+
+  /// No description provided for @voiceModelEventsTruncate.
+  ///
+  /// In en, this message translates to:
+  /// **'Truncate long messages'**
+  String get voiceModelEventsTruncate;
+
+  /// No description provided for @voiceModelEventsTruncateTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Shorten long payloads in the log. Audio is always elided.'**
+  String get voiceModelEventsTruncateTooltip;
+
+  /// No description provided for @voiceModelEventsResizeTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to resize the log'**
+  String get voiceModelEventsResizeTooltip;
+
+  /// No description provided for @voiceModelUsageTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Cumulative model usage for this session'**
+  String get voiceModelUsageTooltip;
+
+  /// No description provided for @voiceModelUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Model usage: {value}'**
+  String voiceModelUsage(String value);
 }
 
 class _AppLocalizationsDelegate

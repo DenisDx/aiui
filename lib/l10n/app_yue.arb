@@ -228,6 +228,13 @@
   "chatAttach": "附加檔案",
   "chatTypeMessage": "輸入訊息",
   "chatStopAnswer": "停止目前回答",
+  "chatStartVoice": "開始語音輸入",
+  "chatStopVoice": "停止語音輸入",
+  "chatListening": "聽緊",
+  "chatRecording": "錄音中",
+  "chatStartingMicrophone": "正在啟動麥克風…",
+  "chatMicrophoneOff": "麥克風已關閉",
+  "chatMicrophoneUnavailable": "麥克風無法使用",
   "chatSend": "傳送",
   "chatConfirmationRequired": "需要確認",
   "chatAttachment": "附件：{name}",
@@ -384,6 +391,49 @@
   "@settingsContrastWarning": {
     "placeholders": {
       "roles": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceModelDisconnected": "模型未連接",
+  "voiceModelConnecting": "正連接模型…",
+  "voiceModelConnected": "模型已連接",
+  "voiceModelError": "模型連接失敗",
+  "chatHangUp": "結束語音會話",
+  "chatReconnect": "重新連接模型",
+  "chatHeard": "聽到：{text}",
+  "@chatHeard": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "a11yAudioSpectrum": "即時音頻頻譜",
+  "a11yAudioWaveform": "即時麥克風波形",
+  "a11yVoiceConnection": "模型連接：{status}",
+  "@a11yVoiceConnection": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "voiceModelEvents": "模型事件",
+  "voiceModelEventsEmpty": "等待模型事件…",
+  "voiceModelEventsCopyAll": "全部複製",
+  "voiceModelEventsFilterHint": "過濾：字、+字、-字、\"兩個 字\"",
+  "voiceModelEventsFilterTooltip": "用空格分隔標記。字或 +字 會顯示包含佢嘅記錄；-字 會隱藏呢啲記錄。引號保留空格；唔分大細楷。",
+  "voiceModelEventsWordWrap": "自動換行",
+  "voiceModelEventsWordWrapTooltip": "喺行內換行長日誌行",
+  "voiceModelEventsTruncate": "截短長訊息",
+  "voiceModelEventsTruncateTooltip": "縮短日誌入面嘅長內容。音訊永遠省略。",
+  "voiceModelEventsResizeTooltip": "拖動嚟調整日誌高度",
+  "voiceModelUsageTooltip": "呢個工作階段累計嘅模型用量",
+  "voiceModelUsage": "模型用量：{value}",
+  "@voiceModelUsage": {
+    "placeholders": {
+      "value": {
         "type": "String"
       }
     }

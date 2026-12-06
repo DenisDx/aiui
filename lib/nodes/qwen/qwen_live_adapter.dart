@@ -39,6 +39,15 @@ const int qwenMaxSeenServerEvents = 512;
 /// Default audio backlog before `session.updated` (about 4 seconds at 16 kHz).
 const int qwenMaxPendingAudioBytes = 4 * 16000 * 2;
 
+/// Maximum rendered length of one debug event summary.
+const int maxServerEventSummaryLength = 800;
+
+/// Maximum retained length of one text field inside a debug event summary.
+const int maxServerEventStringLength = 256;
+
+/// Maximum list entries rendered inside one debug event summary.
+const int maxServerEventListItems = 16;
+
 /// Adapter for the Qwen Audio Live WebSocket dialect.
 final class QwenLiveAdapter implements QwenRealtimeAdapter {
   /// Creates a Live adapter.
@@ -104,26 +113,39 @@ final class QwenLiveAdapter implements QwenRealtimeAdapter {
     if (key == null || key.isEmpty) {
       throw const QwenAdapterException(
         'missing_api_key',
-        'the DashScope API key is not configured',
+        'the DashScope API key is not configured; set '
+            '`debug_secrets.DASHSCOPE_API_KEY` (or '
+            '`providers.qwen.credential_ref`)',
+      );
+    }
+    final serverToken = _useWebProxy
+        ? secrets.lookup(SecretNames.serverApiToken)?.trim()
+        : null;
+    if (_useWebProxy && (serverToken == null || serverToken.isEmpty)) {
+      throw const QwenAdapterException(
+        'missing_server_token',
+        'the aiui server API token is not configured; set '
+            '`debug_secrets.AIUI_SERVER_API_TOKEN` (or the secret named by '
+            '`debug.server_api_token_ref`)',
       );
     }
     final QwenWsConnectRequest request;
     try {
-      request = _buildRequest(key);
+      request = _buildRequest(key, serverToken);
     } on StateError {
       throw const QwenAdapterException(
         'proxy_not_configured',
-        'the Web build requires a same-origin auth-proxy origin',
+        'the Web build requires a provider-proxy origin',
       );
     }
     if (_useWebProxy && config.proxyUsesInsecureTransport) {
-      // R6C-03: the only plaintext proxy allowed is the documented loopback
-      // development exception. It is still a credential-bearing path, so warn
-      // loudly instead of silently accepting it.
+      // R6C-03 / SPEC_.md debug-CORS: the only plaintext proxy allowed is the
+      // documented local development exception. It is still a
+      // credential-bearing path, so warn loudly instead of silently accepting.
       callbacks.onError?.call(
         const QwenAdapterError(
           'insecure_loopback_proxy',
-          'The Web auth proxy uses plaintext ws on a loopback development '
+          'The Web provider proxy uses plaintext ws on a local development '
               'origin. Credentials are not protected in transit; use '
               'https/wss outside local development.',
         ),
@@ -156,7 +178,7 @@ final class QwenLiveAdapter implements QwenRealtimeAdapter {
     return session;
   }
 
-  QwenWsConnectRequest _buildRequest(String key) {
+  QwenWsConnectRequest _buildRequest(String key, String? serverToken) {
     final upstream = config.upstreamUri;
     if (!_useWebProxy) {
       return QwenWsConnectRequest(
@@ -164,15 +186,26 @@ final class QwenLiveAdapter implements QwenRealtimeAdapter {
         headers: <String, String>{'Authorization': 'Bearer $key'},
       );
     }
+    // The proxy is a transparent pipe (`aiui_proxy_contract.md` §4): the
+    // browser carries the user token and the provider key as subprotocol
+    // tokens. They must never reach the URL, a log or an exception.
     return QwenWsConnectRequest(
       url: config.proxyUri,
-      firstMessage: jsonEncode(<String, Object?>{
-        'type': 'auth',
-        'target': upstream.toString(),
-        'token': key,
-      }),
+      subprotocols: <String>[
+        'aiui.v1',
+        'aiui.auth.${_encodeSubprotocolToken(serverToken!)}',
+        'aiui.key.${_encodeSubprotocolToken(key)}',
+      ],
     );
   }
+
+  /// Encodes a credential as a base64url WebSocket subprotocol token.
+  ///
+  /// Padding is stripped: `=` is not a valid subprotocol token character, so a
+  /// browser would reject the WebSocket constructor. The proxy accepts unpadded
+  /// base64url (`={0,2}`) and base64url keeps the token free of `+` and `/`.
+  static String _encodeSubprotocolToken(String value) =>
+      base64UrlEncode(utf8.encode(value)).replaceAll('=', '');
 }
 
 final class _QwenLiveSession implements QwenRealtimeSession {
@@ -221,6 +254,9 @@ final class _QwenLiveSession implements QwenRealtimeSession {
   bool _closed = false;
   bool _readyDone = false;
   bool _failed = false;
+
+  /// Proxy refusal envelope received before or after readiness, if any.
+  ({String code, String message, String? details})? _proxyError;
   bool _backlogReported = false;
   bool _endReported = false;
   Completer<void>? _closeAck;
@@ -268,14 +304,7 @@ final class _QwenLiveSession implements QwenRealtimeSession {
       onDone: () {
         if (_closed) return;
         if (!_readyDone) {
-          unawaited(
-            _terminate(
-              readyError: const QwenAdapterException(
-                'connection_lost',
-                'the WebSocket connection closed before the session was ready',
-              ),
-            ),
-          );
+          unawaited(_terminate(readyError: _closedBeforeReadyError()));
           return;
         }
         unawaited(_terminate(endReason: 'connection_lost'));
@@ -505,6 +534,40 @@ final class _QwenLiveSession implements QwenRealtimeSession {
     if (ack != null && !ack.isCompleted) ack.complete();
   }
 
+  /// Builds the pre-ready closure error from the most specific evidence.
+  ///
+  /// A proxy refusal envelope names the cause; otherwise the peer close code
+  /// and reason do. Both are protocol identifiers, never credentials.
+  QwenAdapterException _closedBeforeReadyError() {
+    const base = 'the WebSocket connection closed before the session was ready';
+    final proxy = _proxyError;
+    if (proxy != null) {
+      final details = proxy.details == null
+          ? ''
+          : '; details: ${proxy.details}';
+      return QwenAdapterException(
+        'connection_lost',
+        _redact('$base (proxy error ${proxy.code}: ${proxy.message}$details)'),
+      );
+    }
+    final code = transport.closeCode;
+    final reason = transport.closeReason?.trim();
+    if (code != null || (reason != null && reason.isNotEmpty)) {
+      final description = <String>[
+        if (code != null) '$code',
+        ?reason,
+      ].join(' ');
+      return QwenAdapterException(
+        'connection_lost',
+        _redact('$base (close $description)'),
+      );
+    }
+    return const QwenAdapterException(
+      'connection_lost',
+      'the WebSocket connection closed before the session was ready',
+    );
+  }
+
   void _onMessage(String raw) {
     if (_closed) return;
     Object? decoded;
@@ -519,8 +582,17 @@ final class _QwenLiveSession implements QwenRealtimeSession {
       return;
     }
     final event = Map<String, Object?>.from(decoded);
-    final type = event['type'];
-    if (type is! String) return;
+    // The proxy is a transparent pipe, so its own refusal is distinguishable
+    // only by the aiset error envelope. It is not a Qwen server event.
+    final proxyError = event['error'];
+    final proxyRefusal = event['ok'] == false && proxyError is Map;
+    final type = _string(event['type']) ?? (proxyRefusal ? 'proxy.error' : null);
+    if (type == null) return;
+    _emitServerEvent(type, event);
+    if (proxyRefusal) {
+      _onProxyRefusal(proxyError);
+      return;
+    }
     if (!_rememberServerEvent(event)) return;
     switch (type) {
       case 'session.created':
@@ -558,10 +630,12 @@ final class _QwenLiveSession implements QwenRealtimeSession {
       case 'session.thinking.appended':
       case 'session.instructions.appended':
       case 'session.commentary.appended':
-      case 'session.usage.updated':
       case 'response.event':
         // Acknowledgments and backend-mode events carry no Live client-mode
         // data the Stage-1 node consumes.
+        return;
+      case 'session.usage.updated':
+        _onUsageEvent(event);
         return;
       default:
         // Unknown server events are tolerated (SPEC §5): the protocol may add
@@ -697,6 +771,155 @@ final class _QwenLiveSession implements QwenRealtimeSession {
           responseId: _string(event['response_id']),
         ),
       ),
+    );
+  }
+
+  /// Surfaces one inbound event for the debug log before it is dispatched.
+  void _emitServerEvent(String type, Map<String, Object?> event) {
+    if (callbacks.onServerEvent == null) return;
+    final audio = type == 'session.output_audio.delta';
+    final summary = _redact(_summarizeServerEvent(type, event));
+    // Audio bodies stay elided in both variants. The untruncated variant is
+    // only built when the compact summary actually truncated something, so
+    // ordinary (and all audio) events pay no extra cost.
+    final fullSummary = audio || !summary.contains('…(')
+        ? ''
+        : _redact(_summarizeServerEvent(type, event, full: true));
+    _invoke(
+      () => callbacks.onServerEvent?.call(
+        QwenServerEvent(
+          type: type,
+          eventId: _string(event['event_id']),
+          summary: summary,
+          fullSummary: fullSummary,
+          payloadBytes: audio ? _decodedBase64Length(event['delta']) : null,
+        ),
+      ),
+    );
+  }
+
+  /// Approximate decoded byte length of a base64 [value], or `null`.
+  ///
+  /// Only used for coalesced diagnostics: the audio body itself is never
+  /// retained. The estimate avoids decoding a payload that is already about to
+  /// be decoded for playback.
+  static int? _decodedBase64Length(Object? value) {
+    if (value is! String || value.isEmpty) return null;
+    final padding = value.endsWith('==')
+        ? 2
+        : value.endsWith('=')
+        ? 1
+        : 0;
+    return (value.length ~/ 4) * 3 - padding;
+  }
+
+  /// Extracts the numeric `usage` fields of a `session.usage.updated` event.
+  void _onUsageEvent(Map<String, Object?> event) {
+    if (callbacks.onUsage == null) return;
+    final raw = event['usage'];
+    final source = raw is Map ? raw : event;
+    final values = <String, num>{};
+    for (final entry in source.entries) {
+      final value = entry.value;
+      if (value is num && value.isFinite) values['${entry.key}'] = value;
+    }
+    if (values.isEmpty) return;
+    _invoke(
+      () => callbacks.onUsage?.call(
+        QwenUsageUpdate(Map<String, num>.unmodifiable(values)),
+      ),
+    );
+  }
+
+  /// Renders a compact, audio-elided JSON summary of [event].
+  ///
+  /// Base64 audio bodies are replaced by a length marker and long text is
+  /// truncated, so the debug log never stores a full audio payload. With
+  /// [full] the text and list limits are lifted for the "truncate long
+  /// messages: off" view; audio bodies are still elided.
+  static String _summarizeServerEvent(
+    String type,
+    Map<String, Object?> event, {
+    bool full = false,
+  }) {
+    final sanitized = <String, Object?>{
+      for (final entry in event.entries)
+        entry.key: _summarizeValue(type, entry.key, entry.value, full: full),
+    };
+    String text;
+    try {
+      text = jsonEncode(sanitized);
+    } on Object {
+      text = sanitized.toString();
+    }
+    if (!full && text.length > maxServerEventSummaryLength) {
+      text =
+          '${text.substring(0, maxServerEventSummaryLength)}'
+          '…(${text.length} chars)';
+    }
+    return text;
+  }
+
+  static Object? _summarizeValue(
+    String type,
+    String key,
+    Object? value, {
+    bool full = false,
+  }) {
+    if (value is String) {
+      final audioField =
+          key == 'audio' || (key == 'delta' && type.contains('audio'));
+      if (audioField) return '<audio ${value.length} base64 chars>';
+      if (!full && value.length > maxServerEventStringLength) {
+        return '${value.substring(0, maxServerEventStringLength)}'
+            '…(${value.length} chars)';
+      }
+      return value;
+    }
+    if (value is Map) {
+      return <String, Object?>{
+        for (final entry in value.entries)
+          '${entry.key}': _summarizeValue(
+            type,
+            '${entry.key}',
+            entry.value,
+            full: full,
+          ),
+      };
+    }
+    if (value is List) {
+      final items = full
+          ? value
+          : value.take(maxServerEventListItems).toList();
+      return <Object?>[
+        for (var index = 0; index < items.length; index++)
+          _summarizeValue(type, '$index', items[index], full: full),
+        if (!full && value.length > maxServerEventListItems)
+          '…(${value.length} items)',
+      ];
+    }
+    return value;
+  }
+
+  /// Records one proxy refusal frame (`{"ok": false, "error": {...}}`).
+  ///
+  /// The proxy sends this envelope once and then closes with code 1008. Before
+  /// readiness it is kept for the ready error; afterwards it is reported as a
+  /// non-fatal error. The frame is never dispatched as a Qwen server event.
+  void _onProxyRefusal(Map<Object?, Object?> error) {
+    final code = _string(error['code']) ?? 'proxy_error';
+    final message =
+        _string(error['message']) ?? 'the proxy refused the connection';
+    final rawDetails = error['details'];
+    final details =
+        rawDetails is String || rawDetails is num || rawDetails is bool
+        ? rawDetails.toString()
+        : null;
+    _proxyError = (code: code, message: message, details: details);
+    if (!_readyDone) return;
+    _reportError(
+      code,
+      details == null ? message : '$message (details: $details)',
     );
   }
 

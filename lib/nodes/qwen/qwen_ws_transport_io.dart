@@ -16,9 +16,17 @@ final class IoQwenWsTransport implements QwenWsTransport {
   WebSocket? _socket;
   final StreamController<String> _messages = StreamController<String>();
   bool _closed = false;
+  int? _closeCode;
+  String? _closeReason;
 
   @override
   Stream<String> get messages => _messages.stream;
+
+  @override
+  int? get closeCode => _closeCode;
+
+  @override
+  String? get closeReason => _closeReason;
 
   @override
   Future<void> connect(
@@ -32,6 +40,7 @@ final class IoQwenWsTransport implements QwenWsTransport {
       final socket = await WebSocket.connect(
         request.url.toString(),
         headers: request.headers,
+        protocols: request.subprotocols.isEmpty ? null : request.subprotocols,
       ).timeout(timeout);
       _socket = socket;
       socket.listen(
@@ -51,12 +60,14 @@ final class IoQwenWsTransport implements QwenWsTransport {
           );
         },
         onDone: () {
+          // A proxy refusal closes with 1008 and the error code as the reason.
+          // Capture both before the message stream reports completion.
+          _closeCode = socket.closeCode;
+          _closeReason = socket.closeReason;
           if (!_messages.isClosed) _messages.close();
         },
         cancelOnError: false,
       );
-      final first = request.firstMessage;
-      if (first != null) socket.add(first);
       // The handshake is complete once WebSocket.connect resolves; the server
       // may still close immediately, which arrives as a stream event.
     } on QwenWsTransportException {
