@@ -552,5 +552,208 @@
     }
   },
   "serverBalanceUnavailable": "余额不可用",
-  "serverBalanceHint": "余额和支出由 aiui.services 服务器提供。"
+  "serverBalanceHint": "余额和支出由 aiui.services 服务器提供。",
+  "serverIdentity": "服务器：{name}",
+  "@serverIdentity": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverIdentityVersion": "服务器：{name} · {version}",
+  "@serverIdentityVersion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverAccountStatus": "状态：{status}",
+  "@serverAccountStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNoApiKey": "未配置 API 密钥",
+  "serverNoApiKeyHint": "请设置 AIUI_SERVER_API_TOKEN（或调试密钥）以加载服务器账户。",
+  "serverNotConfigured": "未连接到 aiui.services",
+  "serverNotConfiguredHint": "当应用连接到 aiui.services 服务器时会显示账户数据。",
+  "serverLoading": "正在加载服务器数据…",
+  "serverErrorNetwork": "服务器无法访问",
+  "serverErrorUnauthorized": "API 密钥无效或已过期",
+  "serverErrorServer": "服务器错误",
+  "serverErrorProtocol": "服务器响应异常",
+  "serverErrorDetail": "{code}：{message}",
+  "@serverErrorDetail": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRecentSpend": "最近支出：{value}",
+  "@serverRecentSpend": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerSummary": "历史记录：{count}",
+  "@serverLedgerSummary": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerLatest": "最近 {kind}：{amount}",
+  "@serverLedgerLatest": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerUnavailable": "支出历史不可用",
+  "accountStartTitle": "账户设置",
+  "accountStartNewDeviceMessage": "这是新设备，或者你的数据已被移除。",
+  "accountStartNewUser": "新用户",
+  "accountStartEnterKey": "输入恢复密钥",
+  "accountStartRecoverFromServer": "我忘记了恢复密钥，并且没有已注册的设备——从服务器恢复账户，并删除所有旧设备上的数据。",
+  "accountStartRecoverFromServerUnavailable": "暂不可用。",
+  "accountStartLoadConfig": "从文件加载配置…",
+  "accountCopy": "复制",
+  "accountCopied": "已复制到剪贴板。",
+  "accountCopyUnavailable": "此处无法复制 — 请选择文字并手动复制。",
+  "accountDone": "完成",
+  "accountWorking": "处理中…",
+  "accountKeySaved": "恢复密钥已保存在此设备上。",
+  "accountKeySaveFailed": "无法保存恢复密钥。",
+  "accountRetry": "重试",
+  "accountNewUserTitle": "新的恢复密钥",
+  "accountNewUserIntro": "已为此设备创建新的恢复密钥。这是恢复账户和数据的唯一方法。",
+  "accountNewUserWarning": "请抄下这 12 个单词并妥善保管。任何拿到这些单词的人都能访问你的账户。之后可在设置中查看。",
+  "accountNewUserViewNow": "立即查看",
+  "accountNewUserHide": "隐藏",
+  "accountNewUserNotSavedWarning": "恢复密钥尚未保存。若未抄下就关闭此窗口，密钥将会丢失。",
+  "accountNewUserRegisterPrompt": "你现在可以在服务器上注册账户，也可以稍后再注册。注册是可选的。",
+  "accountNewUserRegisterButton": "输入 e-mail 以注册…",
+  "accountRecoveryEntryTitle": "输入恢复密钥",
+  "accountRecoveryEntryHint": "请按顺序输入 12 个单词。",
+  "accountRecoveryEntryInvalidWord": "未知单词",
+  "accountRecoveryEntryChecksumInvalid": "这些单词不能组成有效的恢复密钥。请检查顺序和拼写。",
+  "accountRecoveryEntryIncomplete": "请输入全部 12 个单词。",
+  "accountRecoveryEntryHasAccount": "我在服务器上已有账户",
+  "accountRecoveryEntryContinue": "继续",
+  "accountRecoveryEntryChecking": "正在向服务器确认账户…",
+  "accountRecoveryEntryUnknownKey": "服务器不认识此恢复密钥。你可以将它注册为新用户。",
+  "accountRecoveryEntryWordHint": "第 {number} 个单词",
+  "@accountRecoveryEntryWordHint": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "accountRegisterTitle": "在服务器上注册",
+  "accountRegisterExplanation": "输入 e-mail 以在服务器上注册此恢复密钥。也可以稍后再做。",
+  "accountRegisterWarning": "如果你已有账户，请勿再次注册——这会解除所有其他设备的关联，并丢失其数据。请改为在此设备输入恢复密钥。",
+  "accountRegisterEmailLabel": "E-mail",
+  "accountRegisterEmailRequired": "请输入 e-mail 地址。",
+  "accountRegisterEmailInvalid": "请输入有效的 e-mail 地址。",
+  "accountRegisterSubmit": "注册",
+  "accountAuthActive": "已登录服务器。",
+  "accountAuthEmailSent": "请检查你的 e-mail 以确认注册。",
+  "accountAuthRegistrationRequired": "注册此密钥需要 e-mail 地址。",
+  "accountAuthConfirmRegistration": "此恢复密钥已在等待确认。请检查你的 e-mail。",
+  "accountAuthConfirmRegistrationWait": "此恢复密钥已在等待确认。请在 {seconds} 秒后重试。",
+  "@accountAuthConfirmRegistrationWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthWaitToChangeEmail": "此密钥最近曾被要求改用其他 e-mail 地址。请稍后重试。",
+  "accountAuthWaitToChangeEmailWait": "此密钥最近曾被要求改用其他 e-mail 地址。请在 {seconds} 秒后重试。",
+  "@accountAuthWaitToChangeEmailWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthInvalidSignature": "服务器拒绝了恢复密钥签名。",
+  "accountAuthRateLimited": "请求过多。请在 {seconds} 秒后重试。",
+  "@accountAuthRateLimited": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthRateLimitedNoWait": "请求过多。请稍后重试。",
+  "accountAuthEmailKnown": "此 e-mail 已存在。如果它属于你，请改为输入此设备的恢复密钥。",
+  "accountAuthNonceInvalid": "验证挑战已过期。请重试。",
+  "accountAuthUnauthorized": "服务器拒绝了请求。请重试。",
+  "accountAuthNetwork": "无法连接到服务器。请检查连接后重试。",
+  "accountAuthProtocol": "服务器返回了意外的响应。",
+  "accountAuthHttpError": "服务器报告了错误（HTTP {status}）。",
+  "@accountAuthHttpError": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthUnsupportedAlgorithm": "服务器不支持此设备可用的任何签名算法。",
+  "accountAuthNoKey": "此设备未配置恢复密钥。",
+  "accountAuthLimit": "已达到服务器限制。请稍后重试。",
+  "accountAuthGeneric": "请求失败（{code}）。",
+  "@accountAuthGeneric": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "accountAuthSuspended": "此账户已暂停。",
+  "accountAuthDeleted": "此账户已删除。",
+  "accountStateUnconfigured": "没有恢复密钥",
+  "accountStateUnregistered": "未在服务器注册",
+  "accountStatePending": "等待 e-mail 确认",
+  "accountStateActive": "活动中",
+  "accountStateSuspended": "已暂停",
+  "accountStateDeleted": "已删除",
+  "accountStateError": "错误",
+  "accountSettingsTitle": "账户",
+  "accountSettingsStateLabel": "账户状态：{state}",
+  "@accountSettingsStateLabel": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSettingsRegister": "在服务器上注册",
+  "accountSettingsShowKey": "显示恢复密钥",
+  "accountSettingsEnterKey": "输入恢复密钥",
+  "accountSettingsSignIn": "登录服务器",
+  "accountSettingsShowKeyTitle": "你的恢复密钥",
+  "accountSettingsShowKeyWarning": "这些单词是恢复账户的唯一方法。请勿向任何人展示。",
+  "accountSettingsShowKeyMissing": "此设备未保存恢复密钥。",
+  "accountSettingsShowKeyFailed": "无法读取已保存的恢复密钥。"
 }

@@ -8,10 +8,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../nodes/qwenaudio_node.dart';
+import '../server/server_models.dart';
+import '../server/server_stats_controller.dart';
 import 'connection_badge.dart';
 import 'l10n/l10n.dart';
 import 'panel_usage.dart';
 import 'theme/aiui_tokens.dart';
+
+export '../server/server_models.dart'
+    show ServerAccountSnapshot, ServerLedgerSummary;
 
 /// Token usage of the current turn or of the whole session.
 class TokenUsagePanel extends StatelessWidget {
@@ -119,32 +124,13 @@ class TokenUsagePanel extends StatelessWidget {
       values['${direction}_audio_tokens'];
 }
 
-/// aiui.services account data supplied by a server client, when one exists.
-@immutable
-final class ServerAccountSnapshot {
-  /// Creates an account snapshot.
-  const ServerAccountSnapshot({
-    required this.balance,
-    this.spend,
-    this.currency,
-  });
-
-  /// Remaining balance as reported by the server.
-  final num balance;
-
-  /// Optional lifetime or period spending.
-  final num? spend;
-
-  /// Optional currency label.
-  final String? currency;
-}
-
 /// Connection state to aiui.services plus server-owned balance/spending data.
 ///
-/// Balance and ledger values are owned by the aiui.services server; this build
-/// has no account client yet, so [account] stays `null` and the panel renders an
-/// explicit placeholder. The seam is [account]: a future server client can pass
-/// a [ServerAccountSnapshot] without changing the panel host or persistence.
+/// Account data comes from [stats] (a [ServerStatsController] built from the
+/// resolved server origin and API token). Without a controller or credentials
+/// the panel renders an explicit placeholder; a failed request renders the
+/// typed failure category, never a fabricated balance. [account] remains as a
+/// prepared-state seam for embedding and tests.
 class ServerPanel extends StatefulWidget {
   /// Creates the panel.
   const ServerPanel({
@@ -152,6 +138,7 @@ class ServerPanel extends StatefulWidget {
     this.connectionState = QwenConnectionState.disconnected,
     this.connectionChanges = const Stream<QwenConnectionState>.empty(),
     this.account,
+    this.stats,
   });
 
   /// Current model/session connection state.
@@ -160,8 +147,11 @@ class ServerPanel extends StatefulWidget {
   /// Connection transitions.
   final Stream<QwenConnectionState> connectionChanges;
 
-  /// Server-owned account data, or `null` while no client is configured.
+  /// Prepared account data, or `null` while no client is configured.
   final ServerAccountSnapshot? account;
+
+  /// Live account loader; when present it wins over [account].
+  final ServerStatsController? stats;
 
   @override
   State<ServerPanel> createState() => _ServerPanelState();
@@ -205,9 +195,27 @@ class _ServerPanelState extends State<ServerPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final stats = widget.stats;
+    if (stats == null) {
+      return _content(context, account: widget.account);
+    }
+    return ListenableBuilder(
+      listenable: stats,
+      builder: (context, _) =>
+          _content(context, account: stats.snapshot, stats: stats),
+    );
+  }
+
+  Widget _content(
+    BuildContext context, {
+    required ServerAccountSnapshot? account,
+    ServerStatsController? stats,
+  }) {
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
-    final account = widget.account;
+    final status = stats == null
+        ? null
+        : _statusBlock(context, l10n, tokens, stats);
     return Padding(
       padding: EdgeInsets.all(tokens.spacing.small),
       child: Column(
@@ -215,7 +223,9 @@ class _ServerPanelState extends State<ServerPanel> {
         children: <Widget>[
           QwenConnectionBadge(state: _connection),
           SizedBox(height: tokens.spacing.extraSmall),
-          if (account == null) ...<Widget>[
+          if (status != null)
+            ...status
+          else if (account == null) ...<Widget>[
             Text(
               l10n.serverBalanceUnavailable,
               key: const Key('server-balance'),
@@ -230,25 +240,213 @@ class _ServerPanelState extends State<ServerPanel> {
                     ?.copyWith(color: tokens.palette.onSurfaceVariant),
               ),
             ),
-          ] else ...<Widget>[
-            Text(
-              l10n.serverBalance(
-                _money(context, account.balance, account.currency),
-              ),
-              key: const Key('server-balance'),
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            if (account.spend case final spend?)
-              Text(
-                l10n.serverSpend(_money(context, spend, account.currency)),
-                key: const Key('server-spend'),
-                style: Theme.of(context).textTheme.labelSmall,
-              ),
-            const Spacer(),
-          ],
+          ] else
+            ..._accountBlock(context, l10n, tokens, account, stats),
         ],
       ),
     );
+  }
+
+  /// Explicit non-account state: missing credentials, loading or a failure.
+  List<Widget>? _statusBlock(
+    BuildContext context,
+    AppLocalizations l10n,
+    AiuiTokens tokens,
+    ServerStatsController stats,
+  ) {
+    if (stats.error case final error?) {
+      final title = switch (error.kind) {
+        AiuiServerErrorKind.unauthorized => l10n.serverErrorUnauthorized,
+        AiuiServerErrorKind.network => l10n.serverErrorNetwork,
+        AiuiServerErrorKind.server => l10n.serverErrorServer,
+        AiuiServerErrorKind.protocol => l10n.serverErrorProtocol,
+      };
+      return <Widget>[
+        Text(
+          title,
+          key: const Key('server-error'),
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        SizedBox(height: tokens.spacing.extraSmall),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Text(
+              l10n.serverErrorDetail(error.code, error.message),
+              key: const Key('server-error-detail'),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: tokens.palette.onSurfaceVariant),
+            ),
+          ),
+        ),
+        SizedBox(height: tokens.spacing.extraSmall),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            key: const Key('server-error-retry'),
+            onPressed: () => unawaited(stats.refresh()),
+            child: Text(l10n.accountRetry),
+          ),
+        ),
+      ];
+    }
+    if (!stats.configured) {
+      if (!stats.hasOrigin) {
+        return _messageBlock(
+          context,
+          l10n,
+          tokens,
+          title: l10n.serverNotConfigured,
+          hint: l10n.serverNotConfiguredHint,
+          titleKey: const Key('server-not-configured'),
+          hintKey: const Key('server-not-configured-hint'),
+        );
+      }
+      return _messageBlock(
+        context,
+        l10n,
+        tokens,
+        title: l10n.serverNoApiKey,
+        hint: l10n.serverNoApiKeyHint,
+        titleKey: const Key('server-no-key'),
+        hintKey: const Key('server-no-key-hint'),
+      );
+    }
+    if (stats.snapshot == null && stats.loading) {
+      return _messageBlock(
+        context,
+        l10n,
+        tokens,
+        title: l10n.serverLoading,
+        hint: l10n.serverBalanceHint,
+        titleKey: const Key('server-loading'),
+        hintKey: const Key('server-loading-hint'),
+      );
+    }
+    return null;
+  }
+
+  List<Widget> _messageBlock(
+    BuildContext context,
+    AppLocalizations l10n,
+    AiuiTokens tokens, {
+    required String title,
+    required String hint,
+    required Key titleKey,
+    required Key hintKey,
+  }) {
+    return <Widget>[
+      Text(title, key: titleKey, style: Theme.of(context).textTheme.titleSmall),
+      SizedBox(height: tokens.spacing.extraSmall),
+      Expanded(
+        child: Text(
+          hint,
+          key: hintKey,
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: tokens.palette.onSurfaceVariant),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _accountBlock(
+    BuildContext context,
+    AppLocalizations l10n,
+    AiuiTokens tokens,
+    ServerAccountSnapshot account,
+    ServerStatsController? stats,
+  ) {
+    final balanceText =
+        account.balanceText ??
+        (account.balance == null
+            ? null
+            : _money(context, account.balance!, account.currency));
+    final identity = _identity(l10n, account);
+    final details = <Widget>[
+      if (account.spend case final spend?)
+        Text(
+          l10n.serverSpend(_money(context, spend, account.currency)),
+          key: const Key('server-spend'),
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+      if (account.ledger?.recentSpendMicro case final micro?)
+        Text(
+          l10n.serverRecentSpend(formatMicroPoints(micro)),
+          key: const Key('server-recent-spend'),
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+      if (account.ledger case final ledger?) ...<Widget>[
+        Text(
+          l10n.serverLedgerSummary('${ledger.entryCount}'),
+          key: const Key('server-ledger'),
+          style: Theme.of(context).textTheme.labelSmall,
+        ),
+        if (ledger.latestKind case final kind?)
+          Text(
+            l10n.serverLedgerLatest(
+              kind,
+              formatMicroPoints(ledger.latestAmountMicro ?? '0'),
+            ),
+            key: const Key('server-ledger-latest'),
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+      ],
+      if (stats?.ledgerError != null)
+        Text(
+          l10n.serverLedgerUnavailable,
+          key: const Key('server-ledger-error'),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: tokens.palette.onSurfaceVariant),
+        ),
+    ];
+    return <Widget>[
+      if (identity != null)
+        Text(
+          identity,
+          key: const Key('server-identity'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: tokens.palette.onSurfaceVariant),
+        ),
+      if (account.accountStatus case final status?)
+        Text(
+          l10n.serverAccountStatus(status),
+          key: const Key('server-status'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: tokens.palette.onSurfaceVariant),
+        ),
+      Text(
+        balanceText == null
+            ? l10n.serverBalanceUnavailable
+            : l10n.serverBalance(balanceText),
+        key: const Key('server-balance'),
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      Expanded(
+        child: details.isEmpty
+            ? const SizedBox.shrink()
+            : SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: details,
+                ),
+              ),
+      ),
+    ];
+  }
+
+  static String? _identity(
+    AppLocalizations l10n,
+    ServerAccountSnapshot account,
+  ) {
+    final name = account.serverName;
+    if (name == null || name.isEmpty) return null;
+    final version = account.serverVersion;
+    return version == null || version.isEmpty
+        ? l10n.serverIdentity(name)
+        : l10n.serverIdentityVersion(name, version);
   }
 
   static String _money(BuildContext context, num value, String? currency) {

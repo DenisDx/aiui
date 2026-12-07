@@ -1,0 +1,306 @@
+// Shell/bootstrap wiring for the account services (proposal T5).
+//
+// Covers the start-screen gate, the account settings placement and the
+// session-token seam into the server stats panel, with no live server.
+
+import 'package:aiui/app/bootstrap.dart';
+import 'package:aiui/auth/account_session.dart';
+import 'package:aiui/auth/auth_message.dart';
+import 'package:aiui/auth/recovery_key_store.dart';
+import 'package:aiui/main.dart';
+import 'package:aiui/settings/app_config_runtime.dart';
+import 'package:aiui/settings/settings_file_picker.dart';
+import 'package:aiui/tools/http_client.dart';
+import 'package:aiui/tools/secrets.dart';
+import 'package:aiset_core/aiset_core.dart';
+import 'package:aiui_core/aiui_core.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'account/account_test_utils.dart';
+import 'auth/auth_fakes.dart';
+import 'server/fake_server_http.dart';
+
+const String _debugOrigin = 'http://localhost:8081';
+
+/// Records the configuration file dialog use without opening a platform dialog.
+final class _RecordingConfigPicker implements AppConfigFilePicker {
+  int openCalls = 0;
+
+  @override
+  bool get available => true;
+
+  @override
+  Future<PickedConfigFile?> openConfig({int? maxBytes}) async {
+    openCalls++;
+    return null;
+  }
+
+  @override
+  Future<bool> saveText({
+    required String suggestedName,
+    required String text,
+  }) async => false;
+}
+
+/// Bootstraps a runtime whose debug configuration points at a (fake) server.
+Future<AiuiRuntime> _bootstrap({
+  required RecoveryKeyStore store,
+  HttpClientPort? httpClient,
+  AppConfigFilePicker? configFilePicker,
+  Map<String, String> secrets = const <String, String>{},
+}) async {
+  final storage = AisetMemoryStorage(
+    initialText:
+        '{ schema_version: 1, '
+        'debug: { server_base_url: "$_debugOrigin" } }',
+  );
+  return bootstrapAiui(
+    locale: 'en',
+    taskStore: InMemoryTaskStore(),
+    memoryStore: InMemoryMemoryStore(),
+    braveToolsEnabled: false,
+    appConfigOptions: AppConfigBootstrapOptions.memory(memoryStorage: storage),
+    recoveryKeyStore: store,
+    configFilePicker: configFilePicker,
+    httpClient:
+        httpClient ??
+        FakeHttpClient(
+          (_) => errorResponse('OFFLINE', 'offline test server', status: 503),
+        ),
+    secrets: MapSecretsProvider(secrets),
+  );
+}
+
+void _disposeAfterTest(WidgetTester tester, AiuiRuntime runtime) {
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(runtime.dispose);
+  });
+}
+
+/// Dismisses the prepared demo's tool-confirmation dialog when it is on top.
+///
+/// A tap that lands on the modal barrier of another dialog is harmless and is
+/// silenced: the caller then acts on the start screen which is actually on top.
+Future<void> _dismissPreparedConfirmation(WidgetTester tester) async {
+  final reject = find.byKey(const Key('chat-confirm-reject'));
+  if (reject.evaluate().isEmpty) return;
+  await tester.tap(reject, warnIfMissed: false);
+  await tester.pumpAndSettle();
+}
+
+/// Closes the start screen whichever dialog is currently on top.
+Future<void> _closeStartScreen(WidgetTester tester) async {
+  await _dismissPreparedConfirmation(tester);
+  final close = find.byKey(const Key('start-screen-close'));
+  if (close.evaluate().isEmpty) return;
+  await tester.tap(close);
+  await tester.pumpAndSettle();
+}
+
+/// Routes auth calls to [auth] and the account endpoints to [accountBody].
+HttpClientPort _accountTransport(FakeAuthServer auth, {String? token}) {
+  return FakeAuthHttpClient((request) async {
+    final path = request.url.path;
+    if (path.contains('/auth/')) return auth.handle(request);
+    switch (path) {
+      case '/info':
+        return jsonResponse(sampleInfo);
+      case '/api/v1/account':
+        if (token != null &&
+            request.headers['Authorization'] != 'Bearer $token') {
+          return errorResponse('UNAUTHORIZED', 'bad token', status: 401);
+        }
+        return jsonResponse(sampleAccount);
+      case '/api/v1/account/ledger':
+        return jsonResponse(sampleLedger);
+      default:
+        return errorResponse('NOT_FOUND', 'unknown path', status: 404);
+    }
+  });
+}
+
+void main() {
+  testWidgets(
+    'no recovery key shows the start screen; closing writes nothing',
+    (tester) async {
+      final backend = FakeRecoveryKeyBackend();
+      final runtime = await _bootstrap(store: RecoveryKeyStore(backend));
+      _disposeAfterTest(tester, runtime);
+
+      expect(runtime.serverOrigin, Uri.parse(_debugOrigin));
+      expect(runtime.accountSession, isNotNull);
+      expect(runtime.serverStats, isNotNull);
+
+      await tester.pumpWidget(AiuiApp(runtime: runtime));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('start-screen')), findsOneWidget);
+      await _closeStartScreen(tester);
+
+      expect(find.byKey(const Key('start-screen')), findsNothing);
+      expect(backend.writes, 0);
+      expect(backend.text, isNull);
+      expect(runtime.accountSession!.hasRecoveryKey, isFalse);
+    },
+  );
+
+  testWidgets('a stored recovery key suppresses the start screen', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final store = RecoveryKeyStore(backend);
+    await store.save(referenceWords);
+    final runtime = await _bootstrap(store: store);
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('start-screen')), findsNothing);
+    expect(runtime.accountSession!.hasRecoveryKey, isTrue);
+  });
+
+  testWidgets('New user opens the flow and the start screen hides', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final runtime = await _bootstrap(store: RecoveryKeyStore(backend));
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await _dismissPreparedConfirmation(tester);
+    await tester.tap(find.byKey(const Key('start-screen-new-user')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('new-user-flow')), findsOneWidget);
+    expect(find.byKey(const Key('start-screen')), findsNothing);
+    expect(backend.writes, 1);
+    expect(runtime.accountSession!.hasRecoveryKey, isTrue);
+  });
+
+  testWidgets('Enter recovery key opens the word entry dialog', (tester) async {
+    final backend = FakeRecoveryKeyBackend();
+    final runtime = await _bootstrap(store: RecoveryKeyStore(backend));
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await _dismissPreparedConfirmation(tester);
+    await tester.tap(find.byKey(const Key('start-screen-enter-key')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('recovery-key-entry')), findsOneWidget);
+    // No key was stored merely by opening the entry window.
+    expect(backend.writes, 0);
+    expect(runtime.accountSession!.hasRecoveryKey, isFalse);
+  });
+
+  testWidgets('Load config starts the existing import flow', (tester) async {
+    final backend = FakeRecoveryKeyBackend();
+    final picker = _RecordingConfigPicker();
+    final runtime = await _bootstrap(
+      store: RecoveryKeyStore(backend),
+      configFilePicker: picker,
+    );
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await _dismissPreparedConfirmation(tester);
+    await tester.tap(find.byKey(const Key('start-screen-load-config')));
+    await tester.pumpAndSettle();
+
+    expect(picker.openCalls, 1);
+  });
+
+  testWidgets('settings show the account block and sign-in activates it', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final auth = FakeAuthServer(
+      supportedAlgorithms: const <String>[authAlgEcdsaP384],
+    );
+    final runtime = await _bootstrap(
+      store: RecoveryKeyStore(backend),
+      httpClient: _accountTransport(auth, token: 'issued-api-token'),
+    );
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await _closeStartScreen(tester);
+    await _dismissPreparedConfirmation(tester);
+
+    final session = runtime.accountSession!;
+    session.useMnemonic(referencePhrase);
+    await tester.pump();
+
+    // Open the settings route from the main menu.
+    await tester.tap(find.byKey(const Key('aiui-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('aiui-menu-settings')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('account-settings-section')), findsOneWidget);
+    final signIn = find.byKey(const Key('account-settings-sign-in'));
+    expect(signIn, findsOneWidget);
+    expect(tester.widget<ButtonStyleButton>(signIn).onPressed, isNotNull);
+
+    // Signing in issues a token; the shell pushes it into the stats panel.
+    final stats = runtime.serverStats!;
+    expect(stats.hasToken, isFalse);
+    await tester.runAsync(() async {
+      await session.login();
+      for (var attempt = 0; attempt < 50 && stats.snapshot == null; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 2));
+      }
+    });
+    await tester.pumpAndSettle();
+
+    expect(session.state, AccountState.active);
+    expect(session.apiToken, 'issued-api-token');
+    expect(stats.hasToken, isTrue);
+    expect(stats.snapshot, isNotNull);
+    await tester.pumpAndSettle();
+    expect(find.text('Signed in to the server.'), findsWidgets);
+  });
+
+  testWidgets('the debug server token reaches the stats panel (F1)', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final runtime = await _bootstrap(
+      store: RecoveryKeyStore(backend),
+      secrets: <String, String>{
+        SecretNames.serverApiToken: 'debug-server-token',
+      },
+      httpClient: FakeHttpClient((request) {
+        switch (request.url.path) {
+          case '/info':
+            return jsonResponse(sampleInfo);
+          case '/api/v1/account':
+            return request.headers['Authorization'] ==
+                    'Bearer debug-server-token'
+                ? jsonResponse(sampleAccount)
+                : errorResponse('UNAUTHORIZED', 'bad token', status: 401);
+          case '/api/v1/account/ledger':
+            return jsonResponse(sampleLedger);
+          default:
+            return errorResponse('NOT_FOUND', 'unknown path', status: 404);
+        }
+      }),
+    );
+    _disposeAfterTest(tester, runtime);
+
+    expect(
+      runtime.secrets.lookup(SecretNames.serverApiToken),
+      'debug-server-token',
+    );
+    expect(runtime.serverStats!.hasToken, isTrue);
+    expect(runtime.serverStats!.configured, isTrue);
+  });
+}

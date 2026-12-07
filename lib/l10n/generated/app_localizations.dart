@@ -1405,6 +1405,582 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Balance and spending are provided by the aiui.services server.'**
   String get serverBalanceHint;
+
+  /// No description provided for @serverIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'Server: {name}'**
+  String serverIdentity(String name);
+
+  /// No description provided for @serverIdentityVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Server: {name} · {version}'**
+  String serverIdentityVersion(String name, String version);
+
+  /// No description provided for @serverAccountStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status: {status}'**
+  String serverAccountStatus(String status);
+
+  /// No description provided for @serverNoApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'No API key'**
+  String get serverNoApiKey;
+
+  /// No description provided for @serverNoApiKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Set AIUI_SERVER_API_TOKEN (or a debug secret) to load the server account.'**
+  String get serverNoApiKeyHint;
+
+  /// No description provided for @serverNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected to aiui.services'**
+  String get serverNotConfigured;
+
+  /// No description provided for @serverNotConfiguredHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Server account data appears when the app runs against an aiui.services server.'**
+  String get serverNotConfiguredHint;
+
+  /// No description provided for @serverLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading server data…'**
+  String get serverLoading;
+
+  /// No description provided for @serverErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Server unreachable'**
+  String get serverErrorNetwork;
+
+  /// No description provided for @serverErrorUnauthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid or expired API key'**
+  String get serverErrorUnauthorized;
+
+  /// No description provided for @serverErrorServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server error'**
+  String get serverErrorServer;
+
+  /// No description provided for @serverErrorProtocol.
+  ///
+  /// In en, this message translates to:
+  /// **'Unexpected server response'**
+  String get serverErrorProtocol;
+
+  /// No description provided for @serverErrorDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{code}: {message}'**
+  String serverErrorDetail(String code, String message);
+
+  /// No description provided for @serverRecentSpend.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent spend: {value}'**
+  String serverRecentSpend(String value);
+
+  /// No description provided for @serverLedgerSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} history entries'**
+  String serverLedgerSummary(String count);
+
+  /// No description provided for @serverLedgerLatest.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest {kind}: {amount}'**
+  String serverLedgerLatest(String kind, String amount);
+
+  /// No description provided for @serverLedgerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Spending history unavailable'**
+  String get serverLedgerUnavailable;
+
+  /// No description provided for @accountStartTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Account setup'**
+  String get accountStartTitle;
+
+  /// No description provided for @accountStartNewDeviceMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a new device, or your data was removed.'**
+  String get accountStartNewDeviceMessage;
+
+  /// No description provided for @accountStartNewUser.
+  ///
+  /// In en, this message translates to:
+  /// **'New user'**
+  String get accountStartNewUser;
+
+  /// No description provided for @accountStartEnterKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter recovery key'**
+  String get accountStartEnterKey;
+
+  /// No description provided for @accountStartRecoverFromServer.
+  ///
+  /// In en, this message translates to:
+  /// **'I forgot my recovery key and have no registered device — recover the account from the server, deleting data on all old devices.'**
+  String get accountStartRecoverFromServer;
+
+  /// No description provided for @accountStartRecoverFromServerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available yet.'**
+  String get accountStartRecoverFromServerUnavailable;
+
+  /// No description provided for @accountStartLoadConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Load configuration from file…'**
+  String get accountStartLoadConfig;
+
+  /// No description provided for @accountCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get accountCopy;
+
+  /// No description provided for @accountCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied to the clipboard.'**
+  String get accountCopied;
+
+  /// No description provided for @accountCopyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy is not available here — select the words and copy them manually.'**
+  String get accountCopyUnavailable;
+
+  /// No description provided for @accountDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get accountDone;
+
+  /// No description provided for @accountWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'Working…'**
+  String get accountWorking;
+
+  /// No description provided for @accountKeySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The recovery key was saved on this device.'**
+  String get accountKeySaved;
+
+  /// No description provided for @accountKeySaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The recovery key could not be saved.'**
+  String get accountKeySaveFailed;
+
+  /// No description provided for @accountRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get accountRetry;
+
+  /// No description provided for @accountNewUserTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New recovery key'**
+  String get accountNewUserTitle;
+
+  /// No description provided for @accountNewUserIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'A new recovery key was created for this device. It is the only way to restore your account and data.'**
+  String get accountNewUserIntro;
+
+  /// No description provided for @accountNewUserWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Write down these 12 words and keep them in a safe place. Anyone who has them can access your account. You can view them later in Settings.'**
+  String get accountNewUserWarning;
+
+  /// No description provided for @accountNewUserViewNow.
+  ///
+  /// In en, this message translates to:
+  /// **'View now'**
+  String get accountNewUserViewNow;
+
+  /// No description provided for @accountNewUserHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get accountNewUserHide;
+
+  /// No description provided for @accountNewUserNotSavedWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'The recovery key is not saved. If you close this window without writing it down, it will be lost.'**
+  String get accountNewUserNotSavedWarning;
+
+  /// No description provided for @accountNewUserRegisterPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'You can register an account on the server now, or do it later. Registration is optional.'**
+  String get accountNewUserRegisterPrompt;
+
+  /// No description provided for @accountNewUserRegisterButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an e-mail to register…'**
+  String get accountNewUserRegisterButton;
+
+  /// No description provided for @accountRecoveryEntryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter recovery key'**
+  String get accountRecoveryEntryTitle;
+
+  /// No description provided for @accountRecoveryEntryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your 12 words in order.'**
+  String get accountRecoveryEntryHint;
+
+  /// No description provided for @accountRecoveryEntryInvalidWord.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown word'**
+  String get accountRecoveryEntryInvalidWord;
+
+  /// No description provided for @accountRecoveryEntryChecksumInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The words do not form a valid recovery key. Check the order and spelling.'**
+  String get accountRecoveryEntryChecksumInvalid;
+
+  /// No description provided for @accountRecoveryEntryIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter all 12 words.'**
+  String get accountRecoveryEntryIncomplete;
+
+  /// No description provided for @accountRecoveryEntryHasAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'I have an account on the server'**
+  String get accountRecoveryEntryHasAccount;
+
+  /// No description provided for @accountRecoveryEntryContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get accountRecoveryEntryContinue;
+
+  /// No description provided for @accountRecoveryEntryChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the account on the server…'**
+  String get accountRecoveryEntryChecking;
+
+  /// No description provided for @accountRecoveryEntryUnknownKey.
+  ///
+  /// In en, this message translates to:
+  /// **'The server does not know this recovery key. You can register it as a new user.'**
+  String get accountRecoveryEntryUnknownKey;
+
+  /// No description provided for @accountRecoveryEntryWordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Word {number}'**
+  String accountRecoveryEntryWordHint(int number);
+
+  /// No description provided for @accountRegisterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Register on the server'**
+  String get accountRegisterTitle;
+
+  /// No description provided for @accountRegisterExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an e-mail to register this recovery key on the server. You can also do this later.'**
+  String get accountRegisterExplanation;
+
+  /// No description provided for @accountRegisterWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'If you already have an account, do not register it again — this detaches all your other devices and their data is lost. Instead, enter your recovery key on this device.'**
+  String get accountRegisterWarning;
+
+  /// No description provided for @accountRegisterEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'E-mail'**
+  String get accountRegisterEmailLabel;
+
+  /// No description provided for @accountRegisterEmailRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an e-mail address.'**
+  String get accountRegisterEmailRequired;
+
+  /// No description provided for @accountRegisterEmailInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid e-mail address.'**
+  String get accountRegisterEmailInvalid;
+
+  /// No description provided for @accountRegisterSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Register'**
+  String get accountRegisterSubmit;
+
+  /// No description provided for @accountAuthActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in to the server.'**
+  String get accountAuthActive;
+
+  /// No description provided for @accountAuthEmailSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your e-mail to confirm the registration.'**
+  String get accountAuthEmailSent;
+
+  /// No description provided for @accountAuthRegistrationRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'An e-mail address is required to register this key.'**
+  String get accountAuthRegistrationRequired;
+
+  /// No description provided for @accountAuthConfirmRegistration.
+  ///
+  /// In en, this message translates to:
+  /// **'This recovery key is already awaiting confirmation. Check your e-mail.'**
+  String get accountAuthConfirmRegistration;
+
+  /// No description provided for @accountAuthConfirmRegistrationWait.
+  ///
+  /// In en, this message translates to:
+  /// **'This recovery key is already awaiting confirmation. Try again in {seconds} s.'**
+  String accountAuthConfirmRegistrationWait(int seconds);
+
+  /// No description provided for @accountAuthWaitToChangeEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'A different e-mail address was requested for this key recently. Try again later.'**
+  String get accountAuthWaitToChangeEmail;
+
+  /// No description provided for @accountAuthWaitToChangeEmailWait.
+  ///
+  /// In en, this message translates to:
+  /// **'A different e-mail address was requested for this key recently. Try again in {seconds} s.'**
+  String accountAuthWaitToChangeEmailWait(int seconds);
+
+  /// No description provided for @accountAuthInvalidSignature.
+  ///
+  /// In en, this message translates to:
+  /// **'The server rejected the recovery key signature.'**
+  String get accountAuthInvalidSignature;
+
+  /// No description provided for @accountAuthRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests. Try again in {seconds} s.'**
+  String accountAuthRateLimited(int seconds);
+
+  /// No description provided for @accountAuthRateLimitedNoWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many requests. Try again later.'**
+  String get accountAuthRateLimitedNoWait;
+
+  /// No description provided for @accountAuthEmailKnown.
+  ///
+  /// In en, this message translates to:
+  /// **'This e-mail is already known. If it belongs to you, enter this device\'s recovery key instead.'**
+  String get accountAuthEmailKnown;
+
+  /// No description provided for @accountAuthNonceInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'The security challenge expired. Try again.'**
+  String get accountAuthNonceInvalid;
+
+  /// No description provided for @accountAuthUnauthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'The server rejected the request. Try again.'**
+  String get accountAuthUnauthorized;
+
+  /// No description provided for @accountAuthNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'The server could not be reached. Check the connection and try again.'**
+  String get accountAuthNetwork;
+
+  /// No description provided for @accountAuthProtocol.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned an unexpected response.'**
+  String get accountAuthProtocol;
+
+  /// No description provided for @accountAuthHttpError.
+  ///
+  /// In en, this message translates to:
+  /// **'The server reported an error (HTTP {status}).'**
+  String accountAuthHttpError(int status);
+
+  /// No description provided for @accountAuthUnsupportedAlgorithm.
+  ///
+  /// In en, this message translates to:
+  /// **'The server does not support any signing algorithm available on this device.'**
+  String get accountAuthUnsupportedAlgorithm;
+
+  /// No description provided for @accountAuthNoKey.
+  ///
+  /// In en, this message translates to:
+  /// **'No recovery key is configured on this device.'**
+  String get accountAuthNoKey;
+
+  /// No description provided for @accountAuthLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'A server limit was reached. Try again later.'**
+  String get accountAuthLimit;
+
+  /// No description provided for @accountAuthGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'The request failed ({code}).'**
+  String accountAuthGeneric(String code);
+
+  /// No description provided for @accountAuthSuspended.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is suspended.'**
+  String get accountAuthSuspended;
+
+  /// No description provided for @accountAuthDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'This account was deleted.'**
+  String get accountAuthDeleted;
+
+  /// No description provided for @accountStateUnconfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'No recovery key'**
+  String get accountStateUnconfigured;
+
+  /// No description provided for @accountStateUnregistered.
+  ///
+  /// In en, this message translates to:
+  /// **'Not registered on the server'**
+  String get accountStateUnregistered;
+
+  /// No description provided for @accountStatePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting e-mail confirmation'**
+  String get accountStatePending;
+
+  /// No description provided for @accountStateActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get accountStateActive;
+
+  /// No description provided for @accountStateSuspended.
+  ///
+  /// In en, this message translates to:
+  /// **'Suspended'**
+  String get accountStateSuspended;
+
+  /// No description provided for @accountStateDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted'**
+  String get accountStateDeleted;
+
+  /// No description provided for @accountStateError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error'**
+  String get accountStateError;
+
+  /// No description provided for @accountSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get accountSettingsTitle;
+
+  /// No description provided for @accountSettingsStateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Account state: {state}'**
+  String accountSettingsStateLabel(String state);
+
+  /// No description provided for @accountSettingsRegister.
+  ///
+  /// In en, this message translates to:
+  /// **'Register on the server'**
+  String get accountSettingsRegister;
+
+  /// No description provided for @accountSettingsShowKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Show recovery key'**
+  String get accountSettingsShowKey;
+
+  /// No description provided for @accountSettingsEnterKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter recovery key'**
+  String get accountSettingsEnterKey;
+
+  /// No description provided for @accountSettingsSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to the server'**
+  String get accountSettingsSignIn;
+
+  /// No description provided for @accountSettingsShowKeyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your recovery key'**
+  String get accountSettingsShowKeyTitle;
+
+  /// No description provided for @accountSettingsShowKeyWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'These words are the only way to restore your account. Do not show them to anyone.'**
+  String get accountSettingsShowKeyWarning;
+
+  /// No description provided for @accountSettingsShowKeyMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'No recovery key is stored on this device.'**
+  String get accountSettingsShowKeyMissing;
+
+  /// No description provided for @accountSettingsShowKeyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The stored recovery key could not be read.'**
+  String get accountSettingsShowKeyFailed;
 }
 
 class _AppLocalizationsDelegate

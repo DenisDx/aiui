@@ -1,0 +1,267 @@
+/// Typed aiui.services models and the panel snapshot (proposal T1).
+///
+/// Money is kept as the exact decimal strings the server sends
+/// (`balance`/`balance_micro`): a double cannot represent the micro-point
+/// amount above 2^53, so parsing never converts it to a floating-point value.
+/// The compact [ServerAccountSnapshot] is what the presentation layer renders;
+/// [ServerPanel] re-exports it so existing imports keep working.
+library;
+
+import 'package:flutter/foundation.dart' show immutable;
+
+/// Classifies a client failure for the panel (unauth vs network vs server).
+enum AiuiServerErrorKind {
+  /// The API key was rejected or has expired (HTTP 401 / `UNAUTHORIZED`).
+  unauthorized,
+
+  /// The exchange failed before a response was available.
+  network,
+
+  /// The server answered with an `ok:false` envelope or an HTTP error status.
+  server,
+
+  /// The response did not follow the documented envelope or field contract.
+  protocol,
+}
+
+/// A typed aiui.services client failure.
+///
+/// [message] is the server-provided explanation (or a generic description for
+/// transport/protocol failures); [toString] deliberately omits both the message
+/// and the request so a diagnostic cannot leak a credential.
+final class AiuiServerException implements Exception {
+  /// Creates a failure.
+  const AiuiServerException(
+    this.code,
+    this.message, {
+    this.kind = AiuiServerErrorKind.server,
+    this.statusCode,
+  });
+
+  /// Stable machine-readable failure code (`UNAUTHORIZED`, `network_error`, …).
+  final String code;
+
+  /// Human-readable explanation; never contains a credential.
+  final String message;
+
+  /// Category used to pick the localized panel message.
+  final AiuiServerErrorKind kind;
+
+  /// HTTP status when a response was received.
+  final int? statusCode;
+
+  @override
+  String toString() => 'AiuiServerException($code, $kind)';
+}
+
+/// Discovery data from the unauthenticated `GET /info`.
+@immutable
+final class ServerInfo {
+  /// Creates server information.
+  const ServerInfo({
+    required this.name,
+    this.version,
+    required this.apiVersion,
+    this.apiVersions = const <String>[],
+    this.modes = const <String>[],
+    this.supportedAuthAlgorithms = const <String>[],
+  });
+
+  /// Server name shown to the user.
+  final String name;
+
+  /// Server build version, when published.
+  final String? version;
+
+  /// The API version served under `/api/v1`.
+  final String apiVersion;
+
+  /// Every supported API version.
+  final List<String> apiVersions;
+
+  /// Advertised modes (for example `proxy`).
+  final List<String> modes;
+
+  /// Authentication algorithms the server currently accepts.
+  final List<String> supportedAuthAlgorithms;
+}
+
+/// Account state and balance from the authenticated `GET /api/v1/account`.
+@immutable
+final class ServerAccount {
+  /// Creates an account summary.
+  const ServerAccount({
+    required this.accountId,
+    required this.status,
+    required this.balance,
+    required this.balanceMicro,
+  });
+
+  /// Server account identifier.
+  final String accountId;
+
+  /// Account state (`active`, `suspended`, …).
+  final String status;
+
+  /// Balance in points as an exact decimal string.
+  final String balance;
+
+  /// Balance in micro-points as an exact integer string.
+  final String balanceMicro;
+}
+
+/// One append-only ledger entry.
+@immutable
+final class ServerLedgerEntry {
+  /// Creates a ledger entry.
+  const ServerLedgerEntry({
+    required this.id,
+    required this.ledgerSeq,
+    required this.kind,
+    required this.amountMicro,
+    required this.balanceAfterMicro,
+    this.createdAt,
+    this.serviceId,
+  });
+
+  /// Entry identifier.
+  final String id;
+
+  /// Per-account application order (newest first when paged).
+  final int ledgerSeq;
+
+  /// Entry kind (`charge`, `topup`, …).
+  final String kind;
+
+  /// Signed change in micro-points as an exact integer string.
+  final String amountMicro;
+
+  /// Balance after applying the entry, in micro-points.
+  final String balanceAfterMicro;
+
+  /// Creation time, when the server reported a parseable value.
+  final DateTime? createdAt;
+
+  /// Related service identifier, when present.
+  final String? serviceId;
+}
+
+/// One page of ledger history.
+@immutable
+final class ServerLedgerPage {
+  /// Creates a ledger page.
+  const ServerLedgerPage({
+    required this.entries,
+    this.nextCursor,
+    this.hasMore = false,
+  });
+
+  /// Entries newest first.
+  final List<ServerLedgerEntry> entries;
+
+  /// Opaque cursor for the next page.
+  final String? nextCursor;
+
+  /// Whether another page exists.
+  final bool hasMore;
+}
+
+/// Compact ledger information carried by the panel snapshot.
+///
+/// [recentSpendMicro] is the absolute sum of the charges on the FIRST page; it
+/// is a recent total, not a lifetime statement (the server does not expose a
+/// lifetime aggregate here).
+@immutable
+final class ServerLedgerSummary {
+  /// Creates a ledger summary.
+  const ServerLedgerSummary({
+    required this.entryCount,
+    this.latestKind,
+    this.latestAmountMicro,
+    this.recentSpendMicro,
+    this.hasMore = false,
+  });
+
+  /// Number of entries in the fetched page.
+  final int entryCount;
+
+  /// Kind of the newest entry.
+  final String? latestKind;
+
+  /// Signed amount of the newest entry, in micro-points.
+  final String? latestAmountMicro;
+
+  /// Absolute sum of the charges on the fetched page, in micro-points.
+  final String? recentSpendMicro;
+
+  /// Whether the server reported more pages.
+  final bool hasMore;
+}
+
+/// Server-owned account data supplied to [ServerPanel].
+///
+/// The aiui.services client fills the exact string fields ([balanceText],
+/// [balanceMicro], [accountStatus], [serverName], [serverVersion], [ledger]).
+/// The numeric [balance]/[spend]/[currency] fields remain as a display fallback
+/// for embedders that prepared a snapshot before the account client existed;
+/// they are never populated from server money.
+@immutable
+final class ServerAccountSnapshot {
+  /// Creates an account snapshot.
+  const ServerAccountSnapshot({
+    this.balance,
+    this.spend,
+    this.currency,
+    this.balanceText,
+    this.balanceMicro,
+    this.accountStatus,
+    this.serverName,
+    this.serverVersion,
+    this.ledger,
+  });
+
+  /// Legacy numeric balance for prepared/embedding states.
+  final num? balance;
+
+  /// Legacy numeric spending for prepared/embedding states.
+  final num? spend;
+
+  /// Optional currency label for the legacy numeric values.
+  final String? currency;
+
+  /// Exact balance in points as reported by the server.
+  final String? balanceText;
+
+  /// Exact balance in micro-points as reported by the server.
+  final String? balanceMicro;
+
+  /// Account state from `GET /api/v1/account`.
+  final String? accountStatus;
+
+  /// Server name from `GET /info`.
+  final String? serverName;
+
+  /// Server version from `GET /info`.
+  final String? serverVersion;
+
+  /// Compact first-page ledger summary.
+  final ServerLedgerSummary? ledger;
+}
+
+/// Formats an exact micro-point integer string as exact decimal points.
+///
+/// `1500000` becomes `1.5`, `-400000` becomes `-0.4`; a value that is not an
+/// integer string is returned unchanged so an unexpected wire value is visible
+/// instead of being silently reinterpreted.
+String formatMicroPoints(String micro) {
+  final value = BigInt.tryParse(micro.trim());
+  if (value == null) return micro;
+  final negative = value.isNegative;
+  final absolute = value.abs();
+  const scale = 1000000;
+  final whole = absolute ~/ BigInt.from(scale);
+  var fraction = (absolute % BigInt.from(scale)).toString().padLeft(6, '0');
+  fraction = fraction.replaceFirst(RegExp(r'0+$'), '');
+  final sign = negative ? '-' : '';
+  return fraction.isEmpty ? '$sign$whole' : '$sign$whole.$fraction';
+}

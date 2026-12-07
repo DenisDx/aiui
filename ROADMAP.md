@@ -56,3 +56,7 @@ client; aiui↔aiuisrv protocol supports remote node/tool invocation (`call_id`,
 - Local STDIO MCP via native host/bridge; device-direct web_fetch fallback (explicitly not in v1).
 - Traditional Chinese locale, RTL; translation of configuration descriptors; ru/zh-Hans/yue quality review.
 - Diagnostics replay and per-platform numeric acceptance profiles (before release).
+- **Per-app identity** (multi-app configs on one seed): consider extending the account identity from the
+  pair `email : key` to a triplet `email : key : app_name`, so one e-mail can hold several per-application
+  accounts while still using a single 12-word recovery seed. TBD — see the server file-storage amendment in
+  `SPEC_.md`.

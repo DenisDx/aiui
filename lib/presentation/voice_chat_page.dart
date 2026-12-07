@@ -17,6 +17,10 @@ import 'package:aiui_core/aiui_core.dart' as core show Router;
 import '../nodes/local_chat_node.dart';
 import '../nodes/local_sound_node.dart';
 import '../nodes/qwenaudio_node.dart';
+import '../server/server_stats_controller.dart';
+import '../tools/http_client.dart';
+import '../tools/platform_origin.dart';
+import '../tools/secrets.dart';
 import 'aiui_layout.dart';
 import 'chat_backend.dart';
 import 'chat_conversation.dart';
@@ -50,6 +54,7 @@ class VoiceChatPage extends StatefulWidget {
     this.hiddenPanels = const <String>[],
     this.panelRegistry,
     this.onPanelsChanged,
+    this.serverStats,
   });
 
   /// The final application-scope router (possibly plugin-wrapped).
@@ -94,6 +99,12 @@ class VoiceChatPage extends StatefulWidget {
   /// Persists a new order and hidden list through `AppConfig`.
   final void Function(List<String> order, List<String> hidden)? onPanelsChanged;
 
+  /// Injected server account loader (the shell passes the resolved secrets and
+  /// origin here). When absent the page builds one from the Qwen proxy origin
+  /// (or the Web load origin) and the platform secret source; a missing token
+  /// leaves the panel in its explicit placeholder state.
+  final ServerStatsController? serverStats;
+
   @override
   State<VoiceChatPage> createState() => _VoiceChatPageState();
 }
@@ -105,6 +116,8 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   final TextEditingController _chatInput = TextEditingController();
   StreamSubscription<LocalSoundState>? _stateSubscription;
   StreamSubscription<QwenUsageTotals>? _usageSubscription;
+  ServerStatsController? _serverStats;
+  bool _ownsServerStats = false;
   bool _starting = false;
   bool _sessionBusy = false;
   List<String> _order = const <String>[];
@@ -116,6 +129,39 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   void initState() {
     super.initState();
     _syncPanelState();
+    _setupServerStats();
+  }
+
+  /// Resolves the account client: the injected controller wins, otherwise the
+  /// Qwen proxy origin / Web load origin plus the platform secret source.
+  void _setupServerStats() {
+    final injected = widget.serverStats;
+    if (injected != null) {
+      _serverStats = injected;
+      _ownsServerStats = false;
+      if (injected.snapshot == null &&
+          injected.configured &&
+          !injected.loading) {
+        unawaited(injected.refresh());
+      }
+      return;
+    }
+    final controller = ServerStatsController(
+      origin: widget.model?.config.proxyOrigin ?? defaultWebOrigin,
+      apiToken: createPlatformSecretsProvider().lookup(
+        SecretNames.serverApiToken,
+      ),
+      httpClient: createPlatformHttpClient(),
+    );
+    _serverStats = controller;
+    _ownsServerStats = true;
+    unawaited(controller.refresh());
+  }
+
+  void _disposeServerStats() {
+    if (_ownsServerStats) _serverStats?.dispose();
+    _serverStats = null;
+    _ownsServerStats = false;
   }
 
   @override
@@ -143,10 +189,15 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
         !_sameList(oldWidget.hiddenPanels, widget.hiddenPanels)) {
       _syncPanelState();
     }
+    if (!identical(oldWidget.serverStats, widget.serverStats)) {
+      _disposeServerStats();
+      _setupServerStats();
+    }
   }
 
   @override
   void dispose() {
+    _disposeServerStats();
     _model?.removeListener(_onConversationChanged);
     _stateSubscription?.cancel();
     _usageSubscription?.cancel();
@@ -320,6 +371,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
           builder: (_) => ServerPanel(
             connectionState: backend.connectionState,
             connectionChanges: backend.connectionChanges,
+            stats: _serverStats,
           ),
         ),
       );

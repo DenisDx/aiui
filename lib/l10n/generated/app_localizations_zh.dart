@@ -780,6 +780,325 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serverBalanceHint => '餘額與支出由 aiui.services 伺服器提供。';
+
+  @override
+  String serverIdentity(String name) {
+    return '伺服器：$name';
+  }
+
+  @override
+  String serverIdentityVersion(String name, String version) {
+    return '伺服器：$name · $version';
+  }
+
+  @override
+  String serverAccountStatus(String status) {
+    return '狀態：$status';
+  }
+
+  @override
+  String get serverNoApiKey => '未設定 API 金鑰';
+
+  @override
+  String get serverNoApiKeyHint => '請設定 AIUI_SERVER_API_TOKEN（或除錯密鑰）以載入伺服器帳戶。';
+
+  @override
+  String get serverNotConfigured => '未連線至 aiui.services';
+
+  @override
+  String get serverNotConfiguredHint => '當應用程式連線至 aiui.services 伺服器時會顯示帳戶資料。';
+
+  @override
+  String get serverLoading => '正在載入伺服器資料…';
+
+  @override
+  String get serverErrorNetwork => '伺服器無法連線';
+
+  @override
+  String get serverErrorUnauthorized => 'API 金鑰無效或已過期';
+
+  @override
+  String get serverErrorServer => '伺服器錯誤';
+
+  @override
+  String get serverErrorProtocol => '伺服器回應異常';
+
+  @override
+  String serverErrorDetail(String code, String message) {
+    return '$code：$message';
+  }
+
+  @override
+  String serverRecentSpend(String value) {
+    return '最近支出：$value';
+  }
+
+  @override
+  String serverLedgerSummary(String count) {
+    return '歷史記錄：$count';
+  }
+
+  @override
+  String serverLedgerLatest(String kind, String amount) {
+    return '最近 $kind：$amount';
+  }
+
+  @override
+  String get serverLedgerUnavailable => '支出歷史不可用';
+
+  @override
+  String get accountStartTitle => '帳號設定';
+
+  @override
+  String get accountStartNewDeviceMessage => '這是新裝置，或你的資料已被移除。';
+
+  @override
+  String get accountStartNewUser => '新使用者';
+
+  @override
+  String get accountStartEnterKey => '輸入復原金鑰';
+
+  @override
+  String get accountStartRecoverFromServer =>
+      '我忘記了復原金鑰，且沒有已註冊的裝置——從伺服器復原帳號，並刪除所有舊裝置上的資料。';
+
+  @override
+  String get accountStartRecoverFromServerUnavailable => '尚未提供。';
+
+  @override
+  String get accountStartLoadConfig => '從檔案載入設定…';
+
+  @override
+  String get accountCopy => '複製';
+
+  @override
+  String get accountCopied => '已複製到剪貼簿。';
+
+  @override
+  String get accountCopyUnavailable => '此處無法複製 — 請選取文字並手動複製。';
+
+  @override
+  String get accountDone => '完成';
+
+  @override
+  String get accountWorking => '處理中…';
+
+  @override
+  String get accountKeySaved => '復原金鑰已儲存在此裝置。';
+
+  @override
+  String get accountKeySaveFailed => '無法儲存復原金鑰。';
+
+  @override
+  String get accountRetry => '重試';
+
+  @override
+  String get accountNewUserTitle => '新的復原金鑰';
+
+  @override
+  String get accountNewUserIntro => '已為此裝置建立新的復原金鑰。這是還原帳號與資料的唯一方法。';
+
+  @override
+  String get accountNewUserWarning =>
+      '請抄下這 12 個單詞並妥善保管。任何取得這些單詞的人都能存取你的帳號。之後可在設定中查看。';
+
+  @override
+  String get accountNewUserViewNow => '立即查看';
+
+  @override
+  String get accountNewUserHide => '隱藏';
+
+  @override
+  String get accountNewUserNotSavedWarning => '復原金鑰尚未儲存。若未抄下就關閉此視窗，金鑰將會遺失。';
+
+  @override
+  String get accountNewUserRegisterPrompt => '你現在可以在伺服器上註冊帳號，也可以稍後再註冊。註冊是選擇性的。';
+
+  @override
+  String get accountNewUserRegisterButton => '輸入 e-mail 以註冊…';
+
+  @override
+  String get accountRecoveryEntryTitle => '輸入復原金鑰';
+
+  @override
+  String get accountRecoveryEntryHint => '請依序輸入 12 個單詞。';
+
+  @override
+  String get accountRecoveryEntryInvalidWord => '未知單詞';
+
+  @override
+  String get accountRecoveryEntryChecksumInvalid => '這些單詞無法組成有效的復原金鑰。請檢查順序與拼寫。';
+
+  @override
+  String get accountRecoveryEntryIncomplete => '請輸入全部 12 個單詞。';
+
+  @override
+  String get accountRecoveryEntryHasAccount => '我在伺服器上已有帳號';
+
+  @override
+  String get accountRecoveryEntryContinue => '繼續';
+
+  @override
+  String get accountRecoveryEntryChecking => '正在向伺服器確認帳號…';
+
+  @override
+  String get accountRecoveryEntryUnknownKey => '伺服器不認識此復原金鑰。你可以將它註冊為新使用者。';
+
+  @override
+  String accountRecoveryEntryWordHint(int number) {
+    return '第 $number 個單詞';
+  }
+
+  @override
+  String get accountRegisterTitle => '在伺服器上註冊';
+
+  @override
+  String get accountRegisterExplanation => '輸入 e-mail 以在伺服器上註冊此復原金鑰。也可以稍後再做。';
+
+  @override
+  String get accountRegisterWarning =>
+      '若你已有帳號，請勿再次註冊——這會解除所有其他裝置的連結，並遺失其資料。請改為在此裝置輸入復原金鑰。';
+
+  @override
+  String get accountRegisterEmailLabel => 'E-mail';
+
+  @override
+  String get accountRegisterEmailRequired => '請輸入 e-mail 地址。';
+
+  @override
+  String get accountRegisterEmailInvalid => '請輸入有效的 e-mail 地址。';
+
+  @override
+  String get accountRegisterSubmit => '註冊';
+
+  @override
+  String get accountAuthActive => '已登入伺服器。';
+
+  @override
+  String get accountAuthEmailSent => '請檢查你的 e-mail 以確認註冊。';
+
+  @override
+  String get accountAuthRegistrationRequired => '註冊此金鑰需要 e-mail 地址。';
+
+  @override
+  String get accountAuthConfirmRegistration => '此復原金鑰已在等待確認。請檢查你的 e-mail。';
+
+  @override
+  String accountAuthConfirmRegistrationWait(int seconds) {
+    return '此復原金鑰已在等待確認。請於 $seconds 秒後重試。';
+  }
+
+  @override
+  String get accountAuthWaitToChangeEmail => '此金鑰最近曾被要求改用其他 e-mail 地址。請稍後重試。';
+
+  @override
+  String accountAuthWaitToChangeEmailWait(int seconds) {
+    return '此金鑰最近曾被要求改用其他 e-mail 地址。請於 $seconds 秒後重試。';
+  }
+
+  @override
+  String get accountAuthInvalidSignature => '伺服器拒絕了復原金鑰簽章。';
+
+  @override
+  String accountAuthRateLimited(int seconds) {
+    return '請求過多。請於 $seconds 秒後重試。';
+  }
+
+  @override
+  String get accountAuthRateLimitedNoWait => '請求過多。請稍後重試。';
+
+  @override
+  String get accountAuthEmailKnown => '此 e-mail 已存在。若它屬於你，請改為輸入此裝置的復原金鑰。';
+
+  @override
+  String get accountAuthNonceInvalid => '驗證挑戰已過期。請重試。';
+
+  @override
+  String get accountAuthUnauthorized => '伺服器拒絕了請求。請重試。';
+
+  @override
+  String get accountAuthNetwork => '無法連線至伺服器。請檢查連線後重試。';
+
+  @override
+  String get accountAuthProtocol => '伺服器傳回非預期的回應。';
+
+  @override
+  String accountAuthHttpError(int status) {
+    return '伺服器回報錯誤（HTTP $status）。';
+  }
+
+  @override
+  String get accountAuthUnsupportedAlgorithm => '伺服器不支援此裝置可用的任何簽章演算法。';
+
+  @override
+  String get accountAuthNoKey => '此裝置未設定復原金鑰。';
+
+  @override
+  String get accountAuthLimit => '已達到伺服器限制。請稍後重試。';
+
+  @override
+  String accountAuthGeneric(String code) {
+    return '請求失敗（$code）。';
+  }
+
+  @override
+  String get accountAuthSuspended => '此帳號已暫停。';
+
+  @override
+  String get accountAuthDeleted => '此帳號已刪除。';
+
+  @override
+  String get accountStateUnconfigured => '沒有復原金鑰';
+
+  @override
+  String get accountStateUnregistered => '未在伺服器註冊';
+
+  @override
+  String get accountStatePending => '等待 e-mail 確認';
+
+  @override
+  String get accountStateActive => '使用中';
+
+  @override
+  String get accountStateSuspended => '已暫停';
+
+  @override
+  String get accountStateDeleted => '已刪除';
+
+  @override
+  String get accountStateError => '錯誤';
+
+  @override
+  String get accountSettingsTitle => '帳號';
+
+  @override
+  String accountSettingsStateLabel(String state) {
+    return '帳號狀態：$state';
+  }
+
+  @override
+  String get accountSettingsRegister => '在伺服器上註冊';
+
+  @override
+  String get accountSettingsShowKey => '顯示復原金鑰';
+
+  @override
+  String get accountSettingsEnterKey => '輸入復原金鑰';
+
+  @override
+  String get accountSettingsSignIn => '登入伺服器';
+
+  @override
+  String get accountSettingsShowKeyTitle => '你的復原金鑰';
+
+  @override
+  String get accountSettingsShowKeyWarning => '這些單詞是還原帳號的唯一方法。請勿向任何人展示。';
+
+  @override
+  String get accountSettingsShowKeyMissing => '此裝置未儲存復原金鑰。';
+
+  @override
+  String get accountSettingsShowKeyFailed => '無法讀取已儲存的復原金鑰。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1555,4 +1874,323 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get serverBalanceHint => '余额和支出由 aiui.services 服务器提供。';
+
+  @override
+  String serverIdentity(String name) {
+    return '服务器：$name';
+  }
+
+  @override
+  String serverIdentityVersion(String name, String version) {
+    return '服务器：$name · $version';
+  }
+
+  @override
+  String serverAccountStatus(String status) {
+    return '状态：$status';
+  }
+
+  @override
+  String get serverNoApiKey => '未配置 API 密钥';
+
+  @override
+  String get serverNoApiKeyHint => '请设置 AIUI_SERVER_API_TOKEN（或调试密钥）以加载服务器账户。';
+
+  @override
+  String get serverNotConfigured => '未连接到 aiui.services';
+
+  @override
+  String get serverNotConfiguredHint => '当应用连接到 aiui.services 服务器时会显示账户数据。';
+
+  @override
+  String get serverLoading => '正在加载服务器数据…';
+
+  @override
+  String get serverErrorNetwork => '服务器无法访问';
+
+  @override
+  String get serverErrorUnauthorized => 'API 密钥无效或已过期';
+
+  @override
+  String get serverErrorServer => '服务器错误';
+
+  @override
+  String get serverErrorProtocol => '服务器响应异常';
+
+  @override
+  String serverErrorDetail(String code, String message) {
+    return '$code：$message';
+  }
+
+  @override
+  String serverRecentSpend(String value) {
+    return '最近支出：$value';
+  }
+
+  @override
+  String serverLedgerSummary(String count) {
+    return '历史记录：$count';
+  }
+
+  @override
+  String serverLedgerLatest(String kind, String amount) {
+    return '最近 $kind：$amount';
+  }
+
+  @override
+  String get serverLedgerUnavailable => '支出历史不可用';
+
+  @override
+  String get accountStartTitle => '账户设置';
+
+  @override
+  String get accountStartNewDeviceMessage => '这是新设备，或者你的数据已被移除。';
+
+  @override
+  String get accountStartNewUser => '新用户';
+
+  @override
+  String get accountStartEnterKey => '输入恢复密钥';
+
+  @override
+  String get accountStartRecoverFromServer =>
+      '我忘记了恢复密钥，并且没有已注册的设备——从服务器恢复账户，并删除所有旧设备上的数据。';
+
+  @override
+  String get accountStartRecoverFromServerUnavailable => '暂不可用。';
+
+  @override
+  String get accountStartLoadConfig => '从文件加载配置…';
+
+  @override
+  String get accountCopy => '复制';
+
+  @override
+  String get accountCopied => '已复制到剪贴板。';
+
+  @override
+  String get accountCopyUnavailable => '此处无法复制 — 请选择文字并手动复制。';
+
+  @override
+  String get accountDone => '完成';
+
+  @override
+  String get accountWorking => '处理中…';
+
+  @override
+  String get accountKeySaved => '恢复密钥已保存在此设备上。';
+
+  @override
+  String get accountKeySaveFailed => '无法保存恢复密钥。';
+
+  @override
+  String get accountRetry => '重试';
+
+  @override
+  String get accountNewUserTitle => '新的恢复密钥';
+
+  @override
+  String get accountNewUserIntro => '已为此设备创建新的恢复密钥。这是恢复账户和数据的唯一方法。';
+
+  @override
+  String get accountNewUserWarning =>
+      '请抄下这 12 个单词并妥善保管。任何拿到这些单词的人都能访问你的账户。之后可在设置中查看。';
+
+  @override
+  String get accountNewUserViewNow => '立即查看';
+
+  @override
+  String get accountNewUserHide => '隐藏';
+
+  @override
+  String get accountNewUserNotSavedWarning => '恢复密钥尚未保存。若未抄下就关闭此窗口，密钥将会丢失。';
+
+  @override
+  String get accountNewUserRegisterPrompt => '你现在可以在服务器上注册账户，也可以稍后再注册。注册是可选的。';
+
+  @override
+  String get accountNewUserRegisterButton => '输入 e-mail 以注册…';
+
+  @override
+  String get accountRecoveryEntryTitle => '输入恢复密钥';
+
+  @override
+  String get accountRecoveryEntryHint => '请按顺序输入 12 个单词。';
+
+  @override
+  String get accountRecoveryEntryInvalidWord => '未知单词';
+
+  @override
+  String get accountRecoveryEntryChecksumInvalid => '这些单词不能组成有效的恢复密钥。请检查顺序和拼写。';
+
+  @override
+  String get accountRecoveryEntryIncomplete => '请输入全部 12 个单词。';
+
+  @override
+  String get accountRecoveryEntryHasAccount => '我在服务器上已有账户';
+
+  @override
+  String get accountRecoveryEntryContinue => '继续';
+
+  @override
+  String get accountRecoveryEntryChecking => '正在向服务器确认账户…';
+
+  @override
+  String get accountRecoveryEntryUnknownKey => '服务器不认识此恢复密钥。你可以将它注册为新用户。';
+
+  @override
+  String accountRecoveryEntryWordHint(int number) {
+    return '第 $number 个单词';
+  }
+
+  @override
+  String get accountRegisterTitle => '在服务器上注册';
+
+  @override
+  String get accountRegisterExplanation => '输入 e-mail 以在服务器上注册此恢复密钥。也可以稍后再做。';
+
+  @override
+  String get accountRegisterWarning =>
+      '如果你已有账户，请勿再次注册——这会解除所有其他设备的关联，并丢失其数据。请改为在此设备输入恢复密钥。';
+
+  @override
+  String get accountRegisterEmailLabel => 'E-mail';
+
+  @override
+  String get accountRegisterEmailRequired => '请输入 e-mail 地址。';
+
+  @override
+  String get accountRegisterEmailInvalid => '请输入有效的 e-mail 地址。';
+
+  @override
+  String get accountRegisterSubmit => '注册';
+
+  @override
+  String get accountAuthActive => '已登录服务器。';
+
+  @override
+  String get accountAuthEmailSent => '请检查你的 e-mail 以确认注册。';
+
+  @override
+  String get accountAuthRegistrationRequired => '注册此密钥需要 e-mail 地址。';
+
+  @override
+  String get accountAuthConfirmRegistration => '此恢复密钥已在等待确认。请检查你的 e-mail。';
+
+  @override
+  String accountAuthConfirmRegistrationWait(int seconds) {
+    return '此恢复密钥已在等待确认。请在 $seconds 秒后重试。';
+  }
+
+  @override
+  String get accountAuthWaitToChangeEmail => '此密钥最近曾被要求改用其他 e-mail 地址。请稍后重试。';
+
+  @override
+  String accountAuthWaitToChangeEmailWait(int seconds) {
+    return '此密钥最近曾被要求改用其他 e-mail 地址。请在 $seconds 秒后重试。';
+  }
+
+  @override
+  String get accountAuthInvalidSignature => '服务器拒绝了恢复密钥签名。';
+
+  @override
+  String accountAuthRateLimited(int seconds) {
+    return '请求过多。请在 $seconds 秒后重试。';
+  }
+
+  @override
+  String get accountAuthRateLimitedNoWait => '请求过多。请稍后重试。';
+
+  @override
+  String get accountAuthEmailKnown => '此 e-mail 已存在。如果它属于你，请改为输入此设备的恢复密钥。';
+
+  @override
+  String get accountAuthNonceInvalid => '验证挑战已过期。请重试。';
+
+  @override
+  String get accountAuthUnauthorized => '服务器拒绝了请求。请重试。';
+
+  @override
+  String get accountAuthNetwork => '无法连接到服务器。请检查连接后重试。';
+
+  @override
+  String get accountAuthProtocol => '服务器返回了意外的响应。';
+
+  @override
+  String accountAuthHttpError(int status) {
+    return '服务器报告了错误（HTTP $status）。';
+  }
+
+  @override
+  String get accountAuthUnsupportedAlgorithm => '服务器不支持此设备可用的任何签名算法。';
+
+  @override
+  String get accountAuthNoKey => '此设备未配置恢复密钥。';
+
+  @override
+  String get accountAuthLimit => '已达到服务器限制。请稍后重试。';
+
+  @override
+  String accountAuthGeneric(String code) {
+    return '请求失败（$code）。';
+  }
+
+  @override
+  String get accountAuthSuspended => '此账户已暂停。';
+
+  @override
+  String get accountAuthDeleted => '此账户已删除。';
+
+  @override
+  String get accountStateUnconfigured => '没有恢复密钥';
+
+  @override
+  String get accountStateUnregistered => '未在服务器注册';
+
+  @override
+  String get accountStatePending => '等待 e-mail 确认';
+
+  @override
+  String get accountStateActive => '活动中';
+
+  @override
+  String get accountStateSuspended => '已暂停';
+
+  @override
+  String get accountStateDeleted => '已删除';
+
+  @override
+  String get accountStateError => '错误';
+
+  @override
+  String get accountSettingsTitle => '账户';
+
+  @override
+  String accountSettingsStateLabel(String state) {
+    return '账户状态：$state';
+  }
+
+  @override
+  String get accountSettingsRegister => '在服务器上注册';
+
+  @override
+  String get accountSettingsShowKey => '显示恢复密钥';
+
+  @override
+  String get accountSettingsEnterKey => '输入恢复密钥';
+
+  @override
+  String get accountSettingsSignIn => '登录服务器';
+
+  @override
+  String get accountSettingsShowKeyTitle => '你的恢复密钥';
+
+  @override
+  String get accountSettingsShowKeyWarning => '这些单词是恢复账户的唯一方法。请勿向任何人展示。';
+
+  @override
+  String get accountSettingsShowKeyMissing => '此设备未保存恢复密钥。';
+
+  @override
+  String get accountSettingsShowKeyFailed => '无法读取已保存的恢复密钥。';
 }

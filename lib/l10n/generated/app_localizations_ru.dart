@@ -812,4 +812,351 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get serverBalanceHint =>
       'Баланс и расход предоставляет сервер aiui.services.';
+
+  @override
+  String serverIdentity(String name) {
+    return 'Сервер: $name';
+  }
+
+  @override
+  String serverIdentityVersion(String name, String version) {
+    return 'Сервер: $name · $version';
+  }
+
+  @override
+  String serverAccountStatus(String status) {
+    return 'Статус: $status';
+  }
+
+  @override
+  String get serverNoApiKey => 'Нет API-ключа';
+
+  @override
+  String get serverNoApiKeyHint =>
+      'Укажите AIUI_SERVER_API_TOKEN (или debug-секрет), чтобы загрузить аккаунт сервера.';
+
+  @override
+  String get serverNotConfigured => 'Нет подключения к aiui.services';
+
+  @override
+  String get serverNotConfiguredHint =>
+      'Данные аккаунта появятся, когда приложение работает с сервером aiui.services.';
+
+  @override
+  String get serverLoading => 'Загрузка данных сервера…';
+
+  @override
+  String get serverErrorNetwork => 'Сервер недоступен';
+
+  @override
+  String get serverErrorUnauthorized =>
+      'Недействительный или истёкший API-ключ';
+
+  @override
+  String get serverErrorServer => 'Ошибка сервера';
+
+  @override
+  String get serverErrorProtocol => 'Неожиданный ответ сервера';
+
+  @override
+  String serverErrorDetail(String code, String message) {
+    return '$code: $message';
+  }
+
+  @override
+  String serverRecentSpend(String value) {
+    return 'Недавний расход: $value';
+  }
+
+  @override
+  String serverLedgerSummary(String count) {
+    return 'Записей в истории: $count';
+  }
+
+  @override
+  String serverLedgerLatest(String kind, String amount) {
+    return 'Последняя операция $kind: $amount';
+  }
+
+  @override
+  String get serverLedgerUnavailable => 'История расходов недоступна';
+
+  @override
+  String get accountStartTitle => 'Настройка аккаунта';
+
+  @override
+  String get accountStartNewDeviceMessage =>
+      'Это новое устройство, или ваши данные были удалены.';
+
+  @override
+  String get accountStartNewUser => 'Новый пользователь';
+
+  @override
+  String get accountStartEnterKey => 'Ввести ключ восстановления';
+
+  @override
+  String get accountStartRecoverFromServer =>
+      'Я забыл(а) ключ восстановления, и у меня нет зарегистрированного устройства — восстановить аккаунт с сервера, удалив данные на всех старых устройствах.';
+
+  @override
+  String get accountStartRecoverFromServerUnavailable => 'Пока недоступно.';
+
+  @override
+  String get accountStartLoadConfig => 'Загрузить конфигурацию из файла…';
+
+  @override
+  String get accountCopy => 'Копировать';
+
+  @override
+  String get accountCopied => 'Скопировано в буфер обмена.';
+
+  @override
+  String get accountCopyUnavailable =>
+      'Копирование здесь недоступно — выделите слова и скопируйте их вручную.';
+
+  @override
+  String get accountDone => 'Готово';
+
+  @override
+  String get accountWorking => 'Выполняется…';
+
+  @override
+  String get accountKeySaved =>
+      'Ключ восстановления сохранён на этом устройстве.';
+
+  @override
+  String get accountKeySaveFailed =>
+      'Не удалось сохранить ключ восстановления.';
+
+  @override
+  String get accountRetry => 'Повторить';
+
+  @override
+  String get accountNewUserTitle => 'Новый ключ восстановления';
+
+  @override
+  String get accountNewUserIntro =>
+      'Для этого устройства создан новый ключ восстановления. Это единственный способ восстановить аккаунт и данные.';
+
+  @override
+  String get accountNewUserWarning =>
+      'Запишите эти 12 слов и храните их в безопасном месте. Любой, у кого они есть, получит доступ к аккаунту. Позже их можно посмотреть в настройках.';
+
+  @override
+  String get accountNewUserViewNow => 'Показать сейчас';
+
+  @override
+  String get accountNewUserHide => 'Скрыть';
+
+  @override
+  String get accountNewUserNotSavedWarning =>
+      'Ключ восстановления не сохранён. Если закрыть окно, не записав слова, ключ будет потерян.';
+
+  @override
+  String get accountNewUserRegisterPrompt =>
+      'Можно зарегистрировать аккаунт на сервере сейчас или позже. Регистрация необязательна.';
+
+  @override
+  String get accountNewUserRegisterButton => 'Ввести e-mail для регистрации…';
+
+  @override
+  String get accountRecoveryEntryTitle => 'Ввод ключа восстановления';
+
+  @override
+  String get accountRecoveryEntryHint => 'Введите 12 слов по порядку.';
+
+  @override
+  String get accountRecoveryEntryInvalidWord => 'Неизвестное слово';
+
+  @override
+  String get accountRecoveryEntryChecksumInvalid =>
+      'Из этих слов нельзя составить действительный ключ. Проверьте порядок и написание.';
+
+  @override
+  String get accountRecoveryEntryIncomplete => 'Введите все 12 слов.';
+
+  @override
+  String get accountRecoveryEntryHasAccount => 'У меня есть аккаунт на сервере';
+
+  @override
+  String get accountRecoveryEntryContinue => 'Продолжить';
+
+  @override
+  String get accountRecoveryEntryChecking => 'Проверка аккаунта на сервере…';
+
+  @override
+  String get accountRecoveryEntryUnknownKey =>
+      'Сервер не знает этот ключ восстановления. Его можно зарегистрировать как нового пользователя.';
+
+  @override
+  String accountRecoveryEntryWordHint(int number) {
+    return 'Слово $number';
+  }
+
+  @override
+  String get accountRegisterTitle => 'Регистрация на сервере';
+
+  @override
+  String get accountRegisterExplanation =>
+      'Введите e-mail, чтобы зарегистрировать этот ключ восстановления на сервере. Это можно сделать и позже.';
+
+  @override
+  String get accountRegisterWarning =>
+      'Если у вас уже есть аккаунт, не регистрируйте его снова — это отключит все другие устройства, и их данные будут потеряны. Вместо этого введите ключ восстановления на этом устройстве.';
+
+  @override
+  String get accountRegisterEmailLabel => 'E-mail';
+
+  @override
+  String get accountRegisterEmailRequired => 'Введите адрес e-mail.';
+
+  @override
+  String get accountRegisterEmailInvalid =>
+      'Введите действительный адрес e-mail.';
+
+  @override
+  String get accountRegisterSubmit => 'Зарегистрировать';
+
+  @override
+  String get accountAuthActive => 'Вход на сервер выполнен.';
+
+  @override
+  String get accountAuthEmailSent =>
+      'Проверьте почту, чтобы подтвердить регистрацию.';
+
+  @override
+  String get accountAuthRegistrationRequired =>
+      'Для регистрации этого ключа требуется адрес e-mail.';
+
+  @override
+  String get accountAuthConfirmRegistration =>
+      'Этот ключ уже ожидает подтверждения. Проверьте почту.';
+
+  @override
+  String accountAuthConfirmRegistrationWait(int seconds) {
+    return 'Этот ключ уже ожидает подтверждения. Повторите через $seconds с.';
+  }
+
+  @override
+  String get accountAuthWaitToChangeEmail =>
+      'Для этого ключа недавно был указан другой адрес e-mail. Повторите позже.';
+
+  @override
+  String accountAuthWaitToChangeEmailWait(int seconds) {
+    return 'Для этого ключа недавно был указан другой адрес e-mail. Повторите через $seconds с.';
+  }
+
+  @override
+  String get accountAuthInvalidSignature =>
+      'Сервер отклонил подпись ключа восстановления.';
+
+  @override
+  String accountAuthRateLimited(int seconds) {
+    return 'Слишком много запросов. Повторите через $seconds с.';
+  }
+
+  @override
+  String get accountAuthRateLimitedNoWait =>
+      'Слишком много запросов. Повторите позже.';
+
+  @override
+  String get accountAuthEmailKnown =>
+      'Этот e-mail уже известен. Если он принадлежит вам, вместо регистрации введите ключ восстановления этого устройства.';
+
+  @override
+  String get accountAuthNonceInvalid =>
+      'Срок проверочного задания истёк. Повторите.';
+
+  @override
+  String get accountAuthUnauthorized => 'Сервер отклонил запрос. Повторите.';
+
+  @override
+  String get accountAuthNetwork =>
+      'Не удалось связаться с сервером. Проверьте соединение и повторите.';
+
+  @override
+  String get accountAuthProtocol => 'Сервер вернул неожиданный ответ.';
+
+  @override
+  String accountAuthHttpError(int status) {
+    return 'Сервер сообщил об ошибке (HTTP $status).';
+  }
+
+  @override
+  String get accountAuthUnsupportedAlgorithm =>
+      'Сервер не поддерживает ни один из алгоритмов подписи, доступных на этом устройстве.';
+
+  @override
+  String get accountAuthNoKey =>
+      'На этом устройстве не настроен ключ восстановления.';
+
+  @override
+  String get accountAuthLimit => 'Достигнут лимит сервера. Повторите позже.';
+
+  @override
+  String accountAuthGeneric(String code) {
+    return 'Запрос не выполнен ($code).';
+  }
+
+  @override
+  String get accountAuthSuspended => 'Аккаунт приостановлен.';
+
+  @override
+  String get accountAuthDeleted => 'Аккаунт удалён.';
+
+  @override
+  String get accountStateUnconfigured => 'Нет ключа восстановления';
+
+  @override
+  String get accountStateUnregistered => 'Не зарегистрирован на сервере';
+
+  @override
+  String get accountStatePending => 'Ожидает подтверждения по e-mail';
+
+  @override
+  String get accountStateActive => 'Активен';
+
+  @override
+  String get accountStateSuspended => 'Приостановлен';
+
+  @override
+  String get accountStateDeleted => 'Удалён';
+
+  @override
+  String get accountStateError => 'Ошибка';
+
+  @override
+  String get accountSettingsTitle => 'Аккаунт';
+
+  @override
+  String accountSettingsStateLabel(String state) {
+    return 'Состояние аккаунта: $state';
+  }
+
+  @override
+  String get accountSettingsRegister => 'Регистрация на сервере';
+
+  @override
+  String get accountSettingsShowKey => 'Показать ключ восстановления';
+
+  @override
+  String get accountSettingsEnterKey => 'Ввести ключ восстановления';
+
+  @override
+  String get accountSettingsSignIn => 'Войти на сервер';
+
+  @override
+  String get accountSettingsShowKeyTitle => 'Ваш ключ восстановления';
+
+  @override
+  String get accountSettingsShowKeyWarning =>
+      'Эти слова — единственный способ восстановить аккаунт. Никому их не показывайте.';
+
+  @override
+  String get accountSettingsShowKeyMissing =>
+      'На этом устройстве не сохранён ключ восстановления.';
+
+  @override
+  String get accountSettingsShowKeyFailed =>
+      'Не удалось прочитать сохранённый ключ восстановления.';
 }

@@ -44,6 +44,14 @@ dependencies:
   # IndexedDB adapter uses). It is not used on native builds.
   web: ^1.1.0
 
+  # Authentication crypto primitives (proposal T2): identifier hashing
+  # (RIPEMD160/SHA-2), HMAC/PBKDF2, ECDSA P-384 and base58 helpers.
+  pointycastle: ^4.0.0
+  # Pure-Dart post-quantum signatures; ML-DSA-65 has deterministic
+  # `generateKeyPairSeeded` (FIPS 204 KeyGen_internal) which the recovery-key
+  # derivation requires.
+  pqcrypto: ^0.4.5
+
   # Plugin path dependencies inserted here by tool/aiui.py.
   # aiui:plugin-dependencies
 

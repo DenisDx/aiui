@@ -552,5 +552,208 @@
     }
   },
   "serverBalanceUnavailable": "餘額不可用",
-  "serverBalanceHint": "餘額與支出由 aiui.services 伺服器提供。"
+  "serverBalanceHint": "餘額與支出由 aiui.services 伺服器提供。",
+  "serverIdentity": "伺服器：{name}",
+  "@serverIdentity": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverIdentityVersion": "伺服器：{name} · {version}",
+  "@serverIdentityVersion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverAccountStatus": "狀態：{status}",
+  "@serverAccountStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNoApiKey": "未設定 API 金鑰",
+  "serverNoApiKeyHint": "請設定 AIUI_SERVER_API_TOKEN（或除錯密鑰）以載入伺服器帳戶。",
+  "serverNotConfigured": "未連線至 aiui.services",
+  "serverNotConfiguredHint": "當應用程式連線至 aiui.services 伺服器時會顯示帳戶資料。",
+  "serverLoading": "正在載入伺服器資料…",
+  "serverErrorNetwork": "伺服器無法連線",
+  "serverErrorUnauthorized": "API 金鑰無效或已過期",
+  "serverErrorServer": "伺服器錯誤",
+  "serverErrorProtocol": "伺服器回應異常",
+  "serverErrorDetail": "{code}：{message}",
+  "@serverErrorDetail": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRecentSpend": "最近支出：{value}",
+  "@serverRecentSpend": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerSummary": "歷史記錄：{count}",
+  "@serverLedgerSummary": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerLatest": "最近 {kind}：{amount}",
+  "@serverLedgerLatest": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerUnavailable": "支出歷史不可用",
+  "accountStartTitle": "帳號設定",
+  "accountStartNewDeviceMessage": "這是新裝置，或你的資料已被移除。",
+  "accountStartNewUser": "新使用者",
+  "accountStartEnterKey": "輸入復原金鑰",
+  "accountStartRecoverFromServer": "我忘記了復原金鑰，且沒有已註冊的裝置——從伺服器復原帳號，並刪除所有舊裝置上的資料。",
+  "accountStartRecoverFromServerUnavailable": "尚未提供。",
+  "accountStartLoadConfig": "從檔案載入設定…",
+  "accountCopy": "複製",
+  "accountCopied": "已複製到剪貼簿。",
+  "accountCopyUnavailable": "此處無法複製 — 請選取文字並手動複製。",
+  "accountDone": "完成",
+  "accountWorking": "處理中…",
+  "accountKeySaved": "復原金鑰已儲存在此裝置。",
+  "accountKeySaveFailed": "無法儲存復原金鑰。",
+  "accountRetry": "重試",
+  "accountNewUserTitle": "新的復原金鑰",
+  "accountNewUserIntro": "已為此裝置建立新的復原金鑰。這是還原帳號與資料的唯一方法。",
+  "accountNewUserWarning": "請抄下這 12 個單詞並妥善保管。任何取得這些單詞的人都能存取你的帳號。之後可在設定中查看。",
+  "accountNewUserViewNow": "立即查看",
+  "accountNewUserHide": "隱藏",
+  "accountNewUserNotSavedWarning": "復原金鑰尚未儲存。若未抄下就關閉此視窗，金鑰將會遺失。",
+  "accountNewUserRegisterPrompt": "你現在可以在伺服器上註冊帳號，也可以稍後再註冊。註冊是選擇性的。",
+  "accountNewUserRegisterButton": "輸入 e-mail 以註冊…",
+  "accountRecoveryEntryTitle": "輸入復原金鑰",
+  "accountRecoveryEntryHint": "請依序輸入 12 個單詞。",
+  "accountRecoveryEntryInvalidWord": "未知單詞",
+  "accountRecoveryEntryChecksumInvalid": "這些單詞無法組成有效的復原金鑰。請檢查順序與拼寫。",
+  "accountRecoveryEntryIncomplete": "請輸入全部 12 個單詞。",
+  "accountRecoveryEntryHasAccount": "我在伺服器上已有帳號",
+  "accountRecoveryEntryContinue": "繼續",
+  "accountRecoveryEntryChecking": "正在向伺服器確認帳號…",
+  "accountRecoveryEntryUnknownKey": "伺服器不認識此復原金鑰。你可以將它註冊為新使用者。",
+  "accountRecoveryEntryWordHint": "第 {number} 個單詞",
+  "@accountRecoveryEntryWordHint": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "accountRegisterTitle": "在伺服器上註冊",
+  "accountRegisterExplanation": "輸入 e-mail 以在伺服器上註冊此復原金鑰。也可以稍後再做。",
+  "accountRegisterWarning": "若你已有帳號，請勿再次註冊——這會解除所有其他裝置的連結，並遺失其資料。請改為在此裝置輸入復原金鑰。",
+  "accountRegisterEmailLabel": "E-mail",
+  "accountRegisterEmailRequired": "請輸入 e-mail 地址。",
+  "accountRegisterEmailInvalid": "請輸入有效的 e-mail 地址。",
+  "accountRegisterSubmit": "註冊",
+  "accountAuthActive": "已登入伺服器。",
+  "accountAuthEmailSent": "請檢查你的 e-mail 以確認註冊。",
+  "accountAuthRegistrationRequired": "註冊此金鑰需要 e-mail 地址。",
+  "accountAuthConfirmRegistration": "此復原金鑰已在等待確認。請檢查你的 e-mail。",
+  "accountAuthConfirmRegistrationWait": "此復原金鑰已在等待確認。請於 {seconds} 秒後重試。",
+  "@accountAuthConfirmRegistrationWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthWaitToChangeEmail": "此金鑰最近曾被要求改用其他 e-mail 地址。請稍後重試。",
+  "accountAuthWaitToChangeEmailWait": "此金鑰最近曾被要求改用其他 e-mail 地址。請於 {seconds} 秒後重試。",
+  "@accountAuthWaitToChangeEmailWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthInvalidSignature": "伺服器拒絕了復原金鑰簽章。",
+  "accountAuthRateLimited": "請求過多。請於 {seconds} 秒後重試。",
+  "@accountAuthRateLimited": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthRateLimitedNoWait": "請求過多。請稍後重試。",
+  "accountAuthEmailKnown": "此 e-mail 已存在。若它屬於你，請改為輸入此裝置的復原金鑰。",
+  "accountAuthNonceInvalid": "驗證挑戰已過期。請重試。",
+  "accountAuthUnauthorized": "伺服器拒絕了請求。請重試。",
+  "accountAuthNetwork": "無法連線至伺服器。請檢查連線後重試。",
+  "accountAuthProtocol": "伺服器傳回非預期的回應。",
+  "accountAuthHttpError": "伺服器回報錯誤（HTTP {status}）。",
+  "@accountAuthHttpError": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthUnsupportedAlgorithm": "伺服器不支援此裝置可用的任何簽章演算法。",
+  "accountAuthNoKey": "此裝置未設定復原金鑰。",
+  "accountAuthLimit": "已達到伺服器限制。請稍後重試。",
+  "accountAuthGeneric": "請求失敗（{code}）。",
+  "@accountAuthGeneric": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "accountAuthSuspended": "此帳號已暫停。",
+  "accountAuthDeleted": "此帳號已刪除。",
+  "accountStateUnconfigured": "沒有復原金鑰",
+  "accountStateUnregistered": "未在伺服器註冊",
+  "accountStatePending": "等待 e-mail 確認",
+  "accountStateActive": "使用中",
+  "accountStateSuspended": "已暫停",
+  "accountStateDeleted": "已刪除",
+  "accountStateError": "錯誤",
+  "accountSettingsTitle": "帳號",
+  "accountSettingsStateLabel": "帳號狀態：{state}",
+  "@accountSettingsStateLabel": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSettingsRegister": "在伺服器上註冊",
+  "accountSettingsShowKey": "顯示復原金鑰",
+  "accountSettingsEnterKey": "輸入復原金鑰",
+  "accountSettingsSignIn": "登入伺服器",
+  "accountSettingsShowKeyTitle": "你的復原金鑰",
+  "accountSettingsShowKeyWarning": "這些單詞是還原帳號的唯一方法。請勿向任何人展示。",
+  "accountSettingsShowKeyMissing": "此裝置未儲存復原金鑰。",
+  "accountSettingsShowKeyFailed": "無法讀取已儲存的復原金鑰。"
 }

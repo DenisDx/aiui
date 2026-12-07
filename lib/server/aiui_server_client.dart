@@ -1,0 +1,344 @@
+/// HTTP client for the aiui.services account API (proposal T1).
+///
+/// The client reuses the injectable [HttpClientPort] (native `dart:io`, Web
+/// `fetch`) and speaks the documented envelope:
+///
+/// - `GET /info` — unauthenticated discovery (`server_models.ServerInfo`);
+/// - `GET /api/v1/account` — bearer-authenticated balance/state;
+/// - `GET /api/v1/account/ledger?cursor=&limit=` — bearer-authenticated history.
+///
+/// Every `ok:false` answer becomes a typed [AiuiServerException] carrying the
+/// server code/message, so the panel shows an explicit reason and never a
+/// fabricated success. Money stays an exact string (SPEC §10.4 / client API §4).
+library;
+
+import 'dart:convert';
+
+import '../tools/http_client.dart';
+import 'server_models.dart';
+
+/// Default per-exchange deadline for account requests.
+const Duration aiuiServerRequestTimeout = Duration(seconds: 10);
+
+/// Default first-page ledger size requested by the status panel.
+const int aiuiServerLedgerPageSize = 20;
+
+/// Typed client for the aiui.services account endpoints.
+final class AiuiServerClient {
+  /// Creates a client for [origin] using [apiToken] as the bearer credential.
+  ///
+  /// Throws [ArgumentError] when the origin is not absolute or the token is
+  /// empty: a request without either cannot be authenticated, so failing at
+  /// construction is more honest than sending a request that must fail.
+  AiuiServerClient({
+    required this.origin,
+    required String apiToken,
+    required this.httpClient,
+    this.timeout = aiuiServerRequestTimeout,
+  }) : _apiToken = apiToken.trim() {
+    if (!origin.hasScheme || origin.host.isEmpty) {
+      throw ArgumentError.value(
+        origin,
+        'origin',
+        'an absolute origin is required',
+      );
+    }
+    if (_apiToken.isEmpty) {
+      throw ArgumentError.value(
+        apiToken,
+        'apiToken',
+        'a non-empty token is required',
+      );
+    }
+    if (timeout <= Duration.zero) {
+      throw ArgumentError.value(
+        timeout,
+        'timeout',
+        'the timeout must be positive',
+      );
+    }
+  }
+
+  /// Server origin (`https://host[:port]`, no path).
+  final Uri origin;
+
+  /// Deadline for one exchange.
+  final Duration timeout;
+
+  /// The injected transport (native `dart:io`, Web `fetch`).
+  final HttpClientPort httpClient;
+
+  final String _apiToken;
+
+  /// Fetches `GET /info` (unauthenticated discovery).
+  Future<ServerInfo> fetchInfo() async {
+    final body = await _get(_endpoint('/info'), authenticated: false);
+    return _serverInfo(body);
+  }
+
+  /// Fetches `GET /api/v1/account` with the bearer token.
+  Future<ServerAccount> fetchAccount() async {
+    final body = await _get(_endpoint('/api/v1/account'), authenticated: true);
+    return _serverAccount(body);
+  }
+
+  /// Fetches one `GET /api/v1/account/ledger` page with the bearer token.
+  ///
+  /// [cursor] is the opaque cursor from the previous page; [limit] is the page
+  /// size (validated by the server).
+  Future<ServerLedgerPage> fetchLedger({String? cursor, int? limit}) async {
+    final query = <String, String>{
+      if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+      if (limit != null) 'limit': '$limit',
+    };
+    final body = await _get(
+      _endpoint('/api/v1/account/ledger', query),
+      authenticated: true,
+    );
+    return _serverLedgerPage(body);
+  }
+
+  Uri _endpoint(
+    String path, [
+    Map<String, String> query = const <String, String>{},
+  ]) {
+    final base = origin.path;
+    final prefix = base.isEmpty || base == '/'
+        ? ''
+        : (base.endsWith('/') ? base.substring(0, base.length - 1) : base);
+    return origin.replace(
+      path: '$prefix$path',
+      queryParameters: query.isEmpty ? null : query,
+    );
+  }
+
+  Future<Map<String, Object?>> _get(
+    Uri uri, {
+    required bool authenticated,
+  }) async {
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (authenticated) headers['Authorization'] = 'Bearer $_apiToken';
+    final HttpTransportResponse response;
+    try {
+      response = await httpClient.send(
+        HttpTransportRequest(method: 'GET', url: uri, headers: headers),
+        timeout: timeout,
+      );
+    } on HttpTransportException {
+      throw const AiuiServerException(
+        'network_error',
+        'The server could not be reached.',
+        kind: AiuiServerErrorKind.network,
+      );
+    } on Object {
+      throw const AiuiServerException(
+        'network_error',
+        'The server could not be reached.',
+        kind: AiuiServerErrorKind.network,
+      );
+    }
+    return _decodeEnvelope(response);
+  }
+
+  Map<String, Object?> _decodeEnvelope(HttpTransportResponse response) {
+    final status = response.statusCode;
+    final body = _tryDecodeObject(response.body);
+    if (status == 401) {
+      throw AiuiServerException(
+        _errorCode(body) ?? 'UNAUTHORIZED',
+        _redact(_errorMessage(body) ?? 'Invalid or expired API key.'),
+        kind: AiuiServerErrorKind.unauthorized,
+        statusCode: status,
+      );
+    }
+    if (body == null) {
+      throw AiuiServerException(
+        'invalid_response',
+        'The server returned a non-JSON response (HTTP $status).',
+        kind: AiuiServerErrorKind.protocol,
+        statusCode: status,
+      );
+    }
+    if (body['ok'] == true) {
+      if (status < 200 || status >= 300) {
+        throw AiuiServerException(
+          'invalid_response',
+          'The server reported success with HTTP $status.',
+          kind: AiuiServerErrorKind.protocol,
+          statusCode: status,
+        );
+      }
+      return body;
+    }
+    if (body['ok'] == false) {
+      final code = _errorCode(body) ?? 'server_error';
+      throw AiuiServerException(
+        code,
+        _redact(_errorMessage(body) ?? 'The server reported an error.'),
+        kind: _kindFor(status, code),
+        statusCode: status,
+      );
+    }
+    throw AiuiServerException(
+      'invalid_response',
+      'The server response has no ok flag.',
+      kind: AiuiServerErrorKind.protocol,
+      statusCode: status,
+    );
+  }
+
+  String _redact(String text) =>
+      _apiToken.isEmpty ? text : text.replaceAll(_apiToken, '<redacted>');
+
+  static AiuiServerErrorKind _kindFor(int status, String code) {
+    if (status == 401 || code == 'UNAUTHORIZED') {
+      return AiuiServerErrorKind.unauthorized;
+    }
+    return AiuiServerErrorKind.server;
+  }
+
+  static Map<String, Object?>? _tryDecodeObject(String body) {
+    if (body.trim().isEmpty) return null;
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map) {
+        return <String, Object?>{
+          for (final entry in decoded.entries) '${entry.key}': entry.value,
+        };
+      }
+    } on FormatException {
+      return null;
+    }
+    return null;
+  }
+
+  static Map<String, Object?>? _errorObject(Map<String, Object?>? body) {
+    final error = body?['error'];
+    if (error is Map) {
+      return <String, Object?>{
+        for (final entry in error.entries) '${entry.key}': entry.value,
+      };
+    }
+    return null;
+  }
+
+  static String? _errorCode(Map<String, Object?>? body) =>
+      _nonEmptyString(_errorObject(body)?['code']);
+
+  static String? _errorMessage(Map<String, Object?>? body) =>
+      _nonEmptyString(_errorObject(body)?['message']);
+
+  static ServerInfo _serverInfo(Map<String, Object?> body) {
+    final server = _object(body['server']);
+    final capabilities = _object(body['capabilities']);
+    return ServerInfo(
+      name: _requiredString(server, 'name'),
+      version: _nonEmptyString(server?['version']),
+      apiVersion: _requiredString(body, 'api_version'),
+      apiVersions: _stringList(body['api_versions']),
+      modes: _stringList(capabilities?['modes']),
+      supportedAuthAlgorithms: _stringList(
+        capabilities?['supported_auth_algorithms'],
+      ),
+    );
+  }
+
+  static ServerAccount _serverAccount(Map<String, Object?> body) {
+    return ServerAccount(
+      accountId: _requiredString(body, 'account_id'),
+      status: _requiredString(body, 'status'),
+      balance: _requiredExactString(body, 'balance'),
+      balanceMicro: _requiredExactString(body, 'balance_micro'),
+    );
+  }
+
+  static ServerLedgerPage _serverLedgerPage(Map<String, Object?> body) {
+    final rawEntries = body['entries'];
+    if (rawEntries is! List) {
+      throw _protocol('the ledger response has no entries list');
+    }
+    final entries = <ServerLedgerEntry>[];
+    for (final raw in rawEntries) {
+      final entry = _object(raw);
+      if (entry == null) {
+        throw _protocol('a ledger entry is not an object');
+      }
+      entries.add(_serverLedgerEntry(entry));
+    }
+    return ServerLedgerPage(
+      entries: List<ServerLedgerEntry>.unmodifiable(entries),
+      nextCursor: _nonEmptyString(body['next_cursor']),
+      hasMore: body['has_more'] == true,
+    );
+  }
+
+  static ServerLedgerEntry _serverLedgerEntry(Map<String, Object?> body) {
+    return ServerLedgerEntry(
+      id: _requiredString(body, 'id'),
+      ledgerSeq: _requiredInt(body, 'ledger_seq'),
+      kind: _requiredString(body, 'kind'),
+      amountMicro: _requiredExactString(body, 'amount_micro'),
+      balanceAfterMicro: _requiredExactString(body, 'balance_after_micro'),
+      createdAt: DateTime.tryParse(_nonEmptyString(body['created_at']) ?? ''),
+      serviceId: _nonEmptyString(body['service_id']),
+    );
+  }
+
+  static AiuiServerException _protocol(String message) => AiuiServerException(
+    'invalid_response',
+    message,
+    kind: AiuiServerErrorKind.protocol,
+  );
+
+  static Map<String, Object?>? _object(Object? value) {
+    if (value is Map) {
+      return <String, Object?>{
+        for (final entry in value.entries) '${entry.key}': entry.value,
+      };
+    }
+    return null;
+  }
+
+  static String _requiredString(Map<String, Object?>? body, String field) {
+    final value = _nonEmptyString(body?[field]);
+    if (value == null) throw _protocol('missing server field "$field"');
+    return value;
+  }
+
+  /// Reads a money field: the contract sends an exact string; a number is
+  /// accepted only as a legacy fallback and rendered back as text.
+  static String _requiredExactString(Map<String, Object?> body, String field) {
+    final raw = body[field];
+    final value = switch (raw) {
+      String text => text.trim(),
+      num number => '$number',
+      _ => '',
+    };
+    if (value.isEmpty) throw _protocol('missing server field "$field"');
+    return value;
+  }
+
+  static int _requiredInt(Map<String, Object?> body, String field) {
+    final raw = body[field];
+    final value = switch (raw) {
+      int number => number,
+      String text => int.tryParse(text),
+      _ => null,
+    };
+    if (value == null) throw _protocol('missing server field "$field"');
+    return value;
+  }
+
+  static String? _nonEmptyString(Object? value) {
+    if (value is! String) return null;
+    final text = value.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  static List<String> _stringList(Object? value) {
+    if (value is! List) return const <String>[];
+    return List<String>.unmodifiable(<String>[
+      for (final item in value) ?_nonEmptyString(item),
+    ]);
+  }
+}

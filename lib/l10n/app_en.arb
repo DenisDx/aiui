@@ -552,5 +552,208 @@
     }
   },
   "serverBalanceUnavailable": "Balance unavailable",
-  "serverBalanceHint": "Balance and spending are provided by the aiui.services server."
+  "serverBalanceHint": "Balance and spending are provided by the aiui.services server.",
+  "serverIdentity": "Server: {name}",
+  "@serverIdentity": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverIdentityVersion": "Server: {name} · {version}",
+  "@serverIdentityVersion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverAccountStatus": "Status: {status}",
+  "@serverAccountStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNoApiKey": "No API key",
+  "serverNoApiKeyHint": "Set AIUI_SERVER_API_TOKEN (or a debug secret) to load the server account.",
+  "serverNotConfigured": "Not connected to aiui.services",
+  "serverNotConfiguredHint": "Server account data appears when the app runs against an aiui.services server.",
+  "serverLoading": "Loading server data…",
+  "serverErrorNetwork": "Server unreachable",
+  "serverErrorUnauthorized": "Invalid or expired API key",
+  "serverErrorServer": "Server error",
+  "serverErrorProtocol": "Unexpected server response",
+  "serverErrorDetail": "{code}: {message}",
+  "@serverErrorDetail": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRecentSpend": "Recent spend: {value}",
+  "@serverRecentSpend": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerSummary": "{count} history entries",
+  "@serverLedgerSummary": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerLatest": "Latest {kind}: {amount}",
+  "@serverLedgerLatest": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerUnavailable": "Spending history unavailable",
+  "accountStartTitle": "Account setup",
+  "accountStartNewDeviceMessage": "This is a new device, or your data was removed.",
+  "accountStartNewUser": "New user",
+  "accountStartEnterKey": "Enter recovery key",
+  "accountStartRecoverFromServer": "I forgot my recovery key and have no registered device — recover the account from the server, deleting data on all old devices.",
+  "accountStartRecoverFromServerUnavailable": "Not available yet.",
+  "accountStartLoadConfig": "Load configuration from file…",
+  "accountCopy": "Copy",
+  "accountCopied": "Copied to the clipboard.",
+  "accountCopyUnavailable": "Copy is not available here — select the words and copy them manually.",
+  "accountDone": "Done",
+  "accountWorking": "Working…",
+  "accountKeySaved": "The recovery key was saved on this device.",
+  "accountKeySaveFailed": "The recovery key could not be saved.",
+  "accountRetry": "Retry",
+  "accountNewUserTitle": "New recovery key",
+  "accountNewUserIntro": "A new recovery key was created for this device. It is the only way to restore your account and data.",
+  "accountNewUserWarning": "Write down these 12 words and keep them in a safe place. Anyone who has them can access your account. You can view them later in Settings.",
+  "accountNewUserViewNow": "View now",
+  "accountNewUserHide": "Hide",
+  "accountNewUserNotSavedWarning": "The recovery key is not saved. If you close this window without writing it down, it will be lost.",
+  "accountNewUserRegisterPrompt": "You can register an account on the server now, or do it later. Registration is optional.",
+  "accountNewUserRegisterButton": "Enter an e-mail to register…",
+  "accountRecoveryEntryTitle": "Enter recovery key",
+  "accountRecoveryEntryHint": "Enter your 12 words in order.",
+  "accountRecoveryEntryInvalidWord": "Unknown word",
+  "accountRecoveryEntryChecksumInvalid": "The words do not form a valid recovery key. Check the order and spelling.",
+  "accountRecoveryEntryIncomplete": "Enter all 12 words.",
+  "accountRecoveryEntryHasAccount": "I have an account on the server",
+  "accountRecoveryEntryContinue": "Continue",
+  "accountRecoveryEntryChecking": "Checking the account on the server…",
+  "accountRecoveryEntryUnknownKey": "The server does not know this recovery key. You can register it as a new user.",
+  "accountRecoveryEntryWordHint": "Word {number}",
+  "@accountRecoveryEntryWordHint": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "accountRegisterTitle": "Register on the server",
+  "accountRegisterExplanation": "Enter an e-mail to register this recovery key on the server. You can also do this later.",
+  "accountRegisterWarning": "If you already have an account, do not register it again — this detaches all your other devices and their data is lost. Instead, enter your recovery key on this device.",
+  "accountRegisterEmailLabel": "E-mail",
+  "accountRegisterEmailRequired": "Enter an e-mail address.",
+  "accountRegisterEmailInvalid": "Enter a valid e-mail address.",
+  "accountRegisterSubmit": "Register",
+  "accountAuthActive": "Signed in to the server.",
+  "accountAuthEmailSent": "Check your e-mail to confirm the registration.",
+  "accountAuthRegistrationRequired": "An e-mail address is required to register this key.",
+  "accountAuthConfirmRegistration": "This recovery key is already awaiting confirmation. Check your e-mail.",
+  "accountAuthConfirmRegistrationWait": "This recovery key is already awaiting confirmation. Try again in {seconds} s.",
+  "@accountAuthConfirmRegistrationWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthWaitToChangeEmail": "A different e-mail address was requested for this key recently. Try again later.",
+  "accountAuthWaitToChangeEmailWait": "A different e-mail address was requested for this key recently. Try again in {seconds} s.",
+  "@accountAuthWaitToChangeEmailWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthInvalidSignature": "The server rejected the recovery key signature.",
+  "accountAuthRateLimited": "Too many requests. Try again in {seconds} s.",
+  "@accountAuthRateLimited": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthRateLimitedNoWait": "Too many requests. Try again later.",
+  "accountAuthEmailKnown": "This e-mail is already known. If it belongs to you, enter this device's recovery key instead.",
+  "accountAuthNonceInvalid": "The security challenge expired. Try again.",
+  "accountAuthUnauthorized": "The server rejected the request. Try again.",
+  "accountAuthNetwork": "The server could not be reached. Check the connection and try again.",
+  "accountAuthProtocol": "The server returned an unexpected response.",
+  "accountAuthHttpError": "The server reported an error (HTTP {status}).",
+  "@accountAuthHttpError": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthUnsupportedAlgorithm": "The server does not support any signing algorithm available on this device.",
+  "accountAuthNoKey": "No recovery key is configured on this device.",
+  "accountAuthLimit": "A server limit was reached. Try again later.",
+  "accountAuthGeneric": "The request failed ({code}).",
+  "@accountAuthGeneric": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "accountAuthSuspended": "This account is suspended.",
+  "accountAuthDeleted": "This account was deleted.",
+  "accountStateUnconfigured": "No recovery key",
+  "accountStateUnregistered": "Not registered on the server",
+  "accountStatePending": "Awaiting e-mail confirmation",
+  "accountStateActive": "Active",
+  "accountStateSuspended": "Suspended",
+  "accountStateDeleted": "Deleted",
+  "accountStateError": "Error",
+  "accountSettingsTitle": "Account",
+  "accountSettingsStateLabel": "Account state: {state}",
+  "@accountSettingsStateLabel": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSettingsRegister": "Register on the server",
+  "accountSettingsShowKey": "Show recovery key",
+  "accountSettingsEnterKey": "Enter recovery key",
+  "accountSettingsSignIn": "Sign in to the server",
+  "accountSettingsShowKeyTitle": "Your recovery key",
+  "accountSettingsShowKeyWarning": "These words are the only way to restore your account. Do not show them to anyone.",
+  "accountSettingsShowKeyMissing": "No recovery key is stored on this device.",
+  "accountSettingsShowKeyFailed": "The stored recovery key could not be read."
 }

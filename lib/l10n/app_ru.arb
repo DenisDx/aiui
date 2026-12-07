@@ -552,5 +552,208 @@
     }
   },
   "serverBalanceUnavailable": "Баланс недоступен",
-  "serverBalanceHint": "Баланс и расход предоставляет сервер aiui.services."
+  "serverBalanceHint": "Баланс и расход предоставляет сервер aiui.services.",
+  "serverIdentity": "Сервер: {name}",
+  "@serverIdentity": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "serverIdentityVersion": "Сервер: {name} · {version}",
+  "@serverIdentityVersion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "serverAccountStatus": "Статус: {status}",
+  "@serverAccountStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "serverNoApiKey": "Нет API-ключа",
+  "serverNoApiKeyHint": "Укажите AIUI_SERVER_API_TOKEN (или debug-секрет), чтобы загрузить аккаунт сервера.",
+  "serverNotConfigured": "Нет подключения к aiui.services",
+  "serverNotConfiguredHint": "Данные аккаунта появятся, когда приложение работает с сервером aiui.services.",
+  "serverLoading": "Загрузка данных сервера…",
+  "serverErrorNetwork": "Сервер недоступен",
+  "serverErrorUnauthorized": "Недействительный или истёкший API-ключ",
+  "serverErrorServer": "Ошибка сервера",
+  "serverErrorProtocol": "Неожиданный ответ сервера",
+  "serverErrorDetail": "{code}: {message}",
+  "@serverErrorDetail": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRecentSpend": "Недавний расход: {value}",
+  "@serverRecentSpend": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerSummary": "Записей в истории: {count}",
+  "@serverLedgerSummary": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerLatest": "Последняя операция {kind}: {amount}",
+  "@serverLedgerLatest": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "serverLedgerUnavailable": "История расходов недоступна",
+  "accountStartTitle": "Настройка аккаунта",
+  "accountStartNewDeviceMessage": "Это новое устройство, или ваши данные были удалены.",
+  "accountStartNewUser": "Новый пользователь",
+  "accountStartEnterKey": "Ввести ключ восстановления",
+  "accountStartRecoverFromServer": "Я забыл(а) ключ восстановления, и у меня нет зарегистрированного устройства — восстановить аккаунт с сервера, удалив данные на всех старых устройствах.",
+  "accountStartRecoverFromServerUnavailable": "Пока недоступно.",
+  "accountStartLoadConfig": "Загрузить конфигурацию из файла…",
+  "accountCopy": "Копировать",
+  "accountCopied": "Скопировано в буфер обмена.",
+  "accountCopyUnavailable": "Копирование здесь недоступно — выделите слова и скопируйте их вручную.",
+  "accountDone": "Готово",
+  "accountWorking": "Выполняется…",
+  "accountKeySaved": "Ключ восстановления сохранён на этом устройстве.",
+  "accountKeySaveFailed": "Не удалось сохранить ключ восстановления.",
+  "accountRetry": "Повторить",
+  "accountNewUserTitle": "Новый ключ восстановления",
+  "accountNewUserIntro": "Для этого устройства создан новый ключ восстановления. Это единственный способ восстановить аккаунт и данные.",
+  "accountNewUserWarning": "Запишите эти 12 слов и храните их в безопасном месте. Любой, у кого они есть, получит доступ к аккаунту. Позже их можно посмотреть в настройках.",
+  "accountNewUserViewNow": "Показать сейчас",
+  "accountNewUserHide": "Скрыть",
+  "accountNewUserNotSavedWarning": "Ключ восстановления не сохранён. Если закрыть окно, не записав слова, ключ будет потерян.",
+  "accountNewUserRegisterPrompt": "Можно зарегистрировать аккаунт на сервере сейчас или позже. Регистрация необязательна.",
+  "accountNewUserRegisterButton": "Ввести e-mail для регистрации…",
+  "accountRecoveryEntryTitle": "Ввод ключа восстановления",
+  "accountRecoveryEntryHint": "Введите 12 слов по порядку.",
+  "accountRecoveryEntryInvalidWord": "Неизвестное слово",
+  "accountRecoveryEntryChecksumInvalid": "Из этих слов нельзя составить действительный ключ. Проверьте порядок и написание.",
+  "accountRecoveryEntryIncomplete": "Введите все 12 слов.",
+  "accountRecoveryEntryHasAccount": "У меня есть аккаунт на сервере",
+  "accountRecoveryEntryContinue": "Продолжить",
+  "accountRecoveryEntryChecking": "Проверка аккаунта на сервере…",
+  "accountRecoveryEntryUnknownKey": "Сервер не знает этот ключ восстановления. Его можно зарегистрировать как нового пользователя.",
+  "accountRecoveryEntryWordHint": "Слово {number}",
+  "@accountRecoveryEntryWordHint": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "accountRegisterTitle": "Регистрация на сервере",
+  "accountRegisterExplanation": "Введите e-mail, чтобы зарегистрировать этот ключ восстановления на сервере. Это можно сделать и позже.",
+  "accountRegisterWarning": "Если у вас уже есть аккаунт, не регистрируйте его снова — это отключит все другие устройства, и их данные будут потеряны. Вместо этого введите ключ восстановления на этом устройстве.",
+  "accountRegisterEmailLabel": "E-mail",
+  "accountRegisterEmailRequired": "Введите адрес e-mail.",
+  "accountRegisterEmailInvalid": "Введите действительный адрес e-mail.",
+  "accountRegisterSubmit": "Зарегистрировать",
+  "accountAuthActive": "Вход на сервер выполнен.",
+  "accountAuthEmailSent": "Проверьте почту, чтобы подтвердить регистрацию.",
+  "accountAuthRegistrationRequired": "Для регистрации этого ключа требуется адрес e-mail.",
+  "accountAuthConfirmRegistration": "Этот ключ уже ожидает подтверждения. Проверьте почту.",
+  "accountAuthConfirmRegistrationWait": "Этот ключ уже ожидает подтверждения. Повторите через {seconds} с.",
+  "@accountAuthConfirmRegistrationWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthWaitToChangeEmail": "Для этого ключа недавно был указан другой адрес e-mail. Повторите позже.",
+  "accountAuthWaitToChangeEmailWait": "Для этого ключа недавно был указан другой адрес e-mail. Повторите через {seconds} с.",
+  "@accountAuthWaitToChangeEmailWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthInvalidSignature": "Сервер отклонил подпись ключа восстановления.",
+  "accountAuthRateLimited": "Слишком много запросов. Повторите через {seconds} с.",
+  "@accountAuthRateLimited": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthRateLimitedNoWait": "Слишком много запросов. Повторите позже.",
+  "accountAuthEmailKnown": "Этот e-mail уже известен. Если он принадлежит вам, вместо регистрации введите ключ восстановления этого устройства.",
+  "accountAuthNonceInvalid": "Срок проверочного задания истёк. Повторите.",
+  "accountAuthUnauthorized": "Сервер отклонил запрос. Повторите.",
+  "accountAuthNetwork": "Не удалось связаться с сервером. Проверьте соединение и повторите.",
+  "accountAuthProtocol": "Сервер вернул неожиданный ответ.",
+  "accountAuthHttpError": "Сервер сообщил об ошибке (HTTP {status}).",
+  "@accountAuthHttpError": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "accountAuthUnsupportedAlgorithm": "Сервер не поддерживает ни один из алгоритмов подписи, доступных на этом устройстве.",
+  "accountAuthNoKey": "На этом устройстве не настроен ключ восстановления.",
+  "accountAuthLimit": "Достигнут лимит сервера. Повторите позже.",
+  "accountAuthGeneric": "Запрос не выполнен ({code}).",
+  "@accountAuthGeneric": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "accountAuthSuspended": "Аккаунт приостановлен.",
+  "accountAuthDeleted": "Аккаунт удалён.",
+  "accountStateUnconfigured": "Нет ключа восстановления",
+  "accountStateUnregistered": "Не зарегистрирован на сервере",
+  "accountStatePending": "Ожидает подтверждения по e-mail",
+  "accountStateActive": "Активен",
+  "accountStateSuspended": "Приостановлен",
+  "accountStateDeleted": "Удалён",
+  "accountStateError": "Ошибка",
+  "accountSettingsTitle": "Аккаунт",
+  "accountSettingsStateLabel": "Состояние аккаунта: {state}",
+  "@accountSettingsStateLabel": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "accountSettingsRegister": "Регистрация на сервере",
+  "accountSettingsShowKey": "Показать ключ восстановления",
+  "accountSettingsEnterKey": "Ввести ключ восстановления",
+  "accountSettingsSignIn": "Войти на сервер",
+  "accountSettingsShowKeyTitle": "Ваш ключ восстановления",
+  "accountSettingsShowKeyWarning": "Эти слова — единственный способ восстановить аккаунт. Никому их не показывайте.",
+  "accountSettingsShowKeyMissing": "На этом устройстве не сохранён ключ восстановления.",
+  "accountSettingsShowKeyFailed": "Не удалось прочитать сохранённый ключ восстановления."
 }

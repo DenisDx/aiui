@@ -1,0 +1,150 @@
+// Widget tests for the "no recovery key" start screen (proposal T4).
+
+import 'package:aiui/auth/recovery_key_store.dart';
+import 'package:aiui/presentation/account/start_screen.dart';
+import 'package:aiui/presentation/theme/aiui_tokens.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../auth/auth_fakes.dart';
+import 'account_test_utils.dart';
+
+void main() {
+  group('StartScreen', () {
+    testWidgets('shows both primary actions, close and the deferred line', (
+      tester,
+    ) async {
+      final backend = FakeRecoveryKeyBackend();
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+      var closed = 0;
+      var newUser = 0;
+      var enterKey = 0;
+      var loadConfig = 0;
+
+      await pumpAccountWidget(
+        tester,
+        StartScreen(
+          session: session,
+          store: RecoveryKeyStore(backend),
+          onClose: () => closed++,
+          onNewUser: () => newUser++,
+          onEnterRecoveryKey: () => enterKey++,
+          onLoadConfig: () => loadConfig++,
+        ),
+      );
+
+      expect(find.byKey(const Key('start-screen')), findsOneWidget);
+      expect(
+        find.text('This is a new device, or your data was removed.'),
+        findsOneWidget,
+      );
+      expect(find.text('New user'), findsOneWidget);
+      expect(find.text('Enter recovery key'), findsOneWidget);
+      expect(find.text('Load configuration from file…'), findsOneWidget);
+
+      final recover = tester.widget<Text>(
+        find.byKey(const Key('start-screen-recover-from-server')),
+      );
+      expect(
+        recover.style?.color,
+        AiuiTokens.of(tester.element(find.byKey(const Key('start-screen'))))
+            .palette
+            .onSurfaceVariant,
+      );
+      expect(
+        find.ancestor(
+          of: find.byKey(const Key('start-screen-recover-from-server')),
+          matching: find.byType(TextButton),
+        ),
+        findsNothing,
+      );
+      expect(find.text('Not available yet.'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('start-screen-new-user')));
+      await tester.tap(find.byKey(const Key('start-screen-enter-key')));
+      await tester.tap(find.byKey(const Key('start-screen-load-config')));
+      await tester.tap(find.byKey(const Key('start-screen-close')));
+      expect(newUser, 1);
+      expect(enterKey, 1);
+      expect(loadConfig, 1);
+      expect(closed, 1);
+      // Closing or choosing an action creates no key.
+      expect(backend.writes, 0);
+      expect(session.hasRecoveryKey, isFalse);
+    });
+
+    testWidgets('hides itself once the session has a recovery key', (
+      tester,
+    ) async {
+      final backend = FakeRecoveryKeyBackend();
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+      var hidden = 0;
+
+      await pumpAccountWidget(
+        tester,
+        StartScreen(
+          session: session,
+          store: RecoveryKeyStore(backend),
+          onClose: () {},
+          onNewUser: () {},
+          onEnterRecoveryKey: () {},
+          onHidden: () => hidden++,
+        ),
+      );
+      expect(find.byKey(const Key('start-screen')), findsOneWidget);
+      expect(hidden, 0);
+
+      session.useMnemonic(referencePhrase);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('start-screen')), findsNothing);
+      expect(hidden, 1);
+    });
+
+    testWidgets('hides itself when the store already holds a phrase', (
+      tester,
+    ) async {
+      final backend = FakeRecoveryKeyBackend();
+      final store = RecoveryKeyStore(backend);
+      await store.save(referenceWords);
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        StartScreen(
+          session: session,
+          store: store,
+          onClose: () {},
+          onNewUser: () {},
+          onEnterRecoveryKey: () {},
+        ),
+      );
+
+      expect(find.byKey(const Key('start-screen')), findsNothing);
+    });
+
+    testWidgets('is localized', (tester) async {
+      final backend = FakeRecoveryKeyBackend();
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        StartScreen(
+          session: session,
+          store: RecoveryKeyStore(backend),
+          onClose: () {},
+          onNewUser: () {},
+          onEnterRecoveryKey: () {},
+        ),
+        locale: const Locale('ru'),
+      );
+
+      expect(find.text('Новый пользователь'), findsOneWidget);
+      expect(find.text('Ввести ключ восстановления'), findsOneWidget);
+    });
+  });
+}

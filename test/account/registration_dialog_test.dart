@@ -1,0 +1,215 @@
+// Widget tests for the server registration dialog (proposal T4).
+
+import 'package:aiui/auth/account_session.dart';
+import 'package:aiui/auth/auth_message.dart';
+import 'package:aiui/presentation/account/registration_dialog.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../auth/auth_fakes.dart';
+import 'account_test_utils.dart';
+
+Future<AccountSession> _pumpDialog(
+  WidgetTester tester,
+  FakeAuthServer server,
+) async {
+  final session = sessionForServer(server, withReferenceKey: true);
+  addTearDown(session.dispose);
+  await pumpAccountWidget(
+    tester,
+    RegistrationDialog(session: session, onClose: () {}),
+  );
+  return session;
+}
+
+Future<void> _register(WidgetTester tester, String email) async {
+  await tester.enterText(
+    find.byKey(const Key('registration-dialog-email')),
+    email,
+  );
+  await tester.tap(find.byKey(const Key('registration-dialog-submit')));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('RegistrationDialog', () {
+    testWidgets('maps EMAIL_SENT to a check-your-e-mail message', (
+      tester,
+    ) async {
+      final server = bothAlgorithmServer();
+      final session = await _pumpDialog(tester, server);
+
+      await _register(tester, 'user@example.com');
+
+      expect(
+        find.text('Check your e-mail to confirm the registration.'),
+        findsOneWidget,
+      );
+      expect(session.state, AccountState.pending);
+      expect(server.proofBodies.single['email'], 'user@example.com');
+    });
+
+    testWidgets('maps REGISTRATION_REQUIRED to an e-mail-required message', (
+      tester,
+    ) async {
+      final server = bothAlgorithmServer(
+        proofOutcome: const <String, Object?>{
+          'ok': true,
+          'code': 'REGISTRATION_REQUIRED',
+        },
+      );
+      final session = await _pumpDialog(tester, server);
+
+      await _register(tester, 'user@example.com');
+
+      expect(
+        find.text('An e-mail address is required to register this key.'),
+        findsOneWidget,
+      );
+      expect(session.state, AccountState.unregistered);
+    });
+
+    testWidgets('shows wait_seconds for CONFIRM_REGISTRATION', (tester) async {
+      final server = bothAlgorithmServer(
+        proofOutcome: const <String, Object?>{
+          'ok': true,
+          'code': 'CONFIRM_REGISTRATION',
+          'wait_seconds': 30,
+        },
+      );
+      final session = await _pumpDialog(tester, server);
+
+      await _register(tester, 'user@example.com');
+
+      expect(
+        find.text(
+          'This recovery key is already awaiting confirmation. '
+          'Try again in 30 s.',
+        ),
+        findsOneWidget,
+      );
+      expect(session.state, AccountState.pending);
+      expect(session.waitSeconds, 30);
+    });
+
+    testWidgets('shows wait_seconds for WAIT_TO_CHANGE_EMAIL', (tester) async {
+      final server = bothAlgorithmServer(
+        proofOutcome: const <String, Object?>{
+          'ok': true,
+          'code': 'WAIT_TO_CHANGE_EMAIL',
+          'wait_seconds': 45,
+        },
+      );
+      await _pumpDialog(tester, server);
+
+      await _register(tester, 'user@example.com');
+
+      expect(
+        find.text(
+          'A different e-mail address was requested for this key recently. '
+          'Try again in 45 s.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('shows retry_after for RATE_LIMITED', (tester) async {
+      final server = FakeAuthServer(
+        supportedAlgorithms: const <String>[authAlgEcdsaP384],
+        proofOutcome: const <String, Object?>{
+          'ok': false,
+          'error': <String, Object?>{
+            'code': 'RATE_LIMITED',
+            'message': 'Slow down.',
+            'retry_after': 20,
+          },
+        },
+      );
+      final session = await _pumpDialog(tester, server);
+
+      await _register(tester, 'user@example.com');
+
+      expect(
+        find.text('Too many requests. Try again in 20 s.'),
+        findsOneWidget,
+      );
+      expect(session.state, AccountState.error);
+      expect(session.lastError?.code, 'RATE_LIMITED');
+    });
+
+    testWidgets('maps EMAIL_KNOWN to a clear message', (tester) async {
+      final server = FakeAuthServer(
+        supportedAlgorithms: const <String>[authAlgEcdsaP384],
+        proofOutcome: const <String, Object?>{
+          'ok': false,
+          'error': <String, Object?>{
+            'code': 'EMAIL_KNOWN',
+            'message': 'Known address.',
+          },
+        },
+      );
+      await _pumpDialog(tester, server);
+
+      await _register(tester, 'user@example.com');
+
+      expect(
+        find.textContaining('This e-mail is already known.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('validates the e-mail locally before calling the server', (
+      tester,
+    ) async {
+      final server = bothAlgorithmServer();
+      await _pumpDialog(tester, server);
+
+      await tester.tap(find.byKey(const Key('registration-dialog-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter an e-mail address.'), findsOneWidget);
+
+      await _register(tester, 'not-an-address');
+      expect(find.text('Enter a valid e-mail address.'), findsOneWidget);
+      expect(server.challengeCount, 0);
+    });
+
+    testWidgets('exposes the e-mail error and announces the status', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      final server = bothAlgorithmServer();
+      await _pumpDialog(tester, server);
+
+      await tester.tap(find.byKey(const Key('registration-dialog-submit')));
+      await tester.pumpAndSettle();
+
+      final field = tester.getSemantics(
+        find.byKey(const Key('registration-dialog-email')),
+      );
+      expect(field.getSemanticsData().validationResult.name, 'invalid');
+      expect(field.getSemanticsData().hint, 'Enter an e-mail address.');
+
+      await _register(tester, 'user@example.com');
+      final message = tester.getSemantics(
+        find.byKey(const Key('registration-dialog-message')),
+      );
+      expect(message.getSemanticsData().flagsCollection.isLiveRegion, isTrue);
+      handle.dispose();
+    });
+
+    testWidgets('is localized', (tester) async {
+      final server = bothAlgorithmServer();
+      final session = sessionForServer(server);
+      addTearDown(session.dispose);
+      await pumpAccountWidget(
+        tester,
+        RegistrationDialog(session: session, onClose: () {}),
+        locale: const Locale('ru'),
+      );
+
+      expect(find.text('Регистрация на сервере'), findsWidgets);
+      expect(find.text('E-mail'), findsOneWidget);
+    });
+  });
+}

@@ -44,6 +44,17 @@ cp .env.example .env
   `BRAVE_API_KEY` (web search/fetch) in `.env` (or the environment; override the
   `.env` path with `AIUI_ENV_FILE`). The Web build holds no secrets — the
   same-origin server/proxy supplies them.
+- **Account (server integration)**: when the app has a server origin (the Web
+  load origin, or `debug.server_base_url` on native/debug builds), a start
+  screen appears once if no recovery key is stored: create a new 12-word
+  recovery key or enter an existing one. You can optionally register the key on
+  the server with your e-mail (start screen → New user, or the Account section
+  in Settings: register / sign in / show the words / replace them). Signed in,
+  the `server` panel shows the account balance and recent ledger. The 12 words
+  are the only secret and are kept in a separate local document, never in the
+  exportable configuration. The aiui_services server this client speaks to is
+  still being reworked; until it is reachable, these windows show an explicit
+  error instead of account data.
 - **Qwen voice**: enable it and set the workspace/region in settings, or via
   `.env`: `AIUI_QWEN_ENABLED=true`, `AIUI_QWEN_WORKSPACE_ID=…`,
   `AIUI_QWEN_REGION=ap-southeast-1`.
@@ -126,6 +137,7 @@ or `lib/generated/plugins.g.dart`.
 
 - `SPEC.md` — Stage 1 requirements.
 - `ARCHITECTURE.md` — component layout and data flows.
+- `TEST.md` — how to run the test suites.
 - `spec_ui_theme.md` — theme format (colors, typography, platform tags).
 - `docs/` — system overview, build guide, plugin guide.
 - `plugins/demo` — the demo plugin.

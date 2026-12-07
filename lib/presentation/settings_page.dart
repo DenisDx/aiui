@@ -19,11 +19,14 @@ import 'package:aiset_flutter/aiset_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 
+import '../auth/account_session.dart';
+import '../auth/recovery_key_store.dart';
 import '../nodes/qwen/qwen_config.dart'
     show qwenDefaultModel, qwenDefaultRegion, qwenLiveModel;
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/settings_file_picker.dart';
+import 'account/account_settings_section.dart';
 import 'l10n/l10n.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
@@ -72,6 +75,8 @@ class SettingsScreen extends StatefulWidget {
     required this.appConfig,
     required this.registry,
     required this.filePicker,
+    this.accountSession,
+    this.recoveryKeyStore,
   });
 
   /// The main configuration runtime.
@@ -82,6 +87,12 @@ class SettingsScreen extends StatefulWidget {
 
   /// The platform picker used by the repair path.
   final AppConfigFilePicker filePicker;
+
+  /// Account session for the server section; `null` hides the account block.
+  final AccountSession? accountSession;
+
+  /// Recovery-key store used by the account block; `null` hides it.
+  final RecoveryKeyStore? recoveryKeyStore;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -111,12 +122,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       debugLabel: SlotNames.settingsPage,
     );
+    final session = widget.accountSession;
+    final store = widget.recoveryKeyStore;
+    final accountSection = session == null || store == null
+        ? null
+        : _formWidth(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: AccountSettingsSection(session: session, store: store),
+            ),
+          );
     // Scope status messages to this route: a snackbar must not outlive a
     // return to the chat and cover its composer.
     return ScaffoldMessenger(
       child: Scaffold(
         appBar: AppBar(title: Text(aiuiL10n(context).settingsTitle)),
-        body: content,
+        // The account block sits above the generated tree so register / show /
+        // enter / sign-in stay reachable without expanding a tree branch.
+        body: accountSection == null
+            ? content
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  accountSection,
+                  Expanded(child: content),
+                ],
+              ),
       ),
     );
   }
@@ -658,8 +689,8 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
           key: const Key('settings-editor'),
           controller: controller.editor,
         );
-        final compact = MediaQuery.sizeOf(context).width <
-            tokens.layout.mediumMinWidth;
+        final compact =
+            MediaQuery.sizeOf(context).width < tokens.layout.mediumMinWidth;
         if (compact) {
           // On a phone the page itself scrolls. The expanded appearance card
           // therefore grows to its full height and is never clipped; the tree
@@ -1000,12 +1031,11 @@ class _VoiceModelPanel extends StatelessWidget {
   ///
   /// A cleared `voice` lets the model's own default apply (the Realtime dialect
   /// uses `Tina`); the workspace id stays untouched.
-  static Map<String, Object?> _presetValues(String model) =>
-      <String, Object?>{
-        '/providers/qwen/model': model,
-        '/providers/qwen/region': qwenDefaultRegion,
-        '/providers/qwen/voice': null,
-      };
+  static Map<String, Object?> _presetValues(String model) => <String, Object?>{
+    '/providers/qwen/model': model,
+    '/providers/qwen/region': qwenDefaultRegion,
+    '/providers/qwen/voice': null,
+  };
 }
 
 /// One voice-model preset: a frontend model id and its localized label.
@@ -1049,16 +1079,8 @@ class _ModelPresetButton extends StatelessWidget {
     );
     final onTap = busy ? null : onPressed;
     final button = selected
-        ? FilledButton.tonal(
-            key: presetKey,
-            onPressed: onTap,
-            child: content,
-          )
-        : OutlinedButton(
-            key: presetKey,
-            onPressed: onTap,
-            child: content,
-          );
+        ? FilledButton.tonal(key: presetKey, onPressed: onTap, child: content)
+        : OutlinedButton(key: presetKey, onPressed: onTap, child: content);
     return Semantics(
       button: true,
       selected: selected,

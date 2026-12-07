@@ -18,7 +18,13 @@ import 'package:aiset_core/aiset_core.dart'
     show AisetOperation, AisetOperationKind;
 
 import '../app/bootstrap.dart';
+import '../auth/account_session.dart';
+import '../auth/recovery_key_store.dart';
 import '../settings/app_config_runtime.dart';
+import '../tools/secrets.dart';
+import 'account/new_user_flow.dart';
+import 'account/recovery_key_entry.dart';
+import 'account/start_screen.dart';
 import 'chat_demo.dart';
 import 'l10n/l10n.dart';
 import 'mcp_servers_page.dart';
@@ -41,6 +47,161 @@ class AiuiShell extends StatefulWidget {
 
 class _AiuiShellState extends State<AiuiShell> {
   AiuiRuntime? get _runtime => widget.runtime;
+
+  AccountSession? _boundSession;
+  bool _startScreenScheduled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindAccountServices();
+    _scheduleStartScreen();
+  }
+
+  @override
+  void didUpdateWidget(AiuiShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.runtime, widget.runtime)) return;
+    _unbindAccountServices();
+    _bindAccountServices();
+    _scheduleStartScreen();
+  }
+
+  @override
+  void dispose() {
+    _unbindAccountServices();
+    super.dispose();
+  }
+
+  /// Subscribes the server-stats token to the account session.
+  void _bindAccountServices() {
+    final session = _runtime?.accountSession;
+    if (session == null) return;
+    _boundSession = session;
+    session.addListener(_syncServerToken);
+    _syncServerToken();
+  }
+
+  void _unbindAccountServices() {
+    _boundSession?.removeListener(_syncServerToken);
+    _boundSession = null;
+  }
+
+  /// Applies the active session token, or the debug secret as a fallback.
+  ///
+  /// The debug Web build carries `AIUI_SERVER_API_TOKEN` through the resolved
+  /// secrets, not the environment, so the panel uses the same fallback the Qwen
+  /// proxy does. Once the account becomes active its token replaces it.
+  void _syncServerToken() {
+    final runtime = _runtime;
+    final stats = runtime?.serverStats;
+    if (runtime == null || stats == null) return;
+    final token =
+        runtime.accountSession?.apiToken ??
+        runtime.secrets.lookup(SecretNames.serverApiToken);
+    stats.setApiToken(token);
+  }
+
+  /// Shows the "no recovery key" start screen once, after the first frame.
+  ///
+  /// [StartScreen] itself hides when the session or the store already has a key;
+  /// the scheduled guard keeps it from reopening after the user dismisses it.
+  /// The store check here avoids a visible flash while the bootstrap restore is
+  /// still completing, and a returning user with a stored key never sees it.
+  void _scheduleStartScreen() {
+    final runtime = _runtime;
+    if (_startScreenScheduled ||
+        runtime == null ||
+        runtime.accountSession == null) {
+      return;
+    }
+    _startScreenScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // One event-loop turn after the first frame: the start screen is a modal
+      // decision, so it is inserted after any confirmation the main content
+      // raised during its own first frame and therefore appears on top.
+      unawaited(
+        Future<void>.delayed(Duration.zero).then((_) {
+          if (mounted) return _showStartScreenIfNeeded();
+        }),
+      );
+    });
+  }
+
+  Future<void> _showStartScreenIfNeeded() async {
+    final runtime = _runtime;
+    if (runtime == null || !mounted) return;
+    final session = runtime.accountSession;
+    if (session == null) return;
+    var stored = false;
+    try {
+      stored = await runtime.recoveryKeyStore.isConfigured;
+    } on Object {
+      // An unreadable document must not silently claim a key exists; the start
+      // screen's own actions surface the store error.
+      stored = false;
+    }
+    if (!mounted || session.hasRecoveryKey || stored) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final route = ModalRoute.of(dialogContext);
+        void dismiss() {
+          final navigator = Navigator.of(dialogContext);
+          if (route == null) {
+            navigator.maybePop();
+          } else if (route.isCurrent) {
+            navigator.pop();
+          } else if (route.isActive) {
+            // A nested flow (new user / key entry) is on top; remove only the
+            // start screen so that flow stays visible.
+            navigator.removeRoute(route);
+          }
+        }
+
+        return StartScreen(
+          session: session,
+          store: runtime.recoveryKeyStore,
+          onClose: dismiss,
+          onHidden: dismiss,
+          onNewUser: () =>
+              unawaited(_openNewUserFlow(session, runtime.recoveryKeyStore)),
+          onEnterRecoveryKey: () => unawaited(
+            _openRecoveryKeyEntry(session, runtime.recoveryKeyStore),
+          ),
+          onLoadConfig: () => unawaited(_loadConfiguration(runtime)),
+        );
+      },
+    );
+  }
+
+  Future<void> _openNewUserFlow(
+    AccountSession session,
+    RecoveryKeyStore store,
+  ) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => NewUserFlow(
+      session: session,
+      store: store,
+      onClose: () => Navigator.of(dialogContext).pop(),
+    ),
+  );
+
+  Future<void> _openRecoveryKeyEntry(
+    AccountSession session,
+    RecoveryKeyStore store,
+  ) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => RecoveryKeyEntry(
+      session: session,
+      store: store,
+      onClose: () => Navigator.of(dialogContext).pop(),
+    ),
+  );
 
   List<Widget> _appBarActions() {
     final runtime = _runtime;
@@ -108,6 +269,8 @@ class _AiuiShellState extends State<AiuiShell> {
             appConfig: runtime.appConfig,
             registry: runtime.registry,
             filePicker: runtime.configFilePicker,
+            accountSession: runtime.accountSession,
+            recoveryKeyStore: runtime.recoveryKeyStore,
           ),
         ),
       );
@@ -496,6 +659,7 @@ class _AiuiShellState extends State<AiuiShell> {
         panelOrder: runtime.appConfig.values.uiPanelOrder,
         hiddenPanels: runtime.appConfig.values.uiHiddenPanels,
         panelRegistry: runtime.panelRegistry,
+        serverStats: runtime.serverStats,
         onPanelsChanged: (order, hidden) =>
             unawaited(_savePanels(runtime, order, hidden)),
       );

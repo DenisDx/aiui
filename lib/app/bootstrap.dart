@@ -2,6 +2,7 @@
 /// (SPEC 11.2, 11.3).
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:aiui_core/aiui_core.dart';
@@ -15,6 +16,9 @@ import '../audio/platform_audio_backend.dart';
 import '../audio/platform_audio_backend_factory.dart';
 import '../audio/platform_audio_backend_stub.dart'
     show UnavailablePlatformAudioBackend;
+import '../auth/account_session.dart';
+import '../auth/auth_client.dart';
+import '../auth/recovery_key_store.dart';
 import '../generated/plugins.g.dart';
 import '../nodes/aiuisrv1_node.dart';
 import '../nodes/local_chat_node.dart';
@@ -29,6 +33,7 @@ import '../presentation/panel_model.dart';
 import '../presentation/settings_page.dart';
 import '../presentation/theme/aiui_builtin_themes.dart';
 import '../presentation/theme/aiui_theme_provider.dart';
+import '../server/server_stats_controller.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/app_config_tools.dart';
@@ -104,6 +109,12 @@ final class AiuiRuntime {
     required this.toolRuntime,
     required this.appConfig,
     required this.configFilePicker,
+    required this.secrets,
+    required this.serverOrigin,
+    required this.httpClient,
+    required this.recoveryKeyStore,
+    this.accountSession,
+    this.serverStats,
     this.chatFilePicker,
     this.router,
     this.voiceGraph,
@@ -169,6 +180,37 @@ final class AiuiRuntime {
 
   /// The platform configuration open/save dialog.
   final AppConfigFilePicker configFilePicker;
+
+  /// The resolved secret provider (credential references applied).
+  ///
+  /// The shell reads it for the debug `AIUI_SERVER_API_TOKEN` fallback when no
+  /// account session is active. Secret values are never logged or exported.
+  final CredentialRefSecretsProvider secrets;
+
+  /// The resolved server origin, or `null` when no server is configured.
+  ///
+  /// It is the same origin the Web build uses for the Qwen provider proxy: the
+  /// debug `debug.server_base_url`, the configured Qwen proxy origin, or the
+  /// Web load origin. Native builds without either have no account server.
+  final Uri? serverOrigin;
+
+  /// The shared application HTTP transport (native `dart:io`, Web `fetch`).
+  final HttpClientPort httpClient;
+
+  /// The account session controller, or `null` when [serverOrigin] is absent.
+  ///
+  /// The API token is memory-only; a stored recovery key is restored into this
+  /// session at startup and the token is re-obtained with `login()`.
+  final AccountSession? accountSession;
+
+  /// The recovery-key document store (its own document, never `AppConfig`).
+  final RecoveryKeyStore recoveryKeyStore;
+
+  /// The server account/balance controller for the `server` panel.
+  ///
+  /// `null` when [serverOrigin] is absent. The shell updates its bearer token
+  /// from the account session (falling back to the debug secret).
+  final ServerStatsController? serverStats;
 
   /// The platform chat attachment dialog, or `null` when unavailable.
   final ChatFilePicker? chatFilePicker;
@@ -292,6 +334,16 @@ final class AiuiRuntime {
       errors.add(_DisposalFailure(error, stackTrace));
     }
     try {
+      accountSession?.dispose();
+    } catch (error, stackTrace) {
+      errors.add(_DisposalFailure(error, stackTrace));
+    }
+    try {
+      serverStats?.dispose();
+    } catch (error, stackTrace) {
+      errors.add(_DisposalFailure(error, stackTrace));
+    }
+    try {
       registry.dispose();
     } catch (error, stackTrace) {
       errors.add(_DisposalFailure(error, stackTrace));
@@ -403,6 +455,7 @@ Future<AiuiRuntime> bootstrapAiui({
   ContextMode contextMode = ContextMode.continuousSession,
   HttpClientPort? httpClient,
   HttpClientPort Function()? httpClientFactory,
+  RecoveryKeyStore? recoveryKeyStore,
   SecretsProvider? secrets,
   AppConfigRuntime? appConfig,
   AppConfigBootstrapOptions? appConfigOptions,
@@ -709,6 +762,42 @@ Future<AiuiRuntime> bootstrapAiui({
   final resolvedHttpClient =
       httpClient ??
       LazyHttpClient(httpClientFactory ?? createPlatformHttpClient);
+
+  // ONE account server origin: the debug local server, a configured Qwen proxy
+  // origin, then the Web load origin (the same-origin server Qwen uses). Native
+  // builds without either have no account server; the account session and stats
+  // controller stay absent and no account I/O is attempted.
+  final resolvedServerOrigin =
+      debugServerOrigin ?? effectiveQwenConfig?.proxyOrigin ?? defaultWebOrigin;
+  final resolvedRecoveryKeyStore =
+      recoveryKeyStore ?? createPlatformRecoveryKeyStore();
+  AccountSession? resolvedAccountSession;
+  ServerStatsController? resolvedServerStats;
+  if (resolvedServerOrigin != null) {
+    resolvedAccountSession = AccountSession(
+      client: AuthClient(
+        origin: resolvedServerOrigin,
+        httpClient: resolvedHttpClient,
+      ),
+    );
+    // Fire-and-forget restore: a returning user's key must be installed before
+    // the shell decides whether to show the start screen. A corrupt document is
+    // reported as a non-fatal diagnostic (the session then stays unconfigured
+    // and the start screen offers to enter the key again), never thrown from
+    // bootstrap.
+    unawaited(
+      _restoreAccountSession(
+        resolvedAccountSession,
+        resolvedRecoveryKeyStore,
+        diagnostics,
+      ),
+    );
+    resolvedServerStats = ServerStatsController(
+      origin: resolvedServerOrigin,
+      apiToken: resolvedSecrets.lookup(SecretNames.serverApiToken),
+      httpClient: resolvedHttpClient,
+    );
+  }
 
   void reportMcpFailure(McpServerConfig server, String code, String message) {
     diagnostics?.onDiagnostic(
@@ -1084,10 +1173,42 @@ Future<AiuiRuntime> bootstrapAiui({
     toolRuntime: resolvedToolRuntime,
     appConfig: resolvedAppConfig,
     configFilePicker: resolvedConfigFilePicker,
+    secrets: resolvedSecrets,
+    serverOrigin: resolvedServerOrigin,
+    httpClient: resolvedHttpClient,
+    accountSession: resolvedAccountSession,
+    recoveryKeyStore: resolvedRecoveryKeyStore,
+    serverStats: resolvedServerStats,
     chatFilePicker: resolvedChatFilePicker,
     storageTimeout: storageTimeout,
     shutdownDrainTimeout: shutdownDrainTimeout,
   );
+}
+
+/// Restores the stored recovery key into [session] without failing startup.
+///
+/// The recovery key is the user's only secret; a corrupt or unreadable document
+/// is never treated as success. The failure is reported through [diagnostics]
+/// (type only, never the phrase) and the session stays unconfigured so the start
+/// screen can offer the 12-word entry again.
+Future<void> _restoreAccountSession(
+  AccountSession session,
+  RecoveryKeyStore store,
+  RouterDiagnosticSink? diagnostics,
+) async {
+  try {
+    await session.restoreFromStore(store);
+  } on Object catch (error) {
+    diagnostics?.onDiagnostic(
+      RouterDiagnostic(
+        level: RouterDiagnosticLevel.warning,
+        code: 'recovery_key_restore_failed',
+        message:
+            'The stored recovery key could not be restored '
+            '(${error.runtimeType}); enter the 12 words again.',
+      ),
+    );
+  }
 }
 
 /// Loads the context of [sid] for the Qwen node.

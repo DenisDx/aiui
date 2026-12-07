@@ -1,6 +1,6 @@
 # aiui Architecture
 
-Revision 54 — Stage 1: design-fix pass (conversation width/bottom-anchor, menu dedup, settings compact scroll, demo accent scoping, Demo palette) accepted 2026-12-07.
+Revision 55 — aiui↔aiui_services integration (account client, key authentication, account windows; `proposal_server_integration.md` T1–T5) implemented 2026-12-07 on top of the rev 54 Stage-1 design-fix pass.
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
@@ -9,7 +9,10 @@ preset are implemented (step 4) and ContextBuilder is implemented (step 5); `loc
 and the chat presentation are implemented (step 6b); `qwenaudio` (Live dialect) is
 implemented (step 6c); the `local_sound` node is implemented (step 7b-1); the Web
 capture/playback backend is implemented (step 7b-2, compile-verified; browser runtime
-pending uitester) and native is an explicit unavailable stub.
+pending uitester) and native is an explicit unavailable stub. The aiui_services account
+client (`lib/server/`), key authentication (`lib/auth/`) and the account windows
+(`lib/presentation/account/`) are implemented (T1–T5); live interop against a real
+aiui_services server is pending its ongoing rework.
 
 ## 1. Project file structure
 
@@ -41,7 +44,7 @@ aiui/
 │   └── aiset_flutter/      # EXTERNAL clone (github.com/DenisDx/aiset_flutter),
 │                           #   read-only, git-ignored; settings library (SPEC 10)
 ├── lib/
-│   ├── main.dart           # app entry; placeholder Material shell (hk.emertech.aiui)
+│   ├── main.dart           # app entry: AiuiApp → AiuiShell (hk.emertech.aiui)
 │   ├── app/bootstrap.dart  # AiuiRuntime: registry + generated plugins + lifecycle
 │   ├── settings/           # SPEC §10 foundation: app_config_schema.dart (AppConfig
 │   │                       #   branches/defaults/descriptor/validation/migrations),
@@ -53,6 +56,17 @@ aiui/
 │   ├── storage/            # platform TaskStore adapters: IndexedDB (Web, js_interop),
 │   │                       #   file (native), conditional factory; injected wins;
 │   │                       #   app_data_directory.dart (XDG/AppSupport/%APPDATA%/Android)
+│   ├── auth/               # key authentication (proposal T2/T3): base58check
+│   │                       #   identifier, BIP-39 12-word mnemonic (vendored wordlist),
+│   │                       #   PBKDF2+HMAC derivation pinned by spec_auth_key_derivation.md,
+│   │                       #   ECDSA P-384 (pointycastle) + ML-DSA-65 (pqcrypto),
+│   │                       #   AuthClient challenge→sign→proof, AccountSession
+│   │                       #   (memory-only API token), RecoveryKeyStore (+io/web/stub)
+│   ├── server/             # aiui_services account client (proposal T1):
+│   │                       #   AiuiServerClient (GET /info, /api/v1/account,
+│   │                       #   /api/v1/account/ledger; typed envelope + errors),
+│   │                       #   server_models (money as exact strings),
+│   │                       #   ServerStatsController (dynamic bearer-token seam)
 │   ├── generated/          # GENERATED plugins.g.dart (git-ignored)
 │   ├── tools/              # built-in tools (SPEC 7.5): brave_client, builtin_tools
 │   │                       #   (web_search/web_fetch/memory_read/memory_write),
@@ -66,10 +80,13 @@ aiui/
 │   ├── presentation/       # chat: ChatBackend (commands+display stream),
 │   │                       #   ChatPresentationModel (sealed items), ChatPage (thin
 │   │                       #   Material), ChatPreparedDemoPage; aiui_shell.dart (menu:
-│   │                       #   Settings/Save/Load/MCP servers + plugin items), settings_page.dart
+│   │                       #   Settings/Save/Load/MCP servers + plugin items; start-screen
+│   │                       #   gating, session→stats token sync), settings_page.dart
 │   │                       #   (aiset tree), mcp_servers_page.dart (approval); theme/ (aiui_tokens,
 │   │                       #   aiui_theme_provider), aiui_layout.dart (adaptive), l10n/l10n.dart,
-│   │                       #   ui_content.dart (H3-03 adapter)
+│   │                       #   ui_content.dart (H3-03 adapter); account/ (StartScreen,
+│   │                       #   NewUserFlow, RecoveryKeyEntry + display dialog,
+│   │                       #   RegistrationDialog, AccountSettingsSection)
 │   ├── l10n/               # ARB bundles (en/ru/zh/zh_Hans/yue) + generated app_localizations*.dart
 │   ├── audio/              # converters (pcm_converter.dart: PcmFormat, AudioConverter/
 │   │                       #   AudioConverterFactory, windowed-sinc resampler, s16le/f32le,
@@ -85,9 +102,13 @@ aiui/
 ├── tool/
 │   ├── aiui.py             # build-time assembly: sync | run | build
 │   └── gen_schema.py       # schema → Dart generator (deterministic; --check mode)
-├── test/                   # app tests: placeholder shell, aiset connection smoke,
-│   └── web/                #   package imports; compile-only Web probe for aiset
-│                           #   (contract/graph tests live in packages/*/test/)
+├── test/                   # app tests: shell/wiring, router/graph, nodes, settings,
+│   ├── auth/               #   key-auth crypto + client (reference vector, fake server
+│   ├── account/            #   that verifies real signatures), account windows,
+│   ├── server/             #   aiui_services client (shared fake HTTP transport);
+│   └── web/                #   compile-only Web probe; Python tool tests (aiui_test.py,
+│                           #   gen_schema_test.py, inject_debug_secrets_test.py);
+│                           #   contract/graph tests live in packages/*/test/
 ├── android/  web/          # platform shells (start platforms; iOS/desktop later)
 ├── memory/  .opencode/     # local agent state (git-ignored)
 └── build/                  # build output (git-ignored)
@@ -654,6 +675,62 @@ Implemented today:
   reopen from a header icon row; order/hidden persist in `ui.panels` (`order`+`hidden`). Panels
   register through `AiuiPanelRegistry` (plugin seam). The grid uses the theme token
   `spacing.panel_gap` (default 8, exposed in settings) with a uniform outer margin of `gap/2`.
+- **aiui_services account client (implemented, proposal T1, `lib/server/`):**
+  `AiuiServerClient` speaks the documented account API over the existing injectable
+  `HttpClientPort` (native `dart:io`, Web `fetch`): `GET /info` (unauthenticated
+  discovery), `GET /api/v1/account` and `GET /api/v1/account/ledger?cursor=&limit=`
+  (both `Authorization: Bearer <api_key>`). Every answer passes the `ok`/`ok:false`
+  envelope check and becomes a typed `AiuiServerException`
+  (`AiuiServerErrorKind`: unauthorized/network/server/protocol) carrying the server
+  code/message; money fields stay exact strings (`balance_micro`, `amount_micro`) —
+  never parsed into doubles — and `formatMicroPoints` renders them. `ServerStatsController`
+  (`ChangeNotifier`) owns one client, exposes `hasOrigin`/`hasToken`/`loading`, and has a
+  **dynamic bearer-token seam** `setApiToken` (an equal token is a no-op; a change
+  rebuilds the client, clears the snapshot and refreshes; a `_tokenEpoch` guard drops
+  in-flight results of an older token). `refresh` loads `/info` (supplementary — its
+  failure never hides a valid account), `/account` and the first ledger page into a
+  `ServerAccountSnapshot`; failures are stored, never thrown, and the `server` panel
+  (`status_panels.dart`) renders explicit no-origin/no-key/loading/error states from it.
+- **Key authentication (implemented, proposals T2–T3, `lib/auth/`):** the aiui account
+  is a 12-word BIP-39 English mnemonic (wordlist vendored in `bip39_wordlist.dart`) —
+  the user's only secret. Derivation is pinned byte-for-byte by
+  `spec_auth_key_derivation.md`: PBKDF2-HMAC-SHA512 (salt `"aiui-recovery"`‖passphrase,
+  2048, 64 B) → `I = HMAC-SHA512(seed, tag)` with tags `aiui/p384` / `aiui/mldsa65`;
+  ECDSA P-384 (default) takes `int(I[0:48]) mod n`, ML-DSA-65 takes `ξ = I[0:32]` →
+  FIPS 204 `KeyGen_internal` (deterministic — a random key would break recovery); the
+  identifier is `Base58Check(0x00 ‖ RIPEMD160(SHA256(public_key)))` (per-algorithm, since
+  it hashes the algorithm's public key). ECDSA signs SHA-384 with low-S compact `r‖s`
+  (RFC 6979 nonce); ML-DSA-65 signatures are 3309 bytes. `AuthClient` runs the
+  challenge → sign → proof handshake over `HttpClientPort` (`POST /api/v1/auth/challenge`
+  `{identifier, alg, intent}` → `POST /api/v1/auth/proof`) and returns typed outcomes
+  (`TOKEN`/`EMAIL_SENT`/`REGISTRATION_REQUIRED`/`CONFIRM_REGISTRATION`/
+  `WAIT_TO_CHANGE_EMAIL`/`INVALID_SIGNATURE`) or a typed `AuthClientException` (server
+  codes such as `NONCE_INVALID`, `RATE_LIMITED` with `retry_after`). The signed message
+  is the domain-separated `aiui-auth|<alg>|<identifier>|<nonce>|<timestamp>`; when the
+  server does not offer the preferred P-384 but offers ML-DSA-65, the client derives
+  that key and re-challenges with its (different) identifier. `AuthKeySet` derives and
+  caches keys lazily. `AccountSession` (`ChangeNotifier`) drives login/register/refresh/
+  signOut and holds the **memory-only** API token (re-obtained by re-signing with the
+  recovery key; never persisted or exported) plus the account state
+  (`unconfigured`/`unregistered`/`pending`/`active`/`suspended`/`deleted`/`error`).
+  `RecoveryKeyStore` persists the phrase as its OWN document `aiui.recovery-key`
+  (native file under the app data dir, `AIUI_RECOVERY_KEY_FILE` override; Web a separate
+  IndexedDB key; conditional io/web/stub imports like the config adapters), validated on
+  load and save. Secret hygiene: the phrase/token never appears in an error message,
+  `toString`, or any exportable configuration.
+- **Account windows (implemented, proposal T4, `lib/presentation/account/`):**
+  `StartScreen` — modal, closable, shown when NO recovery key exists (session + store
+  check; it hides itself once a key is installed), offering New user / Enter recovery
+  key / Load config (the server-side account-recovery flow is a disabled stub).
+  `NewUserFlow` generates a fresh 12-word phrase, keeps it hidden behind a "view now"
+  reveal (`RecoveryKeyDisplayDialog`, word-by-word view + copy), saves it through the
+  store and installs it into the session; server registration (e-mail) is optional.
+  `RecoveryKeyEntry` validates the phrase word-by-word (BIP-39 checksum) before saving.
+  `RegistrationDialog` maps every documented outcome/error (incl. `wait_seconds` and
+  `retry_after`) to localized text via `account_messages.dart`.
+  `AccountSettingsSection` shows the account state and offers register / sign in /
+  show the stored words / replace the stored key; the settings page mounts it above the
+  generated tree so the actions stay reachable without expanding a branch.
 - **Debug tooling (implemented, SPEC_.md debug amendments, `lib/settings/debug_config.dart` +
   `tool/inject_debug_secrets.py`):** `debug_secrets` is a `secret:true` config subtree (a map
   secret-name → raw value) used ONLY in DEBUG — always stripped on export (even includeSecrets)
@@ -667,7 +744,8 @@ Implemented today:
   ever printing secret values. Release builds ignore both paths (server-side CORS is the server
   team's).
 - **App shell (`lib/main.dart` + `lib/app/bootstrap.dart`)** — Flutter entry
-  (`hk.emertech.aiui`, display name "aiui"), placeholder page. Bootstrap builds
+  (`hk.emertech.aiui`, display name "aiui"); `main.dart` runs `AiuiApp` with
+  `home: AiuiShell`. Bootstrap builds
   `AiuiRuntime`: registry → `registerGeneratedPlugins` → freeze → start plugins; the shell
   disposes the runtime (plugins LIFO, then app-scope services) on shutdown. Bootstrap
   registers ToolRegistry, TaskStore, MemoryStore and ToolRuntime as standard services,
@@ -675,6 +753,20 @@ Implemented today:
   after freeze it RESOLVES the final registry Router (plugin overrides win) and requires
   it to implement/forward `ComposableRouter` — otherwise bootstrap fails with an explicit
   `StateError` (never silently unwired); `AiuiRuntime.router` holds that final instance.
+  **Server-integration fields (T5):** `AiuiRuntime` also exposes `secrets` (the resolved
+  credential provider), `serverOrigin`, `httpClient` (the shared injectable transport),
+  `recoveryKeyStore`, `accountSession` and `serverStats` (the last two `null` without an
+  origin). Bootstrap resolves ONE account-server origin — `debug.server_base_url` → the
+  configured Qwen proxy origin → the Web load origin; native without either has no account
+  server (no session/stats exist and no account I/O is attempted) — always constructs the
+  recovery-key store, restores a stored phrase into the session fire-and-forget (a corrupt
+  document is a non-fatal diagnostic, never a startup failure), and seeds the stats
+  controller with the debug `AIUI_SERVER_API_TOKEN` secret. The shell subscribes to the
+  session and forwards `session.apiToken ?? debug secret` into
+  `ServerStatsController.setApiToken` (a token change triggers the reload), shows the
+  `StartScreen` ONCE when neither the session nor the store has a recovery key (dismiss
+  is remembered for the run), passes `serverStats` to `VoiceChatPage`, and hands the
+  session + store to the settings screen for the `AccountSettingsSection`.
   Shutdown order: close ALL open sessions → bounded drain (shared `shutdownDrainTimeout`,
   default 2 s) → plugins → bounded store flush → MCP sessions → services; non-timeout
   drain failures are aggregated into disposal errors. **Late-work fence (implemented):**
@@ -739,9 +831,32 @@ Implemented today:
   (open/export/preview/import/commit/repair) with storage adapters, plugin MountLayers, a unified
   semantic validator and version-gated migration.
 - **Secrets (implemented):** `credential_ref` → `CredentialRefSecretsProvider` reading the process
-  environment and an optional `.env` (`AIUI_ENV_FILE`, environment wins); `BRAVE_API_KEY` and
-  `DASHSCOPE_API_KEY` are the settled variable names. Secrets are never exported (a secret-stripped
-  copy is labelled) and never logged; the Web build holds no secrets (server/proxy supplies them).
+  environment and an optional `.env` (`AIUI_ENV_FILE`, environment wins); `BRAVE_API_KEY`,
+  `DASHSCOPE_API_KEY` and the server API token (`AIUI_SERVER_API_TOKEN`, referenced by
+  `debug.server_api_token_ref`) are the settled variable names. Secrets are never exported (a
+  secret-stripped copy is labelled) and never logged; the Web build holds no secrets
+  (server/proxy supplies them). The 12-word recovery key is NOT a settings secret: it lives in
+  its own non-exported document (see the account/auth flow below).
+
+- **Account/auth flow (implemented, proposal T1–T5):** the 12-word recovery key is the
+  user's only secret. It is stored by `RecoveryKeyStore` as its own document
+  `aiui.recovery-key` (native file under the app data dir, `AIUI_RECOVERY_KEY_FILE`
+  override; Web a separate IndexedDB key) — separate from the exportable `AppConfig`,
+  so it can never ride a configuration export. From the phrase, `AuthKeySet` derives
+  the ECDSA P-384 (default) / ML-DSA-65 signing keys and the base58check identifier
+  (`spec_auth_key_derivation.md`); `AuthClient` runs challenge → sign → proof
+  (`aiui-auth|<alg>|<identifier>|<nonce>|<timestamp>`) and returns a typed outcome;
+  `AccountSession` keeps the issued API token **in memory only** — a lost or expired
+  token is re-obtained by `refresh()` re-signing with the recovery key, never from
+  disk. The shell listens to the session and pushes
+  `session.apiToken ?? debug AIUI_SERVER_API_TOKEN` into
+  `ServerStatsController.setApiToken`; the resulting Bearer client loads `/info`,
+  `/api/v1/account` and the first ledger page into a `ServerAccountSnapshot`, which the
+  `server` panel renders (money stays exact strings end-to-end). No word, token or key
+  value ever reaches a config export, a log or a diagnostic — the typed auth/server
+  errors carry machine codes only. Known limitation: native builds without a resolved
+  server origin get no account session and no start screen (Web and debug-server
+  builds show both).
 
 - **Tool execution flow (implemented):** model node `event/tool.call` → router interception
   → duplicate-call_id guard → ToolRegistry lookup (enabled check) → arguments deep-frozen →

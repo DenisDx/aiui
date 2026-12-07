@@ -240,24 +240,28 @@ Affected: SPEC.md §7.6 (Authentication), §A.4 (User identification), §1.4 (de
 «Authentication by secp256k1 key»), Appendix B (deferred register «Secp256k1 authentication … Stage 3»)
 Approval: user instruction 2026-12-06 — move off the secp256k1 curve to a cipher-agnostic scheme
 (ML-DSA-65 + ECDSA P-384) with a new domain-separated challenge-response and a per-user key list.
-State: confirmed requirement (not yet implemented; Stage 3)
+State: partially implemented (client side 2026-12-07; server side per `spec_aiui_user_auth.md`)
 Change:
 - Authentication moves off **secp256k1** (the BIP-32/secp256k1 password-derived key of `aiui.md`) to a
   **cipher-agnostic** scheme: the wire protocol fixes the format, not a single algorithm, and every key
   declares its own algorithm. The first supported algorithms are **ML-DSA-65** (post-quantum
   signature) and **ECDSA P-384** (classical). Client libraries: Flutter `pqcrypto` (pure Dart —
   ML-DSA, SLH-DSA); JavaScript `@noble/post-quantum`; Python `liboqs-python`.
-- **Challenge-response.** The server sends a 32-byte `nonce` with a 60-second TTL.
+- **Challenge-response.** The server sends a 32-byte `nonce` (challenge lifetime 30 s, config).
 - The client signs a **domain-separated** structure, not the raw nonce:
-  `"myapp-auth-v2" || alg_id || nonce || server_id/origin || timestamp`
-  (algorithm id, the 32-byte nonce, the server identifier or origin, and the signing time).
-- The client sends `{key_id, alg, sig}` (key identifier, algorithm, signature).
+  `aiui-auth|<alg>|<identifier>|<nonce>|<timestamp>` — the algorithm id, the base58check **identifier**
+  derived from the public key, the 32-byte nonce, and the signing time. This supersedes the earlier
+  `myapp-auth-v2 … origin …` wording; the exact format is pinned by `spec_aiui_user_auth.md` §6 and
+  `docs/aiui_client_api.md` §3.3.
+- The client posts the proof to `POST /api/v1/auth/proof` as
+  `{alg, public_key, nonce, signature, timestamp, intent, email?}` with `intent ∈ token | register`
+  (supersedes the earlier `{key_id, alg, sig}` shape).
 - The server stores, per user, a **list of keys** `{key_id, alg, public_key, status}`, so keys can be
   rotated and migrated without a protocol change: add a new key, revoke an old one via status.
 - The single-public-key user record and the BIP-32/secp256k1 derivation are replaced by this key list;
   the registration and key-change flows of §A.4 follow the same key-list model.
-Reference: server-side mirror in `/workspace/aiui_services/SPEC.md` §5.3 (to be updated to this scheme
-by the server team).
+Reference: refined contract `/workspace/aiui_services/spec_aiui_user_auth.md`; key derivation
+`/workspace/aiui/spec_auth_key_derivation.md`; client implementation steps T2–T5 (2026-12-07).
 
 ## Qwen Web proxy: aiui_services provider-proxy pipe (subprotocol auth) replaces the first-message relay
 
@@ -345,3 +349,25 @@ Change:
 - Standard panels drag-reorder via a header handle; `×` hides; hidden panels reopen from a header icon
   row. Order/hidden persist in `ui.panels` (`order` + `hidden`).
 Reference: `spec_panel_view.md`.
+
+## Server file storage: save a named file per account (per-app configs)
+
+Affected: SPEC.md §A.4 «User storage» (the upload/save operation), new client scenario
+Approval: user instruction 2026-12-07 — save-file client function; three per-user limits;
+base64-in-JSON transfer; multi-app rationale
+State: confirmed requirement (not yet implemented)
+Change:
+- A connected client can save a **named file** on the server; it is stored per account.
+- Transfer is **base64 inside JSON**: the request carries the file body (base64) and its name.
+- The name is an **arbitrary string** (any characters; quotes are JSON-escaped). The name is never used as
+  a filesystem path. Storage is either in the database, or — preferred — a **per-account directory** (keyed
+  by the account's row id) in which each file's on-disk name is a safe encoding (e.g. base58) of the
+  client-supplied name; the original name is returned verbatim for display.
+- The server enforces **three per-account limits**: a maximum single-file size, a maximum total size of all
+  stored files, and a maximum number of files. Exact values are server configuration; the client surfaces
+  the server's limit rejections.
+- Purpose and rationale: storing **configuration files**. The client names a file after the application, so
+  a user keeps the configs of ALL aiui-derived applications on one server, identified by the SAME 12-word
+  recovery seed (one identifier = one account). aiui_services serves many applications, all built on aiui
+  but with different names; the file name disambiguates them.
+Reference: future triplet identity `email : key : app_name` noted in `ROADMAP.md`.

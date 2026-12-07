@@ -811,4 +811,351 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get serverBalanceHint =>
       'Balance and spending are provided by the aiui.services server.';
+
+  @override
+  String serverIdentity(String name) {
+    return 'Server: $name';
+  }
+
+  @override
+  String serverIdentityVersion(String name, String version) {
+    return 'Server: $name · $version';
+  }
+
+  @override
+  String serverAccountStatus(String status) {
+    return 'Status: $status';
+  }
+
+  @override
+  String get serverNoApiKey => 'No API key';
+
+  @override
+  String get serverNoApiKeyHint =>
+      'Set AIUI_SERVER_API_TOKEN (or a debug secret) to load the server account.';
+
+  @override
+  String get serverNotConfigured => 'Not connected to aiui.services';
+
+  @override
+  String get serverNotConfiguredHint =>
+      'Server account data appears when the app runs against an aiui.services server.';
+
+  @override
+  String get serverLoading => 'Loading server data…';
+
+  @override
+  String get serverErrorNetwork => 'Server unreachable';
+
+  @override
+  String get serverErrorUnauthorized => 'Invalid or expired API key';
+
+  @override
+  String get serverErrorServer => 'Server error';
+
+  @override
+  String get serverErrorProtocol => 'Unexpected server response';
+
+  @override
+  String serverErrorDetail(String code, String message) {
+    return '$code: $message';
+  }
+
+  @override
+  String serverRecentSpend(String value) {
+    return 'Recent spend: $value';
+  }
+
+  @override
+  String serverLedgerSummary(String count) {
+    return '$count history entries';
+  }
+
+  @override
+  String serverLedgerLatest(String kind, String amount) {
+    return 'Latest $kind: $amount';
+  }
+
+  @override
+  String get serverLedgerUnavailable => 'Spending history unavailable';
+
+  @override
+  String get accountStartTitle => 'Account setup';
+
+  @override
+  String get accountStartNewDeviceMessage =>
+      'This is a new device, or your data was removed.';
+
+  @override
+  String get accountStartNewUser => 'New user';
+
+  @override
+  String get accountStartEnterKey => 'Enter recovery key';
+
+  @override
+  String get accountStartRecoverFromServer =>
+      'I forgot my recovery key and have no registered device — recover the account from the server, deleting data on all old devices.';
+
+  @override
+  String get accountStartRecoverFromServerUnavailable => 'Not available yet.';
+
+  @override
+  String get accountStartLoadConfig => 'Load configuration from file…';
+
+  @override
+  String get accountCopy => 'Copy';
+
+  @override
+  String get accountCopied => 'Copied to the clipboard.';
+
+  @override
+  String get accountCopyUnavailable =>
+      'Copy is not available here — select the words and copy them manually.';
+
+  @override
+  String get accountDone => 'Done';
+
+  @override
+  String get accountWorking => 'Working…';
+
+  @override
+  String get accountKeySaved => 'The recovery key was saved on this device.';
+
+  @override
+  String get accountKeySaveFailed => 'The recovery key could not be saved.';
+
+  @override
+  String get accountRetry => 'Retry';
+
+  @override
+  String get accountNewUserTitle => 'New recovery key';
+
+  @override
+  String get accountNewUserIntro =>
+      'A new recovery key was created for this device. It is the only way to restore your account and data.';
+
+  @override
+  String get accountNewUserWarning =>
+      'Write down these 12 words and keep them in a safe place. Anyone who has them can access your account. You can view them later in Settings.';
+
+  @override
+  String get accountNewUserViewNow => 'View now';
+
+  @override
+  String get accountNewUserHide => 'Hide';
+
+  @override
+  String get accountNewUserNotSavedWarning =>
+      'The recovery key is not saved. If you close this window without writing it down, it will be lost.';
+
+  @override
+  String get accountNewUserRegisterPrompt =>
+      'You can register an account on the server now, or do it later. Registration is optional.';
+
+  @override
+  String get accountNewUserRegisterButton => 'Enter an e-mail to register…';
+
+  @override
+  String get accountRecoveryEntryTitle => 'Enter recovery key';
+
+  @override
+  String get accountRecoveryEntryHint => 'Enter your 12 words in order.';
+
+  @override
+  String get accountRecoveryEntryInvalidWord => 'Unknown word';
+
+  @override
+  String get accountRecoveryEntryChecksumInvalid =>
+      'The words do not form a valid recovery key. Check the order and spelling.';
+
+  @override
+  String get accountRecoveryEntryIncomplete => 'Enter all 12 words.';
+
+  @override
+  String get accountRecoveryEntryHasAccount =>
+      'I have an account on the server';
+
+  @override
+  String get accountRecoveryEntryContinue => 'Continue';
+
+  @override
+  String get accountRecoveryEntryChecking =>
+      'Checking the account on the server…';
+
+  @override
+  String get accountRecoveryEntryUnknownKey =>
+      'The server does not know this recovery key. You can register it as a new user.';
+
+  @override
+  String accountRecoveryEntryWordHint(int number) {
+    return 'Word $number';
+  }
+
+  @override
+  String get accountRegisterTitle => 'Register on the server';
+
+  @override
+  String get accountRegisterExplanation =>
+      'Enter an e-mail to register this recovery key on the server. You can also do this later.';
+
+  @override
+  String get accountRegisterWarning =>
+      'If you already have an account, do not register it again — this detaches all your other devices and their data is lost. Instead, enter your recovery key on this device.';
+
+  @override
+  String get accountRegisterEmailLabel => 'E-mail';
+
+  @override
+  String get accountRegisterEmailRequired => 'Enter an e-mail address.';
+
+  @override
+  String get accountRegisterEmailInvalid => 'Enter a valid e-mail address.';
+
+  @override
+  String get accountRegisterSubmit => 'Register';
+
+  @override
+  String get accountAuthActive => 'Signed in to the server.';
+
+  @override
+  String get accountAuthEmailSent =>
+      'Check your e-mail to confirm the registration.';
+
+  @override
+  String get accountAuthRegistrationRequired =>
+      'An e-mail address is required to register this key.';
+
+  @override
+  String get accountAuthConfirmRegistration =>
+      'This recovery key is already awaiting confirmation. Check your e-mail.';
+
+  @override
+  String accountAuthConfirmRegistrationWait(int seconds) {
+    return 'This recovery key is already awaiting confirmation. Try again in $seconds s.';
+  }
+
+  @override
+  String get accountAuthWaitToChangeEmail =>
+      'A different e-mail address was requested for this key recently. Try again later.';
+
+  @override
+  String accountAuthWaitToChangeEmailWait(int seconds) {
+    return 'A different e-mail address was requested for this key recently. Try again in $seconds s.';
+  }
+
+  @override
+  String get accountAuthInvalidSignature =>
+      'The server rejected the recovery key signature.';
+
+  @override
+  String accountAuthRateLimited(int seconds) {
+    return 'Too many requests. Try again in $seconds s.';
+  }
+
+  @override
+  String get accountAuthRateLimitedNoWait =>
+      'Too many requests. Try again later.';
+
+  @override
+  String get accountAuthEmailKnown =>
+      'This e-mail is already known. If it belongs to you, enter this device\'s recovery key instead.';
+
+  @override
+  String get accountAuthNonceInvalid =>
+      'The security challenge expired. Try again.';
+
+  @override
+  String get accountAuthUnauthorized =>
+      'The server rejected the request. Try again.';
+
+  @override
+  String get accountAuthNetwork =>
+      'The server could not be reached. Check the connection and try again.';
+
+  @override
+  String get accountAuthProtocol =>
+      'The server returned an unexpected response.';
+
+  @override
+  String accountAuthHttpError(int status) {
+    return 'The server reported an error (HTTP $status).';
+  }
+
+  @override
+  String get accountAuthUnsupportedAlgorithm =>
+      'The server does not support any signing algorithm available on this device.';
+
+  @override
+  String get accountAuthNoKey =>
+      'No recovery key is configured on this device.';
+
+  @override
+  String get accountAuthLimit => 'A server limit was reached. Try again later.';
+
+  @override
+  String accountAuthGeneric(String code) {
+    return 'The request failed ($code).';
+  }
+
+  @override
+  String get accountAuthSuspended => 'This account is suspended.';
+
+  @override
+  String get accountAuthDeleted => 'This account was deleted.';
+
+  @override
+  String get accountStateUnconfigured => 'No recovery key';
+
+  @override
+  String get accountStateUnregistered => 'Not registered on the server';
+
+  @override
+  String get accountStatePending => 'Awaiting e-mail confirmation';
+
+  @override
+  String get accountStateActive => 'Active';
+
+  @override
+  String get accountStateSuspended => 'Suspended';
+
+  @override
+  String get accountStateDeleted => 'Deleted';
+
+  @override
+  String get accountStateError => 'Error';
+
+  @override
+  String get accountSettingsTitle => 'Account';
+
+  @override
+  String accountSettingsStateLabel(String state) {
+    return 'Account state: $state';
+  }
+
+  @override
+  String get accountSettingsRegister => 'Register on the server';
+
+  @override
+  String get accountSettingsShowKey => 'Show recovery key';
+
+  @override
+  String get accountSettingsEnterKey => 'Enter recovery key';
+
+  @override
+  String get accountSettingsSignIn => 'Sign in to the server';
+
+  @override
+  String get accountSettingsShowKeyTitle => 'Your recovery key';
+
+  @override
+  String get accountSettingsShowKeyWarning =>
+      'These words are the only way to restore your account. Do not show them to anyone.';
+
+  @override
+  String get accountSettingsShowKeyMissing =>
+      'No recovery key is stored on this device.';
+
+  @override
+  String get accountSettingsShowKeyFailed =>
+      'The stored recovery key could not be read.';
 }
