@@ -56,12 +56,24 @@ cp .env.example .env
   case-insensitive), word-wrap and truncation toggles, and a copy-all button.
 - **Layout**: `ui.layout.max_width_px` (default 600) + `ui.layout.width_percent` (default 100)
   control the central working-area width (100 = full width; else pixel threshold then percent
-  share with a pixel floor). The recording panel stacks vertically on narrow screens (320 px
-  floor, 360 px clean). When the percent branch is active, the central area's right edge is
-  draggable to resize it for the session (not persisted).
-- **Qwen model**: `providers.qwen.model` is a free-text field — the two documented ids are
-  `qwen-audio-4.0-realtime-preview` and `qwen-audio-3.1-realtime-flash`; other well-formed ids are
-  accepted with a non-fatal warning.
+  share with a pixel floor). At 100 the message column is uncapped (full width); below 100 it is
+  capped at `conversation_max_width` (800) and centered. The recording panel stacks vertically on
+  narrow screens (320 px floor, 360 px clean). When the percent branch is active, the central area's
+  right edge is draggable to resize it for the session (not persisted). The width share/threshold
+  are also editable in the Appearance panel.
+- **Settings screen**: the header has "Collapse all" / "Expand all" buttons; the storage id and
+  revision (and error/palette technical text) are selectable/copyable. Theme/density/language edits
+  apply even on configs without a top-level `ui` (the host creates absent branches first), and
+  Discard clears the error notice. The appearance controls use a responsive 4/2/1-column grid. A
+  "Quick model preset" section switches the voice model in one tap (Omni-Realtime / Live preview).
+- **Main screen (panels)**: the workspace is a reorderable/hideable panel grid — standard panels
+  (fixed height, adaptive width) for recording, turn/total tokens and server, and large
+  height-resizable panels for the debug log (top) and the chat (bottom). Panels drag-reorder, hide
+  via `×` and reopen from header icons; order/hidden persist in `ui.panels`.
+- **Qwen model**: `providers.qwen.model` is a free-text field. The PRIMARY model is
+  `qwen3.8-omni-flash-realtime` (Qwen-Omni-Realtime, workspace-less endpoint); `qwen-audio-4.0-realtime-preview`
+  (Live) is kept as a temporary instance; other well-formed ids are accepted with a non-fatal warning.
+  Realtime reports token usage (`response.done.usage`); Live reports session seconds.
 - **Settings**: the appearance panel and storage strip share an 840 px form column, the appearance
   panel collapses on narrow screens, theme palette roles are listed (editable), and "Reset theme"
   clears nested theme overrides instead of pinning defaults.

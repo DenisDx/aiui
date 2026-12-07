@@ -113,12 +113,19 @@ final class DemoPlugin implements AiuiPlugin {
   }
 
   /// Adjusts one accent token after the configuration and every preset.
+  ///
+  /// The hook deliberately has the last word (SPEC §16.3), but it must not
+  /// repaint presets the user selected: the override applies only while the
+  /// Demo preset is active, so Signal/Aurora/Ember keep their own secondary
+  /// and its matching `on_secondary` (the derived pair is what keeps the
+  /// contrast check quiet).
   Future<ThemeResult> _onTheme(
     ThemeInput input,
     Future<ThemeResult> Function(ThemeInput) next,
   ) async {
     final result = await next(input);
     if (!_featureEnabled) return result;
+    if (!_isDemoPreset(result.tokens)) return result;
     final accent = input.brightness == ThemeBrightness.dark
         ? '#4DD0C4'
         : '#00897B';
@@ -126,22 +133,64 @@ final class DemoPlugin implements AiuiPlugin {
       tokens: result.tokens.withToken('palette.secondary', accent),
     );
   }
+
+  /// Whether the selected preset is this plugin's Demo preset.
+  ///
+  /// The configuration is the authority; before the settings seam is
+  /// available (an early theme resolution at startup) the Demo palette's own
+  /// primary identifies the preset instead of an unconditional override.
+  bool _isDemoPreset(ThemeTokens tokens) {
+    final ui = _settings?.readBranch('ui');
+    final preset = ui?['theme_preset'];
+    if (preset is String) return preset == 'demo';
+    final primary = tokens['palette.primary'];
+    final value = primary is String ? primary.toUpperCase() : null;
+    return value == '#6A1B9A' || value == '#D0A9F5';
+  }
 }
 
 const ThemePreset _demoThemePreset = ThemePreset(
   id: 'demo',
   labelKey: 'demo.themePreset',
+  // A complete light/dark palette: a partial map would fall back to the
+  // built-in cool-grey background for every missing role and read as a
+  // different theme (SPEC §16.2 inheritance is per role, never "looks close
+  // enough").
   defaults: <String, Object?>{
     'palettes': <String, Object?>{
       'light': <String, Object?>{
         'primary': '#6A1B9A',
+        'on_primary': '#FFFFFF',
         'secondary': '#00897B',
+        'on_secondary': '#000000',
+        'background': '#F7F2FB',
+        'on_background': '#241A2B',
         'surface': '#FBF7FF',
+        'on_surface': '#241A2B',
+        'surface_variant': '#EDE3F5',
+        'on_surface_variant': '#5A4B66',
+        'outline': '#7E6B8D',
+        'info': '#00639B',
+        'success': '#2E7D32',
+        'warning': '#8A5800',
+        'error': '#B3261E',
       },
       'dark': <String, Object?>{
         'primary': '#D0A9F5',
+        'on_primary': '#3A1352',
         'secondary': '#4DD0C4',
+        'on_secondary': '#00201C',
+        'background': '#171021',
+        'on_background': '#EADFF3',
         'surface': '#1A1025',
+        'on_surface': '#EADFF3',
+        'surface_variant': '#2E2140',
+        'on_surface_variant': '#CBBBD9',
+        'outline': '#8E7BA1',
+        'info': '#8FB4FF',
+        'success': '#6FD39A',
+        'warning': '#F0C36A',
+        'error': '#FFB4AB',
       },
     },
   },

@@ -7,10 +7,15 @@
 /// come from ARB and plugin labels from their namespaced bundles (§16.5).
 library;
 
+import 'dart:async';
+import 'dart:convert';
+
 // aiset_flutter uses the same Material library; keep type compatibility.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
+import 'package:aiset_core/aiset_core.dart'
+    show AisetOperation, AisetOperationKind;
 
 import '../app/bootstrap.dart';
 import '../settings/app_config_runtime.dart';
@@ -18,6 +23,7 @@ import 'chat_demo.dart';
 import 'l10n/l10n.dart';
 import 'mcp_servers_page.dart';
 import 'settings_page.dart';
+import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
 import 'voice_chat_page.dart';
 
@@ -39,6 +45,14 @@ class _AiuiShellState extends State<AiuiShell> {
   List<Widget> _appBarActions() {
     final runtime = _runtime;
     if (runtime == null) return const <Widget>[];
+    // In the expanded layout the secondary panel already exposes every menu
+    // action (settings, save, load, MCP and plugin screens), so the popup
+    // button would only duplicate it.
+    final tokens = AiuiTokens.of(context);
+    final width = MediaQuery.sizeOf(context).width;
+    if (tokens.layout.breakpointFor(width) == AiuiBreakpoint.expanded) {
+      return const <Widget>[];
+    }
     final l10n = aiuiL10n(context);
     final locale = Localizations.localeOf(context);
     final catalog = PluginLocalizationCatalog(
@@ -365,6 +379,59 @@ class _AiuiShellState extends State<AiuiShell> {
     ),
   );
 
+  /// Persists panel order and visibility through the one AppConfig.
+  ///
+  /// The panel host applies changes immediately; this write makes them durable
+  /// and lets every listener (including the theme/config root) see the new
+  /// `ui.panels` values. The pipeline validates the candidate; an invalid write
+  /// leaves the last stored configuration active and the panel keeps its local
+  /// state until the next successful write.
+  Future<void> _savePanels(
+    AiuiRuntime runtime,
+    List<String> order,
+    List<String> hidden,
+  ) async {
+    final controller = runtime.appConfig.controller;
+    if (controller == null) return;
+    try {
+      final storedTree =
+          controller.editor.snapshot?.storedTree ??
+          (await controller.editor.load()).storedTree;
+      final operations = <AisetOperation>[];
+      for (final ancestor in const <String>['/ui', '/ui/panels']) {
+        if (!_pointerExists(storedTree, ancestor)) {
+          operations.add(
+            AisetOperation(
+              kind: AisetOperationKind.set,
+              path: ancestor,
+              valueText: '{}',
+            ),
+          );
+        }
+      }
+      operations
+        ..add(
+          AisetOperation(
+            kind: AisetOperationKind.set,
+            path: '/ui/panels/order',
+            valueText: jsonEncode(order),
+          ),
+        )
+        ..add(
+          AisetOperation(
+            kind: AisetOperationKind.set,
+            path: '/ui/panels/hidden',
+            valueText: jsonEncode(hidden),
+          ),
+        );
+      await controller.editor.stageOperations(operations);
+      await controller.editor.applyPending();
+    } on Object {
+      // The session and the local panel layout stay usable; a later panel
+      // change retries the write.
+    }
+  }
+
   /// Navigation shown alongside the dialog in the expanded layout.
   Widget _shellNavigation(AiuiRuntime runtime) {
     final l10n = aiuiL10n(context);
@@ -426,6 +493,11 @@ class _AiuiShellState extends State<AiuiShell> {
         debugModelEvents: runtime.appConfig.values.modelEventsLog,
         maxWidthPx: maxWidthPx,
         widthPercent: widthPercent,
+        panelOrder: runtime.appConfig.values.uiPanelOrder,
+        hiddenPanels: runtime.appConfig.values.uiHiddenPanels,
+        panelRegistry: runtime.panelRegistry,
+        onPanelsChanged: (order, hidden) =>
+            unawaited(_savePanels(runtime, order, hidden)),
       );
     }
     return ChatPreparedDemoPage(
@@ -441,3 +513,22 @@ class _AiuiShellState extends State<AiuiShell> {
 
 /// Reads an integer `ui.layout` setting, falling back to the schema default.
 int _layoutInt(Object? value, int fallback) => value is int ? value : fallback;
+
+/// Whether [tree] holds the JSON Pointer [pointer].
+bool _pointerExists(Object? tree, String pointer) {
+  Object? node = tree;
+  for (final token in pointer.split('/').skip(1)) {
+    if (node is Map) {
+      final key = token.replaceAll('~1', '/').replaceAll('~0', '~');
+      if (!node.containsKey(key)) return false;
+      node = node[key];
+    } else if (node is List) {
+      final index = int.tryParse(token);
+      if (index == null || index < 0 || index >= node.length) return false;
+      node = node[index];
+    } else {
+      return false;
+    }
+  }
+  return true;
+}

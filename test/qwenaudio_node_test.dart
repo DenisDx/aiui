@@ -17,7 +17,10 @@ import 'qwen_fakes.dart';
 
 const String _key = 'node-test-key';
 
-QwenConfig _config() => QwenConfig(workspaceId: 'ws-123');
+QwenConfig _config() => QwenConfig(workspaceId: 'ws-123', model: qwenLiveModel);
+
+/// A Realtime configuration for the `ws-123` workspace.
+QwenConfig _realtimeConfig() => QwenConfig(workspaceId: 'ws-123');
 
 MapSecretsProvider _secrets() =>
     MapSecretsProvider(<String, String>{SecretNames.dashscopeApiKey: _key});
@@ -107,6 +110,7 @@ Future<_Fixture> _start({
   String nodeId = 'qwen',
   QwenInitialContextSnapshot snapshot = const QwenInitialContextSnapshot(),
   List<Object> connectErrors = const <Object>[],
+  QwenConfig? config,
 }) async {
   final server = FakeQwenServer()..connectErrors.addAll(connectErrors);
   final host = RecordingQwenHost();
@@ -114,7 +118,7 @@ Future<_Fixture> _start({
   final timers = ManualQwenTimerScheduler();
   final node = QwenAudioNode(
     id: nodeId,
-    config: _config(),
+    config: config ?? _config(),
     secrets: _secrets(),
     contextProvider: (_) async => snapshot,
     transportFactory: server.create,
@@ -1387,5 +1391,149 @@ void main() {
     expect(coalesced.single.payloadBytes, 3 * 960);
     expect(coalesced.single.eventId, 'evt_audio_2');
     expect(coalesced.single.summary, isEmpty);
+  });
+
+  group('Realtime dialect', () {
+    test('response boundaries drive the answer and token usage', () async {
+      final fixture = await _start(config: _realtimeConfig());
+      addTearDown(fixture.dispose);
+
+      fixture.transport.serverSend(<String, Object?>{
+        'type': 'response.created',
+        'event_id': 'evt_created',
+        'response': <String, Object?>{'id': 'resp_1'},
+      });
+      fixture.transport.serverSend(<String, Object?>{
+        'type': 'response.audio.delta',
+        'event_id': 'evt_audio',
+        'response_id': 'resp_1',
+        'delta': base64Encode(List<int>.filled(960, 1)),
+      });
+      fixture.transport.serverSend(<String, Object?>{
+        'type': 'response.audio_transcript.delta',
+        'event_id': 'evt_text',
+        'response_id': 'resp_1',
+        'delta': 'Hi',
+      });
+      fixture.transport.serverSend(<String, Object?>{
+        'type': 'response.audio_transcript.done',
+        'event_id': 'evt_text_done',
+        'response_id': 'resp_1',
+        'transcript': 'Hi there',
+      });
+      fixture.transport.serverSend(<String, Object?>{
+        'type': 'response.done',
+        'event_id': 'evt_done',
+        'response': <String, Object?>{
+          'id': 'resp_1',
+          'usage': <String, Object?>{
+            'total_tokens': 12,
+            'input_tokens': 7,
+            'output_tokens': 5,
+            'input_tokens_details': <String, Object?>{
+              'text_tokens': 2,
+              'audio_tokens': 5,
+            },
+            'output_tokens_details': <String, Object?>{
+              'text_tokens': 1,
+              'audio_tokens': 4,
+            },
+          },
+        },
+      });
+      await pumpUntil(
+        () => fixture.host.ofKind(EventKinds.responseCompleted).isNotEmpty,
+      );
+
+      expect(fixture.host.ofKind(EventKinds.responseStarted), hasLength(1));
+      expect(
+        fixture.host.ofKind(EventKinds.textDelta).single.payload!['text'],
+        'Hi',
+      );
+      expect(
+        fixture.host.ofKind(EventKinds.textFinal).single.payload!['text'],
+        'Hi there',
+      );
+      final completed = fixture.host.lastOfKind(EventKinds.responseCompleted);
+      expect(completed.payload!['reason'], 'response_done');
+      expect(fixture.host.audio, isNotEmpty);
+      expect(fixture.node.usage.values['total_tokens'], 12);
+      expect(fixture.node.usage.values['input_audio_tokens'], 5);
+      expect(fixture.node.usage.values['output_audio_tokens'], 4);
+    });
+
+    test('user transcription becomes transcript.partial/final', () async {
+      final fixture = await _start(config: _realtimeConfig());
+      addTearDown(fixture.dispose);
+
+      fixture.transport.serverSend(<String, Object?>{
+        'type': 'conversation.item.input_audio_transcription.delta',
+        'event_id': 'evt_in_1',
+        'item_id': 'item_1',
+        'text': '',
+        'stash': 'Hello',
+      });
+      fixture.transport.serverSend(<String, Object?>{
+        'type': 'conversation.item.input_audio_transcription.delta',
+        'event_id': 'evt_in_2',
+        'item_id': 'item_1',
+        'text': 'Hello ',
+        'stash': 'world',
+      });
+      await pumpUntil(
+        () => fixture.host.ofKind(EventKinds.transcriptPartial).isNotEmpty,
+      );
+
+      final partials = fixture.host.ofKind(EventKinds.transcriptPartial);
+      expect(partials, hasLength(2));
+      expect(partials.first.payload!['text'], 'Hello');
+      expect(partials.last.payload!['text'], 'Hello world');
+
+      final completed = <String, Object?>{
+        'type': 'conversation.item.input_audio_transcription.completed',
+        'event_id': 'evt_in_done',
+        'item_id': 'item_1',
+        'transcript': 'Hello world',
+      };
+      fixture.transport.serverSend(completed);
+      fixture.transport.serverSend(completed);
+      await pumpUntil(
+        () => fixture.host.ofKind(EventKinds.transcriptFinal).isNotEmpty,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      final finals = fixture.host.ofKind(EventKinds.transcriptFinal);
+      expect(finals, hasLength(1));
+      expect(finals.single.payload!['text'], 'Hello world');
+    });
+
+    test('input audio uses input_audio_buffer.append', () async {
+      final fixture = await _start(config: _realtimeConfig());
+      addTearDown(fixture.dispose);
+
+      await fixture.node.onPacket(
+        _audio(
+          kind: 'data',
+          streamId: 'mic',
+          data: Uint8List.fromList(List<int>.filled(640, 4)),
+        ),
+        fixture.session,
+      );
+      await pumpUntil(
+        () => fixture.transport.sentJson.any(
+          (event) => event['type'] == 'input_audio_buffer.append',
+        ),
+      );
+
+      final sent = fixture.transport.sentJson;
+      expect(
+        sent.where((event) => event['type'] == 'input_audio_buffer.append'),
+        hasLength(1),
+      );
+      expect(
+        sent.where((event) => event['type'] == 'session.input_audio.append'),
+        isEmpty,
+      );
+    });
   });
 }

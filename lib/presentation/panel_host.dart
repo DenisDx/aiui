@@ -1,0 +1,544 @@
+/// The main-workspace panel host (spec_panel_view.md).
+///
+/// It renders the pinned large panels ([AiuiPanelAnchor.top]/[bottom]) and the
+/// responsive flow of standard panels, and owns the local interaction state:
+/// reorder by dragging a panel header handle, hide with the header `×`, reopen
+/// from the hidden-panel row, and resize a large panel by its edge. Order and
+/// visibility are reported to the caller, which persists them in
+/// `ui.panels`; this widget never writes configuration itself.
+library;
+
+// aiset_flutter uses the same Material library; keep type compatibility.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import 'l10n/l10n.dart';
+import 'panel_model.dart';
+import 'theme/aiui_tokens.dart';
+
+/// The panel workspace: large slots plus the standard panel grid.
+class PanelHost extends StatefulWidget {
+  /// Creates the host.
+  ///
+  /// [panels] holds every registered descriptor; [order] lists the standard
+  /// panel ids in display order; [hidden] lists hidden ids of any kind.
+  /// [onReorder] and [onHiddenChange] persist the new state.
+  const PanelHost({
+    super.key,
+    required this.panels,
+    required this.order,
+    required this.hidden,
+    required this.onReorder,
+    required this.onHiddenChange,
+  });
+
+  /// Registered panel descriptors (standard and large).
+  final List<AiuiPanelDescriptor> panels;
+
+  /// Standard panel ids in display order.
+  final List<String> order;
+
+  /// Hidden panel ids.
+  final List<String> hidden;
+
+  /// Called with the new standard-panel order after a drop.
+  final ValueChanged<List<String>> onReorder;
+
+  /// Called with the new hidden-id list after a hide or reopen.
+  final ValueChanged<List<String>> onHiddenChange;
+
+  @override
+  State<PanelHost> createState() => _PanelHostState();
+}
+
+class _PanelHostState extends State<PanelHost> {
+  /// User-set height of the pinned top large panel.
+  double? _topHeight;
+
+  /// User-set height of the pinned bottom large panel.
+  double? _bottomHeight;
+
+  static const double _handleHeight = 8;
+
+  List<AiuiPanelDescriptor> get _standard {
+    final byId = <String, AiuiPanelDescriptor>{
+      for (final panel in widget.panels)
+        if (panel.isStandard) panel.id: panel,
+    };
+    final result = <AiuiPanelDescriptor>[
+      for (final id in widget.order) ?byId[id],
+    ];
+    for (final panel in widget.panels) {
+      if (panel.isStandard && !result.any((item) => item.id == panel.id)) {
+        result.add(panel);
+      }
+    }
+    return result;
+  }
+
+  AiuiPanelDescriptor? _large(AiuiPanelAnchor anchor) {
+    for (final panel in widget.panels) {
+      if (!panel.isStandard && panel.anchor == anchor) return panel;
+    }
+    return null;
+  }
+
+  bool _isHidden(String id) => widget.hidden.contains(id);
+
+  void _hide(AiuiPanelDescriptor panel) {
+    if (_isHidden(panel.id)) return;
+    widget.onHiddenChange(<String>[...widget.hidden, panel.id]);
+  }
+
+  void _show(AiuiPanelDescriptor panel) {
+    widget.onHiddenChange(
+      widget.hidden.where((id) => id != panel.id).toList(growable: false),
+    );
+  }
+
+  void _move(String draggedId, String targetId) {
+    if (draggedId == targetId) return;
+    final next = List<String>.from(widget.order);
+    if (!next.remove(draggedId)) return;
+    final index = next.indexOf(targetId);
+    next.insert(index < 0 ? next.length : index, draggedId);
+    widget.onReorder(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final hidden = widget.hidden.toSet();
+    final standard = _standard
+        .where((panel) => !hidden.contains(panel.id))
+        .toList(growable: false);
+    final topLarge = _large(AiuiPanelAnchor.top);
+    final bottomLarge = _large(AiuiPanelAnchor.bottom);
+    final topVisible = topLarge != null && !hidden.contains(topLarge.id);
+    final bottomVisible =
+        bottomLarge != null && !hidden.contains(bottomLarge.id);
+    final hiddenPanels = <AiuiPanelDescriptor>[
+      for (final panel in widget.panels)
+        if (hidden.contains(panel.id)) panel,
+    ];
+
+    // The outer margin is half the inter-panel gap, so the edge-to-panel
+    // distance reads as even against the panel-to-panel distance.
+    final gap = tokens.spacing.panelGap;
+
+    return Padding(
+      padding: EdgeInsets.all(gap / 2),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final availableWidth = constraints.maxWidth.isFinite
+              ? constraints.maxWidth
+              : MediaQuery.sizeOf(context).width;
+          final availableHeight = constraints.maxHeight.isFinite
+              ? constraints.maxHeight
+              : MediaQuery.sizeOf(context).height;
+          final metrics = aiuiPanelGridMetrics(
+            availableWidth: availableWidth,
+            mediumMinWidth: tokens.layout.mediumMinWidth,
+            gap: gap,
+          );
+          final rows = metrics.columns <= 0
+              ? 0
+              : (standard.length / metrics.columns).ceil();
+          final gridNatural =
+              (hiddenPanels.isEmpty ? 0.0 : aiuiPanelHiddenHeaderHeight) +
+              aiuiPanelGridHeight(rows: rows, gap: gap);
+          final handles =
+              (topVisible ? _handleHeight : 0) +
+              (bottomVisible ? _handleHeight : 0);
+
+          final topLimit = (availableHeight * 0.55).clamp(
+            aiuiLargePanelMinHeight,
+            availableHeight,
+          );
+          final topHeight = topVisible
+              ? (_topHeight ?? aiuiLargePanelDefaultHeight).clamp(
+                  aiuiLargePanelMinHeight,
+                  topLimit,
+                )
+              : 0.0;
+
+          final bottomMax = (availableHeight - topHeight - handles - 60).clamp(
+            0.0,
+            availableHeight,
+          );
+          final bottomFloor = bottomMax < aiuiLargePanelMinHeight
+              ? bottomMax
+              : aiuiLargePanelMinHeight;
+          final bottomDefault =
+              (availableHeight - topHeight - handles - gridNatural).clamp(
+                bottomFloor,
+                bottomMax,
+              );
+          final bottomHeight = bottomVisible
+              ? (_bottomHeight ?? bottomDefault).clamp(bottomFloor, bottomMax)
+              : 0.0;
+          final gridHeight =
+              (availableHeight - topHeight - bottomHeight - handles).clamp(
+                0.0,
+                availableHeight,
+              );
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              if (topLarge != null && topVisible)
+                _largeSlot(
+                  descriptor: topLarge,
+                  height: topHeight,
+                  handleAtTop: false,
+                  handleLabel: l10n.panelResize(topLarge.title(l10n)),
+                  onDelta: (delta) => setState(() {
+                    final base = _topHeight ?? topHeight;
+                    _topHeight = (base + delta).clamp(
+                      aiuiLargePanelMinHeight,
+                      topLimit,
+                    );
+                  }),
+                ),
+              SizedBox(
+                height: gridHeight,
+                child: _buildGrid(
+                  context,
+                  l10n,
+                  tokens,
+                  hiddenPanels: hiddenPanels,
+                  standard: standard,
+                  panelWidth: metrics.panelWidth,
+                  columns: metrics.columns,
+                ),
+              ),
+              if (bottomLarge != null && bottomVisible)
+                _largeSlot(
+                  descriptor: bottomLarge,
+                  height: bottomHeight,
+                  handleAtTop: true,
+                  handleLabel: l10n.panelResize(bottomLarge.title(l10n)),
+                  onDelta: (delta) => setState(() {
+                    final base = _bottomHeight ?? bottomHeight;
+                    _bottomHeight = (base - delta).clamp(
+                      bottomFloor,
+                      bottomMax,
+                    );
+                  }),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildGrid(
+    BuildContext context,
+    AppLocalizations l10n,
+    AiuiTokens tokens, {
+    required List<AiuiPanelDescriptor> hiddenPanels,
+    required List<AiuiPanelDescriptor> standard,
+    required double panelWidth,
+    required int columns,
+  }) {
+    final gap = tokens.spacing.panelGap;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          if (hiddenPanels.isNotEmpty) _hiddenRow(context, l10n, hiddenPanels),
+          if (standard.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(bottom: gap),
+              child: Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: <Widget>[
+                  for (final panel in standard)
+                    SizedBox(
+                      width: panelWidth,
+                      height: aiuiStandardPanelHeight,
+                      child: _panelCard(
+                        context,
+                        l10n,
+                        tokens,
+                        panel,
+                        reorderable: true,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Row of reopen controls for every hidden panel.
+  Widget _hiddenRow(
+    BuildContext context,
+    AppLocalizations l10n,
+    List<AiuiPanelDescriptor> hiddenPanels,
+  ) {
+    final tokens = AiuiTokens.of(context);
+    return SizedBox(
+      height: aiuiPanelHiddenHeaderHeight,
+      child: Row(
+        children: <Widget>[
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: tokens.spacing.small),
+            child: Text(
+              l10n.panelHiddenHeader,
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: tokens.palette.onSurfaceVariant),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: <Widget>[
+                for (final panel in hiddenPanels)
+                  Padding(
+                    padding: EdgeInsets.only(right: tokens.spacing.extraSmall),
+                    child: Tooltip(
+                      message: l10n.panelShow(panel.title(l10n)),
+                      child: ActionChip(
+                        key: Key('panel-show-${panel.id}'),
+                        avatar: Icon(panel.icon, size: 16),
+                        label: Text(panel.title(l10n)),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _show(panel),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The pinned large panel with its resize edge toward the grid.
+  Widget _largeSlot({
+    required AiuiPanelDescriptor descriptor,
+    required double height,
+    required bool handleAtTop,
+    required String handleLabel,
+    required ValueChanged<double> onDelta,
+  }) {
+    final panel = SizedBox(
+      key: Key('panel-slot-${descriptor.id}'),
+      height: height,
+      child: _panelCard(
+        context,
+        aiuiL10n(context),
+        AiuiTokens.of(context),
+        descriptor,
+        reorderable: false,
+      ),
+    );
+    final handle = _ResizeHandle(
+      key: Key('panel-resize-${descriptor.id}'),
+      tooltip: handleLabel,
+      onDelta: onDelta,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: handleAtTop ? <Widget>[handle, panel] : <Widget>[panel, handle],
+    );
+  }
+
+  Widget _panelCard(
+    BuildContext context,
+    AppLocalizations l10n,
+    AiuiTokens tokens,
+    AiuiPanelDescriptor panel, {
+    required bool reorderable,
+  }) {
+    final title = panel.title(l10n);
+    final frame = Container(
+      key: Key('panel-${panel.id}'),
+      decoration: BoxDecoration(
+        color: tokens.palette.surface,
+        borderRadius: BorderRadius.circular(tokens.geometry.radiusMedium),
+        border: Border.all(
+          color: tokens.palette.outline.withValues(alpha: 0.45),
+          width: tokens.geometry.borderWidth,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _header(
+            context,
+            l10n,
+            tokens,
+            panel,
+            title,
+            reorderable: reorderable,
+          ),
+          Expanded(child: Builder(builder: panel.builder)),
+        ],
+      ),
+    );
+    if (!reorderable) return frame;
+    return DragTarget<String>(
+      key: Key('panel-drop-${panel.id}'),
+      onWillAcceptWithDetails: (details) => details.data != panel.id,
+      onAcceptWithDetails: (details) => _move(details.data, panel.id),
+      builder: (context, candidate, rejected) {
+        final active = candidate.isNotEmpty;
+        return AnimatedContainer(
+          duration: tokens.motion.enabled
+              ? const Duration(milliseconds: 120)
+              : Duration.zero,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(tokens.geometry.radiusMedium),
+            border: Border.all(
+              color: active ? tokens.palette.primary : Colors.transparent,
+              width: active ? 2 : 0,
+            ),
+          ),
+          child: frame,
+        );
+      },
+    );
+  }
+
+  Widget _header(
+    BuildContext context,
+    AppLocalizations l10n,
+    AiuiTokens tokens,
+    AiuiPanelDescriptor panel,
+    String title, {
+    required bool reorderable,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      height: 34,
+      padding: EdgeInsets.only(left: tokens.spacing.small),
+      decoration: BoxDecoration(
+        color: tokens.palette.surfaceVariant.withValues(alpha: 0.35),
+        border: Border(
+          bottom: BorderSide(
+            color: tokens.palette.outline.withValues(alpha: 0.3),
+            width: tokens.geometry.borderWidth,
+          ),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          Icon(panel.icon, size: 16, color: scheme.onSurfaceVariant),
+          SizedBox(width: tokens.spacing.extraSmall),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+          ),
+          if (reorderable)
+            Tooltip(
+              message: l10n.panelDrag(title),
+              child: Draggable<String>(
+                data: panel.id,
+                dragAnchorStrategy: pointerDragAnchorStrategy,
+                feedback: Material(
+                  type: MaterialType.transparency,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tokens.spacing.small,
+                      vertical: tokens.spacing.extraSmall,
+                    ),
+                    decoration: BoxDecoration(
+                      color: scheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(
+                        tokens.geometry.radiusSmall,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(panel.icon, size: 14),
+                        SizedBox(width: tokens.spacing.extraSmall),
+                        Text(title),
+                      ],
+                    ),
+                  ),
+                ),
+                childWhenDragging: Opacity(
+                  opacity: 0.35,
+                  child: Icon(
+                    Icons.drag_indicator,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.grab,
+                  child: Icon(
+                    Icons.drag_indicator,
+                    key: Key('panel-drag-${panel.id}'),
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          IconButton(
+            key: Key('panel-hide-${panel.id}'),
+            tooltip: l10n.panelHide(title),
+            visualDensity: VisualDensity.compact,
+            iconSize: 16,
+            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+            padding: EdgeInsets.zero,
+            onPressed: () => _hide(panel),
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Thin horizontal drag strip on a large panel edge.
+class _ResizeHandle extends StatelessWidget {
+  const _ResizeHandle({
+    super.key,
+    required this.tooltip,
+    required this.onDelta,
+  });
+
+  final String tooltip;
+  final ValueChanged<double> onDelta;
+
+  @override
+  Widget build(BuildContext context) {
+    final outline = Theme.of(context).colorScheme.outline;
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragUpdate: (details) => onDelta(details.delta.dy),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.resizeUpDown,
+          child: SizedBox(
+            height: 8,
+            child: Center(
+              child: Container(
+                width: 40,
+                height: 2,
+                color: outline.withValues(alpha: 0.5),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

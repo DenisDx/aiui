@@ -79,7 +79,49 @@ void main() {
       expect(node.enumValues, isNull);
       final description = node.description!.resolve(language: 'en');
       expect(description, contains(qwenDefaultModel));
-      expect(description, contains(qwenFlashModel));
+      expect(description, contains(qwenLiveModel));
+    });
+
+    test('the descriptor declares the working-area width settings', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      for (final path in const <String>[
+        '/ui/layout/max_width_px',
+        '/ui/layout/width_percent',
+      ]) {
+        final node = descriptor.nodeAt(path);
+        expect(node, isNotNull, reason: path);
+        expect(node!.type, 'int', reason: path);
+      }
+      expect(descriptor.nodeAt('/ui/layout')!.children!.keys, <String>[
+        'medium_min_width',
+        'expanded_min_width',
+        'max_width_px',
+        'width_percent',
+        'content_max_width',
+        'conversation_max_width',
+        'secondary_panel_width',
+      ]);
+    });
+
+    test('the descriptor declares the panel gap spacing token', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      final node = descriptor.nodeAt('/ui/spacing/panel_gap');
+      expect(node, isNotNull);
+      expect(node!.type, 'number');
+      expect(node.defaultValue, 8);
+      expect(node.minimum, 0);
+      expect(node.maximum, 96);
+      expect(node.apply, 'live');
+
+      final defaults = AppConfigSchema.defaults(includeBraveTools: true);
+      final spacing =
+          ((defaults['ui']! as Map<String, Object?>)['spacing']!)
+              as Map<String, Object?>;
+      expect(spacing['panel_gap'], 8.0);
     });
 
     test('the model event log is a normal diagnostics setting', () {
@@ -182,6 +224,35 @@ void main() {
       expect(values.uiLayout['width_percent'], 100);
     });
 
+    test('declares panel order and visibility settings', () {
+      final map = defaults();
+      final ui = map['ui']! as Map<String, Object?>;
+      final panels = ui['panels']! as Map<String, Object?>;
+      expect(panels['order'], <Object?>[
+        'record',
+        'tokens_turn',
+        'tokens_total',
+        'server',
+      ]);
+      expect(panels['hidden'], isEmpty);
+
+      final values = AppConfigValues.fromRoot(map, includeBraveTools: true);
+      expect(values.uiPanelOrder, <String>[
+        'record',
+        'tokens_turn',
+        'tokens_total',
+        'server',
+      ]);
+      expect(values.uiHiddenPanels, isEmpty);
+
+      final descriptor = AppConfigSchema.descriptorSource(
+        includeBraveTools: true,
+      );
+      expect(descriptor, contains('"panels"'));
+      expect(descriptor, contains('"order"'));
+      expect(descriptor, contains('"hidden"'));
+    });
+
     test('rejects barge-in with audio disabled', () {
       final map = defaults();
       (map['audio']! as Map<String, Object?>)['enabled'] = false;
@@ -189,12 +260,27 @@ void main() {
       expect(issues.map((issue) => issue.path), contains('/barge_in/enabled'));
     });
 
-    test('rejects an enabled Qwen provider without a workspace', () {
+    test('an enabled Realtime Qwen provider requires a workspace', () {
       final map = defaults();
       final qwen =
           ((map['providers']! as Map<String, Object?>)['qwen']!)
               as Map<String, Object?>;
       qwen['enabled'] = true;
+      qwen['model'] = qwenDefaultModel;
+      final issues = AppConfigSchema.validateMap(map, includeBraveTools: true);
+      expect(
+        issues.map((issue) => issue.path),
+        contains('/providers/qwen/workspace_id'),
+      );
+    });
+
+    test('rejects an enabled Live Qwen provider without a workspace', () {
+      final map = defaults();
+      final qwen =
+          ((map['providers']! as Map<String, Object?>)['qwen']!)
+              as Map<String, Object?>;
+      qwen['enabled'] = true;
+      qwen['model'] = qwenLiveModel;
       final issues = AppConfigSchema.validateMap(map, includeBraveTools: true);
       expect(
         issues.map((issue) => issue.path),

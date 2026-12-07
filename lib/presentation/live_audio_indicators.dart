@@ -112,7 +112,12 @@ class _LiveAudioIndicatorsState extends State<LiveAudioIndicators> {
     // Both indicators share the retained samples: the FFT reads the newest
     // window, the waveform reads the whole rolling history.
     _fft.analyze(_buffer.latest(_fft.size));
-    final bands = spectrumBands(_fft.magnitudes, bins: liveSpectrumBands);
+    final bands = spectrumBands(
+      _fft.magnitudes,
+      bins: liveSpectrumBands,
+      // The 16 kHz capture band (SPEC / spec_panel_view.md §4.1).
+      sampleRate: frame.sampleRate.toDouble(),
+    );
     final columns = _buffer.envelope(liveWaveformColumns);
     if (!mounted) return;
     setState(() {

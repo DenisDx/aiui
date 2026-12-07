@@ -19,6 +19,7 @@ library;
 
 import 'dart:convert';
 
+import '../nodes/qwen/qwen_config.dart' show qwenDefaultModel;
 import '../tools/secrets.dart';
 import 'debug_config.dart';
 
@@ -261,6 +262,8 @@ final class QwenProviderSettings {
   final String credentialRef;
 
   /// DashScope workspace (not a secret).
+  ///
+  /// Required by both dialects: it is the host-name prefix of the endpoint.
   final String workspaceId;
 
   /// Region id.
@@ -363,6 +366,19 @@ final class AppConfigValues {
   Map<String, Object?> get uiLayout =>
       _asMap(rawUi['layout']) ?? const <String, Object?>{};
 
+  /// `ui.panels` with defaults applied.
+  Map<String, Object?> get uiPanels =>
+      _asMap(rawUi['panels']) ?? const <String, Object?>{};
+
+  /// `ui.panels.order`: standard panel ids in display order.
+  ///
+  /// An absent or empty list is resolved by the panel host into the default
+  /// order based on the registered standard panels.
+  List<String> get uiPanelOrder => _stringList(uiPanels['order']);
+
+  /// `ui.panels.hidden`: currently hidden panel ids.
+  List<String> get uiHiddenPanels => _stringList(uiPanels['hidden']);
+
   /// `ui.conversation` display flags.
   Map<String, Object?> get uiConversation =>
       _asMap(rawUi['conversation']) ?? const <String, Object?>{};
@@ -454,7 +470,7 @@ final class AppConfigValues {
         'ap-southeast-1',
     model:
         _asString(_asMap(_asMap(root['providers'])?['qwen'])?['model']) ??
-        'qwen-audio-4.0-realtime-preview',
+        qwenDefaultModel,
     baseUrl: _asNonEmptyStringOrNull(
       _asMap(_asMap(root['providers'])?['qwen'])?['base_url'],
     ),
@@ -834,6 +850,8 @@ final class AppConfigSchema {
           ),
         );
       }
+      // Both dialects embed the workspace in the host name
+      // (`{workspaceId}.{region}.maas.aliyuncs.com`), so it is always required.
       if ((_asString(qwen?['workspace_id']) ?? '').trim().isEmpty) {
         issues.add(
           const AppConfigIssue(
@@ -1177,6 +1195,10 @@ Map<String, Object?> _descriptorMap({
               envAllowed: true,
               apply: 'restart',
               title: 'Workspace id',
+              description:
+                  'DashScope workspace id. Required by both documented models: '
+                  'it is the first label of '
+                  '{workspace_id}.{region}.maas.aliyuncs.com.',
             ),
             'region': _stringNode(
               defaultValue: 'ap-southeast-1',
@@ -1186,19 +1208,20 @@ Map<String, Object?> _descriptorMap({
               title: 'Region',
             ),
             'model': _stringNode(
-              defaultValue: 'qwen-audio-4.0-realtime-preview',
+              defaultValue: qwenDefaultModel,
               envAllowed: true,
               apply: 'restart',
               title: 'Realtime model',
               description:
                   'Frontend model id. Known models: '
-                  'qwen-audio-4.0-realtime-preview, '
-                  'qwen-audio-3.1-realtime-flash. Other ids are accepted '
-                  'but unverified.',
+                  'qwen3.8-omni-flash-realtime (Qwen-Omni-Realtime), '
+                  'qwen-audio-4.0-realtime-preview (Qwen-Audio-Live). Other '
+                  'ids are accepted but unverified.',
             ),
-            // Optional explicit Live base (bare host or wss:// URL). Empty uses
-            // the workspace/region host. Later passed to the aiui-services
-            // proxy as `aiui_base`.
+            // Optional explicit provider base (bare host or wss:// URL). Empty
+            // uses the shared dialect host
+            // (`{workspace_id}.{region}.maas.aliyuncs.com`). Later passed to the
+            // aiui-services proxy as `aiui_base`.
             'base_url': _stringNode(
               defaultValue: '',
               maxLength: 253,
@@ -1210,7 +1233,7 @@ Map<String, Object?> _descriptorMap({
               title: 'Base URL',
               description:
                   'Optional WebSocket base (bare host or wss URL). It replaces '
-                  'the workspace/region host; the Live path is unchanged.',
+                  'the workspace/region host; the dialect path is unchanged.',
             ),
             'voice': _stringNode(
               nullable: true,
@@ -1294,6 +1317,13 @@ Map<String, Object?> _descriptorMap({
                 maximum: 96,
                 apply: 'live',
                 title: 'Extra large spacing',
+              ),
+              'panel_gap': _numberNode(
+                defaultValue: 8,
+                minimum: 0,
+                maximum: 96,
+                apply: 'live',
+                title: 'Panel gap',
               ),
             },
             title: 'Spacing',
@@ -1427,6 +1457,23 @@ Map<String, Object?> _descriptorMap({
               title: 'Secondary panel width',
             ),
           }, title: 'Layout'),
+          // Panel order and visibility (spec_panel_view.md §6). Ids are stable
+          // panel ids; unknown ids are dropped and new panels are appended by
+          // the panel host. Both are ordinary live settings.
+          'panels': _object(
+            <String, Object?>{
+              'order': _arrayNode(
+                _stringNode(minLength: 1, maxLength: 128),
+                title: 'Panel order',
+              ),
+              'hidden': _arrayNode(
+                _stringNode(minLength: 1, maxLength: 128),
+                title: 'Hidden panels',
+              ),
+            },
+            title: 'Panels',
+            apply: 'live',
+          ),
           'motion': _object(<String, Object?>{
             'enabled': _boolNode(defaultValue: true, apply: 'live'),
             'respect_system_reduced_motion': _boolNode(
@@ -2252,7 +2299,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
         'credential_ref': 'DASHSCOPE_API_KEY',
         'workspace_id': '',
         'region': 'ap-southeast-1',
-        'model': 'qwen-audio-4.0-realtime-preview',
+        'model': qwenDefaultModel,
         'base_url': '',
         'voice': null,
       },
@@ -2268,6 +2315,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
         'medium': 16.0,
         'large': 24.0,
         'extra_large': 32.0,
+        'panel_gap': 8.0,
       },
       'palettes': <String, Object?>{
         'light': <String, Object?>{
@@ -2310,6 +2358,10 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
         'content_max_width': 1440,
         'conversation_max_width': 800,
         'secondary_panel_width': 320,
+      },
+      'panels': <String, Object?>{
+        'order': <Object?>['record', 'tokens_turn', 'tokens_total', 'server'],
+        'hidden': <Object?>[],
       },
       'motion': <String, Object?>{
         'enabled': true,
@@ -2442,6 +2494,14 @@ List<Object?> _asList(Object? value) {
 }
 
 String? _asString(Object? value) => value is String ? value : null;
+
+List<String> _stringList(Object? value) {
+  if (value is! List) return const <String>[];
+  return <String>[
+    for (final item in value)
+      if (item is String && item.isNotEmpty) item,
+  ];
+}
 
 String? _asStringOrNull(Object? value) => value is String ? value : null;
 

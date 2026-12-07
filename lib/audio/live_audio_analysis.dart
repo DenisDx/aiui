@@ -161,8 +161,10 @@ final class AudioSampleRingBuffer {
 
   /// Splits the retained samples into [columns] peak-envelope buckets.
   ///
-  /// Columns are ordered oldest to newest; a short buffer still returns the
-  /// requested count, with silent columns standing in for missing history.
+  /// Columns are ordered oldest to newest and pinned to the retention window:
+  /// the newest sample is always in the last column, so a partially filled
+  /// buffer draws from the right and old history scrolls left. Silent columns
+  /// stand in for the not-yet-captured left side.
   List<WaveformColumn> envelope(int columns) {
     if (columns <= 0) return const <WaveformColumn>[];
     final result = List<WaveformColumn>.generate(
@@ -172,9 +174,16 @@ final class AudioSampleRingBuffer {
     );
     if (_length == 0) return result;
     final capacity = _data.length;
+    final dataStart = capacity - _length;
     for (var column = 0; column < columns; column++) {
-      final from = column * _length ~/ columns;
-      final to = math.max(from + 1, (column + 1) * _length ~/ columns);
+      final slotStart = column * capacity ~/ columns;
+      final slotEnd = math.min(
+        capacity,
+        math.max(slotStart + 1, (column + 1) * capacity ~/ columns),
+      );
+      final from = math.max(slotStart, dataStart) - dataStart;
+      final to = math.min(slotEnd, capacity) - dataStart;
+      if (from >= _length || to <= from) continue;
       var low = _data[(_start + from) % capacity];
       var high = low;
       for (var index = from + 1; index < to && index < _length; index++) {

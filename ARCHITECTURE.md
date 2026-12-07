@@ -1,6 +1,6 @@
 # aiui Architecture
 
-Revision 47 — Stage 1: settings screen layout/theme fixes + aiset defect report (accepted 2026-12-06).
+Revision 54 — Stage 1: design-fix pass (conversation width/bottom-anchor, menu dedup, settings compact scroll, demo accent scoping, Demo palette) accepted 2026-12-07.
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
@@ -411,23 +411,31 @@ Implemented today:
   `ChatPreparedDemoPage` (scripted fake-model backend + prepared states; the shell home
   until real model wiring at 6c). Platform file picker deferred to step 8 (injected
   `ChatFilePicker` seam).
-- **`qwenaudio` node + Qwen adapter (implemented, SPEC §9.3, `SPEC_.md` transport amendment):**
+- **`qwenaudio` node + Qwen adapter (implemented, SPEC §9.3, `SPEC_.md` transport + primary-model amendments):**
   `lib/nodes/qwen/` — protocol-agnostic `QwenRealtimeAdapter`/`QwenRealtimeSession` +
-  `QwenLiveAdapter` (`/api-ws/v1/live`, workspace domains, `session.update` with
-  instructions+tools flat+duplex+delegation client+PCM 16k in/24k out; client events
-  `session.input_audio.append`/`session.item.create`(text/function_call_output)/
-  `session.commentary.append`/`session.close`; server events
-  `session.output_audio.delta`/`input_transcript.delta`/`output_transcript.delta`/
-  `session.event`(function_call)/`session.delegation.created`/`session.closed`/`error`).
+  `QwenLiveAdapter`, now DUAL-DIALECT, selected by `QwenConfig.dialect` (`live` vs `realtime`):
+  - **Live** (`qwen-audio-4.0-realtime-preview` → `qwen-audio-3.1-live`): `/api-ws/v1/live` on
+    `{workspace}.{region}.maas.aliyuncs.com`, `session.update` flat+duplex+delegation client; client
+    `session.input_audio.append`/`session.item.create`/`session.commentary.append`/`session.close`;
+    server `session.output_audio.delta`/`input_transcript.delta`(empty)/`output_transcript.delta`/
+    `session.event`/`session.closed`. LOCAL finals (Live has none — 800 ms silence heuristic).
+  - **Realtime** (`qwen3.8-omni-flash-realtime`, PRIMARY): `/api-ws/v1/realtime` on
+    `{workspace}.{region}.maas.aliyuncs.com` (SAME workspace host as Live, only the path differs),
+    `session.update`
+    `modalities:[text,audio]`+`voice`(default `Tina`)+`turn_detection:{server_vad}`+
+    `input_audio_transcription:{model:qwen3-asr-flash-realtime}`; client
+    `input_audio_buffer.append`/`conversation.item.create`/`response.create`; server
+    `response.audio.delta`/`response.audio_transcript.delta/.done`/`response.done` (with
+    `response.usage` tokens) + `conversation.item.input_audio_transcription.delta/.completed` (user
+    speech ASR) + `response.output_item.done` (function_call). No `session.close` on realtime.
   Transports: native WSS with `Authorization: Bearer <DashScope key>` (dart:io); Web connects to the
-  aiui_services provider-proxy pipe `{ws|wss}://{origin}/ws/v1/proxy/dashscope/api-ws/v1/live?aiui_base=
-  {wss upstream origin}&model={service model}` — a transparent pipe with NO auth frame; credentials ride
+  aiui_services provider-proxy pipe `{ws|wss}://{origin}/ws/v1/proxy/dashscope/api-ws/v1/{live|realtime}?aiui_base=
+  {wss upstream origin}&model={service or frontend model}` — a transparent pipe with NO auth frame; credentials ride
   in WebSocket subprotocols `aiui.v1, aiui.auth.<b64url server token>, aiui.key.<b64url DashScope key>`
   (base64url, padding stripped; never in the URL; plaintext `ws` only for the documented local-development
   loopback/RFC1918 exception with a loud non-fatal warning). Server token secret
   `AIUI_SERVER_API_TOKEN` (`debug.server_api_token_ref`); provider key `DASHSCOPE_API_KEY`; redacted
-  errors. conditional factory + injectable
-  transport; secret `DASHSCOPE_API_KEY`, redacted errors. `lib/nodes/qwenaudio_node.dart`
+  errors. `lib/nodes/qwenaudio_node.dart`
   (`Node`+`HostedNode`): lazy connect on first packet; canonical initial prompt merges
   ContextResult.notifications + initial session-log entries (dedup by task id) + enabled
   flat tools + memory; audio in mono PCM16LE (non-16 kHz input RESAMPLED to 16 kHz via
@@ -553,7 +561,16 @@ Implemented today:
   and storage strip at a shared 840 px form column (matching the aiset editor), collapses the
   appearance panel below the compact breakpoint, bounds the expanded strip, and opts the aiset
   controller into `showAbsent = true` so declared theme palette roles are visible/editable (aiset
-  defects AISET-1/2/3 are documented in `local_aiset_bug_report1.md`, not fixed here).
+  defects AISET-1/2/3 are documented in `local_aiset_bug_report1.md`, not fixed here). The appearance
+  panel lays out its four controls (theme preset/mode/density/language) in a responsive 4/2/1-column
+  grid of compact 44 px dropdowns; `_apply` stages the edits through the aiset pipeline and, because
+  aiset `set` requires every parent container to exist, it first prepends `set <ancestor> {}` for any
+  absent ancestors (e.g. `/ui`) in the SAME atomic batch, so edits apply even on legacy documents
+  without a top-level `ui`. Discard clears both the aiset draft and the host refusal notice (a
+  dirty→clean transition also clears it). The header also has a "Quick model preset" section (above the
+  appearance panel) with a button per Qwen frontend model (`qwen3.8-omni-flash-realtime` /
+  `qwen-audio-4.0-realtime-preview`); a tap atomically sets `providers.qwen.{model,region,voice}` through
+  the same `_apply` pipeline (never touches `workspace_id`).
 - **Theme/l10n (implemented, SPEC §16, `lib/presentation/theme/` + `lib/l10n/`):** semantic design
   tokens defined once (`aiui_tokens.dart`: spacing/palette/typography/geometry/density, flat names
   like `spacing.medium`) and projected into Material 3 `ColorScheme`/`TextTheme`/`ThemeData` and an
@@ -575,7 +592,9 @@ Implemented today:
   (`AiuiContentWidth.effectiveWidth`). The recording panel stacks vertically at the compact
   breakpoint (~<720 px; 320 px best-effort floor, 360 px clean); the central area's right edge can be
   dragged to resize it (session-only, widget-local override clamped to `[max_width_px, viewport]`,
-  active only when the percent branch is in effect). Localization: all user-visible
+  active only when the percent branch is in effect). The conversation/message column follows the
+  working-area width at `width_percent == 100` (uncapped); below 100 it is capped at
+  `conversation_max_width` (800) and centered. Localization: all user-visible
   strings in ARB
   (`lib/l10n/`: en/ru/zh/zh-Hans/yue) with intl date/number/plural formatting; UI/STT/LLM/TTS
   languages are INDEPENDENT; plugin bundles namespaced via `registerLocalization`. Cantonese `yue` is
@@ -625,6 +644,16 @@ Implemented today:
   when `voiceGraph != null`, else the prepared demo; the mic starts ONLY from the explicit
   `chat-start-voice` control (`local_sound.start(session)` — `onPacket` plays `audio_in` WITHOUT
   opening capture), and barge-in clears the epoch via the router cancel path.
+- **Panel workspace (implemented, SPEC_.md §Panel workspace, `spec_panel_view.md`):** the main screen
+  is a reorderable/hideable panel grid (`lib/presentation/panel_model.dart`/`panel_host.dart` +
+  `status_panels.dart` + `chat_conversation.dart` + `model_events_panel.dart`). STANDARD panels
+  (height `H`=180, width 1.5H–2H, flex-wrap; single column < `ui.layout.medium_min_width`): `record`
+  (mic/connect + 50–3000 Hz spectrum + left-scrolling waveform), `tokens_turn`, `tokens_total`,
+  `server`. LARGE panels (full width, height-resizable): `debug` (top, model-event log/usage) and
+  `chat` (bottom, conversation). Standard panels drag-reorder (header handle), `×` hides, hidden panels
+  reopen from a header icon row; order/hidden persist in `ui.panels` (`order`+`hidden`). Panels
+  register through `AiuiPanelRegistry` (plugin seam). The grid uses the theme token
+  `spacing.panel_gap` (default 8, exposed in settings) with a uniform outer margin of `gap/2`.
 - **Debug tooling (implemented, SPEC_.md debug amendments, `lib/settings/debug_config.dart` +
   `tool/inject_debug_secrets.py`):** `debug_secrets` is a `secret:true` config subtree (a map
   secret-name → raw value) used ONLY in DEBUG — always stripped on export (even includeSecrets)

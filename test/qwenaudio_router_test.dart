@@ -211,7 +211,7 @@ void main() {
     late QwenAudioNode qwen;
     qwen = QwenAudioNode(
       id: 'qwen',
-      config: QwenConfig(workspaceId: 'ws-123'),
+      config: QwenConfig(workspaceId: 'ws-123', model: qwenLiveModel),
       secrets: MapSecretsProvider(<String, String>{
         SecretNames.dashscopeApiKey: _key,
       }),
@@ -333,7 +333,7 @@ void main() {
     late QwenAudioNode qwen;
     qwen = QwenAudioNode(
       id: 'qwen',
-      config: QwenConfig(workspaceId: 'ws-123'),
+      config: QwenConfig(workspaceId: 'ws-123', model: qwenLiveModel),
       secrets: MapSecretsProvider(<String, String>{
         SecretNames.dashscopeApiKey: _key,
       }),
@@ -485,7 +485,7 @@ void main() {
       late QwenAudioNode qwen;
       qwen = QwenAudioNode(
         id: 'qwen',
-        config: QwenConfig(workspaceId: 'ws-123'),
+        config: QwenConfig(workspaceId: 'ws-123', model: qwenLiveModel),
         secrets: MapSecretsProvider(<String, String>{
           SecretNames.dashscopeApiKey: _key,
         }),

@@ -295,3 +295,53 @@ Change:
   disabled. An id outside the two verified ids yields a non-fatal `qwen_model_unverified` warning instead
   of the previous hard config error (H6C-01 is superseded by this).
 Reference: `step-width-drag-and-model-string` (accepted 2026-12-06).
+
+## Primary voice model: Qwen-Omni-Realtime (qwen3.8-omni-flash-realtime)
+
+Affected: SPEC.md §9.3 (qwenaudio); SPEC_.md «Qwen Audio Live transport» (model + endpoint)
+Approval: user instruction 2026-12-07 — the final primary model is `qwen3.8-omni-flash-realtime`
+(Qwen-Omni-Realtime / Real-time multimodal); the earlier `qwen-audio-4.0-realtime-preview` is a
+temporary instance kept for now (not deleted).
+State: implemented (2026-12-07; config + dual-dialect wire adapter; live end-to-end against the
+Realtime endpoint still to be confirmed in a browser run)
+Change:
+- The primary voice model is **`qwen3.8-omni-flash-realtime`** over the Qwen-Omni-Realtime protocol
+  (OpenAI-Realtime-shaped), NOT the Qwen-Audio-Live dialect. `qwen-audio-4.0-realtime-preview`
+  (Live) stays available; `qwen-audio-3.1-realtime-flash` (Realtime voice-conversation family) is not
+  accepted by the Live service.
+- Endpoint: `wss://{workspaceId}.{region}.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen3.8-omni-flash-realtime`
+  (Singapore `ap-southeast-1`, Beijing `cn-beijing`) — the SAME Alibaba Cloud/DashScope workspace host as
+  the Live dialect, only the path (`/api-ws/v1/realtime`) and query differ; auth
+  `Authorization: Bearer <DashScope key>`. `providers.qwen.workspace_id` is therefore REQUIRED for BOTH
+  dialects. An explicit `base_url` replaces only the host. Web proxy:
+  `{ws|wss}://{server}/ws/v1/proxy/dashscope/api-ws/v1/realtime?aiui_base=wss://{workspaceId}.{region}.maas.aliyuncs.com&model={frontend model}`.
+- Protocol (client events): `session.update` (`modalities: [text, audio]`, `voice`, `turn_detection:
+  {type: server_vad, silence_duration_ms, interrupt_response, create_response}`); audio via
+  `input_audio_buffer.append`; commit/clear via `input_audio_buffer.commit`/`.clear`.
+- Inbound events include, notably: `conversation.item.input_audio_transcription.delta` (`text` +
+  `stash`) / `.completed` (`transcript`) — the USER's speech transcription (the built-in ASR
+  `qwen3-asr-flash-realtime`); `response.audio.delta` / `response.audio_transcript.delta`/`.done` —
+  the reply audio and text; and `response.done` with `response.usage` (token accounting).
+- Usage comes from `response.done.response.usage`: `total_tokens`, `input_tokens`, `output_tokens`,
+  `input_tokens_details{text_tokens,audio_tokens}`, `output_tokens_details{text_tokens,audio_tokens}`.
+  This replaces the Live `session.usage.updated` seconds-only metric.
+Reference: `doc_qwen_audio_live_protocol.md` (Live probe); Alibaba Cloud Model Studio
+(Qwen-Omni-Realtime WebSocket access: Singapore
+`wss://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/realtime?model=qwen3.8-omni-flash-realtime`,
+server events). Endpoint correction: user instruction 2026-12-07.
+
+## Panel workspace (ui.panels)
+
+Affected: SPEC.md §16.1/§16.4 (adaptive layout / main workspace)
+Approval: user instruction 2026-12-07 (panel-view main screen; spec_panel_view.md)
+State: implemented
+Change:
+- The main workspace is a reorderable/hideable panel grid of TWO kinds: STANDARD panels (fixed
+  height `H`=180, adaptive width 1.5H–2H, flex-wrap; single full-width column below
+  `ui.layout.medium_min_width`) and LARGE panels (full width, own height, height-resizable by a drag
+  edge) — `debug` (top) and `chat` (bottom).
+- Stage-1 panels: `record` (mic/connect + a 50–3000 Hz spectrum + a left-scrolling waveform),
+  `tokens_turn`, `tokens_total`, `server`. A plugin may contribute panels through a registration seam.
+- Standard panels drag-reorder via a header handle; `×` hides; hidden panels reopen from a header icon
+  row. Order/hidden persist in `ui.panels` (`order` + `hidden`).
+Reference: `spec_panel_view.md`.

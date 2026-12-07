@@ -9,15 +9,18 @@
 library;
 
 import 'dart:convert';
-import 'dart:typed_data';
+import 'dart:math' as math;
 
 // aiset_flutter uses the same Material library; keep type compatibility.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:aiset_core/aiset_core.dart';
 import 'package:aiset_flutter/aiset_flutter.dart';
+import 'package:flutter/services.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 
+import '../nodes/qwen/qwen_config.dart'
+    show qwenDefaultModel, qwenDefaultRegion, qwenLiveModel;
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/settings_file_picker.dart';
@@ -34,6 +37,16 @@ import 'ui_content.dart';
 /// narrower form; on a phone the cap is inactive and the same widgets use the
 /// full viewport (SPEC §16.4 adaptivity).
 const double _kSettingsFormMaxWidth = 840;
+
+/// Compact styling for the tree-wide expand/collapse commands: the two labels
+/// stay on one run on a 320 px phone and the strip keeps its height.
+const ButtonStyle _treeCommandStyle = ButtonStyle(
+  minimumSize: WidgetStatePropertyAll<Size>(Size(0, 36)),
+  padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
+    EdgeInsets.symmetric(horizontal: 8),
+  ),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+);
 
 /// Centers [child] in the settings form column, filling the available width up
 /// to [_kSettingsFormMaxWidth].
@@ -142,6 +155,24 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
   bool _busy = false;
   AppConfigController? _controller;
 
+  /// Scroll position of the appearance header strip.
+  ///
+  /// The strip scrolls independently of the tree when the expanded cards do
+  /// not fit; an always-visible thumb (painted only when scrolling is
+  /// possible) makes that reachable on a phone, where no hover scrollbar
+  /// appears (SPEC §16.4 scrolling when space is short).
+  final ScrollController _headerScroll = ScrollController();
+
+  /// Scroll position of the whole page in the compact layout.
+  final ScrollController _pageScroll = ScrollController();
+
+  /// The editor's dirty state at the previous notification.
+  ///
+  /// A transition to clean means the draft was discarded (by this screen or by
+  /// the aiset toolbar's own Discard). The refusal snackbar describes that draft,
+  /// so it must disappear with it.
+  bool _wasDirty = false;
+
   @override
   void initState() {
     super.initState();
@@ -157,6 +188,8 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
   @override
   void dispose() {
     _controller?.editor.removeListener(_onChanged);
+    _headerScroll.dispose();
+    _pageScroll.dispose();
     super.dispose();
   }
 
@@ -178,11 +211,21 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
         });
       }
       editor.addListener(_onChanged);
+      _wasDirty = editor.isDirty;
     }
   }
 
   void _onChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final editor = _controller?.editor;
+    if (editor != null) {
+      final dirty = editor.isDirty;
+      if (_wasDirty && !dirty) {
+        ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+      }
+      _wasDirty = dirty;
+    }
+    setState(() {});
   }
 
   Future<void> _repair() async {
@@ -221,23 +264,25 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10n.settingsStillInvalidTitle),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (message != null) Text(message),
-              for (final issue in issues)
-                Padding(
-                  padding: EdgeInsets.only(
-                    top: AiuiTokens.of(context).spacing.small,
+        content: SelectionArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (message != null) Text(message),
+                for (final issue in issues)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: AiuiTokens.of(context).spacing.small,
+                    ),
+                    child: Text(
+                      '${issue.path.isEmpty ? '/' : issue.path}: '
+                      '${issue.message}',
+                    ),
                   ),
-                  child: Text(
-                    '${issue.path.isEmpty ? '/' : issue.path}: '
-                    '${issue.message}',
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
         actions: <Widget>[
@@ -268,25 +313,49 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
   /// The aiset pipeline validates the effective candidate; an invalid draft
   /// writes nothing and the last working configuration stays active
   /// (SPEC §16.4).
+  ///
+  /// A `set` operation creates the addressed key but requires its parent
+  /// container to exist. A stored document may predate a branch (for example a
+  /// configuration written before the `ui` branch existed), so every absent
+  /// ancestor is created with an empty object in the same atomic batch before
+  /// the requested key is written.
   Future<void> _apply(Map<String, Object?> values) async {
     final controller = _controller;
     if (controller == null || _busy || values.isEmpty) return;
     final l10n = aiuiL10n(context);
     setState(() => _busy = true);
     try {
-      final operations = <AisetOperation>[
-        for (final entry in values.entries)
+      final storedTree =
+          controller.editor.snapshot?.storedTree ??
+          (await controller.editor.load()).storedTree;
+      final operations = <AisetOperation>[];
+      final ensured = <String>{};
+      for (final entry in values.entries) {
+        for (final ancestor in _ancestorPointers(entry.key)) {
+          if (!ensured.add(ancestor) || _pointerExists(storedTree, ancestor)) {
+            continue;
+          }
+          operations.add(
+            AisetOperation(
+              kind: AisetOperationKind.set,
+              path: ancestor,
+              valueText: '{}',
+            ),
+          );
+        }
+        operations.add(
           AisetOperation(
             kind: AisetOperationKind.set,
             path: entry.key,
             valueText: jsonEncode(entry.value),
           ),
-      ];
+        );
+      }
       await controller.editor.stageOperations(operations);
       final outcome = await controller.editor.applyPending();
       if (!mounted) return;
       if (outcome.status != AisetApplyStatus.applied) {
-        final message = outcome.failure?.message ?? '${outcome.status}';
+        final message = _failureDetail(outcome);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(l10n.settingsChangeNotStored(message))),
         );
@@ -310,10 +379,74 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
     }
   }
 
+  /// Drops the unsaved draft and the refusal notice an earlier apply left.
+  ///
+  /// The editor clears its own apply diagnostics on the draft-epoch change; the
+  /// route snackbar is host state, so it is dismissed here as well. Discarding
+  /// must leave no validation error behind (SPEC §16.4).
   void _cancelChanges() {
     _controller?.editor.clearStaged();
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
     setState(() {});
   }
+
+  /// The most specific message of a refused apply.
+  ///
+  /// The pipeline's summary is the generic "Staged operations are invalid"; the
+  /// first operation issue names the actual rule and pointer, which is what the
+  /// user needs to correct the value.
+  String _failureDetail(AisetApplyOutcome outcome) {
+    final issues = outcome.write?.issues;
+    if (issues != null && issues.isNotEmpty) return issues.first.message;
+    return outcome.failure?.message ?? '${outcome.status}';
+  }
+
+  /// The pointers of every container between the root and [pointer].
+  ///
+  /// `/ui/localization/mode` yields `/ui` and `/ui/localization`, outermost
+  /// first. The root and the leaf are not included.
+  static List<String> _ancestorPointers(String pointer) {
+    final tokens = pointer.split('/');
+    final ancestors = <String>[];
+    var prefix = '';
+    for (var index = 1; index < tokens.length - 1; index++) {
+      prefix = '$prefix/${tokens[index]}';
+      ancestors.add(prefix);
+    }
+    return ancestors;
+  }
+
+  /// Whether [tree] holds the JSON Pointer [pointer].
+  static bool _pointerExists(Object? tree, String pointer) {
+    Object? node = tree;
+    for (final token in pointer.split('/').skip(1)) {
+      if (node is Map) {
+        final key = _unescapePointerToken(token);
+        if (!node.containsKey(key)) return false;
+        node = node[key];
+      } else if (node is List) {
+        final index = int.tryParse(token);
+        if (index == null || index < 0 || index >= node.length) return false;
+        node = node[index];
+      } else {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Decodes one RFC 6901 pointer token.
+  static String _unescapePointerToken(String token) =>
+      token.replaceAll('~1', '/').replaceAll('~0', '~');
+
+  /// Collapses every tree node through the aiset view command.
+  ///
+  /// The controller notifies its listeners, so the bound [_onChanged] rebuild
+  /// is enough; the editor consumes the hint itself (SPEC §16.4).
+  void _collapseAll() => _controller?.editor.collapseAll();
+
+  /// Expands every tree node through the aiset view command.
+  void _expandAll() => _controller?.editor.expandAll();
 
   Map<String, Object?> _defaults() {
     final defaults = AppConfigSchema.defaults(
@@ -368,30 +501,38 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                l10n.settingsStoredUnavailable,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              SizedBox(height: tokens.spacing.small),
-              Text(
-                config.failureMessage ??
-                    config.failureCode ??
-                    l10n.settingsUnknownError,
-              ),
-              if (config.issues.isNotEmpty) ...<Widget>[
-                SizedBox(height: tokens.spacing.medium),
-                Text(
-                  l10n.settingsValidityViolated,
-                  style: Theme.of(context).textTheme.titleSmall,
+              SelectionArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      l10n.settingsStoredUnavailable,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    SizedBox(height: tokens.spacing.small),
+                    Text(
+                      config.failureMessage ??
+                          config.failureCode ??
+                          l10n.settingsUnknownError,
+                    ),
+                    if (config.issues.isNotEmpty) ...<Widget>[
+                      SizedBox(height: tokens.spacing.medium),
+                      Text(
+                        l10n.settingsValidityViolated,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      for (final issue in config.issues)
+                        ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.error_outline),
+                          title: Text(issue.path.isEmpty ? '/' : issue.path),
+                          subtitle: Text(issue.message),
+                        ),
+                    ],
+                  ],
                 ),
-                for (final issue in config.issues)
-                  ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.error_outline),
-                    title: Text(issue.path.isEmpty ? '/' : issue.path),
-                    subtitle: Text(issue.message),
-                  ),
-              ],
+              ),
               if (canRepair) ...<Widget>[
                 SizedBox(height: tokens.spacing.medium),
                 FilledButton.icon(
@@ -409,74 +550,157 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
     final controller = config.controller!;
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Keep at least this much room for the tree; on a short/narrow screen
-        // the expanded appearance panel scrolls inside its own strip instead
-        // of pushing the tree off the page (SPEC §16.4 scrolling when space is
-        // short). A taller desktop window renders the panel at its natural
-        // height because the scroll view shrink-wraps.
-        final headerMax = constraints.maxHeight > 240
-            ? constraints.maxHeight - 240
-            : constraints.maxHeight;
+        final header = _formWidth(
+          // Expansion tiles draw a rule above and below while open. The
+          // storage strip below already has the host divider, so the bottom
+          // rule is dropped: one rule, not two, around the strip (D10).
+          ExpansionTileTheme(
+            data: ExpansionTileThemeData(
+              shape: Border(
+                top: BorderSide(color: Theme.of(context).dividerColor),
+              ),
+              collapsedShape: const Border(),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                _VoiceModelPanel(
+                  appConfig: config,
+                  busy: _busy,
+                  onApply: _apply,
+                ),
+                _AppearancePanel(
+                  appConfig: config,
+                  presets: widget.presets,
+                  localizationBundles: widget.localizationBundles,
+                  busy: _busy,
+                  onApply: _apply,
+                  onCancel: _cancelChanges,
+                  onResetGroup: _resetGroup,
+                ),
+              ],
+            ),
+          ),
+        );
+        final storageStrip = _formWidth(
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.spacing.medium,
+              vertical: tokens.spacing.extraSmall,
+            ),
+            // A `Wrap` instead of a `Row` with `Expanded`: the revision
+            // hash has no break opportunities and used to squeeze the
+            // storage label to a one-character-wide column on a phone.
+            // Each line now takes its natural width, the revision moves to
+            // its own run when it does not fit, and `spaceBetween` still
+            // pushes it to the right on a desktop row (SPEC §16.4 no
+            // clipping on narrow screens).
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: tokens.spacing.medium,
+              runSpacing: tokens.spacing.extraSmall,
+              children: <Widget>[
+                // The storage id and revision token are read-only
+                // technical values; a user reporting a configuration
+                // problem must be able to copy them.
+                SelectionArea(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: tokens.spacing.medium,
+                    runSpacing: tokens.spacing.extraSmall,
+                    children: <Widget>[
+                      Text(
+                        l10n.settingsStorage(config.storageLabel),
+                        style: Theme.of(context).textTheme.bodySmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        l10n.settingsRevision(controller.revision),
+                        style: Theme.of(context).textTheme.bodySmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                // The aiset tree-level view commands sit above the tree so
+                // they stay reachable while its toolbar/rows scroll
+                // (SPEC §16.4; the aiset-owned toolbar gap is recorded in
+                // `local_aiset_bug_report2.md`). Compact styling keeps the
+                // pair on one run even on a 320 px phone, so the strip does
+                // not push the tree out of a short viewport.
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: tokens.spacing.small,
+                  runSpacing: tokens.spacing.extraSmall,
+                  children: <Widget>[
+                    TextButton(
+                      key: const Key('settings-collapse-all'),
+                      style: _treeCommandStyle,
+                      onPressed: _collapseAll,
+                      child: Text(l10n.settingsCollapseAll),
+                    ),
+                    TextButton(
+                      key: const Key('settings-expand-all'),
+                      style: _treeCommandStyle,
+                      onPressed: _expandAll,
+                      child: Text(l10n.settingsExpandAll),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+        final editor = AisetEditor(
+          key: const Key('settings-editor'),
+          controller: controller.editor,
+        );
+        final compact = MediaQuery.sizeOf(context).width <
+            tokens.layout.mediumMinWidth;
+        if (compact) {
+          // On a phone the page itself scrolls. The expanded appearance card
+          // therefore grows to its full height and is never clipped; the tree
+          // keeps a usable fixed-height viewport below it (SPEC §16.4
+          // scrolling when space is short).
+          final treeHeight = math.max(240.0, constraints.maxHeight * 0.5);
+          return Scrollbar(
+            controller: _pageScroll,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _pageScroll,
+              child: Column(
+                children: <Widget>[
+                  header,
+                  storageStrip,
+                  const Divider(height: 1),
+                  SizedBox(height: treeHeight, child: editor),
+                ],
+              ),
+            ),
+          );
+        }
+        // Desktop/tablet: the cards keep a bounded strip so the tree stays on
+        // screen; an oversized card scrolls inside the strip.
+        final headerMax = math.max(0.0, constraints.maxHeight - 240);
         return Column(
           children: <Widget>[
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: headerMax),
-              child: SingleChildScrollView(
-                child: _formWidth(
-                  _AppearancePanel(
-                    appConfig: config,
-                    presets: widget.presets,
-                    localizationBundles: widget.localizationBundles,
-                    busy: _busy,
-                    onApply: _apply,
-                    onCancel: _cancelChanges,
-                    onResetGroup: _resetGroup,
-                  ),
+              child: Scrollbar(
+                controller: _headerScroll,
+                thumbVisibility: true,
+                child: SingleChildScrollView(
+                  controller: _headerScroll,
+                  child: header,
                 ),
               ),
             ),
-            _formWidth(
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: tokens.spacing.medium,
-                  vertical: tokens.spacing.extraSmall,
-                ),
-                // A `Wrap` instead of a `Row` with `Expanded`: the revision
-                // hash has no break opportunities and used to squeeze the
-                // storage label to a one-character-wide column on a phone.
-                // Each line now takes its natural width, the revision moves to
-                // its own run when it does not fit, and `spaceBetween` still
-                // pushes it to the right on a desktop row (SPEC §16.4 no
-                // clipping on narrow screens).
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: tokens.spacing.medium,
-                  runSpacing: tokens.spacing.extraSmall,
-                  children: <Widget>[
-                    Text(
-                      l10n.settingsStorage(config.storageLabel),
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      l10n.settingsRevision(controller.revision),
-                      style: Theme.of(context).textTheme.bodySmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            storageStrip,
             const Divider(height: 1),
-            Expanded(
-              child: AisetEditor(
-                key: const Key('settings-editor'),
-                controller: controller.editor,
-              ),
-            ),
+            Expanded(child: editor),
           ],
         );
       },
@@ -514,12 +738,20 @@ class _AppearancePanel extends StatelessWidget {
     final presetItems = <DropdownMenuItem<String>>[
       DropdownMenuItem<String>(
         value: 'default',
-        child: Text(l10n.settingsPresetDefault),
+        child: Text(
+          l10n.settingsPresetDefault,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
       ),
       for (final preset in presets)
         DropdownMenuItem<String>(
           value: preset.id,
-          child: Text(localizedThemePresetName(l10n, preset, catalog, locale)),
+          child: Text(
+            localizedThemePresetName(l10n, preset, catalog, locale),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
     ];
     return Theme(
@@ -541,44 +773,80 @@ class _AppearancePanel extends StatelessWidget {
           tokens.spacing.small,
         ),
         children: <Widget>[
-          _PresetDropdown(
-            label: l10n.settingsThemePreset,
-            appConfig: appConfig,
-            busy: busy,
-            onApply: onApply,
-            presetItems: presetItems,
+          // The four primary appearance choices share one compact grid: a
+          // label above a same-height control, so the controls line up on a
+          // desktop and reflow to two or one column on a phone instead of
+          // leaving ragged label-to-value gaps (SPEC §16.4 adaptivity).
+          _AppearanceGrid(
+            children: <Widget>[
+              _PresetDropdown(
+                label: l10n.settingsThemePreset,
+                appConfig: appConfig,
+                busy: busy,
+                onApply: onApply,
+                presetItems: presetItems,
+              ),
+              _DropdownRow<String>(
+                keyValue: const Key('settings-theme-mode'),
+                label: l10n.settingsThemeMode,
+                value: values.uiThemeMode,
+                busy: busy,
+                items: <String, String>{
+                  'system': l10n.themeModeSystem,
+                  'light': l10n.themeModeLight,
+                  'dark': l10n.themeModeDark,
+                },
+                onChanged: (value) =>
+                    onApply(<String, Object?>{'/ui/theme_mode': value}),
+              ),
+              _DropdownRow<String>(
+                keyValue: const Key('settings-density'),
+                label: l10n.settingsDensity,
+                value: values.uiDensity,
+                busy: busy,
+                items: <String, String>{
+                  'comfortable': l10n.densityComfortable,
+                  'standard': l10n.densityStandard,
+                  'compact': l10n.densityCompact,
+                },
+                onChanged: (value) =>
+                    onApply(<String, Object?>{'/ui/density': value}),
+              ),
+              _LanguageDropdown(
+                label: l10n.settingsLanguage,
+                appConfig: appConfig,
+                busy: busy,
+                onApply: onApply,
+              ),
+            ],
           ),
-          _DropdownRow<String>(
-            keyValue: const Key('settings-theme-mode'),
-            label: l10n.settingsThemeMode,
-            value: values.uiThemeMode,
-            busy: busy,
-            items: <String, String>{
-              'system': l10n.themeModeSystem,
-              'light': l10n.themeModeLight,
-              'dark': l10n.themeModeDark,
-            },
-            onChanged: (value) =>
-                onApply(<String, Object?>{'/ui/theme_mode': value}),
+          SizedBox(height: tokens.spacing.medium),
+          // The central working-area width lives in the `ui.layout` group of
+          // the tree under `ui`; the tree starts collapsed, so surfacing the
+          // two knobs here keeps them discoverable (SPEC §16.4).
+          _SettingField(
+            label: l10n.settingsWorkingAreaWidth,
+            control: _IntField(
+              fieldKey: const Key('settings-width-percent'),
+              value: values.uiLayout['width_percent'] is int
+                  ? values.uiLayout['width_percent']! as int
+                  : 100,
+              busy: busy,
+              onChanged: (value) =>
+                  onApply(<String, Object?>{'/ui/layout/width_percent': value}),
+            ),
           ),
-          _DropdownRow<String>(
-            keyValue: const Key('settings-density'),
-            label: l10n.settingsDensity,
-            value: values.uiDensity,
-            busy: busy,
-            items: <String, String>{
-              'comfortable': l10n.densityComfortable,
-              'standard': l10n.densityStandard,
-              'compact': l10n.densityCompact,
-            },
-            onChanged: (value) =>
-                onApply(<String, Object?>{'/ui/density': value}),
-          ),
-          _LanguageDropdown(
-            label: l10n.settingsLanguage,
-            appConfig: appConfig,
-            busy: busy,
-            onApply: onApply,
+          _SettingField(
+            label: l10n.settingsWorkingAreaThreshold,
+            control: _IntField(
+              fieldKey: const Key('settings-width-threshold'),
+              value: values.uiLayout['max_width_px'] is int
+                  ? values.uiLayout['max_width_px']! as int
+                  : 600,
+              busy: busy,
+              onChanged: (value) =>
+                  onApply(<String, Object?>{'/ui/layout/max_width_px': value}),
+            ),
           ),
           if (tokens.lowContrastRoles.isNotEmpty)
             Padding(
@@ -593,12 +861,16 @@ class _AppearancePanel extends StatelessWidget {
                   ),
                   SizedBox(width: tokens.spacing.small),
                   Expanded(
-                    child: Text(
-                      l10n.settingsContrastWarning(
-                        tokens.lowContrastRoles.join(', '),
-                      ),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.error,
+                    // Palette role ids are technical values worth copying
+                    // when reporting a contrast problem.
+                    child: SelectionArea(
+                      child: Text(
+                        l10n.settingsContrastWarning(
+                          tokens.lowContrastRoles.join(', '),
+                        ),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
                     ),
                   ),
@@ -644,14 +916,284 @@ class _AppearancePanel extends StatelessWidget {
   }
 }
 
+/// The one-tap voice-model presets over `providers.qwen`.
+///
+/// A preset writes the model, the default region and a cleared voice in one
+/// atomic batch, so the whole voice stack moves to a known configuration
+/// without filling fields by hand. The workspace id is account-specific and is
+/// deliberately not part of a preset.
+class _VoiceModelPanel extends StatelessWidget {
+  const _VoiceModelPanel({
+    required this.appConfig,
+    required this.busy,
+    required this.onApply,
+  });
+
+  final AppConfigRuntime appConfig;
+  final bool busy;
+  final Future<void> Function(Map<String, Object?> values) onApply;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final theme = Theme.of(context);
+    // The effective value already contains the descriptor default, so a
+    // document that never set `model` still marks the primary preset.
+    final activeModel = appConfig.values.qwen.model;
+    final presets = <_VoiceModelPreset>[
+      _VoiceModelPreset(
+        model: qwenDefaultModel,
+        label: l10n.settingsVoiceModelOmni,
+      ),
+      _VoiceModelPreset(
+        model: qwenLiveModel,
+        label: l10n.settingsVoiceModelLive,
+      ),
+    ];
+    return ExpansionTile(
+      key: const Key('settings-voice-model'),
+      // Same compact behavior as the appearance panel: collapsed on a phone so
+      // the tree keeps the viewport, open on desktop/tablet.
+      initiallyExpanded:
+          MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
+      title: Text(l10n.settingsVoiceModelTitle),
+      tilePadding: EdgeInsets.symmetric(horizontal: tokens.spacing.medium),
+      childrenPadding: EdgeInsets.fromLTRB(
+        tokens.spacing.medium,
+        0,
+        tokens.spacing.medium,
+        tokens.spacing.small,
+      ),
+      children: <Widget>[
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            l10n.settingsVoiceModelHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        SizedBox(height: tokens.spacing.small),
+        _AppearanceGrid(
+          maxColumns: 2,
+          children: <Widget>[
+            for (final preset in presets)
+              _ModelPresetButton(
+                presetKey: ValueKey<String>(
+                  'settings-model-preset-${preset.model}',
+                ),
+                label: preset.label,
+                selected: preset.model == activeModel,
+                busy: busy,
+                onPressed: () => onApply(_presetValues(preset.model)),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  /// The atomic batch a preset writes: model, default region and a cleared
+  /// voice.
+  ///
+  /// A cleared `voice` lets the model's own default apply (the Realtime dialect
+  /// uses `Tina`); the workspace id stays untouched.
+  static Map<String, Object?> _presetValues(String model) =>
+      <String, Object?>{
+        '/providers/qwen/model': model,
+        '/providers/qwen/region': qwenDefaultRegion,
+        '/providers/qwen/voice': null,
+      };
+}
+
+/// One voice-model preset: a frontend model id and its localized label.
+class _VoiceModelPreset {
+  const _VoiceModelPreset({required this.model, required this.label});
+
+  final String model;
+  final String label;
+}
+
+/// One preset button; the effective model's button is filled and check-marked.
+class _ModelPresetButton extends StatelessWidget {
+  const _ModelPresetButton({
+    required this.presetKey,
+    required this.label,
+    required this.selected,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final Key presetKey;
+  final String label;
+  final bool selected;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AiuiTokens.of(context);
+    final content = Row(
+      children: <Widget>[
+        Icon(
+          selected ? Icons.check_circle : Icons.radio_button_unchecked,
+          size: 18,
+        ),
+        SizedBox(width: tokens.spacing.extraSmall),
+        Expanded(
+          child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+    );
+    final onTap = busy ? null : onPressed;
+    final button = selected
+        ? FilledButton.tonal(
+            key: presetKey,
+            onPressed: onTap,
+            child: content,
+          )
+        : OutlinedButton(
+            key: presetKey,
+            onPressed: onTap,
+            child: content,
+          );
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: SizedBox(width: double.infinity, child: button),
+    );
+  }
+}
+
+/// A responsive row of the appearance controls and model-preset buttons.
+///
+/// The controls are equal-width columns (four on a desktop form, two on a
+/// tablet, one on a phone) with a shared run spacing, so the panel reads as a
+/// tidy grid instead of a list of differently indented values (SPEC §16.4).
+/// [maxColumns] caps the desktop count for sections with fewer cells.
+class _AppearanceGrid extends StatelessWidget {
+  const _AppearanceGrid({required this.children, this.maxColumns = 4});
+
+  final List<Widget> children;
+  final int maxColumns;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AiuiTokens.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final fitted = width >= 720
+            ? 4
+            : width >= 420
+            ? 2
+            : 1;
+        final columns = fitted < maxColumns ? fitted : maxColumns;
+        final spacing = tokens.spacing.medium;
+        final itemWidth = (width - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: tokens.spacing.medium,
+          children: <Widget>[
+            for (final child in children)
+              SizedBox(width: itemWidth, child: child),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One grid cell: a small label above its control.
+///
+/// The label may wrap to two lines for a longer translation; the control keeps
+/// the same height in every cell so neighbouring cells share a baseline.
+class _AppearanceField extends StatelessWidget {
+  const _AppearanceField({required this.label, required this.control});
+
+  final String label;
+  final Widget control;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = AiuiTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        SizedBox(height: tokens.spacing.extraSmall),
+        control,
+      ],
+    );
+  }
+}
+
+/// A bordered, same-height dropdown used by the appearance grid.
+///
+/// A plain [DropdownButton] has no field outline and its hit area grows with
+/// the text; the fixed height and outline make the four controls line up and
+/// keep a 44 px touch target. The [DropdownButton] itself stays the value
+/// owner, so an external reset updates the shown value immediately.
+class _CompactDropdown<T> extends StatelessWidget {
+  const _CompactDropdown({
+    this.keyValue,
+    required this.value,
+    required this.items,
+    required this.onChanged,
+  });
+
+  final Key? keyValue;
+  final T value;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AiuiTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      height: 44,
+      padding: EdgeInsets.symmetric(horizontal: tokens.spacing.small),
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: scheme.outline,
+          width: tokens.geometry.borderWidth,
+        ),
+        borderRadius: BorderRadius.circular(tokens.geometry.radiusMedium),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          key: keyValue,
+          value: value,
+          items: items,
+          onChanged: onChanged,
+          isDense: true,
+          isExpanded: true,
+          borderRadius: BorderRadius.circular(tokens.geometry.radiusMedium),
+          icon: const Icon(Icons.expand_more, size: 20),
+        ),
+      ),
+    );
+  }
+}
+
 /// One appearance row: a label and its control.
 ///
-/// `Flexible` (loose, not `Expanded`) keeps the control next to a short label:
-/// the previous `Row(children: [Expanded(label), control])` pushed the control
-/// to the far edge of a desktop window and left a huge label-to-value gap. A
-/// `Flexible` label takes only its natural width, so the control follows the
-/// label immediately; a longer translated label shrinks/wraps instead of
-/// overflowing (SPEC §16.4 adaptivity).
+/// Used by the two working-area integer fields. The label takes the free
+/// width and the control keeps its fixed width, so both stacked fields share
+/// one value column instead of starting at a different x per label. The label
+/// wraps when a translation is long (SPEC §16.4 adaptivity).
 class _SettingField extends StatelessWidget {
   const _SettingField({required this.label, required this.control});
 
@@ -665,10 +1207,100 @@ class _SettingField extends StatelessWidget {
       padding: EdgeInsets.only(bottom: tokens.spacing.small),
       child: Row(
         children: <Widget>[
-          Flexible(child: Text(label)),
+          Expanded(child: Text(label)),
           SizedBox(width: tokens.spacing.medium),
           control,
         ],
+      ),
+    );
+  }
+}
+
+/// A compact integer field in the appearance panel.
+///
+/// Applies on Enter or when focus leaves; an equal value and unparsable text
+/// are ignored. Range validation stays in the common AppConfig pipeline, so an
+/// out-of-range value surfaces the standard "change was not stored" message.
+class _IntField extends StatefulWidget {
+  const _IntField({
+    required this.fieldKey,
+    required this.value,
+    required this.busy,
+    required this.onChanged,
+  });
+
+  final Key fieldKey;
+  final int value;
+  final bool busy;
+  final ValueChanged<int> onChanged;
+
+  @override
+  State<_IntField> createState() => _IntFieldState();
+}
+
+class _IntFieldState extends State<_IntField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: '${widget.value}',
+  );
+  final FocusNode _focus = FocusNode();
+
+  /// Text already submitted, so focus loss after Enter does not apply twice.
+  String? _submitted;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocusChanged);
+  }
+
+  @override
+  void didUpdateWidget(_IntField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value == oldWidget.value) return;
+    _submitted = null;
+    if (!_focus.hasFocus) _controller.text = '${widget.value}';
+  }
+
+  void _onFocusChanged() {
+    if (!_focus.hasFocus) _commit();
+  }
+
+  void _commit() {
+    final text = _controller.text.trim();
+    if (text == _submitted) return;
+    final parsed = int.tryParse(text);
+    if (parsed == null || parsed == widget.value) {
+      _controller.text = '${widget.value}';
+      return;
+    }
+    _submitted = text;
+    widget.onChanged(parsed);
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocusChanged);
+    _focus.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 96,
+      child: TextField(
+        key: widget.fieldKey,
+        controller: _controller,
+        focusNode: _focus,
+        enabled: !widget.busy,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.end,
+        inputFormatters: <TextInputFormatter>[
+          FilteringTextInputFormatter.digitsOnly,
+        ],
+        decoration: const InputDecoration(isDense: true),
+        onSubmitted: (_) => _commit(),
       ),
     );
   }
@@ -692,10 +1324,10 @@ class _PresetDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final current = appConfig.values.uiThemePreset;
-    return _SettingField(
+    return _AppearanceField(
       label: label,
-      control: DropdownButton<String>(
-        key: const Key('settings-theme-preset'),
+      control: _CompactDropdown<String>(
+        keyValue: const Key('settings-theme-preset'),
         value: presetItems.any((item) => item.value == current)
             ? current
             : 'default',
@@ -731,14 +1363,21 @@ class _DropdownRow<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _SettingField(
+    return _AppearanceField(
       label: label,
-      control: DropdownButton<T>(
-        key: keyValue,
+      control: _CompactDropdown<T>(
+        keyValue: keyValue,
         value: items.containsKey(value) ? value : items.keys.first,
         items: <DropdownMenuItem<T>>[
           for (final entry in items.entries)
-            DropdownMenuItem<T>(value: entry.key, child: Text(entry.value)),
+            DropdownMenuItem<T>(
+              value: entry.key,
+              child: Text(
+                entry.value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
         ],
         onChanged: busy
             ? null
@@ -777,20 +1416,28 @@ class _LanguageDropdown extends StatelessWidget {
             options.any((locale) => locale.toLanguageTag() == manual)
         ? manual
         : 'system';
-    return _SettingField(
+    return _AppearanceField(
       label: label,
-      control: DropdownButton<String>(
-        key: const Key('settings-language'),
+      control: _CompactDropdown<String>(
+        keyValue: const Key('settings-language'),
         value: selected,
         items: <DropdownMenuItem<String>>[
           DropdownMenuItem<String>(
             value: 'system',
-            child: Text(l10n.settingsLanguageSystem),
+            child: Text(
+              l10n.settingsLanguageSystem,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           for (final locale in options)
             DropdownMenuItem<String>(
               value: locale.toLanguageTag(),
-              child: Text(_autonym(locale)),
+              child: Text(
+                _autonym(locale),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
         ],
         onChanged: busy

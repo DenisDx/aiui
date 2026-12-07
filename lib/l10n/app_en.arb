@@ -164,12 +164,20 @@
   "densityCompact": "Compact",
   "settingsLanguage": "Language",
   "settingsLanguageSystem": "As in system",
+  "settingsWorkingAreaWidth": "Working-area width share (%)",
+  "settingsWorkingAreaThreshold": "Working-area pixel threshold",
   "settingsResetAppearance": "Reset all appearance",
   "settingsResetThemeGroup": "Reset theme",
   "settingsResetLayoutGroup": "Reset layout",
   "settingsResetLocalizationGroup": "Reset language",
   "settingsResetConversationGroup": "Reset conversation",
   "settingsCancelChanges": "Cancel unsaved appearance changes",
+  "settingsCollapseAll": "Collapse all",
+  "settingsExpandAll": "Expand all",
+  "settingsVoiceModelTitle": "Quick model preset",
+  "settingsVoiceModelHint": "One tap sets the model, region and voice for the whole voice stack. The workspace id is kept.",
+  "settingsVoiceModelOmni": "Qwen Omni-Realtime",
+  "settingsVoiceModelLive": "Qwen Audio Live (preview)",
   "settingsChangesApplied": "Appearance changes were applied.",
   "settingsChangeNotStored": "The change was not stored: {message}",
   "@settingsChangeNotStored": {
@@ -437,5 +445,112 @@
         "type": "String"
       }
     }
-  }
+  },
+  "panelRecording": "Recording",
+  "panelTurnTokens": "Turn tokens",
+  "panelTotalTokens": "Total tokens",
+  "panelServer": "aiui.services",
+  "panelChat": "Conversation",
+  "panelDebug": "Debug",
+  "panelHiddenHeader": "Hidden panels",
+  "panelHide": "Hide {title}",
+  "@panelHide": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelShow": "Show {title}",
+  "@panelShow": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDrag": "Drag to reorder {title}",
+  "@panelDrag": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelResize": "Drag to resize {title}",
+  "@panelResize": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputCount": "Input: {count}",
+  "@tokensInputCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputCount": "Output: {count}",
+  "@tokensOutputCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputTextCount": "Input text: {count}",
+  "@tokensInputTextCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputTextCount": "Output text: {count}",
+  "@tokensOutputTextCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputAudioCount": "Input audio: {count}",
+  "@tokensInputAudioCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputAudioCount": "Output audio: {count}",
+  "@tokensOutputAudioCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensNoUsage": "No token usage reported yet",
+  "tokensTurnHint": "Tokens used in this turn",
+  "serverBalance": "Balance: {value}",
+  "@serverBalance": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSpend": "Spend: {value}",
+  "@serverSpend": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBalanceUnavailable": "Balance unavailable",
+  "serverBalanceHint": "Balance and spending are provided by the aiui.services server."
 }

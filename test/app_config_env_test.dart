@@ -1,3 +1,4 @@
+import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/settings/app_config_tools.dart';
 import 'package:aiui/tools/secrets.dart';
@@ -113,24 +114,78 @@ void main() {
     expect(qwen, isNotNull);
     expect(qwen!.upstreamUri.host, 'proxy.example.test');
     expect(qwen.upstreamUri.scheme, 'wss');
-    expect(qwen.upstreamUri.path, '/api-ws/v1/live');
-    expect(qwen.upstreamUri.queryParameters['model'], 'qwen-audio-3.1-live');
+    expect(qwen.upstreamUri.path, '/api-ws/v1/realtime');
+    expect(
+      qwen.upstreamUri.queryParameters['model'],
+      'qwen3.8-omni-flash-realtime',
+    );
+    expect(qwen.dialect, QwenDialect.realtime);
   });
 
-  test('an enabled Qwen without a workspace id fails validation', () async {
+  test('an enabled Realtime Qwen with a workspace resolves the endpoint',
+      () async {
     final resolver = buildAppConfigResolver(
-      MapSecretsProvider(<String, String>{'AIUI_QWEN_ENABLED': 'true'}),
+      MapSecretsProvider(<String, String>{
+        'AIUI_QWEN_ENABLED': 'true',
+        'AIUI_QWEN_WORKSPACE_ID': 'ws-env',
+      }),
     );
     final runtime = await AppConfigRuntime.open(_memory(), resolver: resolver);
     addTearDown(runtime.dispose);
 
-    expect(runtime.available, isFalse);
-    expect(runtime.failureCode, 'invalid_setting_config');
-    expect(
-      runtime.issues.map((issue) => issue.path),
-      contains('/providers/qwen/workspace_id'),
-    );
+    expect(runtime.available, isTrue, reason: runtime.failureMessage);
+    expect(runtime.values.qwen.model, qwenDefaultModel);
+    final qwen = qwenConfigFrom(runtime.values);
+    expect(qwen, isNotNull);
+    expect(qwen!.dialect, QwenDialect.realtime);
+    expect(qwen.upstreamUri.host, 'ws-env.ap-southeast-1.maas.aliyuncs.com');
+    expect(qwen.upstreamUri.path, '/api-ws/v1/realtime');
   });
+
+  test(
+    'an enabled Realtime Qwen without a workspace id fails validation',
+    () async {
+      final resolver = buildAppConfigResolver(
+        MapSecretsProvider(<String, String>{'AIUI_QWEN_ENABLED': 'true'}),
+      );
+      final runtime = await AppConfigRuntime.open(
+        _memory(),
+        resolver: resolver,
+      );
+      addTearDown(runtime.dispose);
+
+      expect(runtime.available, isFalse);
+      expect(runtime.failureCode, 'invalid_setting_config');
+      expect(
+        runtime.issues.map((issue) => issue.path),
+        contains('/providers/qwen/workspace_id'),
+      );
+    },
+  );
+
+  test(
+    'an enabled Live Qwen without a workspace id fails validation',
+    () async {
+      final resolver = buildAppConfigResolver(
+        MapSecretsProvider(<String, String>{
+          'AIUI_QWEN_ENABLED': 'true',
+          'AIUI_QWEN_MODEL': qwenLiveModel,
+        }),
+      );
+      final runtime = await AppConfigRuntime.open(
+        _memory(),
+        resolver: resolver,
+      );
+      addTearDown(runtime.dispose);
+
+      expect(runtime.available, isFalse);
+      expect(runtime.failureCode, 'invalid_setting_config');
+      expect(
+        runtime.issues.map((issue) => issue.path),
+        contains('/providers/qwen/workspace_id'),
+      );
+    },
+  );
 
   test(
     'memory mode ignores the ambient environment without a resolver',
@@ -160,7 +215,7 @@ void main() {
     expect(qwen.enabled, isFalse);
     expect(qwen.workspaceId, isEmpty);
     expect(qwen.region, 'ap-southeast-1');
-    expect(qwen.model, 'qwen-audio-4.0-realtime-preview');
+    expect(qwen.model, qwenDefaultModel);
     expect(qwen.baseUrl, isNull);
     expect(qwen.voice, isNull);
   });
@@ -177,7 +232,7 @@ void main() {
 
     expect(runtime.available, isTrue, reason: runtime.failureMessage);
     expect(runtime.values.qwen.region, 'ap-southeast-1');
-    expect(runtime.values.qwen.model, 'qwen-audio-4.0-realtime-preview');
+    expect(runtime.values.qwen.model, qwenDefaultModel);
   });
 
   test('Brave country and language resolve on native', () async {

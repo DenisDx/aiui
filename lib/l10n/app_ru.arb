@@ -164,12 +164,20 @@
   "densityCompact": "Компактная",
   "settingsLanguage": "Язык",
   "settingsLanguageSystem": "Как в системе",
+  "settingsWorkingAreaWidth": "Доля ширины рабочей области (%)",
+  "settingsWorkingAreaThreshold": "Порог ширины рабочей области, px",
   "settingsResetAppearance": "Сбросить всё оформление",
   "settingsResetThemeGroup": "Сбросить тему",
   "settingsResetLayoutGroup": "Сбросить макет",
   "settingsResetLocalizationGroup": "Сбросить язык",
   "settingsResetConversationGroup": "Сбросить диалог",
   "settingsCancelChanges": "Отменить несохранённые изменения оформления",
+  "settingsCollapseAll": "Свернуть всё",
+  "settingsExpandAll": "Развернуть всё",
+  "settingsVoiceModelTitle": "Быстрый выбор модели",
+  "settingsVoiceModelHint": "Один тап задаёт модель, регион и голос для всего голосового стека. Workspace не меняется.",
+  "settingsVoiceModelOmni": "Qwen Omni-Realtime",
+  "settingsVoiceModelLive": "Qwen Audio Live (предпросмотр)",
   "settingsChangesApplied": "Изменения оформления применены.",
   "settingsChangeNotStored": "Изменение не сохранено: {message}",
   "@settingsChangeNotStored": {
@@ -437,5 +445,112 @@
         "type": "String"
       }
     }
-  }
+  },
+  "panelRecording": "Запись",
+  "panelTurnTokens": "Токены хода",
+  "panelTotalTokens": "Всего токенов",
+  "panelServer": "aiui.services",
+  "panelChat": "Диалог",
+  "panelDebug": "Отладка",
+  "panelHiddenHeader": "Скрытые панели",
+  "panelHide": "Скрыть {title}",
+  "@panelHide": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelShow": "Показать {title}",
+  "@panelShow": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDrag": "Перетащите, чтобы изменить порядок: {title}",
+  "@panelDrag": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelResize": "Перетащите, чтобы изменить высоту: {title}",
+  "@panelResize": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputCount": "Ввод: {count}",
+  "@tokensInputCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputCount": "Вывод: {count}",
+  "@tokensOutputCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputTextCount": "Текст ввода: {count}",
+  "@tokensInputTextCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputTextCount": "Текст вывода: {count}",
+  "@tokensOutputTextCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputAudioCount": "Аудио ввода: {count}",
+  "@tokensInputAudioCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputAudioCount": "Аудио вывода: {count}",
+  "@tokensOutputAudioCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensNoUsage": "Использование токенов пока не поступало",
+  "tokensTurnHint": "Токены, израсходованные в этом ходе",
+  "serverBalance": "Баланс: {value}",
+  "@serverBalance": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSpend": "Расход: {value}",
+  "@serverSpend": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBalanceUnavailable": "Баланс недоступен",
+  "serverBalanceHint": "Баланс и расход предоставляет сервер aiui.services."
 }

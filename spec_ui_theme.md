@@ -202,11 +202,14 @@ Radii/border are numbers (px). `radius_full` is the pill radius.
 ### 5.4 `spacing` — universal
 
 ```json5
-"spacing": { "xs": 4, "sm": 8, "md": 16, "lg": 24, "xl": 32, "section_padding": 64 }
+"spacing": { "xs": 4, "sm": 8, "md": 16, "lg": 24, "xl": 32, "panel_gap": 8, "section_padding": 64 }
 ```
 
 Numbers (px). `xs` is the base step; larger steps are the author's scale, not
-necessarily exact multiples.
+necessarily exact multiples. `panel_gap` is the gap between panels of the main
+workspace; it defaults to `sm` (8) when omitted. The workspace uses half of it as
+the uniform outer margin, so the edge-to-panel distance agrees with the
+panel-to-panel distance.
 
 ### 5.5 `state_layers` — universal
 

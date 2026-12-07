@@ -1,9 +1,10 @@
-/// The live voice dialog screen.
+/// The live voice dialog screen (spec_panel_view.md).
 ///
-/// Unlike [ChatPreparedDemoPage], this page is bound to the production voice
-/// graph: an explicit microphone control opens the router session and starts
-/// capture, while text/transcript/status events flow through `local_chat`.
-/// Microphone capture is never opened merely by rendering the page.
+/// The main workspace is a uniform panel host: a pinned `debug` large panel,
+/// the responsive standard-panel grid (recording, token usage, server) and the
+/// pinned `chat` large panel. Order and visibility live in `ui.panels` and are
+/// persisted through the one `AppConfig` pipeline by the shell. Microphone
+/// capture is never opened merely by rendering the page (SPEC §9.1).
 library;
 
 import 'dart:async';
@@ -16,12 +17,19 @@ import 'package:aiui_core/aiui_core.dart' as core show Router;
 import '../nodes/local_chat_node.dart';
 import '../nodes/local_sound_node.dart';
 import '../nodes/qwenaudio_node.dart';
+import 'aiui_layout.dart';
 import 'chat_backend.dart';
+import 'chat_conversation.dart';
 import 'chat_page.dart';
 import 'chat_presentation_model.dart';
 import 'l10n/l10n.dart';
+import 'model_events_panel.dart';
+import 'panel_host.dart';
+import 'panel_model.dart';
+import 'panel_usage.dart';
 import 'recording_panel.dart';
 import 'router_chat_backend.dart';
+import 'status_panels.dart';
 
 /// A chat page backed by the real router and voice graph.
 class VoiceChatPage extends StatefulWidget {
@@ -38,6 +46,10 @@ class VoiceChatPage extends StatefulWidget {
     this.debugModelEvents = false,
     this.maxWidthPx = 600,
     this.widthPercent = 100,
+    this.panelOrder = const <String>[],
+    this.hiddenPanels = const <String>[],
+    this.panelRegistry,
+    this.onPanelsChanged,
   });
 
   /// The final application-scope router (possibly plugin-wrapped).
@@ -70,6 +82,18 @@ class VoiceChatPage extends StatefulWidget {
   /// Viewport share of the adaptive working area (`ui.layout.width_percent`).
   final int widthPercent;
 
+  /// Persisted standard-panel order (`ui.panels.order`).
+  final List<String> panelOrder;
+
+  /// Persisted hidden panel ids (`ui.panels.hidden`).
+  final List<String> hiddenPanels;
+
+  /// Extra panel registrations (the plugin seam); built-in panels win on id.
+  final AiuiPanelRegistry? panelRegistry;
+
+  /// Persists a new order and hidden list through `AppConfig`.
+  final void Function(List<String> order, List<String> hidden)? onPanelsChanged;
+
   @override
   State<VoiceChatPage> createState() => _VoiceChatPageState();
 }
@@ -77,9 +101,22 @@ class VoiceChatPage extends StatefulWidget {
 class _VoiceChatPageState extends State<VoiceChatPage> {
   RouterChatBackend? _backend;
   ChatPresentationModel? _model;
+  final PanelUsageController _usage = PanelUsageController();
+  final TextEditingController _chatInput = TextEditingController();
   StreamSubscription<LocalSoundState>? _stateSubscription;
+  StreamSubscription<QwenUsageTotals>? _usageSubscription;
   bool _starting = false;
   bool _sessionBusy = false;
+  List<String> _order = const <String>[];
+  List<String> _hidden = const <String>[];
+  String? _turnKey;
+  final AiuiPanelRegistry _panelRegistry = AiuiPanelRegistry();
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPanelState();
+  }
 
   @override
   void didChangeDependencies() {
@@ -92,18 +129,77 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       model: widget.model,
     );
     _model = ChatPresentationModel(backend: _backend!);
+    _model!.addListener(_onConversationChanged);
     _stateSubscription = widget.sound.stateChanges.listen((_) {
       if (mounted) setState(() {});
     });
+    _usageSubscription = _backend!.usageChanges.listen(_usage.update);
+  }
+
+  @override
+  void didUpdateWidget(VoiceChatPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_sameList(oldWidget.panelOrder, widget.panelOrder) ||
+        !_sameList(oldWidget.hiddenPanels, widget.hiddenPanels)) {
+      _syncPanelState();
+    }
   }
 
   @override
   void dispose() {
+    _model?.removeListener(_onConversationChanged);
     _stateSubscription?.cancel();
+    _usageSubscription?.cancel();
+    _usage.dispose();
+    _chatInput.dispose();
     _model?.dispose();
     final backend = _backend;
     if (backend != null) unawaited(backend.dispose());
     super.dispose();
+  }
+
+  /// Resolves the persisted order/hidden lists against registered panel ids.
+  void _syncPanelState() {
+    final standardIds = <String>[
+      ...AiuiPanelIds.standard,
+      for (final panel
+          in widget.panelRegistry?.descriptors ?? const <AiuiPanelDescriptor>[])
+        if (panel.isStandard) panel.id,
+    ];
+    final knownIds = <String>{
+      ...standardIds,
+      ...AiuiPanelIds.large,
+      for (final panel
+          in widget.panelRegistry?.descriptors ?? const <AiuiPanelDescriptor>[])
+        panel.id,
+    };
+    _order = resolvePanelOrder(
+      storedOrder: widget.panelOrder,
+      standardIds: standardIds,
+    );
+    _hidden = resolveHiddenPanels(
+      storedHidden: widget.hiddenPanels,
+      knownIds: knownIds,
+    );
+  }
+
+  /// Starts a new turn when the conversation gains a user utterance.
+  void _onConversationChanged() {
+    final items = _model?.items ?? const <ChatItem>[];
+    String? key;
+    for (final item in items.reversed) {
+      if (item is ChatUserMessageItem) {
+        key = 'u:${item.id}';
+        break;
+      }
+      if (item is ChatTranscriptItem && item.isFinal) {
+        key = 't:${item.id}';
+        break;
+      }
+    }
+    if (key == _turnKey) return;
+    _turnKey = key;
+    _usage.beginTurn();
   }
 
   Future<void> _toggleVoice() async {
@@ -156,35 +252,177 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     }
   }
 
+  void _onReorder(List<String> order) {
+    setState(() => _order = order);
+    widget.onPanelsChanged?.call(order, _hidden);
+  }
+
+  void _onHiddenChange(List<String> hidden) {
+    setState(() => _hidden = hidden);
+    widget.onPanelsChanged?.call(_order, hidden);
+  }
+
+  /// Panel descriptors for this page; built-ins override extra registrations.
+  ///
+  /// The built-in panels go through the same [AiuiPanelRegistry] seam a plugin
+  /// uses, so the host, order resolution and persistence treat them uniformly.
+  List<AiuiPanelDescriptor> _descriptors(Widget chat, Widget debug) {
+    final backend = _backend!;
+    final registry = _panelRegistry
+      ..registerAll(
+        widget.panelRegistry?.descriptors ?? const <AiuiPanelDescriptor>[],
+      );
+    registry
+      ..register(
+        AiuiPanelDescriptor(
+          id: AiuiPanelIds.record,
+          kind: AiuiPanelKind.standard,
+          title: (l10n) => l10n.panelRecording,
+          icon: Icons.mic_none,
+          builder: (_) => RecordingPanel(
+            state: widget.sound.state,
+            pcmStream: widget.sound.captureFrames,
+            busy: _starting,
+            sessionBusy: _sessionBusy,
+            onToggle: _toggleVoice,
+            connectionState: backend.connectionState,
+            connectionChanges: backend.connectionChanges,
+            inputTranscripts: backend.inputTranscripts,
+            onHangUp: _hangUp,
+            onReconnect: _reconnect,
+          ),
+        ),
+      )
+      ..register(
+        AiuiPanelDescriptor(
+          id: AiuiPanelIds.tokensTurn,
+          kind: AiuiPanelKind.standard,
+          title: (l10n) => l10n.panelTurnTokens,
+          icon: Icons.trending_up,
+          builder: (_) => TokenUsagePanel(controller: _usage, turn: true),
+        ),
+      )
+      ..register(
+        AiuiPanelDescriptor(
+          id: AiuiPanelIds.tokensTotal,
+          kind: AiuiPanelKind.standard,
+          title: (l10n) => l10n.panelTotalTokens,
+          icon: Icons.summarize_outlined,
+          builder: (_) => TokenUsagePanel(controller: _usage),
+        ),
+      )
+      ..register(
+        AiuiPanelDescriptor(
+          id: AiuiPanelIds.server,
+          kind: AiuiPanelKind.standard,
+          title: (l10n) => l10n.panelServer,
+          icon: Icons.cloud_outlined,
+          builder: (_) => ServerPanel(
+            connectionState: backend.connectionState,
+            connectionChanges: backend.connectionChanges,
+          ),
+        ),
+      );
+    if (widget.debugModelEvents) {
+      registry.register(
+        AiuiPanelDescriptor(
+          id: AiuiPanelIds.debug,
+          kind: AiuiPanelKind.large,
+          anchor: AiuiPanelAnchor.top,
+          title: (l10n) => l10n.panelDebug,
+          icon: Icons.bug_report_outlined,
+          builder: (_) => debug,
+        ),
+      );
+    }
+    registry.register(
+      AiuiPanelDescriptor(
+        id: AiuiPanelIds.chat,
+        kind: AiuiPanelKind.large,
+        anchor: AiuiPanelAnchor.bottom,
+        title: (l10n) => l10n.panelChat,
+        icon: Icons.forum_outlined,
+        builder: (_) => chat,
+      ),
+    );
+    return registry.descriptors;
+  }
+
   @override
   Widget build(BuildContext context) {
     final model = _model;
     final backend = _backend;
     if (model == null || backend == null) return const SizedBox.shrink();
     final l10n = aiuiL10n(context);
-    return ChatPage(
+    final chat = ChatConversation(
       model: model,
       filePicker: widget.filePicker,
-      title: l10n.appTitle,
-      actions: widget.actions,
-      recordingPanel: RecordingPanel(
-        state: widget.sound.state,
-        pcmStream: widget.sound.captureFrames,
-        busy: _starting,
-        sessionBusy: _sessionBusy,
-        onToggle: _toggleVoice,
-        connectionState: backend.connectionState,
-        connectionChanges: backend.connectionChanges,
-        inputTranscripts: backend.inputTranscripts,
-        debugModelEvents: widget.debugModelEvents,
-        modelEvents: backend.modelEvents,
-        usageChanges: backend.usageChanges,
-        onHangUp: _hangUp,
-        onReconnect: _reconnect,
-      ),
-      secondaryPanel: widget.secondaryPanel,
       maxWidthPx: widget.maxWidthPx,
       widthPercent: widget.widthPercent,
+      applyContentWidth: false,
+      controller: _chatInput,
     );
+    final debug = ModelEventsPanel(
+      modelEvents: backend.modelEvents,
+      usageChanges: backend.usageChanges,
+    );
+    final panels = _descriptors(chat, debug);
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.appTitle), actions: widget.actions),
+      body: SafeArea(
+        child: AiuiResponsiveBuilder(
+          builder: (context, data) {
+            final workspace = AiuiContentWidth(
+              maxWidthPx: widget.maxWidthPx,
+              widthPercent: widget.widthPercent,
+              child: PanelHost(
+                panels: panels,
+                order: _order,
+                hidden: _hidden,
+                onReorder: _onReorder,
+                onHiddenChange: _onHiddenChange,
+              ),
+            );
+            if (!data.isExpanded) return workspace;
+            final tokens = data.tokens;
+            return Row(
+              // The secondary panel wraps its content height; the panel host
+              // keeps the full height.
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(child: workspace),
+                Container(
+                  key: const Key('chat-secondary-panel'),
+                  width: tokens.layout.secondaryPanelWidth,
+                  decoration: BoxDecoration(
+                    color: tokens.palette.surfaceVariant.withValues(
+                      alpha: 0.35,
+                    ),
+                    border: BorderDirectional(
+                      start: BorderSide(
+                        color: tokens.palette.outline.withValues(alpha: 0.4),
+                        width: tokens.geometry.borderWidth,
+                      ),
+                    ),
+                  ),
+                  child: ChatSecondaryPanel(
+                    model: model,
+                    navigation: widget.secondaryPanel,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  static bool _sameList(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var index = 0; index < a.length; index++) {
+      if (a[index] != b[index]) return false;
+    }
+    return true;
   }
 }

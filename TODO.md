@@ -577,6 +577,49 @@ This file tracks only the current actionable state; it does not duplicate the SP
       AISET (in local_aiset_bug_report1.md): AISET-1 toolbar/search scroll away, AISET-2 fixed 260 px
       name column, AISET-3 absent-key view; AISET-4 "batch not summed" CLEARED (batch sums correctly).
       flutter 523, sdk 111, core 268, Python 62. ARCHITECTURE rev 47.
+- [x] **step-settings-collapse-and-sticky** + **step-conversation-width-and-ui-layout** (accepted
+      2026-12-07, coordinator-verified): settings header "Collapse all"/"Expand all" buttons
+      (→ controller.collapseAll/expandAll); AiuiConversationWidth uncapped at width_percent=100,
+      capped at 800 below 100; Appearance panel exposes width share/threshold (ui.layout was
+      descriptor-only in the stored skeleton); storage id/revision + error/palette text selectable
+      (SelectionArea). aiset gaps → local_aiset_bug_report2.md (AISET-5 sticky chrome, AISET-6
+      toolbar expand/collapse, AISET-7 non-selectable tree cells). flutter 531, sdk 111, core 268,
+      Python 62. ARCHITECTURE rev 48.
+- [x] **step-settings-apply-fix** (accepted 2026-12-07, coordinator-verified): ROOT CAUSE ours —
+      aiset `set` requires parent containers; `_apply` now prepends `set <ancestor> {}` for absent
+      ancestors in the same atomic batch (applies theme/density/language even on legacy docs without
+      top-level `ui`). Discard clears the host refusal snackbar (dirty→clean). Appearance controls →
+      responsive 4/2/1-column grid, compact 44 px dropdowns. flutter 537, sdk 111, core 268, Python 62.
+      ARCHITECTURE rev 49. report2 unchanged (not aiset).
+- [x] **step-qwen-realtime-config** + **step-qwen-realtime-adapter** (accepted 2026-12-07,
+      coordinator-verified): QwenDialect {live, realtime}; PRIMARY model `qwen3.8-omni-flash-realtime`
+      → `wss://{workspace}.{region}.maas.aliyuncs.com/api-ws/v1/realtime?model=…` (same workspace host
+      as Live; path differs); preview
+      (Live) unchanged. Dual-dialect wire adapter: realtime `session.update`(server_vad)+
+      `input_audio_buffer.append`, `response.audio/audio_transcript.delta/.done`/`response.done`,
+      `response.done.usage` tokens, `conversation.item.input_audio_transcription.*` → user transcript;
+      workspace optional for realtime (required for Live). flutter 550, Python 62. ARCHITECTURE rev 50.
+      SPEC_.md State → implemented. NOTE: live end-to-end against the Realtime endpoint still to confirm.
+- [x] **step-model-presets** (accepted 2026-12-07, coordinator-verified): settings header "Quick model
+      preset" (2 buttons: Omni-Realtime / Live preview) atomically set `providers.qwen.{model,region,
+      voice=null}` via _apply (workspace untouched); active preset highlighted from effective model.
+      flutter 555, Python 62. ARCHITECTURE rev 51.
+- [x] **step-panel-view** (accepted 2026-12-07, coordinator-verified): panel workspace per
+      spec_panel_view.md — standard (H=180, 1.5H–2H) + large (full-width resizable debug/chat) panels;
+      drag-reorder, hide/show, `ui.panels` persistence; record (50–3000 Hz spectrum + left-scrolling
+      waveform), tokens_turn/total, server; AiuiPanelRegistry plugin seam. flutter 576, sdk 111
+      (SDK-FLAKE noted), core 268, Python 62. ARCHITECTURE rev 52. SPEC_.md §Panel workspace.
+      Follow-ups: real aiui.services account client (balance/spend), full plugin panel lifecycle,
+      browser runtime visual check.
+- [x] **step-panel-gap-fix** + **step-panel-gap-schema** (accepted 2026-12-07): panels inset by `gap/2`;
+      theme token `spacing.panel_gap` (default 8) in AiuiTokens/themes.json/spec_ui_theme.md + schema node.
+      flutter 579. ARCHITECTURE rev 53. uitester: themes all apply; 18 design flaws (D1-D18) queued —
+      D6 (appearance card clipped) high, D4/D5 (demo hook teal accent), D1/D3 chat/menu; aiset D11-D13 → report2.
+- [x] **step-design-fixes** (accepted 2026-12-07, coordinator-verified): D6 (settings compact page-scroll),
+      D4/D5 (demo ui.theme accent scoped to Demo preset), D1 (conversation capped 800 + centred), D3 (menu
+      dedup), D2/D15/D16/D17 (bottom-anchor/status adjacency/panel hug/stop gating), D18 (Demo full palette),
+      D8/D9/D10 (settings value column/rhythm/rules). aiset D7/D11/D12/D13 → report2 AISET-8..11. flutter 587.
+      ARCHITECTURE rev 54. D14 → AISET-5 (covered).
 
 ## Queued (deferred follow-ups)
 

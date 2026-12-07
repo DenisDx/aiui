@@ -277,6 +277,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLanguageSystem => '跟随系统';
 
   @override
+  String get settingsWorkingAreaWidth => '工作区宽度占比（%）';
+
+  @override
+  String get settingsWorkingAreaThreshold => '工作区宽度像素阈值';
+
+  @override
   String get settingsResetAppearance => '重置所有外观';
 
   @override
@@ -293,6 +299,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsCancelChanges => '取消未保存的外观更改';
+
+  @override
+  String get settingsCollapseAll => '全部折叠';
+
+  @override
+  String get settingsExpandAll => '全部展开';
+
+  @override
+  String get settingsVoiceModelTitle => '快速模型预设';
+
+  @override
+  String get settingsVoiceModelHint => '一键设置整个语音栈的模型、区域和音色。工作区保持不变。';
+
+  @override
+  String get settingsVoiceModelOmni => 'Qwen Omni-Realtime';
+
+  @override
+  String get settingsVoiceModelLive => 'Qwen Audio Live（预览）';
 
   @override
   String get settingsChangesApplied => '外观更改已应用。';
@@ -663,6 +687,99 @@ class AppLocalizationsZh extends AppLocalizations {
   String voiceModelUsage(String value) {
     return '模型用量：$value';
   }
+
+  @override
+  String get panelRecording => '錄音';
+
+  @override
+  String get panelTurnTokens => '本輪權杖';
+
+  @override
+  String get panelTotalTokens => '權杖總計';
+
+  @override
+  String get panelServer => 'aiui.services';
+
+  @override
+  String get panelChat => '對話';
+
+  @override
+  String get panelDebug => '除錯';
+
+  @override
+  String get panelHiddenHeader => '已隱藏的面板';
+
+  @override
+  String panelHide(String title) {
+    return '隱藏$title';
+  }
+
+  @override
+  String panelShow(String title) {
+    return '顯示$title';
+  }
+
+  @override
+  String panelDrag(String title) {
+    return '拖曳以重新排序$title';
+  }
+
+  @override
+  String panelResize(String title) {
+    return '拖曳以調整$title高度';
+  }
+
+  @override
+  String tokensInputCount(String count) {
+    return '輸入：$count';
+  }
+
+  @override
+  String tokensOutputCount(String count) {
+    return '輸出：$count';
+  }
+
+  @override
+  String tokensInputTextCount(String count) {
+    return '輸入文字：$count';
+  }
+
+  @override
+  String tokensOutputTextCount(String count) {
+    return '輸出文字：$count';
+  }
+
+  @override
+  String tokensInputAudioCount(String count) {
+    return '輸入音訊：$count';
+  }
+
+  @override
+  String tokensOutputAudioCount(String count) {
+    return '輸出音訊：$count';
+  }
+
+  @override
+  String get tokensNoUsage => '尚未回報權杖用量';
+
+  @override
+  String get tokensTurnHint => '本輪使用的權杖';
+
+  @override
+  String serverBalance(String value) {
+    return '餘額：$value';
+  }
+
+  @override
+  String serverSpend(String value) {
+    return '支出：$value';
+  }
+
+  @override
+  String get serverBalanceUnavailable => '餘額不可用';
+
+  @override
+  String get serverBalanceHint => '餘額與支出由 aiui.services 伺服器提供。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -935,6 +1052,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get settingsLanguageSystem => '跟随系统';
 
   @override
+  String get settingsWorkingAreaWidth => '工作区宽度占比（%）';
+
+  @override
+  String get settingsWorkingAreaThreshold => '工作区宽度像素阈值';
+
+  @override
   String get settingsResetAppearance => '重置所有外观';
 
   @override
@@ -951,6 +1074,24 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsCancelChanges => '取消未保存的外观更改';
+
+  @override
+  String get settingsCollapseAll => '全部折叠';
+
+  @override
+  String get settingsExpandAll => '全部展开';
+
+  @override
+  String get settingsVoiceModelTitle => '快速模型预设';
+
+  @override
+  String get settingsVoiceModelHint => '一键设置整个语音栈的模型、区域和音色。工作区保持不变。';
+
+  @override
+  String get settingsVoiceModelOmni => 'Qwen Omni-Realtime';
+
+  @override
+  String get settingsVoiceModelLive => 'Qwen Audio Live（预览）';
 
   @override
   String get settingsChangesApplied => '外观更改已应用。';
@@ -1321,4 +1462,97 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String voiceModelUsage(String value) {
     return '模型用量：$value';
   }
+
+  @override
+  String get panelRecording => '录音';
+
+  @override
+  String get panelTurnTokens => '本轮令牌';
+
+  @override
+  String get panelTotalTokens => '令牌总计';
+
+  @override
+  String get panelServer => 'aiui.services';
+
+  @override
+  String get panelChat => '对话';
+
+  @override
+  String get panelDebug => '调试';
+
+  @override
+  String get panelHiddenHeader => '隐藏的面板';
+
+  @override
+  String panelHide(String title) {
+    return '隐藏$title';
+  }
+
+  @override
+  String panelShow(String title) {
+    return '显示$title';
+  }
+
+  @override
+  String panelDrag(String title) {
+    return '拖动以重新排序$title';
+  }
+
+  @override
+  String panelResize(String title) {
+    return '拖动以调整$title高度';
+  }
+
+  @override
+  String tokensInputCount(String count) {
+    return '输入：$count';
+  }
+
+  @override
+  String tokensOutputCount(String count) {
+    return '输出：$count';
+  }
+
+  @override
+  String tokensInputTextCount(String count) {
+    return '输入文本：$count';
+  }
+
+  @override
+  String tokensOutputTextCount(String count) {
+    return '输出文本：$count';
+  }
+
+  @override
+  String tokensInputAudioCount(String count) {
+    return '输入音频：$count';
+  }
+
+  @override
+  String tokensOutputAudioCount(String count) {
+    return '输出音频：$count';
+  }
+
+  @override
+  String get tokensNoUsage => '尚未报告令牌用量';
+
+  @override
+  String get tokensTurnHint => '本轮使用的令牌';
+
+  @override
+  String serverBalance(String value) {
+    return '余额：$value';
+  }
+
+  @override
+  String serverSpend(String value) {
+    return '支出：$value';
+  }
+
+  @override
+  String get serverBalanceUnavailable => '余额不可用';
+
+  @override
+  String get serverBalanceHint => '余额和支出由 aiui.services 服务器提供。';
 }

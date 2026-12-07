@@ -21,13 +21,28 @@ const String _serverToken = 'test-server-token';
 String _encoded(String value) =>
     base64UrlEncode(utf8.encode(value)).replaceAll('=', '');
 
-/// The Web provider-proxy URL for a `ws-123` Singapore workspace.
-String _proxyUrl(String authority, {String scheme = 'wss'}) =>
+/// The Web provider-proxy URL for a `ws-123` Singapore workspace (Live).
+String _liveProxyUrl(String authority, {String scheme = 'wss'}) =>
     '$scheme://$authority/ws/v1/proxy/dashscope/api-ws/v1/live'
     '?aiui_base=wss%3A%2F%2Fws-123.ap-southeast-1.maas.aliyuncs.com'
     '&model=qwen-audio-3.1-live';
 
+/// The Web provider-proxy URL for the default Singapore Realtime endpoint of
+/// the `ws-123` workspace.
+String _realtimeProxyUrl(String authority, {String scheme = 'wss'}) =>
+    '$scheme://$authority/ws/v1/proxy/dashscope/api-ws/v1/realtime'
+    '?aiui_base=wss%3A%2F%2Fws-123.ap-southeast-1.maas.aliyuncs.com'
+    '&model=qwen3.8-omni-flash-realtime';
+
 QwenConfig _config({Uri? proxyOrigin}) => QwenConfig(
+  // A Live-dialect configuration for the Live wire tests.
+  workspaceId: 'ws-123',
+  model: qwenLiveModel,
+  proxyOrigin: proxyOrigin ?? Uri.parse('https://app.example.test'),
+);
+
+/// A Realtime configuration for the `ws-123` workspace.
+QwenConfig _realtimeConfig({Uri? proxyOrigin}) => QwenConfig(
   workspaceId: 'ws-123',
   proxyOrigin: proxyOrigin ?? Uri.parse('https://app.example.test'),
 );
@@ -55,23 +70,81 @@ QwenSessionConfig _sessionConfig() => const QwenSessionConfig(
   ],
 );
 
+QwenSessionConfig _realtimeSessionConfig() => const QwenSessionConfig(
+  model: qwenDefaultModel,
+  instructions: 'You are aiui.',
+  tools: <QwenToolDefinition>[
+    QwenToolDefinition(name: 'web_search', description: 'Search the web'),
+  ],
+);
+
 void main() {
   test('region defaults to Singapore and Beijing is selectable', () {
-    final singapore = QwenConfig(workspaceId: 'ws-1');
-    expect(singapore.region, 'ap-southeast-1');
-    expect(singapore.upstreamUri.host, 'ws-1.ap-southeast-1.maas.aliyuncs.com');
-    final beijing = QwenConfig(workspaceId: 'ws-1', region: 'cn-beijing');
+    final realtime = QwenConfig(workspaceId: 'ws-1');
+    expect(realtime.region, 'ap-southeast-1');
+    expect(realtime.dialect, QwenDialect.realtime);
+    expect(realtime.upstreamUri.host, 'ws-1.ap-southeast-1.maas.aliyuncs.com');
+    final live = QwenConfig(workspaceId: 'ws-1', model: qwenLiveModel);
+    expect(live.dialect, QwenDialect.live);
+    expect(live.upstreamUri.host, 'ws-1.ap-southeast-1.maas.aliyuncs.com');
+    final beijing = QwenConfig(
+      workspaceId: 'ws-1',
+      region: 'cn-beijing',
+      model: qwenLiveModel,
+    );
     expect(beijing.upstreamUri.host, 'ws-1.cn-beijing.maas.aliyuncs.com');
+    final beijingRealtime = QwenConfig(
+      workspaceId: 'ws-1',
+      region: 'cn-beijing',
+    );
+    expect(beijingRealtime.upstreamUri.host, 'ws-1.cn-beijing.maas.aliyuncs.com');
+    // Both dialects embed the workspace in the host, so an empty workspace is
+    // rejected for either model.
     expect(() => QwenConfig(workspaceId: ''), throwsArgumentError);
+    expect(
+      () => QwenConfig(workspaceId: '', model: qwenLiveModel),
+      throwsArgumentError,
+    );
+    expect(() => QwenConfig(workspaceId: 'bad workspace'), throwsArgumentError);
     expect(
       () => QwenConfig(workspaceId: 'ws-1', region: 'bad region'),
       throwsArgumentError,
     );
   });
 
-  test('an explicit base URL replaces the workspace/region host', () {
+  test('the frontend model selects the dialect and its endpoints', () {
+    final realtime = QwenConfig(
+      workspaceId: 'ws-123',
+      proxyOrigin: Uri.parse('https://app.example.test'),
+    );
+    expect(realtime.dialect, QwenDialect.realtime);
+    expect(realtime.serviceModel, qwenDefaultModel);
+    expect(
+      realtime.upstreamUri.toString(),
+      'wss://ws-123.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/realtime'
+      '?model=qwen3.8-omni-flash-realtime',
+    );
+    expect(realtime.proxyUri.toString(), _realtimeProxyUrl('app.example.test'));
+
+    final live = QwenConfig(
+      workspaceId: 'ws-123',
+      model: qwenLiveModel,
+      proxyOrigin: Uri.parse('https://app.example.test'),
+    );
+    expect(live.dialect, QwenDialect.live);
+    expect(live.serviceModel, qwenLiveServiceModel);
+    expect(
+      live.upstreamUri.toString(),
+      'wss://ws-123.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/live'
+      '?model=qwen-audio-3.1-live',
+    );
+    expect(live.proxyUri.toString(), _liveProxyUrl('app.example.test'));
+  });
+
+  test('an explicit base URL replaces the dialect host', () {
     final bare = QwenConfig(
       workspaceId: 'ws-1',
+      model: qwenLiveModel,
       baseUrl: 'ws-xxx.ap-southeast-1.maas.aliyuncs.com',
     );
     expect(bare.baseUrl, 'ws-xxx.ap-southeast-1.maas.aliyuncs.com');
@@ -83,6 +156,7 @@ void main() {
 
     final prefixed = QwenConfig(
       workspaceId: 'ws-1',
+      model: qwenLiveModel,
       baseUrl: 'wss://proxy.example.test',
     );
     expect(prefixed.baseUrl, 'proxy.example.test');
@@ -94,6 +168,7 @@ void main() {
     // https is normalized to its authority; the extra path is ignored.
     final https = QwenConfig(
       workspaceId: 'ws-1',
+      model: qwenLiveModel,
       baseUrl: 'https://proxy.example.test:8443/ignored',
     );
     expect(https.baseUrl, 'proxy.example.test:8443');
@@ -111,6 +186,23 @@ void main() {
       'wss://proxy.example.test:8443',
     );
 
+    // The same override applies to the Realtime dialect.
+    final realtime = QwenConfig(
+      workspaceId: 'ws-1',
+      baseUrl: 'wss://proxy.example.test',
+      proxyOrigin: Uri.parse('https://app.example.test'),
+    );
+    expect(
+      realtime.upstreamUri.toString(),
+      'wss://proxy.example.test/api-ws/v1/realtime'
+      '?model=qwen3.8-omni-flash-realtime',
+    );
+    expect(
+      realtime.proxyUri.queryParameters['aiui_base'],
+      'wss://proxy.example.test',
+    );
+    expect(realtime.proxyUri.queryParameters['model'], qwenDefaultModel);
+
     // Empty means "use the workspace/region construction".
     final empty = QwenConfig(workspaceId: 'ws-1', baseUrl: '');
     expect(empty.baseUrl, isNull);
@@ -126,10 +218,21 @@ void main() {
     final defaultConfig = QwenConfig(workspaceId: 'ws-1');
     expect(defaultConfig.model, qwenDefaultModel);
     expect(defaultConfig.modelIsVerified, isTrue);
+    expect(defaultConfig.dialect, QwenDialect.realtime);
 
-    final flash = QwenConfig(workspaceId: 'ws-1', model: qwenFlashModel);
-    expect(flash.model, qwenFlashModel);
-    expect(flash.modelIsVerified, isTrue);
+    final live = QwenConfig(workspaceId: 'ws-1', model: qwenLiveModel);
+    expect(live.model, qwenLiveModel);
+    expect(live.modelIsVerified, isTrue);
+    expect(live.dialect, QwenDialect.live);
+
+    // The retired Live-family flash id is accepted but unverified, and falls
+    // back to the primary Realtime dialect.
+    final retired = QwenConfig(
+      workspaceId: 'ws-1',
+      model: 'qwen-audio-3.1-realtime-flash',
+    );
+    expect(retired.modelIsVerified, isFalse);
+    expect(retired.dialect, QwenDialect.realtime);
 
     // An id outside the documented set is accepted but flagged unverified.
     final unknown = QwenConfig(
@@ -598,7 +701,10 @@ void main() {
       );
       final transport = server.last;
 
-      expect(transport.request!.url.toString(), _proxyUrl('app.example.test'));
+      expect(
+        transport.request!.url.toString(),
+        _liveProxyUrl('app.example.test'),
+      );
       expect(transport.request!.headers, isEmpty);
       expect(transport.request!.subprotocols, <String>[
         'aiui.v1',
@@ -937,7 +1043,7 @@ void main() {
         workspaceId: 'ws-123',
         proxyOrigin: Uri.parse('https://app.example.test'),
       );
-      expect(config.proxyUri.toString(), _proxyUrl('app.example.test'));
+      expect(config.proxyUri.toString(), _realtimeProxyUrl('app.example.test'));
       expect(config.proxyUsesInsecureTransport, isFalse);
     });
 
@@ -948,7 +1054,7 @@ void main() {
       );
       expect(
         localhost.proxyUri.toString(),
-        _proxyUrl('localhost:8080', scheme: 'ws'),
+        _realtimeProxyUrl('localhost:8080', scheme: 'ws'),
       );
       expect(localhost.proxyUsesInsecureTransport, isTrue);
       final loopback = QwenConfig(
@@ -974,7 +1080,7 @@ void main() {
       );
       expect(
         lan.proxyUri.toString(),
-        _proxyUrl('192.168.1.5:8081', scheme: 'ws'),
+        _realtimeProxyUrl('192.168.1.5:8081', scheme: 'ws'),
       );
       expect(lan.proxyUsesInsecureTransport, isTrue);
       // The wider loopback range is debug-only as well.
@@ -1313,6 +1419,372 @@ void main() {
         expect(delegations, hasLength(1));
         expect(input.single.eventId, 'evt_dup_transcript');
         expect(delegations.single.eventId, 'evt_dup_delegation');
+        await session.close();
+      },
+    );
+  });
+
+  group('Realtime dialect', () {
+    test('session.update is OpenAI-Realtime shaped', () async {
+      final server = FakeQwenServer();
+      final adapter = QwenLiveAdapter(
+        config: _realtimeConfig(),
+        secrets: _secrets(),
+        transportFactory: server.create,
+        useWebProxy: false,
+      );
+      final session = await adapter.connect(
+        _realtimeSessionConfig(),
+        const QwenRealtimeCallbacks(),
+      );
+      final transport = server.last;
+
+      expect(
+        transport.request!.url.toString(),
+        'wss://ws-123.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/realtime'
+        '?model=qwen3.8-omni-flash-realtime',
+      );
+      expect(transport.request!.headers['Authorization'], 'Bearer $_key');
+
+      final update = transport.sentJson.single;
+      expect(update['type'], 'session.update');
+      final sessionJson = update['session']! as Map<String, Object?>;
+      expect(sessionJson.containsKey('model'), isFalse);
+      expect(sessionJson['instructions'], 'You are aiui.');
+      expect(sessionJson['modalities'], <String>['text', 'audio']);
+      expect(sessionJson['voice'], 'Tina');
+      expect(sessionJson['turn_detection'], <String, Object?>{
+        'type': 'server_vad',
+        'silence_duration_ms': 800,
+        'interrupt_response': true,
+        'create_response': true,
+      });
+      expect(sessionJson['input_audio_format'], 'pcm');
+      expect(sessionJson['output_audio_format'], 'pcm');
+      expect(sessionJson['input_audio_transcription'], <String, Object?>{
+        'model': 'qwen3-asr-flash-realtime',
+      });
+      final tools = sessionJson['tools']! as List<Object?>;
+      expect(tools, hasLength(1));
+      expect((tools.single! as Map<String, Object?>)['name'], 'web_search');
+      expect(sessionJson.containsKey('delegation'), isFalse);
+      expect(transport.sent, isNot(contains(contains(_key))));
+
+      await session.close();
+    });
+
+    test('audio uses input_audio_buffer.append after readiness', () async {
+      final server = FakeQwenServer();
+      final adapter = QwenLiveAdapter(
+        config: _realtimeConfig(),
+        secrets: _secrets(),
+        transportFactory: server.create,
+        useWebProxy: false,
+      );
+      final session = await adapter.connect(
+        _realtimeSessionConfig(),
+        const QwenRealtimeCallbacks(),
+      );
+      final transport = server.last;
+
+      session.sendAudio(List<int>.filled(640, 7));
+      expect(
+        transport.sentJson.where(
+          (event) => event['type'] == 'input_audio_buffer.append',
+        ),
+        isEmpty,
+        reason: 'audio must wait for session.updated',
+      );
+
+      transport.serverSend(<String, Object?>{
+        'type': 'session.updated',
+        'event_id': 'evt_updated',
+      });
+      await session.ready;
+
+      final appended = transport.sentJson
+          .where((event) => event['type'] == 'input_audio_buffer.append')
+          .toList();
+      expect(appended, hasLength(1));
+      expect(appended.single['audio'], base64Encode(List<int>.filled(640, 7)));
+      expect(
+        transport.sentJson.where(
+          (event) => event['type'] == 'session.input_audio.append',
+        ),
+        isEmpty,
+      );
+
+      await session.close();
+    });
+
+    test('reply, boundaries and usage are mapped', () async {
+      final server = FakeQwenServer();
+      final audio = <QwenAudioChunk>[];
+      final text = <QwenTranscriptDelta>[];
+      final doneText = <String>[];
+      final started = <String?>[];
+      final done = <String?>[];
+      final usage = <QwenUsageUpdate>[];
+      final adapter = QwenLiveAdapter(
+        config: _realtimeConfig(),
+        secrets: _secrets(),
+        transportFactory: server.create,
+        useWebProxy: false,
+      );
+      final session = await adapter.connect(
+        _realtimeSessionConfig(),
+        QwenRealtimeCallbacks(
+          onAudio: audio.add,
+          onOutputText: text.add,
+          onOutputTextDone: doneText.add,
+          onResponseStarted: started.add,
+          onResponseDone: done.add,
+          onUsage: usage.add,
+        ),
+      );
+      final transport = server.last;
+      transport.serverSend(<String, Object?>{
+        'type': 'session.updated',
+        'event_id': 'evt_updated',
+      });
+      await session.ready;
+
+      transport.serverSend(<String, Object?>{
+        'type': 'response.created',
+        'event_id': 'evt_created',
+        'response': <String, Object?>{'id': 'resp_1'},
+      });
+      transport.serverSend(<String, Object?>{
+        'type': 'response.audio.delta',
+        'event_id': 'evt_audio',
+        'response_id': 'resp_1',
+        'delta': base64Encode(List<int>.filled(960, 3)),
+      });
+      transport.serverSend(<String, Object?>{
+        'type': 'response.audio_transcript.delta',
+        'event_id': 'evt_t1',
+        'response_id': 'resp_1',
+        'delta': 'Hel',
+      });
+      transport.serverSend(<String, Object?>{
+        'type': 'response.audio_transcript.delta',
+        'event_id': 'evt_t2',
+        'response_id': 'resp_1',
+        'delta': 'lo',
+      });
+      transport.serverSend(<String, Object?>{
+        'type': 'response.audio_transcript.done',
+        'event_id': 'evt_tdone',
+        'response_id': 'resp_1',
+        'transcript': 'Hello',
+      });
+      transport.serverSend(<String, Object?>{
+        'type': 'response.done',
+        'event_id': 'evt_done',
+        'response': <String, Object?>{
+          'id': 'resp_1',
+          'usage': <String, Object?>{
+            'total_tokens': 30,
+            'input_tokens': 20,
+            'output_tokens': 10,
+            'input_tokens_details': <String, Object?>{
+              'text_tokens': 5,
+              'audio_tokens': 15,
+            },
+            'output_tokens_details': <String, Object?>{
+              'text_tokens': 4,
+              'audio_tokens': 6,
+            },
+          },
+        },
+      });
+      await pumpUntil(
+        () => done.isNotEmpty && usage.isNotEmpty && audio.isNotEmpty,
+      );
+
+      expect(started, <String?>['resp_1']);
+      expect(audio.single.pcm16le, hasLength(960));
+      expect(audio.single.responseId, 'resp_1');
+      expect(text.map((delta) => delta.delta), <String>['Hel', 'lo']);
+      expect(doneText, <String>['Hello']);
+      expect(done, <String?>['resp_1']);
+      expect(usage.single.totalTokens, 30);
+      expect(usage.single.inputTokens, 20);
+      expect(usage.single.outputTokens, 10);
+      expect(usage.single.values['input_text_tokens'], 5);
+      expect(usage.single.values['input_audio_tokens'], 15);
+      expect(usage.single.values['output_text_tokens'], 4);
+      expect(usage.single.values['output_audio_tokens'], 6);
+
+      await session.close();
+    });
+
+    test('token usage accumulates across responses', () async {
+      final server = FakeQwenServer();
+      final usage = <QwenUsageUpdate>[];
+      final adapter = QwenLiveAdapter(
+        config: _realtimeConfig(),
+        secrets: _secrets(),
+        transportFactory: server.create,
+        useWebProxy: false,
+      );
+      final session = await adapter.connect(
+        _realtimeSessionConfig(),
+        QwenRealtimeCallbacks(onUsage: usage.add),
+      );
+      final transport = server.last;
+      transport.serverSend(<String, Object?>{
+        'type': 'session.updated',
+        'event_id': 'evt_updated',
+      });
+      await session.ready;
+      for (final (index, tokens) in <int>[10, 15].indexed) {
+        transport.serverSend(<String, Object?>{
+          'type': 'response.done',
+          'event_id': 'evt_done_$index',
+          'response': <String, Object?>{
+            'id': 'resp_$index',
+            'usage': <String, Object?>{
+              'total_tokens': tokens,
+              'input_tokens': tokens - 4,
+              'output_tokens': 4,
+            },
+          },
+        });
+      }
+      await pumpUntil(() => usage.length >= 2);
+
+      expect(usage.last.values['total_tokens'], 25);
+      expect(usage.last.values['input_tokens'], 17);
+      expect(usage.last.values['output_tokens'], 8);
+
+      await session.close();
+    });
+
+    test(
+      'user transcription uses snapshots and the completed transcript',
+      () async {
+        final server = FakeQwenServer();
+        final partials = <QwenTranscriptDelta>[];
+        final finals = <QwenInputTranscriptFinal>[];
+        final adapter = QwenLiveAdapter(
+          config: _realtimeConfig(),
+          secrets: _secrets(),
+          transportFactory: server.create,
+          useWebProxy: false,
+        );
+        final session = await adapter.connect(
+          _realtimeSessionConfig(),
+          QwenRealtimeCallbacks(
+            onInputTranscript: partials.add,
+            onInputTranscriptDone: finals.add,
+          ),
+        );
+        final transport = server.last;
+        transport.serverSend(<String, Object?>{
+          'type': 'session.updated',
+          'event_id': 'evt_updated',
+        });
+        await session.ready;
+
+        transport.serverSend(<String, Object?>{
+          'type': 'conversation.item.input_audio_transcription.delta',
+          'event_id': 'evt_in_1',
+          'item_id': 'item_1',
+          'text': '',
+          'stash': 'How is the',
+        });
+        transport.serverSend(<String, Object?>{
+          'type': 'conversation.item.input_audio_transcription.delta',
+          'event_id': 'evt_in_2',
+          'item_id': 'item_1',
+          'text': 'How is ',
+          'stash': 'the weather?',
+        });
+        transport.serverSend(<String, Object?>{
+          'type': 'conversation.item.input_audio_transcription.completed',
+          'event_id': 'evt_in_done',
+          'item_id': 'item_1',
+          'transcript': 'How is the weather?',
+        });
+        await pumpUntil(() => finals.isNotEmpty);
+
+        expect(partials, hasLength(2));
+        expect(partials.first.delta, 'How is the');
+        expect(partials.first.snapshot, isTrue);
+        expect(partials.first.itemId, 'item_1');
+        expect(partials.last.delta, 'How is the weather?');
+        expect(finals.single.transcript, 'How is the weather?');
+        expect(finals.single.itemId, 'item_1');
+
+        await session.close();
+      },
+    );
+
+    test('close does not send the Live session.close event', () async {
+      final server = FakeQwenServer();
+      final adapter = QwenLiveAdapter(
+        config: _realtimeConfig(),
+        secrets: _secrets(),
+        transportFactory: server.create,
+        useWebProxy: false,
+      );
+      final session = await adapter.connect(
+        _realtimeSessionConfig(),
+        const QwenRealtimeCallbacks(),
+      );
+      final transport = server.last;
+      transport.serverSend(<String, Object?>{
+        'type': 'session.updated',
+        'event_id': 'evt_updated',
+      });
+      await session.ready;
+      await session.close();
+
+      expect(
+        transport.sentJson.where((event) => event['type'] == 'session.close'),
+        isEmpty,
+      );
+      expect(transport.closed, isTrue);
+    });
+
+    test(
+      'function results use conversation.item.create + response.create',
+      () async {
+        final server = FakeQwenServer();
+        final adapter = QwenLiveAdapter(
+          config: _realtimeConfig(),
+          secrets: _secrets(),
+          transportFactory: server.create,
+          useWebProxy: false,
+        );
+        final session = await adapter.connect(
+          _realtimeSessionConfig(),
+          const QwenRealtimeCallbacks(),
+        );
+        final transport = server.last;
+        transport.serverSend(<String, Object?>{
+          'type': 'session.updated',
+          'event_id': 'evt_updated',
+        });
+        await session.ready;
+        session.sendText('hello');
+        session.sendFunctionResult(callId: 'call_1', output: '{"ok":true}');
+
+        final frames = transport.sentJson;
+        expect(
+          frames.where((event) => event['type'] == 'conversation.item.create'),
+          hasLength(2),
+        );
+        expect(
+          frames.where((event) => event['type'] == 'response.create'),
+          hasLength(2),
+        );
+        expect(
+          frames.where((event) => event['type'] == 'session.item.create'),
+          isEmpty,
+        );
+
         await session.close();
       },
     );

@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""Check the aiui WebSocket voice path through the aiui_services provider proxy.
+"""Probe a Qwen realtime voice model through the aiui provider proxy.
 
-Reads an aiui config json5 (the same artifact the app loads), builds the proxy
-WebSocket URL and subprotocol credentials exactly like the Web client does, then
-opens a connection and reports what happens. Optionally:
-
-  * --text "…"   send one text turn (Qwen Live is voice-only, so a text turn
-                 usually produces no reply — kept for completeness);
-  * --audio F.wav send a speech recording (PCM 16k/mono/16-bit after conversion),
-                 then print the model's transcript.
-
-Contract: /workspace/aiui_services/docs/aiui_proxy_contract.md §2, §4, §5.
-Secret values are never printed — only their names and lengths.
+Supports BOTH dialects: Qwen-Audio-Live (`qwen-audio-4.0-realtime-preview`) and
+Qwen-Omni-Realtime (`qwen3.8-omni-flash-realtime`, the primary model). Connects
+with the same URL + subprotocol credentials the Web client uses, sends speech
+WAVs in sequence (optionally barge-in), and logs EVERY inbound event with its
+full payload (audio base64 elided). Captures user ASR transcription, reply text,
+and token usage.
 
 Usage::
 
-    python3 tool/check_proxy.py local_aiui.config.json5 --audio speech.wav
+    # primary (Omni-Realtime)
+    python3 tool/check_proxy.py local_aiui.config.json5 \
+        --audio a.wav --audio b.wav --barge-delay 2.0 \
+        --model qwen3.8-omni-flash-realtime
 
-`websockets` is required (available in the aiui_services venv); json5 parsing and
-WAV conversion are self-contained (stdlib only).
+    # Live (temporary preview)
+    python3 tool/check_proxy.py local_aiui.config.json5 \
+        --audio a.wav --audio b.wav --barge-delay 2.0 \
+        --model qwen-audio-4.0-realtime-preview
+
+`websockets` is required (aiui_services venv); json5 + WAV conversion stdlib-only.
 """
 
 from __future__ import annotations
@@ -29,16 +31,15 @@ import asyncio
 import base64
 import json
 import sys
+import time
 import wave
 from pathlib import Path
 from urllib.parse import quote
 
-# --- websockets import with a venv fallback -------------------------------
-
 try:
-    from websockets.asyncio.client import connect  # noqa: F401
+    from websockets.asyncio.client import connect
     from websockets.exceptions import ConnectionClosed
-except ImportError:  # try the aiui_services venv site-packages
+except ImportError:
     import glob
 
     for sp in glob.glob("/workspace/aiui_services/.venv/lib/python*/site-packages"):
@@ -56,7 +57,7 @@ except ImportError:  # try the aiui_services venv site-packages
 
 # --- minimal JSON5 parser (stdlib only) -----------------------------------
 
-def _skip_ws(text: str, i: int) -> int:
+def _skip_ws(text, i):
     n = len(text)
     while i < n:
         c = text[i]
@@ -75,7 +76,7 @@ def _skip_ws(text: str, i: int) -> int:
     return i
 
 
-def _parse_value(text: str, i: int):
+def _parse_value(text, i):
     i = _skip_ws(text, i)
     c = text[i]
     if c == "{":
@@ -102,7 +103,7 @@ def _parse_value(text: str, i: int):
         return int(tok), j
 
 
-def _parse_string(text: str, i: int):
+def _parse_string(text, i):
     quote = text[i]
     i += 1
     out = []
@@ -110,10 +111,8 @@ def _parse_string(text: str, i: int):
         c = text[i]
         if c == "\\":
             nxt = text[i + 1]
-            out.append(
-                {"n": "\n", "t": "\t", "r": "\r", '"': '"', "'": "'",
-                 "\\": "\\", "/": "/"}.get(nxt, nxt)
-            )
+            out.append({"n": "\n", "t": "\t", "r": "\r", '"': '"', "'": "'",
+                        "\\": "\\", "/": "/"}.get(nxt, nxt))
             i += 2
         elif c == quote:
             return "".join(out), i + 1
@@ -123,7 +122,7 @@ def _parse_string(text: str, i: int):
     raise ValueError("unterminated string")
 
 
-def _parse_object(text: str, i: int):
+def _parse_object(text, i):
     obj = {}
     i = _skip_ws(text, i + 1)
     while True:
@@ -152,7 +151,7 @@ def _parse_object(text: str, i: int):
         raise ValueError(f"expected ',' or '}}' after value at {i}")
 
 
-def _parse_array(text: str, i: int):
+def _parse_array(text, i):
     arr = []
     i = _skip_ws(text, i + 1)
     while True:
@@ -170,7 +169,7 @@ def _parse_array(text: str, i: int):
         raise ValueError(f"expected ',' or ']' at {i}")
 
 
-def parse_json5(text: str):
+def parse_json5(text):
     value, i = _parse_value(text, 0)
     i = _skip_ws(text, i)
     if i != len(text):
@@ -178,7 +177,7 @@ def parse_json5(text: str):
     return value
 
 
-def _b64url(value: str) -> str:
+def _b64url(value):
     return base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
 
 
@@ -190,18 +189,24 @@ def _path(d, *keys, default=None):
     return d
 
 
-SERVICE_MODEL = "qwen-audio-3.1-live"
-FRONTEND_MODEL = "qwen-audio-4.0-realtime-preview"
+LIVE_MODEL = "qwen-audio-4.0-realtime-preview"
+LIVE_SERVICE_MODEL = "qwen-audio-3.1-live"
+REALTIME_MODEL = "qwen3.8-omni-flash-realtime"
 TARGET_RATE = 16000
 
 
-def build_connection(cfg):
+def dialect_for(model):
+    return "live" if model == LIVE_MODEL else "realtime"
+
+
+def build_connection(cfg, model):
     server = _path(cfg, "debug", "server_base_url")
     token = _path(cfg, "debug_secrets", "AIUI_SERVER_API_TOKEN")
     key = _path(cfg, "debug_secrets", "DASHSCOPE_API_KEY")
     workspace = _path(cfg, "providers", "qwen", "workspace_id")
     region = _path(cfg, "providers", "qwen", "region") or "ap-southeast-1"
     base = _path(cfg, "providers", "qwen", "base_url") or None
+    dialect = dialect_for(model)
 
     errors = []
     if not server:
@@ -215,7 +220,14 @@ def build_connection(cfg):
     if errors:
         return None, errors
 
-    upstream = base or f"{workspace}.{region}.maas.aliyuncs.com"
+    if dialect == "live":
+        upstream = base or f"{workspace}.{region}.maas.aliyuncs.com"
+        path = "api-ws/v1/live"
+        url_model = LIVE_SERVICE_MODEL
+    else:
+        upstream = base or f"{workspace}.{region}.maas.aliyuncs.com"
+        path = "api-ws/v1/realtime"
+        url_model = model
     aiui_base = f"wss://{upstream}"
 
     if server.startswith("https://"):
@@ -227,56 +239,25 @@ def build_connection(cfg):
     ws_origin = ws_origin.rstrip("/")
 
     url = (
-        f"{ws_origin}/ws/v1/proxy/dashscope/api-ws/v1/live"
-        f"?aiui_base={quote(aiui_base, safe='')}&model={SERVICE_MODEL}"
+        f"{ws_origin}/ws/v1/proxy/dashscope/{path}"
+        f"?aiui_base={quote(aiui_base, safe='')}&model={url_model}"
     )
     subprotocols = [
         "aiui.v1",
         f"aiui.auth.{_b64url(token)}",
         f"aiui.key.{_b64url(key)}",
     ]
-    return {
-        "url": url,
-        "subprotocols": subprotocols,
-        "server": server,
-        "upstream": upstream,
-        "token_len": len(token),
-        "key_len": len(key),
-    }, None
+    return {"url": url, "subprotocols": subprotocols,
+            "server": server, "upstream": upstream, "dialect": dialect,
+            "token_len": len(token), "key_len": len(key)}, None
 
 
-SESSION_UPDATE = {
-    "type": "session.update",
-    "event_id": "evt_check_1",
-    "session": {
-        "model": FRONTEND_MODEL,
-        "modalities": ["text", "audio"],
-        "turn_detection": {"type": "duplex"},
-        "input_audio_format": "pcm",
-        "output_audio_format": "pcm",
-        "tools": [],
-        "delegation": {"type": "client"},
-    },
-}
-
-
-def _try_json(raw):
-    try:
-        return json.loads(raw)
-    except (ValueError, TypeError):
-        return None
-
-
-# --- WAV -> PCM 16 kHz mono 16-bit ---------------------------------------
-
-def load_wav_pcm16(path: str):
-    """Return (list[int16] samples at 16 kHz mono, source rate, channels)."""
+def load_wav_pcm16(path):
     with wave.open(path, "rb") as w:
         nch = w.getnchannels()
         sw = w.getsampwidth()
         rate = w.getframerate()
         raw = w.readframes(w.getnframes())
-
     if sw == 2:
         samples = list(array.array("h", raw))
     elif sw == 1:
@@ -292,14 +273,12 @@ def load_wav_pcm16(path: str):
         samples = [s >> 16 for s in array.array("i", raw)]
     else:
         raise ValueError(f"unsupported sample width {sw}")
-
-    if nch > 1:  # downmix to mono
+    if nch > 1:
         mono = []
         for i in range(0, len(samples) - nch + 1, nch):
             mono.append(sum(samples[i:i + nch]) // nch)
         samples = mono
-
-    if rate != TARGET_RATE:  # linear resample
+    if rate != TARGET_RATE:
         ratio = TARGET_RATE / rate
         out_len = int(len(samples) * ratio)
         res = []
@@ -310,175 +289,245 @@ def load_wav_pcm16(path: str):
             frac = pos - i0
             res.append(int(samples[i0] + (samples[i1] - samples[i0]) * frac))
         samples = res
-
     return samples, rate, nch
 
 
-def _to_pcm16_bytes(samples):
+def _pcm_bytes(samples):
     return array.array("h", samples).tobytes()
 
 
-async def _wait_ready(ws, printer) -> bool:
-    """Read frames until `session.updated`; return False on refusal/error/close."""
+def _elide(obj):
+    if isinstance(obj, dict):
+        out = {}
+        for k, v in obj.items():
+            if k in ("audio", "delta") and isinstance(v, str) and len(v) > 400:
+                out[k] = f"<audio {len(v)} b64 chars>"
+            else:
+                out[k] = _elide(v)
+        return out
+    if isinstance(obj, list):
+        return [_elide(x) for x in obj]
+    return obj
+
+
+def _try_json(raw):
+    try:
+        return json.loads(raw)
+    except (ValueError, TypeError):
+        return None
+
+
+def session_update(model, dialect):
+    s = {
+        "modalities": ["text", "audio"],
+        "input_audio_format": "pcm",
+        "output_audio_format": "pcm",
+        "tools": [],
+    }
+    if dialect == "live":
+        s.update({
+            "model": model,
+            "turn_detection": {"type": "duplex"},
+            "delegation": {"type": "client"},
+        })
+    else:
+        s.update({
+            "voice": "Tina",
+            "turn_detection": {
+                "type": "server_vad",
+                "silence_duration_ms": 800,
+                "interrupt_response": True,
+                "create_response": True,
+            },
+            "input_audio_transcription": {"model": "qwen3-asr-flash-realtime"},
+        })
+    return {"type": "session.update", "event_id": "evt_probe_1", "session": s}
+
+
+async def _wait_ready(ws, printer):
     while True:
         try:
             frame = await asyncio.wait_for(ws.recv(), timeout=10)
         except asyncio.TimeoutError:
-            printer("TIMEOUT       : no session.updated within 10 s")
+            printer("TIMEOUT: no session.updated within 10 s")
             return False
         except ConnectionClosed as e:
-            printer(f"CLOSED        : code={e.code} reason={e.reason!r}")
+            printer(f"CLOSED: code={e.code} reason={e.reason!r}")
             return False
         data = _try_json(frame)
         if not isinstance(data, dict):
             continue
         if data.get("ok") is False and "error" in data:
             err = data["error"]
-            printer(f"PROXY REFUSAL : code={err.get('code')} message={err.get('message')}")
+            printer(f"PROXY REFUSAL: code={err.get('code')} message={err.get('message')}")
             return False
         t = data.get("type")
         if t == "error":
-            printer(f"SERVER ERROR  : {data.get('error')}")
+            printer(f"SERVER ERROR: {json.dumps(data)}")
             return False
         if t == "session.created":
-            printer(f"session.created: {json.dumps(data.get('session'))[:600]}")
+            printer(f"[session.created] {json.dumps(_elide(data))}")
         if t == "session.updated":
             return True
 
 
-async def _send_audio(ws, samples, printer):
-    """Send PCM 16k mono in 20 ms frames via session.input_audio.append."""
-    frame = 320  # 320 samples = 20 ms at 16 kHz
-    printer(f"audio         : {len(samples)} samples "
-            f"({len(samples) / TARGET_RATE:.2f} s) at 16 kHz")
-    sent = 0
+async def _send_audio(ws, samples, printer, tag, dialect):
+    frame = 320
+    ev_type = "input_audio_buffer.append" if dialect == "realtime" else "session.input_audio.append"
+    printer(f"[send] {tag}: {len(samples)} samples ({len(samples)/TARGET_RATE:.2f}s)")
     for i in range(0, len(samples), frame):
         chunk = samples[i:i + frame]
         if len(chunk) < frame:
             chunk = chunk + [0] * (frame - len(chunk))
-        payload = base64.b64encode(_to_pcm16_bytes(chunk)).decode()
+        payload = base64.b64encode(_pcm_bytes(chunk)).decode()
         await ws.send(json.dumps({
-            "type": "session.input_audio.append",
-            "event_id": f"evt_aud_{i // frame}",
+            "type": ev_type,
+            "event_id": f"evt_{tag}_{i // frame}",
             "audio": payload,
         }))
-        sent += frame
         await asyncio.sleep(0.02)
-    printer(f"sent audio    : {sent} samples ({sent / TARGET_RATE:.2f} s)")
+    if dialect == "realtime":
+        # Append ~1.2 s of silence so server_vad detects end-of-speech, then
+        # commit explicitly (also covers manual mode).
+        silence_frames = int(1.2 * TARGET_RATE / frame)
+        for i in range(silence_frames):
+            await ws.send(json.dumps({
+                "type": "input_audio_buffer.append",
+                "event_id": f"evt_{tag}_sil_{i}",
+                "audio": base64.b64encode(_pcm_bytes([0] * frame)).decode(),
+            }))
+            await asyncio.sleep(0.02)
+        await ws.send(json.dumps({
+            "type": "input_audio_buffer.commit",
+            "event_id": f"evt_commit_{tag}",
+        }))
+        printer(f"[commit] {tag}")
 
 
-async def _collect_transcript(ws, printer, silence=6.0) -> str:
-    """Read frames until a silence gap; log every event type, accumulate output text."""
-    parts = []
+async def _collect(ws, printer, silence, max_seconds):
+    output = []
+    user = []
+    usage_seen = None
     seen = {}
+    last_activity = time.monotonic()
+    started = time.monotonic()
+    got_output = False
     try:
         while True:
-            frame = await asyncio.wait_for(ws.recv(), timeout=6)
+            remaining = max_seconds - (time.monotonic() - started)
+            if remaining <= 0:
+                printer("[stop] max duration reached")
+                break
+            try:
+                frame = await asyncio.wait_for(ws.recv(), timeout=min(silence, remaining))
+            except asyncio.TimeoutError:
+                if got_output:
+                    printer("[stop] silence gap")
+                    break
+                continue
             data = _try_json(frame)
             if not isinstance(data, dict):
-                printer(f"\n  [non-json] {frame[:120]!r}")
+                printer(f"[raw] {frame[:200]!r}")
                 continue
             t = data.get("type")
             seen[t] = seen.get(t, 0) + 1
-            if t == "session.output_transcript.delta":
-                delta = data.get("delta") or ""
-                parts.append(delta)
-                sys.stdout.write(delta)
-                sys.stdout.flush()
-            elif t == "session.input_transcript.delta":
-                printer(f"\n  [user-heard] {data.get('delta')!r}")
-            elif t == "session.usage.updated":
-                continue  # per-5s usage; do not break silence
-            elif t in ("error", "session.closed", "session.delegation.created"):
-                printer(f"\n  [{t}] {json.dumps(data)[:200]}")
-            elif seen[t] == 1:
-                printer(f"\n  [{t}] {json.dumps(data)[:160]}")
-            if seen.get("session.output_transcript.delta", 0) > 0 and len(parts) > 0:
-                # break after a short tail of silence post-transcript is handled
-                # by the recv timeout; track only non-usage activity below
+            if t == "session.usage.updated":
+                continue
+            if t == "response.audio_transcript.delta":
+                output.append(data.get("delta") or "")
+                got_output = True
+                last_activity = time.monotonic()
+            elif t == "response.audio_transcript.done":
+                output = [data.get("transcript") or ""]
+                last_activity = time.monotonic()
+            elif t == "session.output_transcript.delta":
+                output.append(data.get("delta") or "")
+                got_output = True
+                last_activity = time.monotonic()
+            elif t == "conversation.item.input_audio_transcription.delta":
+                user.append((data.get("text") or "") + (data.get("stash") or ""))
+                last_activity = time.monotonic()
+            elif t == "conversation.item.input_audio_transcription.completed":
+                user.append(data.get("transcript") or "")
+                last_activity = time.monotonic()
+            elif t == "response.done":
+                usage_seen = _path(data, "response", "usage")
+                last_activity = time.monotonic()
+            elif t == "error":
+                last_activity = time.monotonic()
+            if t not in ("response.audio.delta",):
                 pass
-    except asyncio.TimeoutError:
-        pass  # silence → end of turn
+            printer(f"[{t}] {json.dumps(_elide(data), ensure_ascii=False)}")
+            if got_output and time.monotonic() - last_activity > silence:
+                printer("[stop] silence gap")
+                break
     except ConnectionClosed as e:
-        printer(f"\nCLOSED        : code={e.code} reason={e.reason!r}")
-    printer(f"\nevent counts  : {seen}")
-    return "".join(parts)
+        printer(f"[closed] code={e.code} reason={e.reason!r}")
+    printer(f"[event counts] {json.dumps(seen, sort_keys=True)}")
+    printer(f"[OUTPUT transcript] {json.dumps(''.join(output), ensure_ascii=False)}")
+    printer(f"[USER transcript] {json.dumps(user, ensure_ascii=False)}")
+    printer(f"[USAGE] {json.dumps(usage_seen, ensure_ascii=False) if usage_seen else 'none'}")
+    return output, user, usage_seen, seen
 
 
-async def run(config_path: Path, text: str | None, audio_path: str | None) -> int:
+async def run(cfg_path, audio_paths, model, barge_delay, silence, max_seconds):
     printer = lambda s: print(s, flush=True)
-    cfg = parse_json5(config_path.read_text(encoding="utf-8-sig"))
-    conn, errors = build_connection(cfg)
+    cfg = parse_json5(Path(cfg_path).read_text(encoding="utf-8-sig"))
+    conn, errors = build_connection(cfg, model)
     if errors:
         printer("CONFIG PROBLEMS:")
         for e in errors:
             printer(f"  - {e}")
         return 2
-
-    printer(f"config        : {config_path}")
+    printer(f"model         : {model} (dialect={conn['dialect']})")
     printer(f"server        : {conn['server']}")
-    printer(f"upstream base : {conn['upstream']}")
     printer(f"ws url        : {conn['url']}")
-    printer(
-        "subprotocols  : aiui.v1, aiui.auth.<token len=%d>, "
-        "aiui.key.<key len=%d>" % (conn["token_len"], conn["key_len"])
-    )
+    printer(f"audio         : {[str(p) for p in audio_paths]}")
+    printer(f"barge-delay   : {barge_delay}s")
 
     try:
-        async with connect(
-            conn["url"], subprotocols=conn["subprotocols"], open_timeout=10
-        ) as ws:
-            printer(f"CONNECTED     : subprotocol negotiated = {ws.subprotocol!r}")
-            await ws.send(json.dumps(SESSION_UPDATE))
+        async with connect(conn["url"], subprotocols=conn["subprotocols"],
+                           open_timeout=10) as ws:
+            printer(f"CONNECTED     : subprotocol = {ws.subprotocol!r}")
+            await ws.send(json.dumps(session_update(model, conn["dialect"])))
             if not await _wait_ready(ws, printer):
                 return 1
-            printer("OK            : session ready (session.updated received)")
-
-            if audio_path is not None:
-                samples, src_rate, nch = load_wav_pcm16(audio_path)
-                printer(f"source audio  : {audio_path} ({src_rate} Hz, {nch} ch)")
-                await _send_audio(ws, samples, printer)
-                print("transcript    : ", end="", flush=True)
-                transcript = await _collect_transcript(ws, printer)
-                printer(f"\nMODEL TEXT    : {transcript!r}")
-                return 0
-
-            if text is not None:
-                await ws.send(json.dumps({
-                    "type": "session.item.create",
-                    "event_id": "evt_text_1",
-                    "item": {
-                        "role": "user",
-                        "type": "message",
-                        "content": [{"type": "input_text", "text": text}],
-                    },
-                }))
-                printer(f"sent text     : {text!r}")
-                print("transcript    : ", end="", flush=True)
-                transcript = await _collect_transcript(ws, printer)
-                printer(f"\nMODEL TEXT    : {transcript!r}")
-                return 0
-
-            printer("OK            : connected and ready (no payload sent)")
+            printer("READY         : session.updated received")
+            samples_list = []
+            for p in audio_paths:
+                samples, rate, nch = load_wav_pcm16(str(p))
+                samples_list.append(samples)
+                printer(f"[audio] {p}: {rate} Hz, {nch} ch -> {len(samples)} samples @16k")
+            await _send_audio(ws, samples_list[0], printer, "a0", conn["dialect"])
+            for idx, samples in enumerate(samples_list[1:], start=1):
+                await asyncio.sleep(barge_delay)
+                await _send_audio(ws, samples, printer, f"a{idx}", conn["dialect"])
+            await _collect(ws, printer, silence, max_seconds)
             return 0
     except ConnectionClosed as e:
-        printer(f"CLOSED        : code={e.code} reason={e.reason!r}")
+        printer(f"CLOSED: code={e.code} reason={e.reason!r}")
         return 1
     except asyncio.TimeoutError:
-        printer("TIMEOUT       : no response within 10 s")
+        printer("TIMEOUT: no response")
         return 1
     except Exception as e:
-        printer(f"ERROR         : {type(e).__name__}: {e}")
+        printer(f"ERROR: {type(e).__name__}: {e}")
         return 1
 
 
-def main(argv=None) -> int:
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("config", help="path to the aiui config json5")
-    ap.add_argument("--text", help="send one text turn and print the transcript")
-    ap.add_argument("--audio", help="send a speech WAV and print the transcript")
+    ap.add_argument("--audio", action="append", required=True,
+                    help="speech WAV to send (repeatable)")
+    ap.add_argument("--model", default=REALTIME_MODEL,
+                    help=f"frontend model (default {REALTIME_MODEL}; Live alt {LIVE_MODEL})")
+    ap.add_argument("--barge-delay", type=float, default=2.0)
+    ap.add_argument("--silence", type=float, default=4.0)
+    ap.add_argument("--max-seconds", type=float, default=60.0)
     args = ap.parse_args(argv)
-    return asyncio.run(run(Path(args.config), args.text, args.audio))
+    return asyncio.run(run(args.config, args.audio, args.model,
+                           args.barge_delay, args.silence, args.max_seconds))
 
 
 if __name__ == "__main__":

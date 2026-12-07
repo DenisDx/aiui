@@ -226,7 +226,7 @@ List<MountLayer> appConfigEnvironmentLayers(
     if (env.containsKey('AIUI_QWEN_REGION'))
       'region': r'${AIUI_QWEN_REGION:-ap-southeast-1}',
     if (env.containsKey('AIUI_QWEN_MODEL'))
-      'model': r'${AIUI_QWEN_MODEL:-qwen-audio-4.0-realtime-preview}',
+      'model': r'${AIUI_QWEN_MODEL:-qwen3.8-omni-flash-realtime}',
     if (env.containsKey('AIUI_QWEN_BASE_URL'))
       'base_url': r'${AIUI_QWEN_BASE_URL}',
     if (env.containsKey('AIUI_QWEN_VOICE'))

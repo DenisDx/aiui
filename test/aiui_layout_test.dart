@@ -120,6 +120,42 @@ void main() {
     });
   });
 
+  group('AiuiConversationWidth', () {
+    Future<double> widthFor(
+      WidgetTester tester, {
+      required int widthPercent,
+      double viewportWidth = 2000,
+    }) async {
+      tester.view.physicalSize = Size(viewportWidth, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AiuiConversationWidth(
+            widthPercent: widthPercent,
+            child: const SizedBox(
+              key: Key('conversation'),
+              width: double.infinity,
+              height: 10,
+            ),
+          ),
+        ),
+      );
+      return tester.getSize(find.byKey(const Key('conversation'))).width;
+    }
+
+    testWidgets('a share of 100 spans the full working area', (tester) async {
+      // The content wrapper is already uncapped at 100%; the conversation
+      // must not reintroduce the 800 px cap and its side margins.
+      expect(await widthFor(tester, widthPercent: 100), 2000);
+    });
+
+    testWidgets('a share below 100 keeps the conversation cap', (tester) async {
+      expect(await widthFor(tester, widthPercent: 50), 800);
+    });
+  });
+
   group('AiuiContentWidth resize handle', () {
     Future<void> pumpArea(
       WidgetTester tester, {

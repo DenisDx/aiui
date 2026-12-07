@@ -164,12 +164,20 @@
   "densityCompact": "紧凑",
   "settingsLanguage": "语言",
   "settingsLanguageSystem": "跟随系统",
+  "settingsWorkingAreaWidth": "工作区宽度占比（%）",
+  "settingsWorkingAreaThreshold": "工作区宽度像素阈值",
   "settingsResetAppearance": "重置所有外观",
   "settingsResetThemeGroup": "重置主题",
   "settingsResetLayoutGroup": "重置布局",
   "settingsResetLocalizationGroup": "重置语言",
   "settingsResetConversationGroup": "重置对话",
   "settingsCancelChanges": "取消未保存的外观更改",
+  "settingsCollapseAll": "全部折叠",
+  "settingsExpandAll": "全部展开",
+  "settingsVoiceModelTitle": "快速模型预设",
+  "settingsVoiceModelHint": "一键设置整个语音栈的模型、区域和音色。工作区保持不变。",
+  "settingsVoiceModelOmni": "Qwen Omni-Realtime",
+  "settingsVoiceModelLive": "Qwen Audio Live（预览）",
   "settingsChangesApplied": "外观更改已应用。",
   "settingsChangeNotStored": "更改未存储：{message}",
   "@settingsChangeNotStored": {
@@ -437,5 +445,112 @@
         "type": "String"
       }
     }
-  }
+  },
+  "panelRecording": "录音",
+  "panelTurnTokens": "本轮令牌",
+  "panelTotalTokens": "令牌总计",
+  "panelServer": "aiui.services",
+  "panelChat": "对话",
+  "panelDebug": "调试",
+  "panelHiddenHeader": "隐藏的面板",
+  "panelHide": "隐藏{title}",
+  "@panelHide": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelShow": "显示{title}",
+  "@panelShow": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDrag": "拖动以重新排序{title}",
+  "@panelDrag": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelResize": "拖动以调整{title}高度",
+  "@panelResize": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputCount": "输入：{count}",
+  "@tokensInputCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputCount": "输出：{count}",
+  "@tokensOutputCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputTextCount": "输入文本：{count}",
+  "@tokensInputTextCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputTextCount": "输出文本：{count}",
+  "@tokensOutputTextCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputAudioCount": "输入音频：{count}",
+  "@tokensInputAudioCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputAudioCount": "输出音频：{count}",
+  "@tokensOutputAudioCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensNoUsage": "尚未报告令牌用量",
+  "tokensTurnHint": "本轮使用的令牌",
+  "serverBalance": "余额：{value}",
+  "@serverBalance": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSpend": "支出：{value}",
+  "@serverSpend": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBalanceUnavailable": "余额不可用",
+  "serverBalanceHint": "余额和支出由 aiui.services 服务器提供。"
 }

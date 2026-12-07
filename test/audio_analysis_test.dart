@@ -71,8 +71,21 @@ void main() {
       expect(bands, hasLength(24));
       expect(bands.every((band) => band >= 0 && band <= 1), isTrue);
       final peak = _argMax(bands);
-      expect(peak, inInclusiveRange(2, 5));
+      // 50–3000 Hz over 24 bands puts a 1 kHz tone around the eighth band.
+      expect(peak, inInclusiveRange(6, 9));
       expect(bands[peak], greaterThan(0.6));
+    });
+
+    test('frequencies outside the 50–3000 Hz band are not drawn', () {
+      final high = RealFft(size: 512)
+        ..analyze(_sine(frequency: 6000, amplitude: 0.8));
+      final bands = spectrumBands(high.magnitudes, bins: 24);
+      expect(bands.every((band) => band < 0.1), isTrue);
+
+      final lowTone = RealFft(size: 512)
+        ..analyze(_sine(frequency: 400, amplitude: 0.8));
+      final lowBands = spectrumBands(lowTone.magnitudes, bins: 24);
+      expect(_argMax(lowBands), inInclusiveRange(1, 4));
     });
 
     test('custom bin counts and an empty spectrum are supported', () {
@@ -155,6 +168,23 @@ void main() {
         expect(column.min, -0.5);
         expect(column.max, 0.5);
       }
+    });
+
+    test('the waveform starts at the right and scrolls left', () {
+      final buffer = AudioSampleRingBuffer(capacity: 10);
+      buffer.add(Float32List.fromList(<double>[1, 1, 1, 1, 1]), sampleRate: 10);
+      final partial = buffer.envelope(2);
+      // The left slot is not captured yet; the newest samples fill the right.
+      expect(partial.first.isSilent, isTrue);
+      expect(partial.last.max, 1);
+
+      buffer.add(
+        Float32List.fromList(<double>[-1, -1, -1, -1, -1]),
+        sampleRate: 10,
+      );
+      final full = buffer.envelope(2);
+      expect(full.first.max, 1);
+      expect(full.last.min, -1);
     });
 
     test('an empty buffer yields silent columns', () {

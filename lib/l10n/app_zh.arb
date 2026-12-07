@@ -164,12 +164,20 @@
   "densityCompact": "紧凑",
   "settingsLanguage": "语言",
   "settingsLanguageSystem": "跟随系统",
+  "settingsWorkingAreaWidth": "工作区宽度占比（%）",
+  "settingsWorkingAreaThreshold": "工作区宽度像素阈值",
   "settingsResetAppearance": "重置所有外观",
   "settingsResetThemeGroup": "重置主题",
   "settingsResetLayoutGroup": "重置布局",
   "settingsResetLocalizationGroup": "重置语言",
   "settingsResetConversationGroup": "重置对话",
   "settingsCancelChanges": "取消未保存的外观更改",
+  "settingsCollapseAll": "全部折叠",
+  "settingsExpandAll": "全部展开",
+  "settingsVoiceModelTitle": "快速模型预设",
+  "settingsVoiceModelHint": "一键设置整个语音栈的模型、区域和音色。工作区保持不变。",
+  "settingsVoiceModelOmni": "Qwen Omni-Realtime",
+  "settingsVoiceModelLive": "Qwen Audio Live（预览）",
   "settingsChangesApplied": "外观更改已应用。",
   "settingsChangeNotStored": "更改未存储：{message}",
   "@settingsChangeNotStored": {
@@ -437,5 +445,112 @@
         "type": "String"
       }
     }
-  }
+  },
+  "panelRecording": "錄音",
+  "panelTurnTokens": "本輪權杖",
+  "panelTotalTokens": "權杖總計",
+  "panelServer": "aiui.services",
+  "panelChat": "對話",
+  "panelDebug": "除錯",
+  "panelHiddenHeader": "已隱藏的面板",
+  "panelHide": "隱藏{title}",
+  "@panelHide": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelShow": "顯示{title}",
+  "@panelShow": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelDrag": "拖曳以重新排序{title}",
+  "@panelDrag": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "panelResize": "拖曳以調整{title}高度",
+  "@panelResize": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputCount": "輸入：{count}",
+  "@tokensInputCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputCount": "輸出：{count}",
+  "@tokensOutputCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputTextCount": "輸入文字：{count}",
+  "@tokensInputTextCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputTextCount": "輸出文字：{count}",
+  "@tokensOutputTextCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensInputAudioCount": "輸入音訊：{count}",
+  "@tokensInputAudioCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensOutputAudioCount": "輸出音訊：{count}",
+  "@tokensOutputAudioCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "tokensNoUsage": "尚未回報權杖用量",
+  "tokensTurnHint": "本輪使用的權杖",
+  "serverBalance": "餘額：{value}",
+  "@serverBalance": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverSpend": "支出：{value}",
+  "@serverSpend": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "serverBalanceUnavailable": "餘額不可用",
+  "serverBalanceHint": "餘額與支出由 aiui.services 伺服器提供。"
 }

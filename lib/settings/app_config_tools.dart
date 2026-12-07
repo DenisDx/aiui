@@ -37,13 +37,15 @@ BuiltinToolsConfig builtinToolsConfigFrom(AppConfigValues values) {
 }
 
 /// The Qwen configuration, or `null` when the provider is disabled or has no
-/// workspace configured.
+/// workspace.
 ///
 /// The DashScope key is not part of the object: the adapter reads it through
 /// the credential-ref-aware `SecretsProvider` at connect time.
 QwenConfig? qwenConfigFrom(AppConfigValues values) {
   final settings = values.qwen;
-  if (!settings.enabled || settings.workspaceId.trim().isEmpty) return null;
+  if (!settings.enabled) return null;
+  // Both dialects embed the workspace in the host name, so it is required.
+  if (settings.workspaceId.trim().isEmpty) return null;
   try {
     return QwenConfig(
       workspaceId: settings.workspaceId,

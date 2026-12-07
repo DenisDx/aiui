@@ -41,6 +41,9 @@ final class _WidgetBackend implements ChatBackend {
     return true;
   }
 
+  /// Pushes a display event to the presentation model.
+  void emit(EventPacket event) => _events.add(event);
+
   Future<void> close() => _events.close();
 }
 
@@ -113,11 +116,16 @@ void main() {
     WidgetTester tester, {
     List<EventPacket> prepared = const <EventPacket>[],
     ChatFilePicker? filePicker,
+    int widthPercent = 100,
   }) async {
     model = ChatPresentationModel(backend: backend, preparedEvents: prepared);
     await tester.pumpWidget(
       MaterialApp(
-        home: ChatPage(model: model, filePicker: filePicker),
+        home: ChatPage(
+          model: model,
+          filePicker: filePicker,
+          widthPercent: widthPercent,
+        ),
       ),
     );
     await tester.pump();
@@ -135,6 +143,106 @@ void main() {
     expect(find.text('web_search: complete'), findsOneWidget);
     expect(find.textContaining('Task web_fetch: completed'), findsOneWidget);
     expect(find.text('Confirmation: memory_write'), findsOneWidget);
+  });
+
+  testWidgets('the message column is capped and centred at a 100% share', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpChat(tester, prepared: _prepared(), widthPercent: 100);
+    await tester.pumpAndSettle();
+
+    // The working area spans the viewport, but the messages keep the readable
+    // conversation width (SPEC §16.1) and are centred in it.
+    final messages = find.byKey(const Key('chat-message-list'));
+    final listRect = tester.getRect(messages);
+    expect(listRect.width, 800);
+    expect(listRect.center.dx, closeTo(500, 1));
+  });
+
+  testWidgets('the message column stays capped below a 100% share', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpChat(tester, prepared: _prepared(), widthPercent: 50);
+    await tester.pumpAndSettle();
+
+    final messages = find.byKey(const Key('chat-message-list'));
+    // 1000 px viewport at a 50% share puts the working area at its 600 px
+    // pixel floor, so the conversation is narrower than the viewport.
+    expect(tester.getSize(messages).width, 600);
+  });
+
+  testWidgets('a short conversation sits on the composer', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpChat(
+      tester,
+      prepared: <EventPacket>[
+        _event(
+          EventKinds.textInput,
+          payload: const <String, Object?>{'text': 'only message'},
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    final listRect = tester.getRect(
+      find.byKey(const Key('chat-message-list')),
+    );
+    final bubbleRect = tester.getRect(find.text('only message'));
+    // A top-aligned list would leave the message just below the app bar; the
+    // dead space belongs below it, next to the composer instead.
+    expect(listRect.bottom - bubbleRect.bottom, lessThan(40));
+  });
+
+  testWidgets('a resolved confirmation keeps its status next to the content', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpChat(tester, prepared: _prepared());
+    await tester.pumpAndSettle();
+
+    // Rejecting resolves the row; its status then sits next to the content.
+    await tester.tap(find.byKey(const Key('chat-confirm-reject')));
+    await tester.pumpAndSettle();
+    expect(find.text('answered'), findsOneWidget);
+
+    final answered = tester.getRect(find.text('answered'));
+    final confirmation = tester.getRect(
+      find.text('Confirmation: memory_write'),
+    );
+    // A `trailing` status would sit at the tile's far edge (~800 px away at
+    // this width); it must instead follow the confirmation text.
+    expect(answered.left - confirmation.right, inInclusiveRange(0, 16));
+  });
+
+  testWidgets('the secondary panel hugs its content in the expanded layout', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1300, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pumpChat(tester, prepared: _prepared());
+    await tester.pumpAndSettle();
+
+    final panel = find.byKey(const Key('chat-secondary-panel'));
+    expect(panel, findsOneWidget);
+    // The panel is a 1300x800 layout child; a short details list must not
+    // stretch it to the full window height.
+    expect(tester.getSize(panel).height, lessThan(400));
   });
 
   testWidgets('confirmation dialog answers with the correlated call id', (
@@ -173,8 +281,13 @@ void main() {
     expect(backend.calls, <String>['confirm:prep:false']);
   });
 
-  testWidgets('send and stop issue the typed commands', (tester) async {
+  testWidgets('send issues the command and stop appears while streaming', (
+    tester,
+  ) async {
     await pumpChat(tester);
+
+    // Nothing is generating yet, so the composer gives the space to the input.
+    expect(find.byKey(const Key('chat-stop')), findsNothing);
 
     await tester.enterText(find.byKey(const Key('chat-input')), 'hello');
     await tester.tap(find.byKey(const Key('chat-send')));
@@ -183,9 +296,16 @@ void main() {
     expect(backend.calls, <String>['send:hello:0']);
     expect(find.text('hello'), findsOneWidget);
 
+    backend.emit(
+      _event(EventKinds.responseStarted, responseId: 'r2'),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('chat-stop')), findsOneWidget);
+
     await tester.tap(find.byKey(const Key('chat-stop')));
     await tester.pump();
     expect(backend.calls.last, 'cancel');
+    expect(find.byKey(const Key('chat-stop')), findsNothing);
   });
 
   testWidgets('the attach button is disabled without a picker', (tester) async {

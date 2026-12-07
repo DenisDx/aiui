@@ -25,6 +25,7 @@ import '../nodes/qwen/qwen_initial_context.dart';
 import '../nodes/qwen/qwen_ws_transport.dart';
 import '../nodes/qwenaudio_node.dart';
 import '../presentation/chat_backend.dart';
+import '../presentation/panel_model.dart';
 import '../presentation/settings_page.dart';
 import '../presentation/theme/aiui_builtin_themes.dart';
 import '../presentation/theme/aiui_theme_provider.dart';
@@ -106,9 +107,10 @@ final class AiuiRuntime {
     this.chatFilePicker,
     this.router,
     this.voiceGraph,
+    AiuiPanelRegistry? panelRegistry,
     this.storageTimeout = const Duration(seconds: 10),
     this.shutdownDrainTimeout = const Duration(seconds: 2),
-  });
+  }) : panelRegistry = panelRegistry ?? AiuiPanelRegistry();
 
   /// The application registry.
   final AiuiRegistryImpl registry;
@@ -132,6 +134,15 @@ final class AiuiRuntime {
   /// load, was invalid, the Qwen provider is disabled, or a plugin replaced the
   /// Router without forwarding to the standard implementation.
   final AiuiVoiceGraph? voiceGraph;
+
+  /// Host-level panel registrations beyond the built-in workspace panels.
+  ///
+  /// This is the minimal extension seam for `spec_panel_view.md` §7: a host
+  /// (or, later, a plugin lifecycle hook) registers extra panel descriptors
+  /// here and the workspace merges them into the same grid, hide/show and
+  /// `ui.panels` persistence. Full plugin wiring is a follow-up; the registry
+  /// is present and starts empty.
+  final AiuiPanelRegistry panelRegistry;
 
   /// The final (possibly plugin-overridden) task store.
   final TaskStore taskStore;
@@ -1066,6 +1077,7 @@ Future<AiuiRuntime> bootstrapAiui({
     context: context,
     router: finalRouter,
     voiceGraph: voiceGraph,
+    panelRegistry: AiuiPanelRegistry(),
     taskStore: resolvedTaskStore,
     memoryStore: resolvedMemoryStore,
     mcpProvider: mcpProvider,

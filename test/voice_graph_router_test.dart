@@ -45,7 +45,7 @@ void main() {
     );
     final qwen = QwenAudioNode(
       id: 'qwenaudio',
-      config: QwenConfig(workspaceId: 'ws-test'),
+      config: QwenConfig(workspaceId: 'ws-test', model: qwenLiveModel),
       secrets: MapSecretsProvider(<String, String>{
         SecretNames.dashscopeApiKey: _key,
       }),

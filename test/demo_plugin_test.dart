@@ -4,6 +4,7 @@ import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/presentation/aiui_shell.dart';
 import 'package:aiui/presentation/l10n/l10n.dart';
 import 'package:aiui/presentation/theme/aiui_theme_provider.dart';
+import 'package:aiui/presentation/theme/aiui_tokens.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_demo_plugin/demo.dart'
@@ -544,6 +545,58 @@ void main() {
       expect(overridden.palette.primary, const Color(0xFF123456));
       // ... and the ui.theme hook runs last, adjusting the accent token.
       expect(overridden.palette.secondary, const Color(0xFF00897B));
+    });
+
+    test('the hook is scoped to the Demo preset; other presets keep theirs', () async {
+      final runtime = await _bootstrap();
+      addTearDown(runtime.dispose);
+      final controller = runtime.appConfig.controller!;
+      final resolver = AiuiThemeResolver(runtime.registry);
+
+      Future<AiuiTokens> select(
+        String preset, {
+        bool dark = false,
+      }) async {
+        await controller.editor.stageOperation(
+          AisetOperation(
+            kind: AisetOperationKind.set,
+            path: '/ui/theme_preset',
+            valueText: jsonEncode(preset),
+          ),
+        );
+        expect(
+          (await controller.editor.applyPending()).status,
+          AisetApplyStatus.applied,
+        );
+        return resolver.resolve(
+          values: runtime.appConfig.values,
+          brightness: dark ? ThemeBrightness.dark : ThemeBrightness.light,
+          userUi: _storedUi(runtime),
+        );
+      }
+
+      // The Demo preset is complete: no role falls back to the cool-grey
+      // built-in palette, and its teal accent keeps a readable pair.
+      final demo = await select('demo');
+      expect(demo.palette.secondary, const Color(0xFF00897B));
+      expect(demo.palette.background, const Color(0xFFF7F2FB));
+      expect(demo.palette.surfaceVariant, const Color(0xFFEDE3F5));
+      expect(demo.lowContrastRoles, isEmpty);
+
+      final demoDark = await select('demo', dark: true);
+      expect(demoDark.palette.secondary, const Color(0xFF4DD0C4));
+      expect(demoDark.palette.background, const Color(0xFF171021));
+      expect(demoDark.lowContrastRoles, isEmpty);
+
+      // Another preset keeps its own secondary/accent instead of the teal
+      // override, so the derived on-secondary pair stays valid.
+      final signal = await select('signal');
+      expect(signal.palette.secondary, const Color(0xFF5B6578));
+      expect(signal.lowContrastRoles, isEmpty);
+
+      final signalDark = await select('signal', dark: true);
+      expect(signalDark.palette.secondary, const Color(0xFF8B93A7));
+      expect(signalDark.lowContrastRoles, isEmpty);
     });
   });
 

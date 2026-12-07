@@ -1,5 +1,6 @@
-// The voice panel: microphone state, model connection, hang-up/reconnect,
-// heard transcript and the PCM-driven spectrum and waveform.
+// The recording standard panel: microphone state, model connection,
+// hang-up/reconnect, the heard transcript and the PCM-driven spectrum and
+// waveform.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -7,14 +8,12 @@ import 'dart:typed_data';
 
 import 'package:aiui/audio/live_audio_analysis.dart';
 import 'package:aiui/nodes/local_sound_node.dart';
-import 'package:aiui/nodes/qwen/qwen_adapter.dart';
 import 'package:aiui/nodes/qwenaudio_node.dart';
 import 'package:aiui/presentation/live_audio_indicators.dart';
 import 'package:aiui/presentation/recording_panel.dart';
 // aiset_flutter uses the same Material library; keep type compatibility.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Widget _host(Widget child) => MaterialApp(home: Scaffold(body: child));
@@ -252,10 +251,10 @@ void main() {
     expect(find.text('Heard: hello world'), findsOneWidget);
   });
 
-  testWidgets('stays compact without overflow on a narrow layout', (
+  testWidgets('the panel fits the standard height without overflow', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(320, 640);
+    tester.view.physicalSize = const Size(1000, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -263,14 +262,20 @@ void main() {
     addTearDown(transcripts.close);
     await tester.pumpWidget(
       _host(
-        RecordingPanel(
-          state: LocalSoundState.listening,
-          pcmStream: const Stream<CaptureAudioFrame>.empty(),
-          connectionState: QwenConnectionState.connected,
-          inputTranscripts: transcripts.stream,
-          onToggle: () {},
-          onHangUp: () {},
-          onReconnect: () {},
+        Center(
+          child: SizedBox(
+            width: 330,
+            height: 146,
+            child: RecordingPanel(
+              state: LocalSoundState.listening,
+              pcmStream: const Stream<CaptureAudioFrame>.empty(),
+              connectionState: QwenConnectionState.connected,
+              inputTranscripts: transcripts.stream,
+              onToggle: () {},
+              onHangUp: () {},
+              onReconnect: () {},
+            ),
+          ),
         ),
       ),
     );
@@ -282,57 +287,6 @@ void main() {
     expect(find.byKey(const Key('recording-waveform')), findsOneWidget);
   });
 
-  testWidgets('model event log is hidden unless the debug flag is on', (
-    tester,
-  ) async {
-    final events = StreamController<QwenServerEvent>.broadcast(sync: true);
-    addTearDown(events.close);
-    final stream = events.stream;
-
-    Widget build(bool debug) => _host(
-      RecordingPanel(
-        state: LocalSoundState.listening,
-        pcmStream: const Stream<CaptureAudioFrame>.empty(),
-        debugModelEvents: debug,
-        modelEvents: stream,
-        onToggle: () {},
-      ),
-    );
-
-    await tester.pumpWidget(build(false));
-    events.add(
-      const QwenServerEvent(
-        type: 'session.output_transcript.delta',
-        summary: '{"delta":"hidden"}',
-      ),
-    );
-    await tester.pump();
-    expect(find.byKey(const Key('model-event-log')), findsNothing);
-    expect(find.byKey(const Key('model-event-log-title')), findsNothing);
-    expect(
-      find.textContaining('session.output_transcript.delta'),
-      findsNothing,
-    );
-
-    await tester.pumpWidget(build(true));
-    await tester.pump();
-    events.add(
-      const QwenServerEvent(
-        type: 'session.output_audio.delta',
-        summary: '{"delta":"<audio 1280 base64 chars>"}',
-      ),
-    );
-    await tester.pump();
-
-    expect(find.byKey(const Key('model-event-log')), findsOneWidget);
-    expect(find.text('Model events'), findsOneWidget);
-    expect(find.textContaining('session.output_audio.delta'), findsOneWidget);
-    expect(
-      find.textContaining('session.output_transcript.delta'),
-      findsNothing,
-    );
-  });
-
   testWidgets('320 px stacks the panel vertically without overflow', (
     tester,
   ) async {
@@ -340,12 +294,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final events = StreamController<QwenServerEvent>.broadcast(sync: true);
-    addTearDown(events.close);
     final transcripts = StreamController<String>.broadcast(sync: true);
     addTearDown(transcripts.close);
-    final usage = StreamController<QwenUsageTotals>.broadcast(sync: true);
-    addTearDown(usage.close);
     await tester.pumpWidget(
       _host(
         RecordingPanel(
@@ -353,9 +303,6 @@ void main() {
           pcmStream: const Stream<CaptureAudioFrame>.empty(),
           connectionState: QwenConnectionState.connected,
           inputTranscripts: transcripts.stream,
-          usageChanges: usage.stream,
-          debugModelEvents: true,
-          modelEvents: events.stream,
           onToggle: () {},
           onHangUp: () {},
           onReconnect: () {},
@@ -363,13 +310,6 @@ void main() {
       ),
     );
     transcripts.add('a rather long heard utterance that must not overflow');
-    usage.add(const QwenUsageTotals(<String, num>{'seconds': 12}));
-    events.add(
-      const QwenServerEvent(
-        type: 'session.output_transcript.delta',
-        summary: '{"delta":"a long enough payload to wrap"}',
-      ),
-    );
     await tester.pump();
 
     expect(tester.takeException(), isNull);
@@ -397,26 +337,18 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final events = StreamController<QwenServerEvent>.broadcast(sync: true);
-    addTearDown(events.close);
     await tester.pumpWidget(
       _host(
         RecordingPanel(
           state: LocalSoundState.listening,
           pcmStream: const Stream<CaptureAudioFrame>.empty(),
           connectionState: QwenConnectionState.connected,
-          debugModelEvents: true,
-          modelEvents: events.stream,
           onToggle: () {},
           onHangUp: () {},
           onReconnect: () {},
         ),
       ),
     );
-    events.add(
-      const QwenServerEvent(type: 'session.output_audio.delta', summary: '{}'),
-    );
-    await tester.pump();
 
     expect(tester.takeException(), isNull);
     final spectrum = tester.getTopLeft(
@@ -457,369 +389,25 @@ void main() {
     expect(waveform.dy, closeTo(spectrum.dy, 0.1));
   });
 
-  testWidgets('log entries are selectable and copy all uses the clipboard', (
-    tester,
-  ) async {
-    final calls = <MethodCall>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') calls.add(call);
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
-    final events = StreamController<QwenServerEvent>.broadcast(sync: true);
-    addTearDown(events.close);
-    await tester.pumpWidget(
-      _host(
-        RecordingPanel(
-          state: LocalSoundState.listening,
-          pcmStream: const Stream<CaptureAudioFrame>.empty(),
-          debugModelEvents: true,
-          modelEvents: events.stream,
-          onToggle: () {},
-        ),
-      ),
-    );
-    events.add(
-      const QwenServerEvent(
-        type: 'session.output_transcript.delta',
-        summary: '{"n":1}',
-      ),
-    );
-    events.add(
-      const QwenServerEvent(type: 'session.usage.updated', summary: '{"n":2}'),
-    );
-    await tester.pump();
-
-    expect(
-      find.ancestor(
-        of: find.byKey(const Key('model-event-log')),
-        matching: find.byType(SelectionArea),
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const Key('model-event-copy-all')));
-    await tester.pump();
-
-    expect(calls, hasLength(1));
-    final arguments = calls.single.arguments as Map<Object?, Object?>;
-    expect(
-      arguments['text'],
-      'session.output_transcript.delta {"n":1}\n'
-      'session.usage.updated {"n":2}',
-    );
-  });
-
-  testWidgets('the log viewport follows the drag handle', (tester) async {
-    final events = StreamController<QwenServerEvent>.broadcast(sync: true);
-    addTearDown(events.close);
-    await tester.pumpWidget(
-      _host(
-        RecordingPanel(
-          state: LocalSoundState.listening,
-          pcmStream: const Stream<CaptureAudioFrame>.empty(),
-          debugModelEvents: true,
-          modelEvents: events.stream,
-          onToggle: () {},
-        ),
-      ),
-    );
-    events.add(
-      const QwenServerEvent(type: 'session.output_audio.delta', summary: '{}'),
-    );
-    await tester.pump();
-
-    final viewport = find.byKey(const Key('model-event-log-viewport'));
-    final handle = find.byKey(const Key('model-event-log-resize'));
-    double handleTop() => tester.getRect(handle).top;
-
-    final initial = tester.getRect(viewport);
-    // The handle sits on the log's bottom edge, not above the log.
-    expect(handleTop(), closeTo(initial.bottom, 0.5));
-
-    // Dragging the bottom-edge handle down grows the log.
-    await tester.drag(handle, const Offset(0, 60));
-    await tester.pump();
-    final grown = tester.getRect(viewport);
-    expect(grown.height, greaterThan(initial.height));
-    // The handle travels with the log's bottom edge as it moves.
-    expect(handleTop(), closeTo(grown.bottom, 0.5));
-    expect(grown.bottom, greaterThan(initial.bottom));
-
-    // Dragging it up shrinks the log down to the minimum height.
-    await tester.drag(handle, const Offset(0, -400));
-    await tester.pump();
-    final shrunk = tester.getRect(viewport);
-    expect(shrunk.height, 60);
-    expect(handleTop(), closeTo(shrunk.bottom, 0.5));
-    expect(shrunk.bottom, lessThan(initial.bottom));
-  });
-
-  testWidgets('usage readout shows accumulated session seconds', (
-    tester,
-  ) async {
-    final usage = StreamController<QwenUsageTotals>.broadcast(sync: true);
-    addTearDown(usage.close);
-    await tester.pumpWidget(
-      _host(
-        RecordingPanel(
-          state: LocalSoundState.listening,
-          pcmStream: const Stream<CaptureAudioFrame>.empty(),
-          usageChanges: usage.stream,
-          onToggle: () {},
-        ),
-      ),
-    );
-
-    expect(find.byKey(const Key('voice-usage')), findsNothing);
-    usage.add(const QwenUsageTotals(<String, num>{'seconds': 12}));
-    await tester.pump();
-
-    expect(find.byKey(const Key('voice-usage')), findsOneWidget);
-    expect(find.text('Model usage: 12 s'), findsOneWidget);
-  });
-
-  test('filter parser keeps quoted spaces and applies prefixes', () {
-    expect(ModelEventFilter.parse('').isEmpty, isTrue);
-    final parsed = ModelEventFilter.parse(
-      'alpha +beta -gamma "two words" -\'three words\'',
-    );
-    expect(parsed.includes, <String>['alpha', 'beta', 'two words']);
-    expect(parsed.excludes, <String>['gamma', 'three words']);
-    // A quoted leading sign is part of the token, not a prefix.
-    final quotedSign = ModelEventFilter.parse('"-gamma"');
-    expect(quotedSign.includes, <String>['-gamma']);
-    expect(quotedSign.excludes, isEmpty);
-    // Empty tokens are ignored rather than matching everything.
-    expect(ModelEventFilter.parse('- "" +').isEmpty, isTrue);
-
-    final filter = ModelEventFilter.parse('Hello -world');
-    expect(filter.matches('session.output_transcript HELLO'), isTrue);
-    expect(filter.matches('hello world'), isFalse);
-    expect(ModelEventFilter.empty.matches('anything'), isTrue);
-  });
-
-  testWidgets('the log filter applies include/exclude tokens live', (
-    tester,
-  ) async {
-    final events = StreamController<QwenServerEvent>.broadcast(sync: true);
-    addTearDown(events.close);
-    await tester.pumpWidget(
-      _host(
-        RecordingPanel(
-          state: LocalSoundState.listening,
-          pcmStream: const Stream<CaptureAudioFrame>.empty(),
-          debugModelEvents: true,
-          modelEvents: events.stream,
-          onToggle: () {},
-        ),
-      ),
-    );
-    events.add(
-      const QwenServerEvent(
-        type: 'session.output_transcript.delta',
-        summary: '{"delta":"Hello World"}',
-      ),
-    );
-    events.add(
-      const QwenServerEvent(
-        type: 'session.usage.updated',
-        summary: '{"seconds":5}',
-      ),
-    );
-    events.add(
-      const QwenServerEvent(
-        type: 'session.event',
-        summary: '{"type":"function_call"}',
-      ),
-    );
-    events.add(
-      const QwenServerEvent(
-        type: 'session.output_audio.delta',
-        summary: '{"delta":"<audio 1280 base64 chars>"}',
-      ),
-    );
-    await tester.pump();
-
-    Future<void> enter(String value) async {
-      await tester.enterText(
-        find.byKey(const Key('model-event-filter')),
-        value,
-      );
-      await tester.pump();
-    }
-
-    await enter('hello');
-    expect(
-      find.textContaining('session.output_transcript.delta'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('session.usage.updated'), findsNothing);
-
-    await enter('-audio');
-    expect(find.textContaining('session.output_audio.delta'), findsNothing);
-    expect(
-      find.textContaining('session.output_transcript.delta'),
-      findsOneWidget,
-    );
-
-    await enter('"hello world"');
-    expect(
-      find.textContaining('session.output_transcript.delta'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('session.usage.updated'), findsNothing);
-
-    await enter('+USAGE function');
-    expect(find.textContaining('session.usage.updated'), findsOneWidget);
-    expect(find.textContaining('session.event '), findsOneWidget);
-    expect(
-      find.textContaining('session.output_transcript.delta'),
-      findsNothing,
-    );
-
-    await enter('missing');
-    expect(find.byKey(const Key('model-event-log-empty')), findsOneWidget);
-    expect(find.byKey(const Key('model-event-log')), findsNothing);
-  });
-
-  testWidgets('word wrap toggles between wrapping and a single line', (
-    tester,
-  ) async {
-    final events = StreamController<QwenServerEvent>.broadcast(sync: true);
-    addTearDown(events.close);
-    await tester.pumpWidget(
-      _host(
-        RecordingPanel(
-          state: LocalSoundState.listening,
-          pcmStream: const Stream<CaptureAudioFrame>.empty(),
-          debugModelEvents: true,
-          modelEvents: events.stream,
-          onToggle: () {},
-        ),
-      ),
-    );
-    events.add(
-      const QwenServerEvent(
-        type: 'session.output_transcript.delta',
-        summary: '{"delta":"a deliberately long line that must wrap"}',
-      ),
-    );
-    await tester.pump();
-
-    Text entry() => tester.widget<Text>(
-      find.byKey(const Key('model-event-0')),
-    );
-    expect(entry().maxLines, isNull);
-    expect(entry().softWrap, isTrue);
-
-    await tester.tap(find.byKey(const Key('model-event-word-wrap')));
-    await tester.pump();
-    expect(entry().maxLines, 1);
-    expect(entry().softWrap, isFalse);
-  });
-
-  testWidgets('truncation toggles the full summary but audio stays elided', (
-    tester,
-  ) async {
-    final events = StreamController<QwenServerEvent>.broadcast(sync: true);
-    addTearDown(events.close);
-    await tester.pumpWidget(
-      _host(
-        RecordingPanel(
-          state: LocalSoundState.listening,
-          pcmStream: const Stream<CaptureAudioFrame>.empty(),
-          debugModelEvents: true,
-          modelEvents: events.stream,
-          onToggle: () {},
-        ),
-      ),
-    );
-    events.add(
-      const QwenServerEvent(
-        type: 'session.output_transcript.delta',
-        summary: '{"delta":"trimmed…"}',
-        fullSummary: '{"delta":"the complete untruncated body"}',
-      ),
-    );
-    events.add(
-      const QwenServerEvent(
-        type: 'session.output_audio.delta',
-        summary: '{"delta":"<audio 1280 base64 chars>"}',
-      ),
-    );
-    await tester.pump();
-
-    expect(find.textContaining('the complete untruncated body'), findsNothing);
-    await tester.tap(find.byKey(const Key('model-event-truncate')));
-    await tester.pump();
-    expect(
-      find.textContaining('the complete untruncated body'),
-      findsOneWidget,
-    );
-    // The audio marker remains, and no raw base64 can appear.
-    expect(find.textContaining('<audio 1280 base64 chars>'), findsOneWidget);
-  });
-
   testWidgets('panel controls expose localized tooltips', (tester) async {
-    final events = StreamController<QwenServerEvent>.broadcast(sync: true);
-    addTearDown(events.close);
-    final usage = StreamController<QwenUsageTotals>.broadcast(sync: true);
-    addTearDown(usage.close);
     await tester.pumpWidget(
       _host(
         RecordingPanel(
           state: LocalSoundState.listening,
           pcmStream: const Stream<CaptureAudioFrame>.empty(),
           connectionState: QwenConnectionState.disconnected,
-          debugModelEvents: true,
-          modelEvents: events.stream,
-          usageChanges: usage.stream,
           onToggle: () {},
           onReconnect: () {},
         ),
       ),
     );
-    usage.add(const QwenUsageTotals(<String, num>{'seconds': 1}));
-    await tester.pump();
 
-    expect(
-      find.byTooltip('Live audio spectrum'),
-      findsOneWidget,
-    );
-    expect(
-      find.byTooltip('Live microphone waveform'),
-      findsOneWidget,
-    );
+    expect(find.byTooltip('Live audio spectrum'), findsOneWidget);
+    expect(find.byTooltip('Live microphone waveform'), findsOneWidget);
     expect(
       find.byTooltip('Model connection: Model disconnected'),
       findsOneWidget,
     );
-    expect(
-      find.byTooltip('Cumulative model usage for this session'),
-      findsOneWidget,
-    );
-    expect(find.byTooltip('Wrap long log lines inside the row'), findsOneWidget);
-    expect(
-      find.byTooltip(
-        'Shorten long payloads in the log. Audio is always elided.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.byTooltip('Drag to resize the log'), findsOneWidget);
-    expect(
-      find.byTooltip(
-        'Space-separated tokens. word or +word includes entries containing '
-        'it; -word excludes them. Quotes keep spaces; matching ignores case.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.byTooltip('Stop voice input'), findsOneWidget);
   });
 }

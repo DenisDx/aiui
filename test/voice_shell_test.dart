@@ -13,6 +13,8 @@ import 'package:aiui/presentation/chat_demo.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/tools/secrets.dart';
 import 'package:aiui_core/aiui_core.dart';
+import 'package:aiset_core/aiset_core.dart'
+    show AisetOperation, AisetOperationKind;
 // The app keeps flutter/material for aiset_flutter type compatibility.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -65,8 +67,9 @@ void main() {
       expect(audio.captureStarted, isTrue);
 
       // Merely starting the microphone does not open a model session; the
-      // connection begins with the first captured frame.
-      expect(find.text('Model disconnected'), findsOneWidget);
+      // connection begins with the first captured frame. Both the recording
+      // panel and the server panel report the shared connection state.
+      expect(find.text('Model disconnected'), findsWidgets);
 
       // The same toggle stops capture through the node's stop seam. The stop
       // chain crosses a stream-subscription cancel, so pump until it settles.
@@ -76,6 +79,25 @@ void main() {
       }
       expect(audio.captureStarted, isFalse);
       expect(audio.stopCaptureCalls, greaterThan(0));
+
+      // Hiding a panel writes `ui.panels.hidden` through the one AppConfig and
+      // shows the reopen control; the order is persisted with it.
+      await tester.tap(find.byKey(const Key('panel-hide-tokens_turn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('panel-tokens_turn')), findsNothing);
+      expect(find.byKey(const Key('panel-show-tokens_turn')), findsOneWidget);
+      expect(runtime.appConfig.values.uiHiddenPanels, contains('tokens_turn'));
+      expect(runtime.appConfig.values.uiPanelOrder, <String>[
+        'record',
+        'tokens_turn',
+        'tokens_total',
+        'server',
+      ]);
+
+      await tester.tap(find.byKey(const Key('panel-show-tokens_turn')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('panel-tokens_turn')), findsOneWidget);
+      expect(runtime.appConfig.values.uiHiddenPanels, isEmpty);
     },
   );
 
@@ -95,5 +117,110 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ChatPreparedDemoPage), findsOneWidget);
     expect(find.byKey(const Key('chat-start-voice')), findsNothing);
+  });
+
+  testWidgets('the main workspace is a single column on a phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      qwenConfig: QwenConfig(workspaceId: 'ws-test'),
+      qwenContextProvider: (_) async => const QwenInitialContextSnapshot(),
+      qwenTransportFactory: FakeQwenServer().create,
+      qwenUseWebProxy: false,
+      secrets: MapSecretsProvider(<String, String>{
+        SecretNames.dashscopeApiKey: 'test-key',
+      }),
+      platformAudioBackend: FakePlatformAudioBackend(
+        captureFormat: PcmFormat(sampleRate: 16000),
+        playbackFormat: PcmFormat(sampleRate: 16000),
+      ),
+      voiceGraphJson5: File('assets/voice_graph.json5').readAsStringSync(),
+    );
+    addTearDown(runtime.dispose);
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('panel-record')), findsOneWidget);
+    expect(find.byKey(const Key('panel-tokens_turn')), findsOneWidget);
+    expect(find.byKey(const Key('panel-chat')), findsOneWidget);
+    final record = tester.getRect(find.byKey(const Key('panel-record')));
+    final tokens = tester.getRect(find.byKey(const Key('panel-tokens_turn')));
+    // The single column keeps the uniform gap / 2 outer margin (gap 8).
+    expect(record.width, closeTo(360 - 8, 1));
+    expect(tokens.width, closeTo(360 - 8, 1));
+    expect(tokens.top, greaterThan(record.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the debug flag adds a pinned, resizable debug panel', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final runtime = await bootstrapAiui(
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      qwenConfig: QwenConfig(workspaceId: 'ws-test'),
+      qwenContextProvider: (_) async => const QwenInitialContextSnapshot(),
+      qwenTransportFactory: FakeQwenServer().create,
+      qwenUseWebProxy: false,
+      secrets: MapSecretsProvider(<String, String>{
+        SecretNames.dashscopeApiKey: 'test-key',
+      }),
+      platformAudioBackend: FakePlatformAudioBackend(
+        captureFormat: PcmFormat(sampleRate: 16000),
+        playbackFormat: PcmFormat(sampleRate: 16000),
+      ),
+      voiceGraphJson5: File('assets/voice_graph.json5').readAsStringSync(),
+    );
+    addTearDown(runtime.dispose);
+    final controller = runtime.appConfig.controller!;
+    await controller.editor.stageOperation(
+      const AisetOperation(
+        kind: AisetOperationKind.set,
+        path: '/diagnostics/model_events_log',
+        valueText: 'true',
+      ),
+    );
+    await controller.editor.applyPending();
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('panel-debug')), findsOneWidget);
+    expect(find.byKey(const Key('model-event-filter')), findsOneWidget);
+    final debug = tester.getRect(find.byKey(const Key('panel-debug')));
+    expect(debug.width, closeTo(1000 - 8, 1));
+    expect(
+      debug.top,
+      lessThan(tester.getTopLeft(find.byKey(const Key('panel-record'))).dy),
+    );
+
+    await tester.drag(
+      find.byKey(const Key('panel-resize-debug')),
+      const Offset(0, 40),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const Key('panel-debug'))).height,
+      greaterThan(debug.height),
+    );
+
+    await tester.tap(find.byKey(const Key('panel-hide-debug')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('panel-debug')), findsNothing);
+    expect(find.byKey(const Key('panel-show-debug')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

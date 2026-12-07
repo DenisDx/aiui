@@ -48,6 +48,7 @@
    "md": 16,
    "lg": 24,
    "xl": 32,
+   "panel_gap": 8,
    "section_padding": 64
   },
   "state_layers": {

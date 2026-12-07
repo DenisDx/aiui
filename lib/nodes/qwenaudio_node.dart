@@ -6,13 +6,16 @@
 ///   (codex, enabled tools, memory, canonical task-notification merge);
 /// * resamples mono PCM16LE input to the model-required 16 kHz and streams it,
 ///   receiving 24 kHz voice back;
-/// * maps input/output transcript deltas to `transcript.*` / `text.*`, with
-///   locally derived finals because the Live dialect has no final events;
+/// * maps input/output transcript deltas to `transcript.*` / `text.*`. The
+///   Realtime dialect reports final transcripts and response boundaries; the
+///   Live dialect has neither, so the node derives finals from local silence
+///   heuristics;
 /// * maps frontend function calls to `tool.call` and returns `tool.result`
-///   through `session.item.create` with the original `call_id`;
+///   through the dialect's item-create event with the original `call_id`;
 /// * stops playback locally on cancel (`response.cancelled` comes from the
-///   router; the Live dialect has no remote cancellation event);
-/// * injects task completion as `session.commentary.append`.
+///   router; neither dialect has a cancellation event the node relies on);
+/// * injects task completion as `session.commentary.append` (Live) or a system
+///   conversation item (Realtime).
 ///
 /// The node emits only through the router-bound [NodeHost] and always stamps
 /// its own id as `src`; a model-supplied source can never become an outbound
@@ -75,10 +78,12 @@ enum QwenConnectionState {
 
 /// Latest per-session model usage snapshot.
 ///
-/// [values] holds every numeric field reported by `session.usage.updated`
-/// (currently `seconds`). The provider reports cumulative session totals, so
-/// each field keeps the last reported value; the node clears them on
-/// disconnect and reconnect.
+/// [values] holds every numeric field reported by the provider. Live reports
+/// cumulative `seconds` from `session.usage.updated`; Realtime reports tokens
+/// from `response.done.usage` (`total_tokens`, `input_tokens`,
+/// `output_tokens`, `input_*_tokens`, `output_*_tokens`), which the adapter
+/// accumulates across responses. Each field keeps the last reported value; the
+/// node clears the snapshot on disconnect and reconnect.
 final class QwenUsageTotals {
   /// Creates a usage snapshot.
   const QwenUsageTotals(this.values);
@@ -92,7 +97,8 @@ final class QwenUsageTotals {
 }
 
 /// The `qwenaudio` node.
-final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
+final class QwenAudioNode implements Node, HostedNode {
+  /// Creates the node.
   ///
   /// [contextProvider] supplies the session context at connection time.
   /// [adapter] is injectable for tests; without it a [QwenLiveAdapter] uses
@@ -145,6 +151,10 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
   final Duration inputTranscriptFinalDelay;
 
   /// How long output silence finalizes a response.
+  ///
+  /// The Live dialect has no response boundary, so the node derives one from
+  /// silence. The Realtime dialect reports `response.done`, which is used
+  /// instead.
   final Duration responseIdleTimeout;
 
   /// Deadline for `session.updated`.
@@ -264,6 +274,16 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
   StringBuffer? _inputText;
   QwenTimerHandle? _inputFinalTimer;
   QwenTimerHandle? _responseIdleTimer;
+
+  /// Provider `conversation.item.id` of the input utterance being accumulated
+  /// (Realtime ASR), or `null` for the Live append stream.
+  String? _inputItemId;
+
+  /// Input item ids whose final transcript was already emitted, so a
+  /// re-delivered or late `.completed` cannot duplicate the user message.
+  final List<String> _finalizedInputItems = <String>[];
+
+  static const int _maxFinalizedInputItems = 32;
   bool _formatErrorReported = false;
   bool _oddByteReported = false;
   final Map<String, AudioDescriptor> _inputDescriptors =
@@ -275,6 +295,7 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
   int _pendingAudioLogCount = 0;
   int _pendingAudioLogBytes = 0;
   String? _pendingAudioLogEventId;
+  String _pendingAudioLogType = 'session.output_audio.delta';
 
   /// Last non-null provider `response_id` seen from model-originated events.
   String? _providerResponseId;
@@ -312,7 +333,7 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
   Stream<QwenServerEvent> get serverEvents => _serverEvents.stream;
 
   /// Latest reported cumulative model usage per field, refreshed on every
-  /// `session.usage.updated`.
+  /// usage report.
   QwenUsageTotals get usage =>
       QwenUsageTotals(Map<String, num>.unmodifiable(_usageTotals));
 
@@ -380,6 +401,8 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
     _inputText = null;
     _inputSegmentId = null;
     _inputTurnId = null;
+    _inputItemId = null;
+    _finalizedInputItems.clear();
     _transcriptRevision = 0;
     _inputFrames.clear();
     _inputConverters.clear();
@@ -582,13 +605,17 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
     final callbacks = QwenRealtimeCallbacks(
       onAudio: _onAudioOut,
       onInputTranscript: _onInputTranscript,
+      onInputTranscriptDone: _onInputTranscriptDone,
       onOutputText: _onOutputText,
+      onOutputTextDone: _onOutputTextDone,
       onFunctionCall: _onFunctionCall,
       onDelegation: _onDelegation,
       onSessionEnded: _onSessionEnded,
       onError: _onAdapterError,
       onServerEvent: _onServerEvent,
       onUsage: _onUsage,
+      onResponseStarted: _onResponseStarted,
+      onResponseDone: _onResponseDone,
     );
     try {
       return await _adapter.connect(sessionConfig, callbacks);
@@ -736,16 +763,33 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
 
   void _onInputTranscript(QwenTranscriptDelta delta) {
     if (_disposed) return;
+    final itemId = delta.itemId;
+    if (itemId != null && _finalizedInputItems.contains(itemId)) return;
+    if (itemId != null && itemId != _inputItemId) {
+      // A new provider conversation item starts a new utterance. Finalize an
+      // unfinalized previous preview so its text is not merged into this one.
+      if (_inputItemId != null && _inputText != null) {
+        _finalizeInputTranscript();
+      }
+      _inputItemId = itemId;
+    }
     if (_suppressOutput) {
       // A fresh user utterance is the strongest available new-turn signal in a
       // duplex session with no remote response boundary.
       _suppressOutput = false;
       _resetResponseIdle();
     }
+    if (delta.delta.isEmpty) return;
     _inputText ??= StringBuffer();
     _inputSegmentId ??= 'qwen_in_${++_inputSegmentCounter}';
     _inputTurnId ??= _inputSegmentId;
-    _inputText!.write(delta.delta);
+    if (delta.snapshot) {
+      // Realtime ASR sends the complete current preview (text + stash), not an
+      // increment; replace instead of appending or the text would duplicate.
+      _inputText = StringBuffer(delta.delta);
+    } else {
+      _inputText!.write(delta.delta);
+    }
     _emitEvent(
       EventKinds.transcriptPartial,
       payload: <String, Object?>{'text': _inputText!.toString()},
@@ -762,16 +806,46 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
     );
   }
 
+  /// Final user transcription from `conversation.item.input_audio_transcription.
+  /// completed` (Realtime only).
+  ///
+  /// The completed transcript is authoritative: it replaces any streamed
+  /// preview and finalizes immediately. A late/re-delivered completion for an
+  /// item already finalized is ignored.
+  void _onInputTranscriptDone(QwenInputTranscriptFinal transcript) {
+    if (_disposed) return;
+    final itemId = transcript.itemId;
+    if (itemId != null && _finalizedInputItems.contains(itemId)) return;
+    final text = transcript.transcript;
+    if (text.trim().isEmpty) {
+      _finalizeInputTranscript();
+      return;
+    }
+    if (_suppressOutput) {
+      // A confirmed user utterance lifts the post-barge-in suppression.
+      _suppressOutput = false;
+      _resetResponseIdle();
+    }
+    _inputItemId = itemId;
+    _inputText = StringBuffer(text);
+    _inputSegmentId ??= 'qwen_in_${++_inputSegmentCounter}';
+    _inputTurnId ??= _inputSegmentId;
+    _finalizeInputTranscript();
+  }
+
   void _finalizeInputTranscript() {
     _cancelTimer(_inputFinalTimer);
     _inputFinalTimer = null;
     final text = _inputText?.toString() ?? '';
+    final itemId = _inputItemId;
+    _inputItemId = null;
     if (text.isEmpty) {
       _inputText = null;
       _inputSegmentId = null;
       _inputTurnId = null;
       return;
     }
+    if (itemId != null) _rememberFinalizedInputItem(itemId);
     _emitEvent(
       EventKinds.transcriptFinal,
       payload: <String, Object?>{'text': text},
@@ -788,6 +862,14 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
     _transcriptRevision = 0;
   }
 
+  void _rememberFinalizedInputItem(String itemId) {
+    if (_finalizedInputItems.contains(itemId)) return;
+    _finalizedInputItems.add(itemId);
+    while (_finalizedInputItems.length > _maxFinalizedInputItems) {
+      _finalizedInputItems.removeAt(0);
+    }
+  }
+
   void _onOutputText(QwenTranscriptDelta delta) {
     if (_disposed) return;
     if (_blocksModelEvent(<String?>[delta.responseId])) return;
@@ -802,6 +884,16 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
         eventId: _namespacedEventId(delta.eventId),
       );
     });
+  }
+
+  /// Replaces the accumulated answer text with the complete transcript reported
+  /// by `response.audio_transcript.done` (Realtime only), before the response
+  /// completion emits `text.final`.
+  void _onOutputTextDone(String transcript) {
+    if (_disposed || transcript.isEmpty) return;
+    if (_suppressOutput) return;
+    if (_outputText == null) return;
+    _outputText = StringBuffer(transcript);
   }
 
   void _onAudioOut(QwenAudioChunk chunk) {
@@ -845,6 +937,35 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
       epoch: _turnEpoch,
     );
     return true;
+  }
+
+  /// `response.created` (Realtime): start the response before its first audio
+  /// or text delta arrives.
+  void _onResponseStarted(String? providerResponseId) {
+    if (_disposed) return;
+    if (_blocksModelEvent(<String?>[providerResponseId])) return;
+    if (_activeResponse) return;
+    _resetResponseIdle();
+    _ensureResponseStarted();
+  }
+
+  /// `response.done` (Realtime): finish the answer without waiting for the
+  /// local idle heuristic.
+  ///
+  /// A completion for a response invalidated by a barge-in is ignored: the
+  /// suppression must survive until a new user utterance (R6C-02). A stale
+  /// completion of an already replaced response is ignored too.
+  void _onResponseDone(String? providerResponseId) {
+    if (_disposed) return;
+    if (_suppressOutput) return;
+    if (!_activeResponse) return;
+    final current = _providerResponseId;
+    if (providerResponseId != null &&
+        current != null &&
+        providerResponseId != current) {
+      return;
+    }
+    _finishResponse('response_done');
   }
 
   void _emitAudioChunk(List<int> pcm24k) {
@@ -931,6 +1052,9 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
   }
 
   void _resetResponseIdle() {
+    // Realtime reports an explicit `response.done`; a silence heuristic could
+    // split one provider response into several node responses at a long pause.
+    if (config.dialect != QwenDialect.live) return;
     _cancelTimer(_responseIdleTimer);
     _responseIdleTimer = _timers.schedule(responseIdleTimeout, () {
       _responseIdleTimer = null;
@@ -1220,20 +1344,23 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
 
   /// Re-emits an inbound server event for the optional debug log.
   ///
-  /// Low-rate events are forwarded immediately. `session.output_audio.delta`
-  /// arrives about 50 times per second, so it is coalesced into one entry per
-  /// [qwenServerEventFlushInterval]; a flood of audio frames therefore never
-  /// drives a matching flood of widget rebuilds.
+  /// Low-rate events are forwarded immediately. The reply audio delta
+  /// (`session.output_audio.delta` for Live, `response.audio.delta` for
+  /// Realtime) arrives about 50 times per second, so it is coalesced into one
+  /// entry per [qwenServerEventFlushInterval]; a flood of audio frames
+  /// therefore never drives a matching flood of widget rebuilds.
   void _onServerEvent(QwenServerEvent event) {
     // The log is optional: with no listener (setting off) nothing is retained
     // or scheduled, so inbound events stay on the audio path only.
     if (_disposed || _serverEvents.isClosed || !_serverEvents.hasListener) {
       return;
     }
-    if (event.type == 'session.output_audio.delta') {
+    if (event.type == 'session.output_audio.delta' ||
+        event.type == 'response.audio.delta') {
       _pendingAudioLogCount += event.repeatCount;
       _pendingAudioLogBytes += event.payloadBytes ?? 0;
       _pendingAudioLogEventId = event.eventId;
+      _pendingAudioLogType = event.type;
       _serverEventFlushTimer ??= _timers.schedule(
         qwenServerEventFlushInterval,
         _flushServerEvents,
@@ -1250,15 +1377,17 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
     if (count == 0) return;
     final bytes = _pendingAudioLogBytes;
     final eventId = _pendingAudioLogEventId;
+    final type = _pendingAudioLogType;
     _pendingAudioLogCount = 0;
     _pendingAudioLogBytes = 0;
     _pendingAudioLogEventId = null;
+    _pendingAudioLogType = 'session.output_audio.delta';
     if (_disposed || _serverEvents.isClosed || !_serverEvents.hasListener) {
       return;
     }
     _serverEvents.add(
       QwenServerEvent(
-        type: 'session.output_audio.delta',
+        type: type,
         eventId: eventId,
         repeatCount: count,
         payloadBytes: bytes,
@@ -1273,13 +1402,15 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
     _pendingAudioLogCount = 0;
     _pendingAudioLogBytes = 0;
     _pendingAudioLogEventId = null;
+    _pendingAudioLogType = 'session.output_audio.delta';
   }
 
-  /// Records a `session.usage.updated` report and publishes the snapshot.
+  /// Records a usage report and publishes the snapshot.
   ///
-  /// The provider sends cumulative session totals, so each field keeps the
-  /// latest value instead of being summed; fields absent from a report retain
-  /// their previous value.
+  /// The adapter reports cumulative session totals for both dialects (Live
+  /// seconds, Realtime accumulated tokens), so each field keeps the latest
+  /// value instead of being summed; fields absent from a report retain their
+  /// previous value.
   void _onUsage(QwenUsageUpdate update) {
     if (_disposed) return;
     for (final entry in update.values.entries) {
@@ -1298,7 +1429,8 @@ final class QwenAudioNode implements Node, HostedNode {  /// Creates the node.
     _usageChanges.add(usage);
   }
 
-  void _onAdapterError(QwenAdapterError error) {    if (_disposed || _userDisconnected) return;
+  void _onAdapterError(QwenAdapterError error) {
+    if (_disposed || _userDisconnected) return;
     if (error.code == 'transport_error' || error.code == 'connection_lost') {
       _available = false;
       _setConnection(QwenConnectionState.error);

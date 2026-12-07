@@ -1,7 +1,13 @@
-/// Qwen Audio Live connection settings (SPEC §9.3, SPEC_.md transport amendment).
+/// Qwen voice connection settings (SPEC §9.3, SPEC_.md «Primary voice model»).
 ///
-/// The service endpoint (`qwen-audio-3.1-live` on `/api-ws/v1/live`) is fixed;
-/// the workspace, region, frontend model and an optional explicit WebSocket
+/// Two provider dialects are supported, selected by the frontend model id.
+/// Both are served by Alibaba Cloud DashScope on the same workspace host and
+/// differ only in the path and the query model:
+/// - Qwen-Omni-Realtime (`qwen3.8-omni-flash-realtime`, the default) on
+///   `{workspaceId}.{region}.maas.aliyuncs.com/api-ws/v1/realtime`;
+/// - Qwen-Audio-Live (`qwen-audio-4.0-realtime-preview`) on
+///   `{workspaceId}.{region}.maas.aliyuncs.com/api-ws/v1/live`.
+/// The workspace, region, frontend model and an optional explicit WebSocket
 /// base are user settings.
 /// The DashScope key is never part of this object: it is read from the
 /// `SecretsProvider` at connect time (SPEC 13).
@@ -13,23 +19,33 @@ const String qwenDefaultRegion = 'ap-southeast-1';
 /// Beijing region (selectable; SPEC_.md).
 const String qwenBeijingRegion = 'cn-beijing';
 
-/// Default frontend model used in `session.update.session.model`.
-const String qwenDefaultModel = 'qwen-audio-4.0-realtime-preview';
+/// Primary frontend model (Qwen-Omni-Realtime dialect).
+const String qwenDefaultModel = 'qwen3.8-omni-flash-realtime';
 
-/// The other valid frontend model (Alibaba realtime documentation).
-const String qwenFlashModel = 'qwen-audio-3.1-realtime-flash';
+/// Qwen-Audio-Live frontend model (retained as the secondary instance).
+const String qwenLiveModel = 'qwen-audio-4.0-realtime-preview';
 
-/// The service selected by the URL query (`?model=`), not the frontend model.
+/// The service selected by the Live URL query (`?model=`), not the frontend
+/// model.
 const String qwenLiveServiceModel = 'qwen-audio-3.1-live';
 
 /// WebSocket path of the Live dialect on the provider.
 const String qwenLivePath = '/api-ws/v1/live';
+
+/// DNS domain of both dialects (with the `{workspaceId}.{region}.` prefix).
+const String qwenDomain = 'maas.aliyuncs.com';
+
+/// WebSocket path of the Realtime dialect on the provider.
+const String qwenRealtimePath = '/api-ws/v1/realtime';
 
 /// Provider name in the aiui provider-proxy contract.
 const String qwenProxyProvider = 'dashscope';
 
 /// Upstream path forwarded by the provider proxy (no leading slash).
 const String qwenLiveUpstreamPath = 'api-ws/v1/live';
+
+/// Upstream Realtime path forwarded by the provider proxy.
+const String qwenRealtimeUpstreamPath = 'api-ws/v1/realtime';
 
 /// Web provider-proxy path for the Live dialect (`aiui_proxy_contract.md` §4).
 ///
@@ -39,16 +55,34 @@ const String qwenLiveProxyPath =
     '/ws/v1/proxy/$qwenProxyProvider/'
     '$qwenLiveUpstreamPath';
 
-/// Input audio format required by the Live dialect: 16 kHz mono PCM16LE.
+/// Web provider-proxy path for the Realtime dialect.
+const String qwenRealtimeProxyPath =
+    '/ws/v1/proxy/$qwenProxyProvider/'
+    '$qwenRealtimeUpstreamPath';
+
+/// Input audio format required by both dialects: 16 kHz mono PCM16LE.
 const int qwenInputSampleRate = 16000;
 
-/// Output audio format returned by the Live dialect: 24 kHz mono PCM16LE.
+/// Output audio format returned by both dialects: 24 kHz mono PCM16LE.
 const int qwenOutputSampleRate = 24000;
+
+/// Default Realtime output voice (Qwen3.8-Omni-Flash-Realtime).
+const String qwenRealtimeDefaultVoice = 'Tina';
+
+/// Provider protocol dialect selected by the frontend model id.
+enum QwenDialect {
+  /// Qwen-Audio-Live: `/api-ws/v1/live`, fixed service model.
+  live,
+
+  /// Qwen-Omni-Realtime: `/api-ws/v1/realtime`, the frontend model in the
+  /// query.
+  realtime,
+}
 
 /// Frame duration used on both directions (server frames and local audio).
 const int qwenFrameMs = 20;
 
-/// Qwen Audio Live settings.
+/// Qwen voice provider settings.
 ///
 /// Construction validates the workspace, region and model in every build mode
 /// (not only asserts), because they become parts of a network host name and a
@@ -58,6 +92,7 @@ final class QwenConfig {
     required this.workspaceId,
     required this.region,
     required this.model,
+    required this.dialect,
     required this.baseUrl,
     required this.voice,
     required this.inputSampleRate,
@@ -68,16 +103,16 @@ final class QwenConfig {
 
   /// Creates a configuration.
   ///
-  /// [workspaceId] is the DashScope workspace (a setting, never a secret).
-  /// [region] defaults to Singapore; [model] is the frontend speech model. Its
-  /// format is validated; unknown ids are accepted but reported as unverified
-  /// through [modelIsVerified].
+  /// [workspaceId] is the DashScope workspace (a setting, never a secret). It
+  /// is required by both dialects, which embed it in the host name.
+  /// [region] defaults to Singapore; [model] is the frontend speech model and
+  /// selects the [dialect]. Its format is validated; unknown ids are accepted
+  /// but reported as unverified through [modelIsVerified].
   /// [baseUrl], when set, is a bare host or a `wss://`/`https://` URL that
-  /// replaces the `{workspaceId}.{region}.maas.aliyuncs.com` host; it is
-  /// normalized to an authority and always used over `wss`. [proxyOrigin] is
-  /// the origin of the Web build's provider proxy and is ignored by native
-  /// transports. Throws [ArgumentError] for a malformed workspace, region,
-  /// model, base URL, sample rate or proxy origin.
+  /// replaces the dialect host; it is normalized to an authority and always
+  /// used over `wss`. [proxyOrigin] is the origin of the Web build's provider
+  /// proxy and is ignored by native transports. Throws [ArgumentError] for a
+  /// malformed workspace, region, model, base URL, sample rate or proxy origin.
   factory QwenConfig({
     required String workspaceId,
     String region = qwenDefaultRegion,
@@ -89,15 +124,6 @@ final class QwenConfig {
     Uri? proxyOrigin,
     bool debugLocalServer = false,
   }) {
-    final workspace = workspaceId.trim();
-    if (!_workspacePattern.hasMatch(workspace)) {
-      throw ArgumentError.value(
-        workspaceId,
-        'workspaceId',
-        'a workspace id is required and must contain only letters, digits, '
-            '"-" and "_"',
-      );
-    }
     final zone = region.trim();
     if (!_regionPattern.hasMatch(zone)) {
       throw ArgumentError.value(
@@ -116,6 +142,18 @@ final class QwenConfig {
             '"-" and "_"',
       );
     }
+    final dialect = dialectForModel(frontendModel);
+    final workspace = workspaceId.trim();
+    // Both dialects embed the workspace in the host, so it is always required
+    // and always validated.
+    if (!_workspacePattern.hasMatch(workspace)) {
+      throw ArgumentError.value(
+        workspaceId,
+        'workspaceId',
+        'a workspace id is required and it must contain only letters, digits, '
+            '"-" and "_"',
+      );
+    }
     final base = _normalizeBaseUrl(baseUrl);
     if (voice != null && voice.trim().isEmpty) {
       throw ArgumentError.value(voice, 'voice', 'voice must not be empty');
@@ -124,7 +162,7 @@ final class QwenConfig {
       throw ArgumentError.value(
         inputSampleRate,
         'inputSampleRate',
-        'the Live dialect requires 16 kHz input; the node resamples other '
+        'the Qwen dialect requires 16 kHz input; the node resamples other '
             'incoming rates to this model rate',
       );
     }
@@ -132,7 +170,7 @@ final class QwenConfig {
       throw ArgumentError.value(
         outputSampleRate,
         'outputSampleRate',
-        'the Live dialect returns 24 kHz output; changing it would mislabel '
+        'the Qwen dialect returns 24 kHz output; changing it would mislabel '
             'the samples',
       );
     }
@@ -150,6 +188,7 @@ final class QwenConfig {
       workspaceId: workspace,
       region: zone,
       model: frontendModel,
+      dialect: dialect,
       baseUrl: base,
       voice: voice?.trim(),
       inputSampleRate: inputSampleRate,
@@ -159,7 +198,18 @@ final class QwenConfig {
     );
   }
 
+  /// The dialect selected by a frontend model id.
+  ///
+  /// The documented Live model uses the Live dialect; every other id (including
+  /// the default Omni model and unverified ids) uses Realtime so an unverified
+  /// model still dials the primary endpoint.
+  static QwenDialect dialectForModel(String model) =>
+      model == qwenLiveModel ? QwenDialect.live : QwenDialect.realtime;
+
   /// DashScope workspace id.
+  ///
+  /// Required by both dialects: it is the first host-name label of the
+  /// `{workspaceId}.{region}.maas.aliyuncs.com` endpoint.
   final String workspaceId;
 
   /// Service region (`ap-southeast-1` by default).
@@ -168,14 +218,16 @@ final class QwenConfig {
   /// Frontend speech model id used in `session.update`.
   final String model;
 
+  /// Provider protocol dialect implied by [model].
+  final QwenDialect dialect;
+
   /// Whether [model] is one of the documented (verified) frontend ids.
   bool get modelIsVerified => _verifiedModels.contains(model);
 
-  /// Optional explicit Live base as a normalized `host[:port]`.
+  /// Optional explicit provider base as a normalized `host[:port]`.
   ///
   /// `null` means the host is built from [workspaceId] and [region]. A set
-  /// value replaces only the host; the Live path and service-model query are
-  /// fixed.
+  /// value replaces only the host; the dialect path and query are fixed.
   final String? baseUrl;
 
   /// Optional voice id; the service default is used when `null`.
@@ -197,36 +249,57 @@ final class QwenConfig {
   /// debug `debug.server_base_url`.
   final bool debugLocalServer;
 
-  /// Upstream Live WebSocket URI. It contains no credential.
-  ///
-  /// An explicit [baseUrl] replaces the workspace/region host; the fixed Live
-  /// path and service-model query are always kept.
-  Uri get upstreamUri {
+  /// Provider host authority: `baseUrl`, or the workspace construction shared
+  /// by both dialects.
+  String get _authority {
     final base = baseUrl;
-    if (base != null) {
-      final authority = Uri.parse('wss://$base');
-      return Uri(
-        scheme: 'wss',
-        host: authority.host,
-        port: authority.hasPort ? authority.port : null,
-        path: qwenLivePath,
-        queryParameters: <String, String>{'model': qwenLiveServiceModel},
-      );
-    }
+    if (base != null) return base;
+    return '$workspaceId.$region.$qwenDomain';
+  }
+
+  /// WebSocket path of [dialect] on the provider.
+  String get path => switch (dialect) {
+    QwenDialect.live => qwenLivePath,
+    QwenDialect.realtime => qwenRealtimePath,
+  };
+
+  /// Model id sent in the provider URL query.
+  ///
+  /// Live addresses the fixed service model; Realtime addresses the frontend
+  /// model directly.
+  String get serviceModel => switch (dialect) {
+    QwenDialect.live => qwenLiveServiceModel,
+    QwenDialect.realtime => model,
+  };
+
+  /// Web provider-proxy path for [dialect] (`aiui_proxy_contract.md` §4).
+  String get proxyPath => switch (dialect) {
+    QwenDialect.live => qwenLiveProxyPath,
+    QwenDialect.realtime => qwenRealtimeProxyPath,
+  };
+
+  /// Upstream WebSocket URI of the selected [dialect]. It contains no
+  /// credential.
+  ///
+  /// An explicit [baseUrl] replaces the dialect host; the dialect path and its
+  /// model query are always kept.
+  Uri get upstreamUri {
+    final authority = Uri.parse('wss://$_authority');
     return Uri(
       scheme: 'wss',
-      host: '$workspaceId.$region.maas.aliyuncs.com',
-      path: qwenLivePath,
-      queryParameters: <String, String>{'model': qwenLiveServiceModel},
+      host: authority.host,
+      port: authority.hasPort ? authority.port : null,
+      path: path,
+      queryParameters: <String, String>{'model': serviceModel},
     );
   }
 
   /// Provider-proxy URI for the Web build (`aiui_proxy_contract.md` §4).
   ///
-  /// The proxy is a plain pipe at
-  /// `/ws/v1/proxy/dashscope/api-ws/v1/live`; the upstream origin rides in the
-  /// reserved `aiui_base` query value and the service model in `model`. No
-  /// credential is ever part of this URL.
+  /// The proxy is a plain pipe at the dialect path
+  /// (`/ws/v1/proxy/dashscope/api-ws/v1/{live|realtime}`); the upstream origin
+  /// rides in the reserved `aiui_base` query value and the dialect model in
+  /// `model`. No credential is ever part of this URL.
   ///
   /// An `https` origin becomes `wss`; a documented local-development `http`
   /// origin becomes `ws` (R6C-03; SPEC_.md debug-CORS). The credential-bearing
@@ -249,10 +322,10 @@ final class QwenConfig {
       scheme: origin.scheme == 'https' ? 'wss' : 'ws',
       host: origin.host,
       port: origin.hasPort ? origin.port : null,
-      path: qwenLiveProxyPath,
+      path: proxyPath,
       queryParameters: <String, String>{
         'aiui_base': upstreamOrigin,
-        'model': qwenLiveServiceModel,
+        'model': serviceModel,
       },
     );
   }
@@ -299,7 +372,7 @@ final class QwenConfig {
   ///
   /// Accepts a bare host or a `wss://`/`https://` URL. A different scheme, an
   /// empty host, a path-only value or an invalid port is rejected; the path and
-  /// query are ignored because the Live path is fixed.
+  /// query are ignored because the dialect path is fixed.
   static String? _normalizeBaseUrl(String? raw) {
     if (raw == null) return null;
     var value = raw.trim();
@@ -339,13 +412,14 @@ final class QwenConfig {
     return value;
   }
 
-  /// Frontend models accepted for the Live session.
+  /// Frontend models accepted for the selected provider dialect.
   ///
-  /// The Alibaba documentation lists these two frontend models. Other ids are
-  /// accepted (only their format is checked) but are not in this verified set.
+  /// These two documented ids are verified: the Omni default (Realtime) and the
+  /// Live preview model. Other ids are accepted (only their format is checked)
+  /// but are not in this verified set.
   static const Set<String> _verifiedModels = <String>{
     qwenDefaultModel,
-    qwenFlashModel,
+    qwenLiveModel,
   };
 
   /// A proxy origin is trusted only over TLS. Plaintext `http` is a documented

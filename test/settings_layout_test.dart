@@ -92,7 +92,7 @@ void main() {
     expect(find.textContaining('Revision sha256:'), findsOneWidget);
     // A fresh compact screen starts with the appearance panel collapsed.
     expect(
-      tester.getSize(find.byType(ExpansionTile)).height,
+      tester.getSize(find.byKey(const Key('settings-appearance'))).height,
       lessThan(100),
       reason: 'the compact layout must leave the tree the viewport',
     );
@@ -115,6 +115,83 @@ void main() {
       greaterThan(100),
       reason: 'the expanded panel must not consume the whole viewport',
     );
+
+    // The strip scrolls when the expanded card is taller than its share, and
+    // the reset/cancel commands stay reachable at the end of it.
+    final cancel = find.byKey(const Key('settings-cancel-appearance'));
+    await tester.ensureVisible(cancel);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(cancel).bottom, lessThanOrEqualTo(568));
+    expect(
+      find.ancestor(of: cancel, matching: find.byType(Scrollbar)),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('a 390px phone can reach the whole appearance card', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime, size: const Size(390, 844));
+
+    await tester.tap(find.text('Appearance and language'));
+    await tester.pumpAndSettle();
+
+    // The expanded card is taller than the window, so the page scrolls. The
+    // last command row must still be fully visible after scrolling to it,
+    // instead of being clipped inside a fixed-height box.
+    final cancel = find.byKey(const Key('settings-cancel-appearance'));
+    expect(cancel, findsOneWidget);
+    await tester.ensureVisible(cancel);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(cancel).bottom, lessThan(844));
+    expect(
+      tester.getRect(find.byKey(const Key('settings-reset-appearance'))).bottom,
+      lessThan(844),
+    );
+    expect(
+      find.ancestor(of: cancel, matching: find.byType(Scrollbar)),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('the appearance card draws one rule above the tree', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime, size: const Size(1400, 900));
+
+    // The expanded expansion tiles must not add a second line above the
+    // storage strip; the strip's own divider is the only rule.
+    final context = tester.element(find.text('Appearance and language'));
+    final shape = ExpansionTileTheme.of(context).shape;
+    expect(shape, isA<Border>());
+    expect((shape! as Border).bottom, BorderSide.none);
+    expect(find.byType(Divider), findsWidgets);
+  });
+
+  testWidgets('the two working-area fields share one value column', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime, size: const Size(390, 844));
+
+    await tester.tap(find.text('Appearance and language'));
+    await tester.pumpAndSettle();
+
+    // Both controls are laid out in the same column regardless of their
+    // labels' widths, so the stacked fields read as a table, not a stagger.
+    final percent = tester.getRect(
+      find.byKey(const Key('settings-width-percent')),
+    );
+    final threshold = tester.getRect(
+      find.byKey(const Key('settings-width-threshold')),
+    );
+    expect((percent.left - threshold.left).abs(), lessThan(1));
+    expect((percent.right - threshold.right).abs(), lessThan(1));
   });
 
   testWidgets('descriptor-declared palette roles are visible and editable', (
@@ -132,6 +209,56 @@ void main() {
         const ValueKey<String>('node-row:/ui/palettes/light/primary'),
         skipOffstage: false,
       ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the working-area width settings are visible and apply', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime, size: const Size(1400, 900));
+
+    // `ui.layout` is nested under the collapsed `ui` tree node; the appearance
+    // panel surfaces both knobs so they do not need two expansions.
+    final width = find.byKey(const Key('settings-width-percent'));
+    final threshold = find.byKey(const Key('settings-width-threshold'));
+    expect(width, findsOneWidget);
+    expect(threshold, findsOneWidget);
+    // The same titles also label the tree rows under `ui.layout`.
+    expect(find.text('Working-area width share (%)'), findsWidgets);
+    expect(find.text('Working-area pixel threshold'), findsWidgets);
+
+    await tester.enterText(width, '80');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+
+    expect(runtime.appConfig.values.uiLayout['width_percent'], 80);
+    expect(
+      tester.widget<TextField>(width).controller!.text,
+      '80',
+    );
+  });
+
+  testWidgets('the storage id and revision token are selectable', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime, size: const Size(320, 800));
+
+    final storage = find.text('Storage: memory');
+    final revision = find.textContaining('Revision sha256:');
+    expect(storage, findsOneWidget);
+    expect(revision, findsOneWidget);
+    // A user reporting a configuration problem must be able to copy both.
+    expect(
+      find.ancestor(of: storage, matching: find.byType(SelectionArea)),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(of: revision, matching: find.byType(SelectionArea)),
       findsOneWidget,
     );
   });

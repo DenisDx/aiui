@@ -1,12 +1,19 @@
-/// Protocol-agnostic Qwen Audio adapter contract (SPEC §9.3, step 6c).
+/// Protocol-agnostic Qwen voice adapter contract (SPEC §9.3, step 6c).
 ///
 /// The node talks to a [QwenRealtimeAdapter] and never to a wire protocol. The
-/// Live dialect ([QwenLiveAdapter]) is the primary implementation; the
-/// `qwen-audio-3.1-realtime-*` fallback at `/api-ws/v1/realtime` is a later,
-/// additive dialect. Adding it must not change this interface: a new dialect
-/// implements the same [QwenRealtimeAdapter] and returns the same callbacks,
-/// and [QwenRealtimeSession.cancelResponse] reports whether the dialect has a
-/// native cancellation event (Live does not).
+/// adapter implementation ([QwenLiveAdapter]) speaks both provider dialects
+/// selected by the configuration's dialect:
+///
+/// * Live (`/api-ws/v1/live`, `session.*` events) — duplex, no response
+///   boundaries and no final transcripts;
+/// * Realtime (`/api-ws/v1/realtime`, OpenAI-Realtime-shaped events) —
+///   `server_vad`, `response.*` boundaries, token usage and built-in ASR.
+///
+/// Both dialects return the same callbacks. Response-boundary and final
+/// transcript callbacks are only delivered by Realtime; a consumer must keep
+/// its local heuristics for Live. [QwenRealtimeSession.cancelResponse] reports
+/// whether the dialect has a native cancellation event (neither does; the node
+/// stops playback locally).
 library;
 
 /// One flat function declaration sent in `session.update.session.tools`.
@@ -96,6 +103,11 @@ final class QwenAudioChunk {
 }
 
 /// One transcript delta with its session-timeline interval.
+///
+/// [snapshot] distinguishes the two provider styles. Live sends append deltas:
+/// each [delta] extends the transcript stream. Realtime ASR sends snapshots:
+/// [delta] is the complete current preview of the utterance (`text` + `stash`)
+/// and replaces the previous preview instead of extending it.
 final class QwenTranscriptDelta {
   /// Creates a transcript delta.
   const QwenTranscriptDelta({
@@ -104,9 +116,12 @@ final class QwenTranscriptDelta {
     required this.endMs,
     this.eventId,
     this.responseId,
+    this.itemId,
+    this.snapshot = false,
   });
 
-  /// Incremental text returned by the service.
+  /// Incremental text returned by the service, or the complete current preview
+  /// when [snapshot] is `true`.
   final String delta;
 
   /// Start position on the session timeline.
@@ -120,6 +135,36 @@ final class QwenTranscriptDelta {
 
   /// Provider `response_id` of the originating server event, when present.
   final String? responseId;
+
+  /// Provider `conversation.item.id` of the transcription item, when present.
+  ///
+  /// Realtime ASR reuses the item id for every delta and the final event of one
+  /// utterance; the node uses it to detect a new utterance and to ignore a
+  /// duplicate final.
+  final String? itemId;
+
+  /// Whether [delta] is the complete current preview instead of an increment.
+  final bool snapshot;
+}
+
+/// Final user transcription reported by
+/// `conversation.item.input_audio_transcription.completed` (Realtime).
+final class QwenInputTranscriptFinal {
+  /// Creates a final input transcription.
+  const QwenInputTranscriptFinal({
+    required this.transcript,
+    this.itemId,
+    this.eventId,
+  });
+
+  /// Recognized text of the whole utterance.
+  final String transcript;
+
+  /// Provider `conversation.item.id`, when present.
+  final String? itemId;
+
+  /// Provider `event_id` of the completed event, when present.
+  final String? eventId;
 }
 
 /// A frontend function call requested by the model.
@@ -239,16 +284,34 @@ final class QwenServerEvent {
   final int? payloadBytes;
 }
 
-/// One `session.usage.updated` report.
+/// One usage report.
 ///
-/// [values] holds every numeric field of the reported `usage` object, so a
-/// server that later adds token counters is surfaced without a protocol change.
+/// Live reports `{"seconds": N}` (cumulative session time, no tokens).
+/// Realtime reports per-response token counts from `response.done.response.
+/// usage`; the adapter accumulates them across responses and flattens the
+/// nested details into numeric fields:
+///
+/// * `total_tokens`, `input_tokens`, `output_tokens`;
+/// * `input_text_tokens`, `input_audio_tokens`;
+/// * `output_text_tokens`, `output_audio_tokens`.
+///
+/// [values] keeps the generic numeric map so a server that later adds a counter
+/// is surfaced without a protocol change.
 final class QwenUsageUpdate {
   /// Creates a usage report.
   const QwenUsageUpdate(this.values);
 
-  /// Numeric usage values from the server (currently `{"seconds": N}`).
+  /// Numeric usage values from the server.
   final Map<String, num> values;
+
+  /// Cumulative total tokens reported by the Realtime dialect, if any.
+  int? get totalTokens => values['total_tokens']?.toInt();
+
+  /// Cumulative input tokens reported by the Realtime dialect, if any.
+  int? get inputTokens => values['input_tokens']?.toInt();
+
+  /// Cumulative output tokens reported by the Realtime dialect, if any.
+  int? get outputTokens => values['output_tokens']?.toInt();
 }
 
 /// A non-fatal adapter failure.
@@ -291,13 +354,17 @@ final class QwenRealtimeCallbacks {
     this.onReady,
     this.onAudio,
     this.onInputTranscript,
+    this.onInputTranscriptDone,
     this.onOutputText,
+    this.onOutputTextDone,
     this.onFunctionCall,
     this.onDelegation,
     this.onSessionEnded,
     this.onError,
     this.onServerEvent,
     this.onUsage,
+    this.onResponseStarted,
+    this.onResponseDone,
   });
 
   /// The session configuration took effect; audio may flow.
@@ -306,16 +373,26 @@ final class QwenRealtimeCallbacks {
   /// A chunk of 24 kHz voice output.
   final void Function(QwenAudioChunk chunk)? onAudio;
 
-  /// A user transcript delta.
+  /// A user transcript delta or preview.
   final void Function(QwenTranscriptDelta delta)? onInputTranscript;
+
+  /// The final user transcription (Realtime only).
+  final void Function(QwenInputTranscriptFinal transcript)?
+  onInputTranscriptDone;
 
   /// An answer subtitle delta.
   final void Function(QwenTranscriptDelta delta)? onOutputText;
 
+  /// The complete answer transcript (Realtime only).
+  ///
+  /// Delivered by `response.audio_transcript.done` before the response
+  /// completes, so the node can replace the accumulated deltas.
+  final void Function(String transcript)? onOutputTextDone;
+
   /// The model requested a frontend function.
   final void Function(QwenFunctionCall call)? onFunctionCall;
 
-  /// The frontend model delegated a task to the application.
+  /// The frontend model delegated a task to the application (Live only).
   final void Function(QwenDelegation delegation)? onDelegation;
 
   /// The service closed the session.
@@ -327,8 +404,18 @@ final class QwenRealtimeCallbacks {
   /// Every inbound server event, summarized for diagnostics.
   final void Function(QwenServerEvent event)? onServerEvent;
 
-  /// A `session.usage.updated` report.
+  /// A usage report (`session.usage.updated` or `response.done.usage`).
   final void Function(QwenUsageUpdate usage)? onUsage;
+
+  /// A response started (`response.created`, Realtime only).
+  ///
+  /// [responseId] is the provider `response.id` when the event supplied it.
+  final void Function(String? responseId)? onResponseStarted;
+
+  /// A response completed (`response.done`, Realtime only).
+  ///
+  /// [responseId] is the provider `response.id` when the event supplied it.
+  final void Function(String? responseId)? onResponseDone;
 }
 
 /// Creates a live Qwen session.

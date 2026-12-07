@@ -216,6 +216,7 @@ const Map<String, String> _spacingRoles = <String, String>{
   'md': 'medium',
   'lg': 'large',
   'xl': 'extra_large',
+  'panel_gap': 'panel_gap',
 };
 
 const Map<String, String> _shapeRoles = <String, String>{

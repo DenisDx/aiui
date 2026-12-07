@@ -41,6 +41,9 @@ abstract final class AiuiTokenKeys {
   static const String spacingLarge = 'spacing.large';
   static const String spacingExtraLarge = 'spacing.extra_large';
 
+  /// Inter-panel gap of the main workspace grid.
+  static const String spacingPanelGap = 'spacing.panel_gap';
+
   /// `density`.
   static const String density = 'density';
 
@@ -109,7 +112,8 @@ final class AiuiSpacing {
     this.medium = 16,
     this.large = 24,
     this.extraLarge = 32,
-  });
+    double? panelGap,
+  }) : panelGap = panelGap ?? small;
 
   /// No spacing.
   final double none;
@@ -129,6 +133,9 @@ final class AiuiSpacing {
   /// Extra-large step.
   final double extraLarge;
 
+  /// Gap between panels of the main workspace; defaults to [small].
+  final double panelGap;
+
   /// Returns a copy with selected steps replaced.
   AiuiSpacing copyWith({
     double? none,
@@ -137,6 +144,7 @@ final class AiuiSpacing {
     double? medium,
     double? large,
     double? extraLarge,
+    double? panelGap,
   }) => AiuiSpacing(
     none: none ?? this.none,
     extraSmall: extraSmall ?? this.extraSmall,
@@ -144,6 +152,7 @@ final class AiuiSpacing {
     medium: medium ?? this.medium,
     large: large ?? this.large,
     extraLarge: extraLarge ?? this.extraLarge,
+    panelGap: panelGap ?? this.panelGap,
   );
 
   /// Linearly interpolates two scales.
@@ -154,6 +163,7 @@ final class AiuiSpacing {
     medium: _lerpDouble(medium, other.medium, t),
     large: _lerpDouble(large, other.large, t),
     extraLarge: _lerpDouble(extraLarge, other.extraLarge, t),
+    panelGap: _lerpDouble(panelGap, other.panelGap, t),
   );
 
   @override
@@ -164,11 +174,12 @@ final class AiuiSpacing {
       other.small == small &&
       other.medium == medium &&
       other.large == large &&
-      other.extraLarge == extraLarge;
+      other.extraLarge == extraLarge &&
+      other.panelGap == panelGap;
 
   @override
   int get hashCode =>
-      Object.hash(none, extraSmall, small, medium, large, extraLarge);
+      Object.hash(none, extraSmall, small, medium, large, extraLarge, panelGap);
 }
 
 /// The semantic palette roles of SPEC §16.2.
@@ -920,6 +931,7 @@ final class AiuiTokens extends ThemeExtension<AiuiTokens> {
         AiuiTokenKeys.spacingExtraLarge,
         base.spacing.extraLarge,
       ),
+      panelGap: read(AiuiTokenKeys.spacingPanelGap, base.spacing.panelGap),
     );
     final typography = base.typography.copyWith(
       baseFontSize: read(
@@ -1046,6 +1058,7 @@ final class AiuiTokens extends ThemeExtension<AiuiTokens> {
       AiuiTokenKeys.spacingMedium: spacing.medium,
       AiuiTokenKeys.spacingLarge: spacing.large,
       AiuiTokenKeys.spacingExtraLarge: spacing.extraLarge,
+      AiuiTokenKeys.spacingPanelGap: spacing.panelGap,
       AiuiTokenKeys.density: density.wireName,
       AiuiTokenKeys.typographyBaseFontSize: typography.baseFontSize,
       AiuiTokenKeys.typographyTextScale: typography.textScale,
@@ -1416,6 +1429,7 @@ const Set<String> _flatTokenNames = <String>{
   AiuiTokenKeys.spacingMedium,
   AiuiTokenKeys.spacingLarge,
   AiuiTokenKeys.spacingExtraLarge,
+  AiuiTokenKeys.spacingPanelGap,
   AiuiTokenKeys.density,
   AiuiTokenKeys.typographyBaseFontSize,
   AiuiTokenKeys.typographyTextScale,

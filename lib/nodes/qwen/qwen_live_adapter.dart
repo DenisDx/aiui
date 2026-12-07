@@ -1,7 +1,8 @@
-/// Qwen Audio Live dialect adapter (SPEC §9.3, SPEC_.md).
+/// Qwen voice adapter (SPEC §9.3, SPEC_.md «Primary voice model»).
 ///
-/// Wire contract implemented from the official Model Studio documentation
-/// (Qwen-Audio-Live client/server events, Nov 2026):
+/// One adapter selects the wire dialect from [QwenConfig.dialect]:
+///
+/// **Qwen-Audio-Live** (official Model Studio documentation, Nov 2026):
 ///
 /// * URL `wss://{WorkspaceId}.{region}.maas.aliyuncs.com/api-ws/v1/live`
 ///   with `?model=qwen-audio-3.1-live`;
@@ -16,6 +17,23 @@
 ///   calls;
 /// * no `response.cancel` and no final transcript events: the node derives
 ///   both boundaries locally (SPEC_.md).
+///
+/// **Qwen-Omni-Realtime** (OpenAI-Realtime-shaped QwenCloud API):
+///
+/// * URL `wss://{region}.maas.qwencloudapi.com/api-ws/v1/realtime` with
+///   `?model={frontend model}`; no workspace in the host;
+/// * `session.update` with `voice` (default `Tina`), `server_vad`
+///   (`silence_duration_ms: 800`, `interrupt_response`, `create_response`),
+///   PCM formats, `input_audio_transcription` and the same flat tools;
+/// * `input_audio_buffer.append` for input; `conversation.item.create` for
+///   typed text and function results followed by `response.create`;
+/// * `response.audio.delta` / `response.audio_transcript.delta` /
+///   `response.audio_transcript.done` / `response.created` / `response.done`
+///   for the reply and its boundaries;
+/// * `conversation.item.input_audio_transcription.delta` (`text` + `stash`)
+///   and `.completed` (`transcript`) for the built-in ASR of the user's speech;
+/// * `response.done.response.usage` token accounting;
+/// * no `session.close` client event: the socket close ends the session.
 library;
 
 import 'dart:async';
@@ -48,9 +66,12 @@ const int maxServerEventStringLength = 256;
 /// Maximum list entries rendered inside one debug event summary.
 const int maxServerEventListItems = 16;
 
-/// Adapter for the Qwen Audio Live WebSocket dialect.
+/// Adapter for both Qwen voice WebSocket dialects (Live and Realtime).
+///
+/// The wire dialect, endpoint, client frames and inbound event mapping are all
+/// selected by [QwenConfig.dialect]; the callback contract is shared.
 final class QwenLiveAdapter implements QwenRealtimeAdapter {
-  /// Creates a Live adapter.
+  /// Creates a Qwen voice adapter.
   ///
   /// [transportFactory] defaults to the platform transport. [useWebProxy]
   /// defaults to the compile-time platform policy: native connects directly,
@@ -164,7 +185,7 @@ final class QwenLiveAdapter implements QwenRealtimeAdapter {
         'the WebSocket connection failed',
       );
     }
-    final session = _QwenLiveSession(
+    final session = _QwenSession(
       config: config,
       sessionConfig: sessionConfig,
       callbacks: callbacks,
@@ -208,8 +229,8 @@ final class QwenLiveAdapter implements QwenRealtimeAdapter {
       base64UrlEncode(utf8.encode(value)).replaceAll('=', '');
 }
 
-final class _QwenLiveSession implements QwenRealtimeSession {
-  _QwenLiveSession({
+final class _QwenSession implements QwenRealtimeSession {
+  _QwenSession({
     required this.config,
     required this.sessionConfig,
     required this.callbacks,
@@ -243,6 +264,9 @@ final class _QwenLiveSession implements QwenRealtimeSession {
   final Set<String> _seenCalls = <String>{};
   final Set<String> _seenEvents = <String>{};
   final List<String> _seenEventOrder = <String>[];
+
+  /// Cumulative Realtime token usage across responses of this session.
+  final Map<String, num> _realtimeUsageTotals = <String, num>{};
 
   StreamSubscription<String>? _subscription;
   int _eventSeq = 0;
@@ -314,7 +338,21 @@ final class _QwenLiveSession implements QwenRealtimeSession {
     _send(<String, Object?>{
       'type': 'session.update',
       'event_id': _nextEventId('update'),
-      'session': <String, Object?>{
+      'session': _sessionUpdate(),
+    });
+  }
+
+  /// The dialect-specific `session.update.session` object.
+  ///
+  /// Live keeps its flat duplex configuration. Realtime is
+  /// OpenAI-Realtime-shaped: server VAD with an implicit response, a default
+  /// voice, and the built-in ASR that produces the user transcription events.
+  Map<String, Object?> _sessionUpdate() {
+    final tools = <Map<String, Object?>>[
+      for (final tool in sessionConfig.tools) tool.toJson(),
+    ];
+    return switch (config.dialect) {
+      QwenDialect.live => <String, Object?>{
         'model': sessionConfig.model,
         if (sessionConfig.instructions.isNotEmpty)
           'instructions': sessionConfig.instructions,
@@ -323,18 +361,38 @@ final class _QwenLiveSession implements QwenRealtimeSession {
         'turn_detection': const <String, Object?>{'type': 'duplex'},
         'input_audio_format': 'pcm',
         'output_audio_format': 'pcm',
-        'tools': <Map<String, Object?>>[
-          for (final tool in sessionConfig.tools) tool.toJson(),
-        ],
+        'tools': tools,
         'delegation': const <String, Object?>{'type': 'client'},
       },
-    });
+      QwenDialect.realtime => <String, Object?>{
+        // The model is addressed by the URL query; the Realtime session object
+        // has no `model` property (unlike Live).
+        if (sessionConfig.instructions.isNotEmpty)
+          'instructions': sessionConfig.instructions,
+        'modalities': const <String>['text', 'audio'],
+        'voice': sessionConfig.voice ?? qwenRealtimeDefaultVoice,
+        'turn_detection': const <String, Object?>{
+          'type': 'server_vad',
+          'silence_duration_ms': 800,
+          'interrupt_response': true,
+          'create_response': true,
+        },
+        'input_audio_format': 'pcm',
+        'output_audio_format': 'pcm',
+        // The built-in ASR is opt-in for direct WebSocket clients; without it
+        // the user transcription events are never emitted.
+        'input_audio_transcription': const <String, Object?>{
+          'model': 'qwen3-asr-flash-realtime',
+        },
+        'tools': tools,
+      },
+    };
   }
 
   @override
   void sendAudio(List<int> pcm16le) {
     if (_closed) {
-      throw StateError('the Qwen Live session is closed');
+      throw StateError('the Qwen session is closed');
     }
     if (pcm16le.isEmpty) return;
     final bytes = Uint8List.fromList(pcm16le);
@@ -362,36 +420,75 @@ final class _QwenLiveSession implements QwenRealtimeSession {
   @override
   void sendText(String text) {
     _requireReady();
+    final item = <String, Object?>{
+      'role': 'user',
+      'type': 'message',
+      'content': <Map<String, Object?>>[
+        <String, Object?>{'type': 'input_text', 'text': text},
+      ],
+    };
+    if (config.dialect == QwenDialect.live) {
+      _send(<String, Object?>{
+        'type': 'session.item.create',
+        'event_id': _nextEventId('text'),
+        'item': item,
+      });
+      return;
+    }
     _send(<String, Object?>{
-      'type': 'session.item.create',
+      'type': 'conversation.item.create',
       'event_id': _nextEventId('text'),
-      'item': <String, Object?>{
-        'role': 'user',
-        'type': 'message',
-        'content': <Map<String, Object?>>[
-          <String, Object?>{'type': 'input_text', 'text': text},
-        ],
-      },
+      'item': item,
+    });
+    // Server VAD only auto-creates responses for audio; typed text needs an
+    // explicit response request.
+    _send(<String, Object?>{
+      'type': 'response.create',
+      'event_id': _nextEventId('response'),
     });
   }
 
   @override
   void sendFunctionResult({required String callId, required String output}) {
     _requireReady();
+    final item = <String, Object?>{
+      'type': 'function_call_output',
+      'call_id': callId,
+      'output': output,
+    };
+    if (config.dialect == QwenDialect.live) {
+      _send(<String, Object?>{
+        'type': 'session.item.create',
+        'event_id': _nextEventId('function'),
+        'item': item,
+      });
+      return;
+    }
     _send(<String, Object?>{
-      'type': 'session.item.create',
+      'type': 'conversation.item.create',
       'event_id': _nextEventId('function'),
-      'item': <String, Object?>{
-        'type': 'function_call_output',
-        'call_id': callId,
-        'output': output,
-      },
+      'item': item,
+    });
+    // The function-call response has already completed; request the follow-up
+    // response that consumes the tool output.
+    _send(<String, Object?>{
+      'type': 'response.create',
+      'event_id': _nextEventId('response'),
     });
   }
 
+  /// Injects task results/progress into the model session.
+  ///
+  /// Live has dedicated `session.*.append` events. Realtime has no delegation
+  /// channel, so a task result is delivered as a system conversation item (the
+  /// content itself is unchanged); no response is requested.
   @override
   void appendCommentary({String? delegationId, required String content}) {
     _requireReady();
+    if (config.dialect == QwenDialect.realtime) {
+      _sendRealtimeSystemText(content, prefix: 'commentary');
+      return;
+    }
     _send(<String, Object?>{
       'type': 'session.commentary.append',
       'event_id': _nextEventId('commentary'),
@@ -400,9 +497,15 @@ final class _QwenLiveSession implements QwenRealtimeSession {
     });
   }
 
+  /// Appends task progress.
+  ///
+  /// Progress display is a Live delegation feature; the Realtime dialect has
+  /// no delegation channel and no equivalent client event, so this is a no-op
+  /// there (the node's task-notification path reports failures itself).
   @override
   void appendThinking({required String delegationId, required String content}) {
     _requireReady();
+    if (config.dialect == QwenDialect.realtime) return;
     _send(<String, Object?>{
       'type': 'session.thinking.append',
       'event_id': _nextEventId('thinking'),
@@ -411,12 +514,20 @@ final class _QwenLiveSession implements QwenRealtimeSession {
     });
   }
 
+  /// Appends a question requiring user input.
+  ///
+  /// Realtime delivers it as a system conversation item, matching
+  /// [appendCommentary]; there is no delegation id in that dialect.
   @override
   void appendInstruction({
     required String delegationId,
     required String content,
   }) {
     _requireReady();
+    if (config.dialect == QwenDialect.realtime) {
+      _sendRealtimeSystemText(content, prefix: 'instruction');
+      return;
+    }
     _send(<String, Object?>{
       'type': 'session.instruction.append',
       'event_id': _nextEventId('instruction'),
@@ -425,18 +536,46 @@ final class _QwenLiveSession implements QwenRealtimeSession {
     });
   }
 
-  /// The Live dialect has no `response.cancel`; the node stops playback
-  /// locally (SPEC §6.4, SPEC_.md).
-  @override
-  bool cancelResponse() => false;
+  /// Realtime system text as one `conversation.item.create` message.
+  void _sendRealtimeSystemText(String content, {required String prefix}) {
+    _send(<String, Object?>{
+      'type': 'conversation.item.create',
+      'event_id': _nextEventId(prefix),
+      'item': <String, Object?>{
+        'type': 'message',
+        'role': 'system',
+        'content': <Map<String, Object?>>[
+          <String, Object?>{'type': 'input_text', 'text': content},
+        ],
+      },
+    });
+  }
 
-  /// Closes the session: a bounded graceful `session.close` handshake first,
-  /// then idempotent, complete physical cleanup (R6C-04).
+  /// Neither dialect has a `response.cancel` client event the node should rely
+  /// on; the node stops playback locally (SPEC §6.4, SPEC_.md).
+  ///
+  /// Realtime relies on server VAD `interrupt_response` for the remote side;
+  /// locally buffered pre-ready audio is dropped so no stale utterance is sent
+  /// after a barge-in.
+  @override
+  bool cancelResponse() {
+    if (config.dialect == QwenDialect.realtime) {
+      _pendingAudio.clear();
+      _pendingBytes = 0;
+    }
+    return false;
+  }
+
+  /// Closes the session.
+  ///
+  /// Live performs a bounded graceful `session.close` handshake first. Realtime
+  /// has no session-close client event, so the transport close is the
+  /// termination. Physical cleanup is idempotent and complete (R6C-04).
   @override
   Future<void> close() => _closeFuture ??= _closeGracefully();
 
   Future<void> _closeGracefully() async {
-    if (!_closed && isReady) {
+    if (!_closed && isReady && config.dialect == QwenDialect.live) {
       try {
         _send(<String, Object?>{
           'type': 'session.close',
@@ -457,7 +596,7 @@ final class _QwenLiveSession implements QwenRealtimeSession {
     await _terminate(
       readyError: const QwenAdapterException(
         'session_closed',
-        'the Qwen Live session was closed before it became ready',
+        'the Qwen session was closed before it became ready',
       ),
       endReason: _readyDone ? 'close_requested' : null,
     );
@@ -500,7 +639,7 @@ final class _QwenLiveSession implements QwenRealtimeSession {
           readyError ??
               const QwenAdapterException(
                 'session_closed',
-                'the Qwen Live session is closed',
+                'the Qwen session is closed',
               ),
         );
       } else {
@@ -586,7 +725,8 @@ final class _QwenLiveSession implements QwenRealtimeSession {
     // only by the aiset error envelope. It is not a Qwen server event.
     final proxyError = event['error'];
     final proxyRefusal = event['ok'] == false && proxyError is Map;
-    final type = _string(event['type']) ?? (proxyRefusal ? 'proxy.error' : null);
+    final type =
+        _string(event['type']) ?? (proxyRefusal ? 'proxy.error' : null);
     if (type == null) return;
     _emitServerEvent(type, event);
     if (proxyRefusal) {
@@ -594,6 +734,15 @@ final class _QwenLiveSession implements QwenRealtimeSession {
       return;
     }
     if (!_rememberServerEvent(event)) return;
+    if (config.dialect == QwenDialect.realtime) {
+      _dispatchRealtime(type, event);
+    } else {
+      _dispatchLive(type, event);
+    }
+  }
+
+  /// Dispatches one inbound Live-dialect event.
+  void _dispatchLive(String type, Map<String, Object?> event) {
     switch (type) {
       case 'session.created':
         // The defaults are informational; configuration is confirmed by
@@ -644,6 +793,49 @@ final class _QwenLiveSession implements QwenRealtimeSession {
     }
   }
 
+  /// Dispatches one inbound OpenAI-Realtime-shaped event.
+  void _dispatchRealtime(String type, Map<String, Object?> event) {
+    switch (type) {
+      case 'session.created':
+        // Informational; configuration is confirmed by session.updated.
+        return;
+      case 'session.updated':
+        _markReady();
+        return;
+      case 'conversation.item.input_audio_transcription.delta':
+        _onRealtimeInputDelta(event);
+        return;
+      case 'conversation.item.input_audio_transcription.completed':
+        _onRealtimeInputCompleted(event);
+        return;
+      case 'response.created':
+        _onRealtimeResponseCreated(event);
+        return;
+      case 'response.audio.delta':
+        _onAudioDelta(event);
+        return;
+      case 'response.audio_transcript.delta':
+        _onTranscriptDelta(event, input: false);
+        return;
+      case 'response.audio_transcript.done':
+        _onRealtimeOutputDone(event);
+        return;
+      case 'response.output_item.done':
+        _onRealtimeOutputItem(event);
+        return;
+      case 'response.done':
+        _onRealtimeResponseDone(event);
+        return;
+      case 'error':
+        _onErrorEvent(event);
+        return;
+      default:
+        // Acknowledgment, lifecycle and future events are tolerated; the
+        // callback contract only consumes the documented data events.
+        return;
+    }
+  }
+
   void _markReady() {
     if (_readyDone || _closed || _failed) return;
     _readyDone = true;
@@ -660,7 +852,9 @@ final class _QwenLiveSession implements QwenRealtimeSession {
 
   void _appendAudio(Uint8List bytes) {
     _send(<String, Object?>{
-      'type': 'session.input_audio.append',
+      'type': config.dialect == QwenDialect.realtime
+          ? 'input_audio_buffer.append'
+          : 'session.input_audio.append',
       'event_id': _nextEventId('audio'),
       'audio': base64Encode(bytes),
     });
@@ -774,10 +968,150 @@ final class _QwenLiveSession implements QwenRealtimeSession {
     );
   }
 
+  /// Realtime ASR preview: `text` is the confirmed prefix, `stash` the pending
+  /// suffix. Their concatenation is the complete current sentence preview, so
+  /// it is delivered as a snapshot, not as an append delta.
+  void _onRealtimeInputDelta(Map<String, Object?> event) {
+    final text = _string(event['text']) ?? '';
+    final stash = _string(event['stash']) ?? '';
+    final preview = '$text$stash';
+    if (preview.isEmpty) return;
+    _invoke(
+      () => callbacks.onInputTranscript?.call(
+        QwenTranscriptDelta(
+          delta: preview,
+          startMs: 0,
+          endMs: 0,
+          snapshot: true,
+          itemId: _string(event['item_id']),
+          eventId: _string(event['event_id']),
+        ),
+      ),
+    );
+  }
+
+  /// Realtime ASR final transcription of one user utterance.
+  void _onRealtimeInputCompleted(Map<String, Object?> event) {
+    _invoke(
+      () => callbacks.onInputTranscriptDone?.call(
+        QwenInputTranscriptFinal(
+          transcript: _string(event['transcript']) ?? '',
+          itemId: _string(event['item_id']),
+          eventId: _string(event['event_id']),
+        ),
+      ),
+    );
+  }
+
+  void _onRealtimeResponseCreated(Map<String, Object?> event) {
+    final response = event['response'];
+    final id =
+        (response is Map ? _string(response['id']) : null) ??
+        _string(event['response_id']);
+    _invoke(() => callbacks.onResponseStarted?.call(id));
+  }
+
+  void _onRealtimeOutputDone(Map<String, Object?> event) {
+    final transcript = _string(event['transcript']);
+    if (transcript == null) return;
+    _invoke(() => callbacks.onOutputTextDone?.call(transcript));
+  }
+
+  /// Realtime function calls are `response.output_item.done` items.
+  void _onRealtimeOutputItem(Map<String, Object?> event) {
+    final item = event['item'];
+    if (item is! Map || item['type'] != 'function_call') return;
+    final name = _string(item['name']);
+    final callId = _string(item['call_id']);
+    final arguments = _string(item['arguments']);
+    if (name == null || callId == null || arguments == null) {
+      _reportError(
+        'invalid_function_call',
+        'the server sent a function call without a name, call id or arguments',
+      );
+      return;
+    }
+    if (!_seenCalls.add(callId)) return;
+    final responseId =
+        _string(event['response_id']) ?? _string(item['response_id']);
+    _invoke(
+      () => callbacks.onFunctionCall?.call(
+        QwenFunctionCall(
+          name: name,
+          callId: callId,
+          arguments: arguments,
+          eventId: _string(event['event_id']),
+          responseId: responseId,
+        ),
+      ),
+    );
+  }
+
+  /// `response.done`: surfaces the accumulated token usage, then the completion
+  /// boundary so the node finishes the answer without waiting for its idle
+  /// heuristic.
+  void _onRealtimeResponseDone(Map<String, Object?> event) {
+    final response = event['response'];
+    String? id;
+    if (response is Map) {
+      id = _string(response['id']);
+      _onRealtimeUsage(response['usage']);
+    }
+    id ??= _string(event['response_id']);
+    _invoke(() => callbacks.onResponseDone?.call(id));
+  }
+
+  /// Cumulative Realtime token usage, flattened from `response.usage`.
+  ///
+  /// `response.done.usage` is per response, so each report is added to the
+  /// session totals. The nested `*_tokens_details` objects are flattened to
+  /// `input_text_tokens`, `input_audio_tokens`, `output_text_tokens` and
+  /// `output_audio_tokens`.
+  void _onRealtimeUsage(Object? raw) {
+    if (callbacks.onUsage == null || raw is! Map) return;
+    final delta = <String, num>{};
+    for (final entry in raw.entries) {
+      final key = '${entry.key}';
+      final value = entry.value;
+      if (value is num && value.isFinite) delta[key] = value;
+    }
+    _flattenTokenDetails(raw['input_tokens_details'], 'input', delta);
+    _flattenTokenDetails(raw['output_tokens_details'], 'output', delta);
+    if (delta.isEmpty) return;
+    for (final entry in delta.entries) {
+      _realtimeUsageTotals[entry.key] =
+          (_realtimeUsageTotals[entry.key] ?? 0) + entry.value;
+    }
+    final totals = Map<String, num>.unmodifiable(
+      Map<String, num>.of(_realtimeUsageTotals),
+    );
+    _invoke(() => callbacks.onUsage?.call(QwenUsageUpdate(totals)));
+  }
+
+  static void _flattenTokenDetails(
+    Object? details,
+    String kind,
+    Map<String, num> out,
+  ) {
+    if (details is! Map) return;
+    for (final entry in details.entries) {
+      final value = entry.value;
+      if (value is! num || !value.isFinite) continue;
+      final name = '${entry.key}';
+      final key = switch (name) {
+        'text_tokens' => '${kind}_text_tokens',
+        'audio_tokens' => '${kind}_audio_tokens',
+        _ => '${kind}_$name',
+      };
+      out[key] = value;
+    }
+  }
+
   /// Surfaces one inbound event for the debug log before it is dispatched.
   void _emitServerEvent(String type, Map<String, Object?> event) {
     if (callbacks.onServerEvent == null) return;
-    final audio = type == 'session.output_audio.delta';
+    final audio =
+        type == 'session.output_audio.delta' || type == 'response.audio.delta';
     final summary = _redact(_summarizeServerEvent(type, event));
     // Audio bodies stay elided in both variants. The untruncated variant is
     // only built when the compact summary actually truncated something, so
@@ -888,9 +1222,7 @@ final class _QwenLiveSession implements QwenRealtimeSession {
       };
     }
     if (value is List) {
-      final items = full
-          ? value
-          : value.take(maxServerEventListItems).toList();
+      final items = full ? value : value.take(maxServerEventListItems).toList();
       return <Object?>[
         for (var index = 0; index < items.length; index++)
           _summarizeValue(type, '$index', items[index], full: full),
@@ -972,14 +1304,14 @@ final class _QwenLiveSession implements QwenRealtimeSession {
   }
 
   void _requireReady() {
-    if (_closed) throw StateError('the Qwen Live session is closed');
+    if (_closed) throw StateError('the Qwen session is closed');
     if (!isReady) {
-      throw StateError('the Qwen Live session is not ready');
+      throw StateError('the Qwen session is not ready');
     }
   }
 
   void _send(Map<String, Object?> event) {
-    if (_closed) throw StateError('the Qwen Live session is closed');
+    if (_closed) throw StateError('the Qwen session is closed');
     transport.send(jsonEncode(event));
   }
 

@@ -114,24 +114,40 @@ final class RealFft {
 
 /// Folds single-sided [magnitudes] into [bins] normalized display bands.
 ///
-/// Each band keeps the peak magnitude of its frequency range, converts it to
-/// dB relative to full scale and clamps it to `floorDb..ceilingDb`, so silence
-/// draws nothing and a loud tone approaches `1.0`. DC is ignored.
+/// Only the [minHz]–[maxHz] band of the [sampleRate] input is rendered, so the
+/// 16 kHz capture shows the speech band (~50–3000 Hz) instead of the mostly
+/// empty high half of the Nyquist range. Each band keeps the peak magnitude of
+/// its frequency range, converts it to dB relative to full scale and clamps it
+/// to `floorDb..ceilingDb`, so silence draws nothing and a loud tone approaches
+/// `1.0`. DC is ignored. A non-positive [sampleRate] keeps the whole spectrum.
 List<double> spectrumBands(
   Float32List magnitudes, {
   int bins = 24,
+  double sampleRate = 16000,
+  double minHz = 50,
+  double maxHz = 3000,
   double floorDb = -60,
   double ceilingDb = 0,
 }) {
   if (bins <= 0) return const <double>[];
   final result = List<double>.filled(bins, 0);
   if (magnitudes.isEmpty || ceilingDb <= floorDb) return result;
-  final start = magnitudes.length > 2 ? 1 : 0;
-  final usable = magnitudes.length - start;
+  var start = magnitudes.length > 2 ? 1 : 0;
+  var end = magnitudes.length;
+  if (sampleRate > 0 && maxHz > minHz) {
+    final binHz = sampleRate / (magnitudes.length * 2);
+    start = math.max(start, (minHz / binHz).floor());
+    end = math.min(end, (maxHz / binHz).ceil());
+  }
+  if (end <= start) {
+    end = magnitudes.length;
+    start = magnitudes.length > 2 ? 1 : 0;
+  }
+  final usable = end - start;
   if (usable <= 0) return result;
   for (var band = 0; band < bins; band++) {
     final from = start + band * usable ~/ bins;
-    final to = start + (band + 1) * usable ~/ bins;
+    final to = math.max(from + 1, start + (band + 1) * usable ~/ bins);
     var peak = 0.0;
     for (var index = from; index < to; index++) {
       if (magnitudes[index] > peak) peak = magnitudes[index];

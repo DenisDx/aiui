@@ -277,6 +277,12 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsLanguageSystem => '跟隨系統';
 
   @override
+  String get settingsWorkingAreaWidth => '工作區闊度佔比（%）';
+
+  @override
+  String get settingsWorkingAreaThreshold => '工作區闊度像素門檻';
+
+  @override
   String get settingsResetAppearance => '重設所有外觀';
 
   @override
@@ -293,6 +299,24 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get settingsCancelChanges => '取消未儲存嘅外觀改動';
+
+  @override
+  String get settingsCollapseAll => '全部摺疊';
+
+  @override
+  String get settingsExpandAll => '全部展開';
+
+  @override
+  String get settingsVoiceModelTitle => '快速模型預設';
+
+  @override
+  String get settingsVoiceModelHint => '一撳就設定成個語音堆疊嘅模型、區域同聲線。工作區維持不變。';
+
+  @override
+  String get settingsVoiceModelOmni => 'Qwen Omni-Realtime';
+
+  @override
+  String get settingsVoiceModelLive => 'Qwen Audio Live（預覽）';
 
   @override
   String get settingsChangesApplied => '外觀改動已套用。';
@@ -662,4 +686,97 @@ class AppLocalizationsYue extends AppLocalizations {
   String voiceModelUsage(String value) {
     return '模型用量：$value';
   }
+
+  @override
+  String get panelRecording => '錄音';
+
+  @override
+  String get panelTurnTokens => '本輪 token';
+
+  @override
+  String get panelTotalTokens => 'Token 總計';
+
+  @override
+  String get panelServer => 'aiui.services';
+
+  @override
+  String get panelChat => '對話';
+
+  @override
+  String get panelDebug => '偵錯';
+
+  @override
+  String get panelHiddenHeader => '已隱藏嘅面板';
+
+  @override
+  String panelHide(String title) {
+    return '隱藏$title';
+  }
+
+  @override
+  String panelShow(String title) {
+    return '顯示$title';
+  }
+
+  @override
+  String panelDrag(String title) {
+    return '拖曳以重新排序$title';
+  }
+
+  @override
+  String panelResize(String title) {
+    return '拖曳以調整$title高度';
+  }
+
+  @override
+  String tokensInputCount(String count) {
+    return '輸入：$count';
+  }
+
+  @override
+  String tokensOutputCount(String count) {
+    return '輸出：$count';
+  }
+
+  @override
+  String tokensInputTextCount(String count) {
+    return '輸入文字：$count';
+  }
+
+  @override
+  String tokensOutputTextCount(String count) {
+    return '輸出文字：$count';
+  }
+
+  @override
+  String tokensInputAudioCount(String count) {
+    return '輸入音訊：$count';
+  }
+
+  @override
+  String tokensOutputAudioCount(String count) {
+    return '輸出音訊：$count';
+  }
+
+  @override
+  String get tokensNoUsage => '仲未有 token 用量';
+
+  @override
+  String get tokensTurnHint => '本輪用咗嘅 token';
+
+  @override
+  String serverBalance(String value) {
+    return '餘額：$value';
+  }
+
+  @override
+  String serverSpend(String value) {
+    return '支出：$value';
+  }
+
+  @override
+  String get serverBalanceUnavailable => '餘額不可用';
+
+  @override
+  String get serverBalanceHint => '餘額同支出由 aiui.services 伺服器提供。';
 }

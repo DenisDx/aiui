@@ -292,6 +292,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLanguageSystem => 'As in system';
 
   @override
+  String get settingsWorkingAreaWidth => 'Working-area width share (%)';
+
+  @override
+  String get settingsWorkingAreaThreshold => 'Working-area pixel threshold';
+
+  @override
   String get settingsResetAppearance => 'Reset all appearance';
 
   @override
@@ -308,6 +314,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsCancelChanges => 'Cancel unsaved appearance changes';
+
+  @override
+  String get settingsCollapseAll => 'Collapse all';
+
+  @override
+  String get settingsExpandAll => 'Expand all';
+
+  @override
+  String get settingsVoiceModelTitle => 'Quick model preset';
+
+  @override
+  String get settingsVoiceModelHint =>
+      'One tap sets the model, region and voice for the whole voice stack. The workspace id is kept.';
+
+  @override
+  String get settingsVoiceModelOmni => 'Qwen Omni-Realtime';
+
+  @override
+  String get settingsVoiceModelLive => 'Qwen Audio Live (preview)';
 
   @override
   String get settingsChangesApplied => 'Appearance changes were applied.';
@@ -692,4 +717,98 @@ class AppLocalizationsEn extends AppLocalizations {
   String voiceModelUsage(String value) {
     return 'Model usage: $value';
   }
+
+  @override
+  String get panelRecording => 'Recording';
+
+  @override
+  String get panelTurnTokens => 'Turn tokens';
+
+  @override
+  String get panelTotalTokens => 'Total tokens';
+
+  @override
+  String get panelServer => 'aiui.services';
+
+  @override
+  String get panelChat => 'Conversation';
+
+  @override
+  String get panelDebug => 'Debug';
+
+  @override
+  String get panelHiddenHeader => 'Hidden panels';
+
+  @override
+  String panelHide(String title) {
+    return 'Hide $title';
+  }
+
+  @override
+  String panelShow(String title) {
+    return 'Show $title';
+  }
+
+  @override
+  String panelDrag(String title) {
+    return 'Drag to reorder $title';
+  }
+
+  @override
+  String panelResize(String title) {
+    return 'Drag to resize $title';
+  }
+
+  @override
+  String tokensInputCount(String count) {
+    return 'Input: $count';
+  }
+
+  @override
+  String tokensOutputCount(String count) {
+    return 'Output: $count';
+  }
+
+  @override
+  String tokensInputTextCount(String count) {
+    return 'Input text: $count';
+  }
+
+  @override
+  String tokensOutputTextCount(String count) {
+    return 'Output text: $count';
+  }
+
+  @override
+  String tokensInputAudioCount(String count) {
+    return 'Input audio: $count';
+  }
+
+  @override
+  String tokensOutputAudioCount(String count) {
+    return 'Output audio: $count';
+  }
+
+  @override
+  String get tokensNoUsage => 'No token usage reported yet';
+
+  @override
+  String get tokensTurnHint => 'Tokens used in this turn';
+
+  @override
+  String serverBalance(String value) {
+    return 'Balance: $value';
+  }
+
+  @override
+  String serverSpend(String value) {
+    return 'Spend: $value';
+  }
+
+  @override
+  String get serverBalanceUnavailable => 'Balance unavailable';
+
+  @override
+  String get serverBalanceHint =>
+      'Balance and spending are provided by the aiui.services server.';
 }

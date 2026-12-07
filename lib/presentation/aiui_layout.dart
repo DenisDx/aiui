@@ -227,16 +227,29 @@ class _RightEdgeResizeHandle extends StatelessWidget {
 }
 
 /// Constrains conversation content to `ui.layout.conversation_max_width`.
+///
+/// When `ui.layout.width_percent` is `100` the working area already spans the
+/// viewport ([AiuiContentWidth] applies no cap), so the conversation follows it
+/// instead of leaving the configured conversation margins (SPEC §16.4). Below
+/// `100` the conversation stays capped and centered inside the working area.
 class AiuiConversationWidth extends StatelessWidget {
   /// Creates the wrapper.
-  const AiuiConversationWidth({super.key, required this.child});
+  const AiuiConversationWidth({
+    super.key,
+    required this.child,
+    this.widthPercent = 100,
+  });
 
   /// The conversation content.
   final Widget child;
 
+  /// The working-area share in force; `100` means no conversation cap.
+  final int widthPercent;
+
   @override
   Widget build(BuildContext context) {
     final tokens = AiuiTokens.of(context);
+    if (widthPercent.clamp(1, 100) == 100) return child;
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(

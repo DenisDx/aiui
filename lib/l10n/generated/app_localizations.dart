@@ -584,6 +584,18 @@ abstract class AppLocalizations {
   /// **'As in system'**
   String get settingsLanguageSystem;
 
+  /// No description provided for @settingsWorkingAreaWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Working-area width share (%)'**
+  String get settingsWorkingAreaWidth;
+
+  /// No description provided for @settingsWorkingAreaThreshold.
+  ///
+  /// In en, this message translates to:
+  /// **'Working-area pixel threshold'**
+  String get settingsWorkingAreaThreshold;
+
   /// No description provided for @settingsResetAppearance.
   ///
   /// In en, this message translates to:
@@ -619,6 +631,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancel unsaved appearance changes'**
   String get settingsCancelChanges;
+
+  /// No description provided for @settingsCollapseAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all'**
+  String get settingsCollapseAll;
+
+  /// No description provided for @settingsExpandAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all'**
+  String get settingsExpandAll;
+
+  /// No description provided for @settingsVoiceModelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick model preset'**
+  String get settingsVoiceModelTitle;
+
+  /// No description provided for @settingsVoiceModelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One tap sets the model, region and voice for the whole voice stack. The workspace id is kept.'**
+  String get settingsVoiceModelHint;
+
+  /// No description provided for @settingsVoiceModelOmni.
+  ///
+  /// In en, this message translates to:
+  /// **'Qwen Omni-Realtime'**
+  String get settingsVoiceModelOmni;
+
+  /// No description provided for @settingsVoiceModelLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Qwen Audio Live (preview)'**
+  String get settingsVoiceModelLive;
 
   /// No description provided for @settingsChangesApplied.
   ///
@@ -1219,6 +1267,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Model usage: {value}'**
   String voiceModelUsage(String value);
+
+  /// No description provided for @panelRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording'**
+  String get panelRecording;
+
+  /// No description provided for @panelTurnTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn tokens'**
+  String get panelTurnTokens;
+
+  /// No description provided for @panelTotalTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Total tokens'**
+  String get panelTotalTokens;
+
+  /// No description provided for @panelServer.
+  ///
+  /// In en, this message translates to:
+  /// **'aiui.services'**
+  String get panelServer;
+
+  /// No description provided for @panelChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation'**
+  String get panelChat;
+
+  /// No description provided for @panelDebug.
+  ///
+  /// In en, this message translates to:
+  /// **'Debug'**
+  String get panelDebug;
+
+  /// No description provided for @panelHiddenHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden panels'**
+  String get panelHiddenHeader;
+
+  /// No description provided for @panelHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide {title}'**
+  String panelHide(String title);
+
+  /// No description provided for @panelShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show {title}'**
+  String panelShow(String title);
+
+  /// No description provided for @panelDrag.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to reorder {title}'**
+  String panelDrag(String title);
+
+  /// No description provided for @panelResize.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to resize {title}'**
+  String panelResize(String title);
+
+  /// No description provided for @tokensInputCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Input: {count}'**
+  String tokensInputCount(String count);
+
+  /// No description provided for @tokensOutputCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Output: {count}'**
+  String tokensOutputCount(String count);
+
+  /// No description provided for @tokensInputTextCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Input text: {count}'**
+  String tokensInputTextCount(String count);
+
+  /// No description provided for @tokensOutputTextCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Output text: {count}'**
+  String tokensOutputTextCount(String count);
+
+  /// No description provided for @tokensInputAudioCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Input audio: {count}'**
+  String tokensInputAudioCount(String count);
+
+  /// No description provided for @tokensOutputAudioCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Output audio: {count}'**
+  String tokensOutputAudioCount(String count);
+
+  /// No description provided for @tokensNoUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'No token usage reported yet'**
+  String get tokensNoUsage;
+
+  /// No description provided for @tokensTurnHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens used in this turn'**
+  String get tokensTurnHint;
+
+  /// No description provided for @serverBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance: {value}'**
+  String serverBalance(String value);
+
+  /// No description provided for @serverSpend.
+  ///
+  /// In en, this message translates to:
+  /// **'Spend: {value}'**
+  String serverSpend(String value);
+
+  /// No description provided for @serverBalanceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance unavailable'**
+  String get serverBalanceUnavailable;
+
+  /// No description provided for @serverBalanceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance and spending are provided by the aiui.services server.'**
+  String get serverBalanceHint;
 }
 
 class _AppLocalizationsDelegate

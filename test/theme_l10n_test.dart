@@ -150,6 +150,27 @@ void main() {
       );
     });
 
+    test('spacing.panel_gap defaults to small and is configurable', () {
+      final builtIn = AiuiTokens.builtIn(ThemeBrightness.light);
+      expect(builtIn.spacing.panelGap, builtIn.spacing.small);
+      expect(builtIn.toFlatMap()[AiuiTokenKeys.spacingPanelGap], 8);
+      // A spacing scale that only overrides the small step follows it.
+      expect(const AiuiSpacing(small: 12).panelGap, 12);
+
+      final flat = <String, Object?>{
+        ...builtIn.toFlatMap(),
+        ...AiuiTokens.flatFromConfiguration(<String, Object?>{
+          'spacing': <String, Object?>{'panel_gap': 12},
+        }, brightness: ThemeBrightness.light),
+      };
+      final tokens = AiuiTokens.fromFlatMap(
+        flat,
+        brightness: ThemeBrightness.light,
+      );
+      expect(tokens.spacing.panelGap, 12);
+      expect(tokens.spacing.panelGap, isNot(tokens.spacing.small));
+    });
+
     test('reports low-contrast palette roles without rejecting them', () {
       final flat = <String, Object?>{
         ...AiuiTokens.builtIn(ThemeBrightness.light).toFlatMap(),
@@ -252,7 +273,9 @@ void main() {
           expect(light['on_primary'], isA<String>());
           expect(dark['on_secondary'], isA<String>());
           expect(light['info'], isA<String>());
-          expect(preset.defaults['spacing'], isA<Map>());
+          final spacing = (preset.defaults['spacing'] as Map)
+              .cast<String, Object?>();
+          expect(spacing['panel_gap'], 8);
           expect(preset.defaults['geometry'], isA<Map>());
           expect(preset.defaults['typography'], isA<Map>());
         }
@@ -723,6 +746,45 @@ void main() {
   });
 
   group('adaptive layout', () {
+    testWidgets('the expanded shell hides the menu the panel duplicates', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1300, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final runtime = await bootstrapAiui(
+        locale: 'en',
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        braveToolsEnabled: false,
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
+      );
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.runAsync(runtime.dispose);
+      });
+      await tester.pumpWidget(AiuiApp(runtime: runtime));
+      await tester.pumpAndSettle();
+      final reject = find.byKey(const Key('chat-confirm-reject'));
+      if (reject.evaluate().isNotEmpty) {
+        await tester.tap(reject);
+        await tester.pumpAndSettle();
+      }
+
+      // The secondary panel exposes the same actions, so the app-bar popup
+      // would only duplicate it.
+      expect(find.byKey(const Key('aiui-menu')), findsNothing);
+      expect(find.byKey(const Key('chat-secondary-panel')), findsOneWidget);
+      expect(find.byKey(const Key('shell-nav-settings')), findsOneWidget);
+
+      // Below the expanded breakpoint there is no secondary panel, so the
+      // menu button is the only entry point and must return.
+      tester.view.physicalSize = const Size(1000, 800);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('aiui-menu')), findsOneWidget);
+    });
+
     testWidgets('expanded adds the secondary panel and keeps typed text', (
       tester,
     ) async {

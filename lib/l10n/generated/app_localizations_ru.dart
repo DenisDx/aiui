@@ -291,6 +291,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsLanguageSystem => 'Как в системе';
 
   @override
+  String get settingsWorkingAreaWidth => 'Доля ширины рабочей области (%)';
+
+  @override
+  String get settingsWorkingAreaThreshold => 'Порог ширины рабочей области, px';
+
+  @override
   String get settingsResetAppearance => 'Сбросить всё оформление';
 
   @override
@@ -308,6 +314,25 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get settingsCancelChanges =>
       'Отменить несохранённые изменения оформления';
+
+  @override
+  String get settingsCollapseAll => 'Свернуть всё';
+
+  @override
+  String get settingsExpandAll => 'Развернуть всё';
+
+  @override
+  String get settingsVoiceModelTitle => 'Быстрый выбор модели';
+
+  @override
+  String get settingsVoiceModelHint =>
+      'Один тап задаёт модель, регион и голос для всего голосового стека. Workspace не меняется.';
+
+  @override
+  String get settingsVoiceModelOmni => 'Qwen Omni-Realtime';
+
+  @override
+  String get settingsVoiceModelLive => 'Qwen Audio Live (предпросмотр)';
 
   @override
   String get settingsChangesApplied => 'Изменения оформления применены.';
@@ -693,4 +718,98 @@ class AppLocalizationsRu extends AppLocalizations {
   String voiceModelUsage(String value) {
     return 'Использование модели: $value';
   }
+
+  @override
+  String get panelRecording => 'Запись';
+
+  @override
+  String get panelTurnTokens => 'Токены хода';
+
+  @override
+  String get panelTotalTokens => 'Всего токенов';
+
+  @override
+  String get panelServer => 'aiui.services';
+
+  @override
+  String get panelChat => 'Диалог';
+
+  @override
+  String get panelDebug => 'Отладка';
+
+  @override
+  String get panelHiddenHeader => 'Скрытые панели';
+
+  @override
+  String panelHide(String title) {
+    return 'Скрыть $title';
+  }
+
+  @override
+  String panelShow(String title) {
+    return 'Показать $title';
+  }
+
+  @override
+  String panelDrag(String title) {
+    return 'Перетащите, чтобы изменить порядок: $title';
+  }
+
+  @override
+  String panelResize(String title) {
+    return 'Перетащите, чтобы изменить высоту: $title';
+  }
+
+  @override
+  String tokensInputCount(String count) {
+    return 'Ввод: $count';
+  }
+
+  @override
+  String tokensOutputCount(String count) {
+    return 'Вывод: $count';
+  }
+
+  @override
+  String tokensInputTextCount(String count) {
+    return 'Текст ввода: $count';
+  }
+
+  @override
+  String tokensOutputTextCount(String count) {
+    return 'Текст вывода: $count';
+  }
+
+  @override
+  String tokensInputAudioCount(String count) {
+    return 'Аудио ввода: $count';
+  }
+
+  @override
+  String tokensOutputAudioCount(String count) {
+    return 'Аудио вывода: $count';
+  }
+
+  @override
+  String get tokensNoUsage => 'Использование токенов пока не поступало';
+
+  @override
+  String get tokensTurnHint => 'Токены, израсходованные в этом ходе';
+
+  @override
+  String serverBalance(String value) {
+    return 'Баланс: $value';
+  }
+
+  @override
+  String serverSpend(String value) {
+    return 'Расход: $value';
+  }
+
+  @override
+  String get serverBalanceUnavailable => 'Баланс недоступен';
+
+  @override
+  String get serverBalanceHint =>
+      'Баланс и расход предоставляет сервер aiui.services.';
 }
