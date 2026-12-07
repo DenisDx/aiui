@@ -8,15 +8,17 @@
 ///
 /// Wire shape:
 ///
-/// - `POST /api/v1/auth/challenge` `{identifier, alg, intent}` → `CHALLENGE`;
+/// - `POST /api/v1/auth/challenge` `{pubkey, alg, intent}` → `CHALLENGE`;
 /// - `POST /api/v1/auth/proof` `{alg, public_key, nonce, signature, timestamp,
 ///   intent, email?}` → `TOKEN` / `EMAIL_SENT` / `REGISTRATION_REQUIRED` /
 ///   `CONFIRM_REGISTRATION` / `WAIT_TO_CHANGE_EMAIL` / `INVALID_SIGNATURE`.
 ///
 /// `ok:false` envelopes become a typed [AuthClientException] carrying the
 /// machine-readable server code (`NONCE_INVALID`, `RATE_LIMITED`,
-/// `UNAUTHORIZED`, …). Public keys and signatures use unpadded base64url; the
-/// identifier is the base58check string from `identifier.dart`.
+/// `UNAUTHORIZED`, …). Public keys and signatures use unpadded base64url. The
+/// challenge request carries the raw public key as `pubkey`; the server derives
+/// and returns the base58check `identifier` from `identifier.dart`, which is
+/// then echoed in the signed message.
 ///
 /// **Secrets.** The recovery mnemonic is never sent and never appears in an
 /// error message or `toString`; only public keys, signatures and the API token
@@ -519,7 +521,7 @@ final class AuthClient {
     required AuthIntent intent,
   }) async {
     final body = await _post('/api/v1/auth/challenge', <String, Object?>{
-      'identifier': key.identifier,
+      'pubkey': key.publicKeyBase64Url,
       'alg': key.alg,
       'intent': intent.wire,
     });

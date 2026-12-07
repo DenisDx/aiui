@@ -70,9 +70,10 @@ void main() {
       expect(http.requests.last.url.path, '/api/v1/auth/proof');
       final challengeBody = server.challengeBodies.single;
       expect(
-        challengeBody['identifier'],
-        keys.key(authAlgEcdsaP384).identifier,
+        challengeBody['pubkey'],
+        keys.key(authAlgEcdsaP384).publicKeyBase64Url,
       );
+      expect(challengeBody.containsKey('identifier'), isFalse);
       expect(challengeBody['alg'], authAlgEcdsaP384);
       expect(challengeBody['intent'], 'token');
       final proofBody = server.proofBodies.single;
@@ -160,11 +161,14 @@ void main() {
       expect(server.lastSignatureValid, isTrue);
 
       // P-384 is tried first, then a fresh challenge is requested for the
-      // ML-DSA-65 identifier before signing.
+      // ML-DSA-65 public key before signing.
       expect(server.challengeCount, 2);
       expect(server.challengeBodies.first['alg'], authAlgEcdsaP384);
       expect(server.challengeBodies.last['alg'], authAlgMlDsa65);
-      expect(server.challengeBodies.last['identifier'], mlDsaKey.identifier);
+      expect(
+        server.challengeBodies.last['pubkey'],
+        mlDsaKey.publicKeyBase64Url,
+      );
 
       final proofBody = server.proofBodies.single;
       expect(proofBody['alg'], authAlgMlDsa65);

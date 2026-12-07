@@ -1122,7 +1122,10 @@ final class AiuiTokens extends ThemeExtension<AiuiTokens> {
     Color tint(Color role, [double alpha = 0.14]) =>
         Color.alphaBlend(role.withValues(alpha: alpha), palette.surface);
     final primaryContainer = tint(palette.primary);
-    final secondaryContainer = tint(palette.secondary);
+    // Secondary (tonal) containers are tinted more strongly than the other
+    // containers: at 14% a tonal button is nearly indistinguishable from the
+    // light surface, so the secondary role gets a clearly visible fill.
+    final secondaryContainer = tint(palette.secondary, 0.28);
     final tertiaryContainer = tint(palette.info);
     final errorContainer = tint(palette.error, 0.16);
     final surfaceContainer = Color.alphaBlend(

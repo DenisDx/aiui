@@ -702,7 +702,8 @@ Implemented today:
   it hashes the algorithm's public key). ECDSA signs SHA-384 with low-S compact `r‖s`
   (RFC 6979 nonce); ML-DSA-65 signatures are 3309 bytes. `AuthClient` runs the
   challenge → sign → proof handshake over `HttpClientPort` (`POST /api/v1/auth/challenge`
-  `{identifier, alg, intent}` → `POST /api/v1/auth/proof`) and returns typed outcomes
+  `{pubkey, alg, intent}` — the raw public key; the server returns the base58check identifier
+  → `POST /api/v1/auth/proof`) and returns typed outcomes
   (`TOKEN`/`EMAIL_SENT`/`REGISTRATION_REQUIRED`/`CONFIRM_REGISTRATION`/
   `WAIT_TO_CHANGE_EMAIL`/`INVALID_SIGNATURE`) or a typed `AuthClientException` (server
   codes such as `NONCE_INVALID`, `RATE_LIMITED` with `retry_after`). The signed message

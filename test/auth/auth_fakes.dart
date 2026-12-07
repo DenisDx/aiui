@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:aiui/auth/auth_message.dart';
 import 'package:aiui/auth/ecdsa_p384.dart';
+import 'package:aiui/auth/identifier.dart';
 import 'package:aiui/auth/ml_dsa65.dart';
 import 'package:aiui/auth/recovery_key_store.dart';
 import 'package:aiui/tools/http_client.dart';
@@ -82,11 +83,14 @@ Map<String, Object?> decodeBody(HttpTransportRequest request) {
 
 /// A tiny challenge/proof server that verifies real signatures.
 ///
-/// It stores each advertised nonce with its identifier and timestamp, then on
-/// `POST /auth/proof` reconstructs the signed message and verifies the
-/// signature with the corresponding `lib/auth` verifier. It reads either
-/// `signature` or `sig` from the proof body, matching the documented server
-/// tolerance.
+/// It mirrors the reworked server contract: the challenge request names the key
+/// by raw `pubkey` (unpadded base64url) and forbids other key fields, so the
+/// fake derives the base58check `identifier` itself and returns it in the
+/// `CHALLENGE` body. It stores each advertised nonce with that identifier and
+/// timestamp, then on `POST /auth/proof` reconstructs the signed message and
+/// verifies the signature with the corresponding `lib/auth` verifier. It reads
+/// either `signature` or `sig` from the proof body, matching the documented
+/// server tolerance.
 final class FakeAuthServer {
   FakeAuthServer({
     required this.supportedAlgorithms,
@@ -98,6 +102,15 @@ final class FakeAuthServer {
       'expires_at': '2026-12-07T01:00:00Z',
     },
   });
+
+  /// Fields the challenge request accepts; the server model forbids extras.
+  static const Set<String> _challengeFields = <String>{
+    'pubkey',
+    'key_id',
+    'alg',
+    'purpose',
+    'intent',
+  };
 
   /// Algorithms returned in every challenge.
   final List<String> supportedAlgorithms;
@@ -121,15 +134,33 @@ final class FakeAuthServer {
       <String, ({String identifier, int timestamp})>{};
   int _counter = 0;
 
+  /// Mirrors the server's 422 for a forbidden or missing challenge key field.
+  HttpTransportResponse _invalidPublicKey() => authError(
+    'VALIDATION_ERROR',
+    'Invalid public key',
+    status: 422,
+  );
+
   /// Handles one HTTP request.
   Future<HttpTransportResponse> handle(HttpTransportRequest request) async {
     final path = request.url.path;
     final body = decodeBody(request);
     if (path.endsWith('/auth/challenge')) {
       challengeBodies.add(body);
+      if (body.keys.any((field) => !_challengeFields.contains(field))) {
+        return _invalidPublicKey();
+      }
+      final pubkey = '${body['pubkey'] ?? ''}';
+      if (pubkey.isEmpty) return _invalidPublicKey();
+      final Uint8List publicKey;
+      try {
+        publicKey = decodeBase64Url(pubkey);
+      } on FormatException {
+        return _invalidPublicKey();
+      }
+      final identifier = identifierFromPublicKey(publicKey);
       final nonce = 'nonce-${++_counter}';
       final timestamp = 1764921600 + _counter;
-      final identifier = '${body['identifier'] ?? ''}';
       _challenges[nonce] = (identifier: identifier, timestamp: timestamp);
       return authJson(<String, Object?>{
         'ok': true,
