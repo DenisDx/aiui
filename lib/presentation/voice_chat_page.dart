@@ -62,6 +62,7 @@ class VoiceChatPage extends StatefulWidget {
     this.onSetupServer,
     this.onGenerateKey,
     this.onRegister,
+    this.onOpenServerSettings,
   });
 
   /// The final application-scope router (possibly plugin-wrapped).
@@ -133,6 +134,9 @@ class VoiceChatPage extends StatefulWidget {
 
   /// Opens the e-mail registration dialog (the register action).
   final VoidCallback? onRegister;
+
+  /// Opens Settings advanced with the Server settings section.
+  final VoidCallback? onOpenServerSettings;
 
   @override
   State<VoiceChatPage> createState() => _VoiceChatPageState();
@@ -390,6 +394,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
         onSetupServer: widget.onSetupServer ?? () {},
         onGenerateKey: widget.onGenerateKey ?? () {},
         onRegister: widget.onRegister ?? () {},
+        onOpenServerSettings: widget.onOpenServerSettings,
         connectionState: backend.connectionState,
         connectionChanges: backend.connectionChanges,
       ),

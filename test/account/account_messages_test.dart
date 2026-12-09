@@ -11,8 +11,10 @@ import '../auth/auth_fakes.dart';
 import 'account_test_utils.dart';
 
 const String networkMessage =
-    'The server could not be reached. Check the connection and try again.';
+    'The server https://server.test could not be reached. '
+    'Check the connection and try again.';
 const String protocolMessage = 'The server returned an unexpected response.';
+const String address = 'https://server.test';
 
 final AppLocalizations _l10n = lookupAppLocalizations(const Locale('en'));
 
@@ -29,7 +31,7 @@ void main() {
     );
 
     expect(
-      accountFailureMessage(_l10n, failure),
+      accountFailureMessage(_l10n, failure, address),
       'The server reported an error (HTTP 501).',
     );
   });
@@ -41,7 +43,7 @@ void main() {
       kind: AuthErrorKind.network,
     );
 
-    expect(accountFailureMessage(_l10n, failure), networkMessage);
+    expect(accountFailureMessage(_l10n, failure, address), networkMessage);
   });
 
   test('an ok:false envelope with an HTTP error keeps the server status', () {
@@ -53,7 +55,7 @@ void main() {
     );
 
     expect(
-      accountFailureMessage(_l10n, failure),
+      accountFailureMessage(_l10n, failure, address),
       'The server reported an error (HTTP 503).',
     );
   });
@@ -66,7 +68,7 @@ void main() {
       statusCode: 200,
     );
 
-    expect(accountFailureMessage(_l10n, failure), protocolMessage);
+    expect(accountFailureMessage(_l10n, failure, address), protocolMessage);
   });
 
   test(

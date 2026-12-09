@@ -181,6 +181,7 @@
   "settingsAdvancedMode": "Продвинутые настройки",
   "settingsSwitchSimple": "Перейти в простой режим",
   "settingsAllSettings": "Все настройки",
+  "settingsAllSettingsPanel": "Все настройки",
   "settingsReturnSimple": "Вернуться в простой режим",
   "settingsAdvancedWarningTitle": "Продвинутые настройки",
   "settingsAdvancedWarningBody": "В этом режиме показаны все настройки, включая опасные. Их изменение может сломать приложение или привести к потере данных и доступа.",
@@ -598,6 +599,13 @@
   "serverNotConfiguredHint": "Данные аккаунта появятся, когда приложение работает с сервером aiui.services.",
   "serverSetupMessage": "Сервер не настроен.",
   "serverSetupAction": "Настроить",
+  "serverSettingsTitle": "Настройки сервера",
+  "serverSettingsAddress": "Адрес сервера",
+  "serverSettingsToken": "Токен",
+  "serverSettingsNoToken": "Нет токена",
+  "serverSettingsRefreshToken": "Обновить токен",
+  "serverSettingsGetToken": "Получить токен",
+  "serverOpenSettings": "Открыть настройки сервера",
   "serverLoading": "Загрузка данных сервера…",
   "serverErrorNetwork": "Сервер недоступен",
   "serverErrorUnauthorized": "Недействительный или истёкший API-ключ",
@@ -692,7 +700,6 @@
   },
   "accountRegisterTitle": "Регистрация на сервере",
   "accountRegisterExplanation": "Введите e-mail, чтобы зарегистрировать этот ключ восстановления на сервере. Это можно сделать и позже.",
-  "accountRegisterWarning": "Если у вас уже есть аккаунт, не регистрируйте его снова — это отключит все другие устройства, и их данные будут потеряны. Вместо этого введите ключ восстановления на этом устройстве.",
   "accountRegisterEmailLabel": "E-mail",
   "accountRegisterEmailRequired": "Введите адрес e-mail.",
   "accountRegisterEmailInvalid": "Введите действительный адрес e-mail.",
@@ -731,7 +738,14 @@
   "accountAuthEmailKnown": "Этот e-mail уже известен. Если он принадлежит вам, вместо регистрации введите ключ восстановления этого устройства.",
   "accountAuthNonceInvalid": "Срок проверочного задания истёк. Повторите.",
   "accountAuthUnauthorized": "Сервер отклонил запрос. Повторите.",
-  "accountAuthNetwork": "Не удалось связаться с сервером. Проверьте соединение и повторите.",
+  "accountAuthNetwork": "Сервер {address} недоступен. Проверьте подключение и попробуйте снова.",
+  "@accountAuthNetwork": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "accountAuthProtocol": "Сервер вернул неожиданный ответ.",
   "accountAuthHttpError": "Сервер сообщил об ошибке (HTTP {status}).",
   "@accountAuthHttpError": {
@@ -792,5 +806,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "actionHelp": "Помощь",
+  "helpRegisterTitle": "О регистрации на сервере",
+  "helpRegisterBody": "Регистрация на aiui-совместимом сервере связывает ваш ключ восстановления с аккаунтом, привязанным к e-mail. Аккаунт хранит баланс и позволяет сохранять настройки на сервере и восстанавливать их на другом устройстве, введя тот же ключ. Регистрация необязательна — без неё приложение работает локально.",
+  "helpRecoveryKeyTitle": "О ключе восстановления",
+  "helpRecoveryKeyBody": "Ключ восстановления — это фраза из 12 слов, которая идентифицирует ваш аккаунт на разных устройствах. Запишите её и храните в надёжном месте — это единственный способ восстановить аккаунт и данные, а любой, у кого есть ключ, может получить доступ к аккаунту.",
+  "helpNewUserTitle": "О ключе восстановления",
+  "helpNoServerTitle": "О серверах",
+  "helpNoServerBody": "Приложение может подключаться к aiui-совместимому серверу для хранения настроек, регистрации аккаунта и синхронизации между устройствами. Без сервера приложение работает локально.",
+  "accountRegisterWarningPrefix": "Если у вас уже есть аккаунт, не регистрируйте его снова — это отключит все другие устройства, и их данные будут потеряны. Вместо этого ",
+  "accountRegisterWarningSuffix": ".",
+  "accountAuthEmailKnownPrefix": "Этот e-mail уже известен. Если он принадлежит вам, ",
+  "accountAuthEmailKnownSuffix": " вместо регистрации.",
+  "accountEnterRecoveryKeyLink": "введите ключ восстановления на этом устройстве"
 }

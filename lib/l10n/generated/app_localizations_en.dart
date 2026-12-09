@@ -344,6 +344,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsAllSettings => 'All settings';
 
   @override
+  String get settingsAllSettingsPanel => 'All settings';
+
+  @override
   String get settingsReturnSimple => 'Return to simple mode';
 
   @override
@@ -885,6 +888,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverSetupAction => 'Setup';
 
   @override
+  String get serverSettingsTitle => 'Server settings';
+
+  @override
+  String get serverSettingsAddress => 'Server address';
+
+  @override
+  String get serverSettingsToken => 'Token';
+
+  @override
+  String get serverSettingsNoToken => 'No token';
+
+  @override
+  String get serverSettingsRefreshToken => 'Refresh token';
+
+  @override
+  String get serverSettingsGetToken => 'Get token';
+
+  @override
+  String get serverOpenSettings => 'Open server settings';
+
+  @override
   String get serverLoading => 'Loading server data…';
 
   @override
@@ -1069,10 +1093,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Enter an e-mail to register this recovery key on the server. You can also do this later.';
 
   @override
-  String get accountRegisterWarning =>
-      'If you already have an account, do not register it again — this detaches all your other devices and their data is lost. Instead, enter your recovery key on this device.';
-
-  @override
   String get accountRegisterEmailLabel => 'E-mail';
 
   @override
@@ -1139,8 +1159,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'The server rejected the request. Try again.';
 
   @override
-  String get accountAuthNetwork =>
-      'The server could not be reached. Check the connection and try again.';
+  String accountAuthNetwork(String address) {
+    return 'The server $address could not be reached. Check the connection and try again.';
+  }
 
   @override
   String get accountAuthProtocol =>
@@ -1256,4 +1277,49 @@ class AppLocalizationsEn extends AppLocalizations {
   String deleteAllFailed(String message) {
     return 'Some data could not be deleted: $message';
   }
+
+  @override
+  String get actionHelp => 'Help';
+
+  @override
+  String get helpRegisterTitle => 'About server registration';
+
+  @override
+  String get helpRegisterBody =>
+      'Registering on an aiui-compatible server links your recovery key to an account identified by your e-mail. The account holds your balance and lets you save your settings to the server and restore them on another device by entering the same recovery key. Registration is optional — without it the app still works locally.';
+
+  @override
+  String get helpRecoveryKeyTitle => 'About the recovery key';
+
+  @override
+  String get helpRecoveryKeyBody =>
+      'The recovery key is a 12-word phrase that identifies your account across devices. Write it down and keep it safe — it is the only way to restore your account and data, and anyone who has it can access your account.';
+
+  @override
+  String get helpNewUserTitle => 'About the recovery key';
+
+  @override
+  String get helpNoServerTitle => 'About servers';
+
+  @override
+  String get helpNoServerBody =>
+      'The app can connect to an aiui-compatible server to store settings, register an account and sync across devices. Without a server the app still runs locally.';
+
+  @override
+  String get accountRegisterWarningPrefix =>
+      'If you already have an account, do not register it again — this detaches all your other devices and their data is lost. Instead, ';
+
+  @override
+  String get accountRegisterWarningSuffix => '.';
+
+  @override
+  String get accountAuthEmailKnownPrefix =>
+      'This e-mail is already known. If it belongs to you, ';
+
+  @override
+  String get accountAuthEmailKnownSuffix => ' instead.';
+
+  @override
+  String get accountEnterRecoveryKeyLink =>
+      'enter your recovery key on this device';
 }

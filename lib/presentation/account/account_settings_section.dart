@@ -43,6 +43,7 @@ class AccountSettingsSection extends StatelessWidget {
     builder: (dialogContext) => RegistrationDialog(
       session: session,
       onClose: () => Navigator.of(dialogContext).pop(),
+      onEnterRecoveryKey: () => _openEntry(context),
     ),
   );
 
@@ -96,7 +97,11 @@ class AccountSettingsSection extends StatelessWidget {
                 if (session.lastError case final error?) ...<Widget>[
                   SizedBox(height: tokens.spacing.extraSmall),
                   Text(
-                    accountFailureMessage(l10n, error),
+                    accountFailureMessage(
+                      l10n,
+                      error,
+                      session.client.origin.toString(),
+                    ),
                     key: const Key('account-settings-error'),
                     style: TextStyle(color: tokens.palette.error),
                   ),

@@ -37,6 +37,7 @@ class PanelWorkspacePage extends StatefulWidget {
     this.onSetupServer,
     this.onGenerateKey,
     this.onRegister,
+    this.onOpenServerSettings,
     this.actions = const <Widget>[],
     this.secondaryPanel,
     this.maxWidthPx = 600,
@@ -64,6 +65,9 @@ class PanelWorkspacePage extends StatefulWidget {
 
   /// Opens the e-mail registration dialog.
   final VoidCallback? onRegister;
+
+  /// Opens Settings advanced with the Server settings section.
+  final VoidCallback? onOpenServerSettings;
 
   /// Extra app-bar actions (the application menu).
   final List<Widget> actions;
@@ -142,6 +146,7 @@ class _PanelWorkspacePageState extends State<PanelWorkspacePage> {
         onSetupServer: widget.onSetupServer ?? () {},
         onGenerateKey: widget.onGenerateKey ?? () {},
         onRegister: widget.onRegister ?? () {},
+        onOpenServerSettings: widget.onOpenServerSettings,
       ),
     );
     return registry.descriptors;

@@ -240,6 +240,10 @@ void main() {
 
     // The aiset toolbar discard exists in the full tree editor.
     await _openFullMode(tester);
+    // The full mode collapses the quick sections; open the appearance card to
+    // reach its width fields.
+    await tester.tap(find.text('Appearance and language'));
+    await tester.pumpAndSettle();
     // The pixel threshold has a minimum of 320; 0 is refused by the pipeline.
     final threshold = find.byKey(const Key('settings-width-threshold'));
     await tester.enterText(threshold, '0');

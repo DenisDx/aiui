@@ -39,6 +39,7 @@ List<AiuiPanelDescriptor> buildNonVoicePanels({
   required VoidCallback onSetupServer,
   required VoidCallback onGenerateKey,
   required VoidCallback onRegister,
+  VoidCallback? onOpenServerSettings,
   QwenConnectionState? connectionState,
   Stream<QwenConnectionState>? connectionChanges,
 }) {
@@ -57,6 +58,7 @@ List<AiuiPanelDescriptor> buildNonVoicePanels({
         accountSession: accountSession,
         onGenerateKey: onGenerateKey,
         onRegister: onRegister,
+        onOpenServerSettings: onOpenServerSettings,
       ),
     ),
     if (!serverConfigured)
@@ -102,9 +104,9 @@ class ServerConfigPromptPanel extends StatelessWidget {
                   ?.copyWith(color: tokens.palette.onSurfaceVariant),
             ),
           ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: FilledButton.tonal(
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
               key: const Key('server-config-setup'),
               onPressed: onSetup,
               child: Text(l10n.serverSetupAction),

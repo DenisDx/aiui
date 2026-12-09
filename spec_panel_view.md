@@ -69,7 +69,7 @@ persist), differing only in sizing:
   still `H` tall, full width), large panels full width.
 - Breakpoints reuse `ui.layout.*` (medium/expanded thresholds) as the source of truth.
 
-## 4. Standard panels (Stage 1)
+## 5. Standard panels (Stage 1)
 
 | id | title | content |
 | --- | --- | --- |
@@ -84,13 +84,13 @@ then the `server_config` prompt panel.
 
 The `server_config` prompt panel is a standard panel but appears **conditionally**: it
 registers only while `server.endpoint` is empty, so it appears and disappears with the
-app state instead of being hidden by the user. While they are absent, the §6
+app state instead of being hidden by the user. While they are absent, the §7
 unknown-id rules keep any stored `ui.panels` entries harmless. The `server`
 panel keeps the model (Qwen) connection badge on the voice page only
 (`ServerPanel.showConnection`); the no-voice workspace registers it without
 the badge.
 
-### 4.1 Recording panel improvements
+### 5.1 Recording panel improvements
 
 - **Mic + connection controls** — the existing start/stop mic and connect/hang-up
   affordances, kept compact and uniform with other panels.
@@ -100,16 +100,16 @@ the badge.
 - **Waveform ("sound history")** — a streaming amplitude trace that scrolls LEFT
   (newest on the right, history flowing left), like a recorder, holding ~3–10 s.
 
-## 5. Interaction
+## 6. Interaction
 
 - **Drag-and-drop**: a panel can be dragged to reorder (grid reorder affordance; a
   drag handle in each panel header). Dropping persists the new order.
 - **Hide**: an `×` button in the panel header hides the panel.
 - **Show**: hidden panels appear as icons/chips in a header row above the grid; clicking
   an icon reopens the panel at its previous position.
-- All states (order, hidden) persist (see §6).
+- All states (order, hidden) persist (see §7).
 
-## 6. Persistence (aiset)
+## 7. Persistence (aiset)
 
 Order and visibility live in `AppConfig` under `ui.panels`, e.g.:
 
@@ -129,22 +129,22 @@ ui: {
   aiset pipeline as other settings (a plugin or future version can extend the list).
 - Panel visibility is per panel: a panel whose data is unavailable may still be
   shown empty, or auto-hidden by policy. The Stage-1 answer for the unconfigured
-  server is the conditional `server_config` prompt (§4) — the `server` panel
+  server is the conditional `server_config` prompt (§5) — the `server` panel
   itself stays registered.
 
-## 7. Plugin panels
+## 8. Plugin panels
 
 - Panels are registered like other extension points. A plugin contributes a panel with:
   an id, a localized title, an icon, and a widget builder; plus its persisted id goes
   into `ui.panels.order`.
 - Built-in panels use the same registration seam and may register conditionally (the
-  §4 prompt panels do), so the host rebuilds the descriptor list when a condition
+  §5 prompt panels do), so the host rebuilds the descriptor list when a condition
   changes.
 - The panel host is responsible for grid, drag/drop, hide/show, and persistence; a
   plugin only supplies content. Plugin panel ids are namespaced (e.g. `plugin.demo.balance`).
 - A plugin panel must honor the standard `H` height and the 1.5H–2H width model.
 
-## 8. Acceptance criteria
+## 9. Acceptance criteria
 
 - All standard panels are exactly `H` tall; width falls in `[1.5H, 2H]`, wrapping in a
   responsive flex grid (single column `< 720 px`).
@@ -162,7 +162,7 @@ ui: {
   menu-duplicating panel is possible but optional.
 - Compact width (320 px best-effort / 360 px clean) has no overflow; single column.
 
-## 9. Non-goals
+## 10. Non-goals
 
 - Changing the graph router, the Qwen adapter, or the settings editor (aiset).
 - Per-standard-panel arbitrary user sizing (standard width/height stay governed by the

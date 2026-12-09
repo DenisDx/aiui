@@ -8,15 +8,18 @@
 /// explained identically elsewhere.
 library;
 
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsValidationResult;
 
 import '../../auth/account_session.dart';
+import '../../auth/auth_client.dart' show AuthErrorCodes;
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
 import 'account_warning.dart';
+import 'help_button.dart';
 import 'language_switcher_button.dart';
 
 /// Modal e-mail registration dialog.
@@ -27,6 +30,7 @@ class RegistrationDialog extends StatefulWidget {
     required this.session,
     required this.onClose,
     this.onSelectLocale,
+    this.onEnterRecoveryKey,
   });
 
   /// Account session that performs the registration.
@@ -37,6 +41,10 @@ class RegistrationDialog extends StatefulWidget {
 
   /// Receives a selected UI language tag; `null` hides the switcher.
   final ValueChanged<String>? onSelectLocale;
+
+  /// Opens the recovery-key entry flow from the "enter your recovery key"
+  /// link; `null` renders that wording as plain text.
+  final VoidCallback? onEnterRecoveryKey;
 
   @override
   State<RegistrationDialog> createState() => _RegistrationDialogState();
@@ -88,8 +96,15 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
         final active = widget.session.state == AccountState.active;
         final message =
             serverMessage ?? (active ? l10n.accountAuthActive : null);
+        final emailKnown =
+            widget.session.lastError?.code == AuthErrorCodes.emailKnown;
         final isError =
             _localError != null || accountExchangeFailed(widget.session);
+        final messageStyle = TextStyle(
+          color: isError
+              ? tokens.palette.error
+              : tokens.palette.onSurfaceVariant,
+        );
         return Dialog(
           key: const Key('registration-dialog'),
           child: ConstrainedBox(
@@ -113,6 +128,11 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
                           key: const Key('registration-dialog-language'),
                           onSelectLocale: widget.onSelectLocale,
                         ),
+                      HelpButton(
+                        key: const Key('registration-dialog-help'),
+                        title: l10n.helpRegisterTitle,
+                        body: l10n.helpRegisterBody,
+                      ),
                       IconButton(
                         key: const Key('registration-dialog-close-icon'),
                         tooltip: l10n.actionClose,
@@ -124,7 +144,16 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
                   SizedBox(height: tokens.spacing.medium),
                   Text(l10n.accountRegisterExplanation),
                   SizedBox(height: tokens.spacing.small),
-                  AccountWarningBox(message: l10n.accountRegisterWarning),
+                  AccountWarningBox.custom(
+                    child: _RecoveryKeyLinkText(
+                      key: const Key('registration-dialog-warning'),
+                      prefix: l10n.accountRegisterWarningPrefix,
+                      link: l10n.accountEnterRecoveryKeyLink,
+                      suffix: l10n.accountRegisterWarningSuffix,
+                      style: TextStyle(color: tokens.palette.warning),
+                      onTap: widget.onEnterRecoveryKey,
+                    ),
+                  ),
                   SizedBox(height: tokens.spacing.medium),
                   Semantics(
                     validationResult: _localError != null
@@ -156,31 +185,39 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
                     SizedBox(height: tokens.spacing.medium),
                     Semantics(
                       liveRegion: true,
-                      child: Text(
-                        message,
-                        key: const Key('registration-dialog-message'),
-                        style: TextStyle(
-                          color: isError
-                              ? tokens.palette.error
-                              : tokens.palette.onSurfaceVariant,
-                        ),
-                      ),
+                      child: emailKnown
+                          ? _RecoveryKeyLinkText(
+                              key: const Key('registration-dialog-message'),
+                              prefix: l10n.accountAuthEmailKnownPrefix,
+                              link: l10n.accountEnterRecoveryKeyLink,
+                              suffix: l10n.accountAuthEmailKnownSuffix,
+                              style: messageStyle,
+                              onTap: widget.onEnterRecoveryKey,
+                            )
+                          : Text(
+                              message,
+                              key: const Key('registration-dialog-message'),
+                              style: messageStyle,
+                            ),
                     ),
                   ],
                   SizedBox(height: tokens.spacing.large),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
                     children: <Widget>[
-                      TextButton(
-                        key: const Key('registration-dialog-cancel'),
-                        onPressed: widget.onClose,
-                        child: Text(l10n.actionClose),
+                      Expanded(
+                        child: OutlinedButton(
+                          key: const Key('registration-dialog-cancel'),
+                          onPressed: widget.onClose,
+                          child: Text(l10n.actionClose),
+                        ),
                       ),
                       SizedBox(width: tokens.spacing.small),
-                      FilledButton(
-                        key: const Key('registration-dialog-submit'),
-                        onPressed: busy || active ? null : _submit,
-                        child: Text(l10n.accountRegisterSubmit),
+                      Expanded(
+                        child: FilledButton(
+                          key: const Key('registration-dialog-submit'),
+                          onPressed: busy || active ? null : _submit,
+                          child: Text(l10n.accountRegisterSubmit),
+                        ),
                       ),
                     ],
                   ),
@@ -190,6 +227,95 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Warning/error sentence whose recovery-key wording is a tappable link.
+///
+/// The link span is underlined and accent-coloured while [onTap] is set; with
+/// no callback the same wording renders as plain text, so a host that cannot
+/// open the key-entry flow never shows a dead link.
+class _RecoveryKeyLinkText extends StatefulWidget {
+  /// Creates the sentence from [prefix] + [link] + [suffix].
+  const _RecoveryKeyLinkText({
+    super.key,
+    required this.prefix,
+    required this.link,
+    required this.onTap,
+    this.suffix = '',
+    this.style,
+  });
+
+  /// Text before the link, including its trailing space.
+  final String prefix;
+
+  /// Link wording that opens the recovery-key entry flow.
+  final String link;
+
+  /// Text after the link, such as the closing punctuation.
+  final String suffix;
+
+  /// Opens the recovery-key entry flow; `null` renders plain text.
+  final VoidCallback? onTap;
+
+  /// Base text style; the link overrides colour and decoration.
+  final TextStyle? style;
+
+  @override
+  State<_RecoveryKeyLinkText> createState() => _RecoveryKeyLinkTextState();
+}
+
+class _RecoveryKeyLinkTextState extends State<_RecoveryKeyLinkText> {
+  TapGestureRecognizer? _recognizer;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncRecognizer();
+  }
+
+  @override
+  void didUpdateWidget(_RecoveryKeyLinkText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.onTap != widget.onTap) _syncRecognizer();
+  }
+
+  @override
+  void dispose() {
+    _recognizer?.dispose();
+    super.dispose();
+  }
+
+  void _syncRecognizer() {
+    _recognizer?.dispose();
+    _recognizer = widget.onTap == null
+        ? null
+        : (TapGestureRecognizer()..onTap = widget.onTap);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AiuiTokens.of(context);
+    final linkStyle = TextStyle(
+      color: tokens.palette.primary,
+      decoration: TextDecoration.underline,
+      decorationColor: tokens.palette.primary,
+      fontWeight: FontWeight.w600,
+    );
+    return Text.rich(
+      TextSpan(
+        children: <InlineSpan>[
+          TextSpan(text: widget.prefix),
+          TextSpan(
+            text: widget.link,
+            style: _recognizer == null ? null : linkStyle,
+            recognizer: _recognizer,
+          ),
+          TextSpan(text: widget.suffix),
+        ],
+      ),
+      style: widget.style,
     );
   }
 }

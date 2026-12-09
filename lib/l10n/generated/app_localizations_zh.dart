@@ -328,6 +328,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsAllSettings => '所有设置';
 
   @override
+  String get settingsAllSettingsPanel => '所有设置';
+
+  @override
   String get settingsReturnSimple => '返回简单模式';
 
   @override
@@ -852,6 +855,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverSetupAction => '設定';
 
   @override
+  String get serverSettingsTitle => '伺服器設定';
+
+  @override
+  String get serverSettingsAddress => '伺服器位址';
+
+  @override
+  String get serverSettingsToken => '權杖';
+
+  @override
+  String get serverSettingsNoToken => '沒有權杖';
+
+  @override
+  String get serverSettingsRefreshToken => '重新整理權杖';
+
+  @override
+  String get serverSettingsGetToken => '取得權杖';
+
+  @override
+  String get serverOpenSettings => '開啟伺服器設定';
+
+  @override
   String get serverLoading => '正在載入伺服器資料…';
 
   @override
@@ -1024,10 +1048,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountRegisterExplanation => '輸入 e-mail 以在伺服器上註冊此復原金鑰。也可以稍後再做。';
 
   @override
-  String get accountRegisterWarning =>
-      '若你已有帳號，請勿再次註冊——這會解除所有其他裝置的連結，並遺失其資料。請改為在此裝置輸入復原金鑰。';
-
-  @override
   String get accountRegisterEmailLabel => 'E-mail';
 
   @override
@@ -1085,7 +1105,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountAuthUnauthorized => '伺服器拒絕了請求。請重試。';
 
   @override
-  String get accountAuthNetwork => '無法連線至伺服器。請檢查連線後重試。';
+  String accountAuthNetwork(String address) {
+    return '無法連線至伺服器 $address。請檢查連線後重試。';
+  }
 
   @override
   String get accountAuthProtocol => '伺服器傳回非預期的回應。';
@@ -1193,6 +1215,49 @@ class AppLocalizationsZh extends AppLocalizations {
   String deleteAllFailed(String message) {
     return '部分資料無法刪除：$message';
   }
+
+  @override
+  String get actionHelp => '說明';
+
+  @override
+  String get helpRegisterTitle => '關於伺服器註冊';
+
+  @override
+  String get helpRegisterBody =>
+      '在 aiui 相容伺服器上註冊，會把你的復原金鑰連結到以 e-mail 識別的帳號。帳號會保存餘額，讓你將設定儲存到伺服器，並可在其他裝置輸入同一復原金鑰來還原。註冊是選用的——不註冊時應用程式仍可在本機使用。';
+
+  @override
+  String get helpRecoveryKeyTitle => '關於復原金鑰';
+
+  @override
+  String get helpRecoveryKeyBody =>
+      '復原金鑰是由 12 個詞組成的短語，用來在不同裝置上識別你的帳號。請寫下來並妥善保管——這是還原帳號與資料的唯一方法，任何持有它的人都能存取你的帳號。';
+
+  @override
+  String get helpNewUserTitle => '關於復原金鑰';
+
+  @override
+  String get helpNoServerTitle => '關於伺服器';
+
+  @override
+  String get helpNoServerBody =>
+      '應用程式可以連線到 aiui 相容伺服器來儲存設定、註冊帳號並在裝置間同步。沒有伺服器時，應用程式仍可在本機運作。';
+
+  @override
+  String get accountRegisterWarningPrefix =>
+      '若你已有帳號，請勿再次註冊——這會解除所有其他裝置的連結，並遺失其資料。請改為';
+
+  @override
+  String get accountRegisterWarningSuffix => '。';
+
+  @override
+  String get accountAuthEmailKnownPrefix => '此 e-mail 已存在。若它屬於你，請改為';
+
+  @override
+  String get accountAuthEmailKnownSuffix => '。';
+
+  @override
+  String get accountEnterRecoveryKeyLink => '在此裝置輸入復原金鑰';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1514,6 +1579,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsAllSettings => '所有设置';
+
+  @override
+  String get settingsAllSettingsPanel => '所有设置';
 
   @override
   String get settingsReturnSimple => '返回简单模式';
@@ -2040,6 +2108,27 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get serverSetupAction => '设置';
 
   @override
+  String get serverSettingsTitle => '服务器设置';
+
+  @override
+  String get serverSettingsAddress => '服务器地址';
+
+  @override
+  String get serverSettingsToken => '令牌';
+
+  @override
+  String get serverSettingsNoToken => '无令牌';
+
+  @override
+  String get serverSettingsRefreshToken => '刷新令牌';
+
+  @override
+  String get serverSettingsGetToken => '获取令牌';
+
+  @override
+  String get serverOpenSettings => '打开服务器设置';
+
+  @override
   String get serverLoading => '正在加载服务器数据…';
 
   @override
@@ -2212,10 +2301,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get accountRegisterExplanation => '输入 e-mail 以在服务器上注册此恢复密钥。也可以稍后再做。';
 
   @override
-  String get accountRegisterWarning =>
-      '如果你已有账户，请勿再次注册——这会解除所有其他设备的关联，并丢失其数据。请改为在此设备输入恢复密钥。';
-
-  @override
   String get accountRegisterEmailLabel => 'E-mail';
 
   @override
@@ -2273,7 +2358,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get accountAuthUnauthorized => '服务器拒绝了请求。请重试。';
 
   @override
-  String get accountAuthNetwork => '无法连接到服务器。请检查连接后重试。';
+  String accountAuthNetwork(String address) {
+    return '无法连接到服务器 $address。请检查连接后重试。';
+  }
 
   @override
   String get accountAuthProtocol => '服务器返回了意外的响应。';
@@ -2381,4 +2468,47 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String deleteAllFailed(String message) {
     return '部分数据无法删除：$message';
   }
+
+  @override
+  String get actionHelp => '帮助';
+
+  @override
+  String get helpRegisterTitle => '关于服务器注册';
+
+  @override
+  String get helpRegisterBody =>
+      '在 aiui 兼容服务器上注册，会把你的恢复密钥关联到以 e-mail 标识的账户。账户保存余额，让你把设置保存到服务器，并可在其他设备输入同一恢复密钥来恢复。注册是可选的——不注册时应用仍可在本地使用。';
+
+  @override
+  String get helpRecoveryKeyTitle => '关于恢复密钥';
+
+  @override
+  String get helpRecoveryKeyBody =>
+      '恢复密钥是由 12 个词组成的短语，用于在不同设备上标识你的账户。请抄写下来并妥善保管——这是恢复账户和数据的唯一方法，任何拥有它的人都能访问你的账户。';
+
+  @override
+  String get helpNewUserTitle => '关于恢复密钥';
+
+  @override
+  String get helpNoServerTitle => '关于服务器';
+
+  @override
+  String get helpNoServerBody =>
+      '应用可以连接 aiui 兼容服务器来保存设置、注册账户并在设备间同步。没有服务器时，应用仍可在本地运行。';
+
+  @override
+  String get accountRegisterWarningPrefix =>
+      '如果你已有账户，请勿再次注册——这会解除所有其他设备的关联，并丢失其数据。请改为';
+
+  @override
+  String get accountRegisterWarningSuffix => '。';
+
+  @override
+  String get accountAuthEmailKnownPrefix => '此 e-mail 已存在。如果它属于你，请改为';
+
+  @override
+  String get accountAuthEmailKnownSuffix => '。';
+
+  @override
+  String get accountEnterRecoveryKeyLink => '在此设备输入恢复密钥';
 }

@@ -104,3 +104,13 @@ cover them instead).
 - Windows open/close correctly; 12-word entry validates word-by-word; no secret reaches config
   export, logs, or shared memory.
 - `flutter analyze` + relevant `dart test` green; `flutter build web --debug` at checkpoints.
+
+## Completed follow-ups (beyond the original T1–T5 plan)
+
+The original T1–T5 plan was completed and then extended through T6–T21 (details in
+`memory/history.md`): T6 auth challenge wire (`pubkey`), T7 `ElementGroup`, T8 `server.endpoint`
+setting, T9 account-windows redesign + language switcher, T10 non-voice panel workspace,
+T11/T12 delete-all-settings (+ `MemoryStore.clear`), T13 aiset theme integration
+(`AisetTheme.fromColorScheme`), T14 docs, T15 server-panel account-state machine, T16 three
+settings modes, T17 server-settings + error address, T18 help buttons + registration polish,
+T19 "All settings" panel, T20/T21 cleanup + docs.

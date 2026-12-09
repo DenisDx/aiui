@@ -226,7 +226,7 @@ void main() {
       );
       expect(
         find.text(
-          'The server could not be reached. '
+          'The server https://server.test could not be reached. '
           'Check the connection and try again.',
         ),
         findsOneWidget,

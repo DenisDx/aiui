@@ -1485,7 +1485,7 @@ Map<String, Object?> _descriptorMap({
               title: 'Secondary panel width',
             ),
           }, title: 'Layout'),
-          // Panel order and visibility (spec_panel_view.md §6). Ids are stable
+          // Panel order and visibility (spec_panel_view.md §7). Ids are stable
           // panel ids; unknown ids are dropped and new panels are appended by
           // the panel host. Both are ordinary live settings.
           'panels': _object(

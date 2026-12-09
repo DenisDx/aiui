@@ -181,6 +181,7 @@
   "settingsAdvancedMode": "進階設定",
   "settingsSwitchSimple": "切換去簡單模式",
   "settingsAllSettings": "所有設定",
+  "settingsAllSettingsPanel": "所有設定",
   "settingsReturnSimple": "返去簡單模式",
   "settingsAdvancedWarningTitle": "進階設定",
   "settingsAdvancedWarningBody": "呢個模式會顯示所有設定，包括危險嘅設定。改咗佢哋可能會整壞應用程式，或者令資料同存取權流失。",
@@ -598,6 +599,13 @@
   "serverNotConfiguredHint": "當應用程式連線到 aiui.services 伺服器時會顯示帳戶資料。",
   "serverSetupMessage": "伺服器未設定。",
   "serverSetupAction": "設定",
+  "serverSettingsTitle": "伺服器設定",
+  "serverSettingsAddress": "伺服器位址",
+  "serverSettingsToken": "權杖",
+  "serverSettingsNoToken": "冇權杖",
+  "serverSettingsRefreshToken": "更新權杖",
+  "serverSettingsGetToken": "攞權杖",
+  "serverOpenSettings": "打開伺服器設定",
   "serverLoading": "正在載入伺服器資料…",
   "serverErrorNetwork": "伺服器連唔到",
   "serverErrorUnauthorized": "API 金鑰無效或者過期咗",
@@ -692,7 +700,6 @@
   },
   "accountRegisterTitle": "喺伺服器登記",
   "accountRegisterExplanation": "輸入 e-mail 去喺伺服器登記呢條復原鎖匙。都可以遲啲先做。",
-  "accountRegisterWarning": "如果你已經有帳戶，唔好再登記——咁會解除所有其他裝置嘅連結，佢哋嘅資料會冇咗。請改為喺呢部裝置輸入復原鎖匙。",
   "accountRegisterEmailLabel": "E-mail",
   "accountRegisterEmailRequired": "請輸入 e-mail 地址。",
   "accountRegisterEmailInvalid": "請輸入有效嘅 e-mail 地址。",
@@ -731,7 +738,14 @@
   "accountAuthEmailKnown": "呢個 e-mail 已經存在。如果係你嘅，請改為輸入呢部裝置嘅復原鎖匙。",
   "accountAuthNonceInvalid": "驗證挑戰過咗期。請再試。",
   "accountAuthUnauthorized": "伺服器拒絕咗請求。請再試。",
-  "accountAuthNetwork": "連唔到伺服器。請檢查連線再試。",
+  "accountAuthNetwork": "連唔到伺服器 {address}。請檢查連線再試。",
+  "@accountAuthNetwork": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "accountAuthProtocol": "伺服器回傳咗預期以外嘅回應。",
   "accountAuthHttpError": "伺服器回報咗錯誤（HTTP {status}）。",
   "@accountAuthHttpError": {
@@ -792,5 +806,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "actionHelp": "說明",
+  "helpRegisterTitle": "關於伺服器登記",
+  "helpRegisterBody": "喺 aiui 相容伺服器度登記，會將你嘅復原鎖匙連結到用 e-mail 識別嘅帳戶。帳戶會保存餘額，俾你將設定存去伺服器，仲可以喺其他裝置輸入同一條復原鎖匙嚟還原。登記係自選嘅——唔登記應用程式一樣可以喺本機用。",
+  "helpRecoveryKeyTitle": "關於復原鎖匙",
+  "helpRecoveryKeyBody": "復原鎖匙係由 12 個字組成嘅短語，用嚟喺唔同裝置識別你嘅帳戶。請寫低佢並且好好保存——呢個係還原帳戶同資料嘅唯一方法，任何擁有佢嘅人都可以存取你嘅帳戶。",
+  "helpNewUserTitle": "關於復原鎖匙",
+  "helpNoServerTitle": "關於伺服器",
+  "helpNoServerBody": "應用程式可以連去 aiui 相容伺服器嚟保存設定、登記帳戶同喺裝置之間同步。冇伺服器嘅時候，應用程式一樣可以喺本機運作。",
+  "accountRegisterWarningPrefix": "如果你已經有帳戶，唔好再登記——咁會解除所有其他裝置嘅連結，佢哋嘅資料會冇咗。請改為",
+  "accountRegisterWarningSuffix": "。",
+  "accountAuthEmailKnownPrefix": "呢個 e-mail 已經存在。如果係你嘅，請改為",
+  "accountAuthEmailKnownSuffix": "。",
+  "accountEnterRecoveryKeyLink": "喺呢部裝置輸入復原鎖匙"
 }

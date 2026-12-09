@@ -14,6 +14,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
+import 'help_button.dart';
 import 'language_switcher_button.dart';
 
 /// Modal notice explaining that no server is connected yet.
@@ -79,6 +80,11 @@ class NoServerNoticeDialog extends StatelessWidget {
                       key: const Key('no-server-language'),
                       onSelectLocale: onSelectLocale,
                     ),
+                  HelpButton(
+                    key: const Key('no-server-help'),
+                    title: l10n.helpNoServerTitle,
+                    body: l10n.helpNoServerBody,
+                  ),
                 ],
               ),
               SizedBox(height: tokens.spacing.medium),

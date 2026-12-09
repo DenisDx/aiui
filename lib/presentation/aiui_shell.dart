@@ -1,10 +1,13 @@
-/// The application shell: the prepared chat demo plus the main menu.
+/// The application shell: the voice or non-voice workspace plus the main menu.
 ///
-/// The menu provides the required §10.3 configuration actions and the MCP
-/// approval screen, and it lists plugin-contributed menu items/screens
-/// (SPEC §11.9). Save/load dialogs are thin over [AppConfigController]; the
-/// configuration layer performs every validation, diff and commit. All strings
-/// come from ARB and plugin labels from their namespaced bundles (§16.5).
+/// The home is `VoiceChatPage` when the runtime has a voice graph and
+/// `PanelWorkspacePage` otherwise; `ChatPreparedDemoPage` is only the
+/// `runtime == null` fallback used by widget tests. The menu provides the
+/// required §10.3 configuration actions and the MCP approval screen, and it
+/// lists plugin-contributed menu items/screens (SPEC §11.9). Save/load dialogs
+/// are thin over [AppConfigController]; the configuration layer performs every
+/// validation, diff and commit. All strings come from ARB and plugin labels
+/// from their namespaced bundles (§16.5).
 library;
 
 import 'dart:async';
@@ -194,6 +197,8 @@ class _AiuiShellState extends State<AiuiShell> {
       onSelectLocale: _setLocale,
       onConfigureServer: _openSettingsFromAccount,
       onExternalConfig: _openSettingsFromAccount,
+      onEnterRecoveryKey: () =>
+          unawaited(_openRecoveryKeyEntry(session, store)),
     ),
   );
 
@@ -270,6 +275,46 @@ class _AiuiShellState extends State<AiuiShell> {
     unawaited(_onMenuSelected('settings'));
   }
 
+  /// Opens the Settings screen, optionally in advanced mode with the Server
+  /// settings section expanded.
+  Future<void> _openSettingsScreen({
+    SettingsMode initialMode = SettingsMode.basic,
+    bool expandServer = false,
+  }) async {
+    final runtime = _runtime;
+    if (runtime == null || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => SettingsScreen(
+          appConfig: runtime.appConfig,
+          registry: runtime.registry,
+          filePicker: runtime.configFilePicker,
+          accountSession: runtime.accountSession,
+          recoveryKeyStore: runtime.recoveryKeyStore,
+          onDeleteAll: () => _deleteAllLocalData(runtime),
+          onSaveConfiguration: () => _saveConfiguration(runtime),
+          onLoadConfiguration: () => _loadConfiguration(runtime),
+          initialMode: initialMode,
+          expandServer: expandServer,
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// Closes transient dialogs, then opens advanced Settings with the Server
+  /// settings section expanded (the network-error action).
+  void _openSettingsAdvancedServer() {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    unawaited(
+      _openSettingsScreen(
+        initialMode: SettingsMode.advanced,
+        expandServer: true,
+      ),
+    );
+  }
+
   /// Opens the new-user (recovery-key creation) flow from the workspace prompt.
   ///
   /// A runtime without an account session cannot create a key; the prompt is
@@ -300,6 +345,9 @@ class _AiuiShellState extends State<AiuiShell> {
           session: session,
           onClose: () => Navigator.of(dialogContext).pop(),
           onSelectLocale: _setLocale,
+          onEnterRecoveryKey: () => unawaited(
+            _openRecoveryKeyEntry(session, runtime.recoveryKeyStore),
+          ),
         ),
       ),
     );
@@ -363,22 +411,9 @@ class _AiuiShellState extends State<AiuiShell> {
 
   Future<void> _onMenuSelected(String value) async {
     final runtime = _runtime;
-    if (runtime == null || !mounted) return;    if (value == 'settings') {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (context) => SettingsScreen(
-            appConfig: runtime.appConfig,
-            registry: runtime.registry,
-            filePicker: runtime.configFilePicker,
-            accountSession: runtime.accountSession,
-            recoveryKeyStore: runtime.recoveryKeyStore,
-            onDeleteAll: () => _deleteAllLocalData(runtime),
-            onSaveConfiguration: () => _saveConfiguration(runtime),
-            onLoadConfiguration: () => _loadConfiguration(runtime),
-          ),
-        ),
-      );
-      if (mounted) setState(() {});
+    if (runtime == null || !mounted) return;
+    if (value == 'settings') {
+      await _openSettingsScreen();
       return;
     }
     if (value == 'mcp') {
@@ -844,6 +879,7 @@ class _AiuiShellState extends State<AiuiShell> {
         onSetupServer: _openSettingsFromAccount,
         onGenerateKey: () => _createRecoveryKey(runtime),
         onRegister: () => _registerAccount(runtime),
+        onOpenServerSettings: _openSettingsAdvancedServer,
         onPanelsChanged: (order, hidden) =>
             unawaited(_savePanels(runtime, order, hidden)),
       );
@@ -857,6 +893,7 @@ class _AiuiShellState extends State<AiuiShell> {
       onSetupServer: _openSettingsFromAccount,
       onGenerateKey: () => _createRecoveryKey(runtime),
       onRegister: () => _registerAccount(runtime),
+      onOpenServerSettings: _openSettingsAdvancedServer,
       actions: _appBarActions(),
       secondaryPanel: _shellNavigation(runtime),
       maxWidthPx: maxWidthPx,

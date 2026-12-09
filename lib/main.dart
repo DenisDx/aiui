@@ -16,10 +16,12 @@ import 'presentation/theme/aiui_tokens.dart';
 
 /// Entry point of the aiui client.
 ///
-/// The build-time plugin assembly runs at startup and the shell shows the
-/// prepared-state chat demo (SPEC §13, §15 step 6b). Real node graph wiring to
-/// the model and sound nodes arrives with steps 6c–7. Appearance and UI
-/// language come from the one `AppConfig` and are applied live (SPEC §16).
+/// The build-time plugin assembly runs at startup and the shell picks the home
+/// workspace from the assembled runtime: `VoiceChatPage` when a voice graph is
+/// configured, otherwise `PanelWorkspacePage`. The prepared chat demo
+/// (`ChatPreparedDemoPage`) is only the `runtime == null` fallback used by
+/// widget tests. Appearance and UI language come from the one `AppConfig` and
+/// are applied live (SPEC §16).
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final runtime = await bootstrapAiui();

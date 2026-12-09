@@ -686,6 +686,12 @@ abstract class AppLocalizations {
   /// **'All settings'**
   String get settingsAllSettings;
 
+  /// No description provided for @settingsAllSettingsPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'All settings'**
+  String get settingsAllSettingsPanel;
+
   /// No description provided for @settingsReturnSimple.
   ///
   /// In en, this message translates to:
@@ -1532,6 +1538,48 @@ abstract class AppLocalizations {
   /// **'Setup'**
   String get serverSetupAction;
 
+  /// No description provided for @serverSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Server settings'**
+  String get serverSettingsTitle;
+
+  /// No description provided for @serverSettingsAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Server address'**
+  String get serverSettingsAddress;
+
+  /// No description provided for @serverSettingsToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Token'**
+  String get serverSettingsToken;
+
+  /// No description provided for @serverSettingsNoToken.
+  ///
+  /// In en, this message translates to:
+  /// **'No token'**
+  String get serverSettingsNoToken;
+
+  /// No description provided for @serverSettingsRefreshToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh token'**
+  String get serverSettingsRefreshToken;
+
+  /// No description provided for @serverSettingsGetToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Get token'**
+  String get serverSettingsGetToken;
+
+  /// No description provided for @serverOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open server settings'**
+  String get serverOpenSettings;
+
   /// No description provided for @serverLoading.
   ///
   /// In en, this message translates to:
@@ -1850,12 +1898,6 @@ abstract class AppLocalizations {
   /// **'Enter an e-mail to register this recovery key on the server. You can also do this later.'**
   String get accountRegisterExplanation;
 
-  /// No description provided for @accountRegisterWarning.
-  ///
-  /// In en, this message translates to:
-  /// **'If you already have an account, do not register it again — this detaches all your other devices and their data is lost. Instead, enter your recovery key on this device.'**
-  String get accountRegisterWarning;
-
   /// No description provided for @accountRegisterEmailLabel.
   ///
   /// In en, this message translates to:
@@ -1961,8 +2003,8 @@ abstract class AppLocalizations {
   /// No description provided for @accountAuthNetwork.
   ///
   /// In en, this message translates to:
-  /// **'The server could not be reached. Check the connection and try again.'**
-  String get accountAuthNetwork;
+  /// **'The server {address} could not be reached. Check the connection and try again.'**
+  String accountAuthNetwork(String address);
 
   /// No description provided for @accountAuthProtocol.
   ///
@@ -2161,6 +2203,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Some data could not be deleted: {message}'**
   String deleteAllFailed(String message);
+
+  /// No description provided for @actionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get actionHelp;
+
+  /// No description provided for @helpRegisterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About server registration'**
+  String get helpRegisterTitle;
+
+  /// No description provided for @helpRegisterBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Registering on an aiui-compatible server links your recovery key to an account identified by your e-mail. The account holds your balance and lets you save your settings to the server and restore them on another device by entering the same recovery key. Registration is optional — without it the app still works locally.'**
+  String get helpRegisterBody;
+
+  /// No description provided for @helpRecoveryKeyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About the recovery key'**
+  String get helpRecoveryKeyTitle;
+
+  /// No description provided for @helpRecoveryKeyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The recovery key is a 12-word phrase that identifies your account across devices. Write it down and keep it safe — it is the only way to restore your account and data, and anyone who has it can access your account.'**
+  String get helpRecoveryKeyBody;
+
+  /// No description provided for @helpNewUserTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About the recovery key'**
+  String get helpNewUserTitle;
+
+  /// No description provided for @helpNoServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About servers'**
+  String get helpNoServerTitle;
+
+  /// No description provided for @helpNoServerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The app can connect to an aiui-compatible server to store settings, register an account and sync across devices. Without a server the app still runs locally.'**
+  String get helpNoServerBody;
+
+  /// No description provided for @accountRegisterWarningPrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'If you already have an account, do not register it again — this detaches all your other devices and their data is lost. Instead, '**
+  String get accountRegisterWarningPrefix;
+
+  /// No description provided for @accountRegisterWarningSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **'.'**
+  String get accountRegisterWarningSuffix;
+
+  /// No description provided for @accountAuthEmailKnownPrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'This e-mail is already known. If it belongs to you, '**
+  String get accountAuthEmailKnownPrefix;
+
+  /// No description provided for @accountAuthEmailKnownSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **' instead.'**
+  String get accountAuthEmailKnownSuffix;
+
+  /// No description provided for @accountEnterRecoveryKeyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'enter your recovery key on this device'**
+  String get accountEnterRecoveryKeyLink;
 }
 
 class _AppLocalizationsDelegate

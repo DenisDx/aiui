@@ -45,12 +45,15 @@ continues; one broken node does not stop the app.
 | --- | --- |
 | `local_sound` | Microphone capture and playback over the platform audio backend, with voice-activity detection and barge-in. Implemented for the Web (compile-verified; browser-runtime verification pending); native audio is an explicit unavailable stub. |
 | `local_chat` | Text chat: messages and attachments in, model events out, owned confirmation responses for tool prompts. |
-| `qwenaudio` | Voice dialog with the Qwen Audio model (Live dialect): audio in/out, transcripts, tool calls. Native connects directly over WSS with Bearer auth; the Web build expects a same-origin WS auth proxy (the reference proxy server is a follow-up). |
+| `qwenaudio` | Voice dialog with the Qwen Audio model (Realtime dialect primary, Live also available): audio in/out, transcripts, tool calls. Native connects directly over WSS with Bearer auth; the Web build connects through the aiui_services provider-proxy pipe (the server side is still being reworked). |
 | `aiuisrv1` | Server-backed node stub — not implemented yet. |
 
-`qwenaudio` is implemented but **not yet live-wired to the shell**: the
-running app's home screen is the prepared chat demo, driven by a scripted
-stand-in for the model, with no microphone or model connection.
+The app's home screen is the **voice workspace**: the live graph — microphone,
+Qwen Audio, playback and the chat transcript — over the real router. Without a
+configured voice model the home is the non-voice panel workspace (the
+server-account panel with its account-state prompts plus the server-setup
+prompt). The prepared chat demo remains only the fallback for a runtime that
+could not build its graph at all.
 
 ## Tools
 
@@ -108,9 +111,11 @@ independent settings.
 Stage 1 (the MVP of [`SPEC.md`](../SPEC.md)) is in progress. Implemented
 and unit-tested: the packet schemas, graph loader, router, plugin SDK with
 build-time assembly, built-in tools, MCP client, ContextBuilder,
-`local_chat` with the chat UI, `qwenaudio`, `local_sound` with the audio
+`local_chat` with the chat UI, `qwenaudio` (live-wired into the voice
+workspace: with a `DASHSCOPE_API_KEY` and a configured workspace the app runs
+the real mic ↔ model ↔ playback cycle), `local_sound` with the audio
 converters, the settings foundation and UI, the theme/l10n layer, and the
-demo plugin. Still pending: the live voice cycle (a `DASHSCOPE_API_KEY` and
-a live model session; the node is not yet live-wired to the shell), the
-`aiuisrv1` stub and the Stage 1 acceptance. The dated status block in
+demo plugin. Still pending: a verified live voice run in the browser (the
+Web proxy path needs the still-reworked aiui_services server), the
+`aiuisrv1` stub and the Stage 1 acceptance. The run-notes blockquote in
 [`README.md`](../README.md) is the honest snapshot.

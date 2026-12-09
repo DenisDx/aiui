@@ -29,6 +29,8 @@ import '../settings/app_config_schema.dart';
 import '../settings/settings_file_picker.dart';
 import 'account/account_settings_section.dart';
 import 'account/delete_all_section.dart';
+import 'account/recovery_key_entry.dart';
+import 'account/registration_dialog.dart';
 import 'l10n/l10n.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
@@ -45,11 +47,23 @@ const double _kSettingsFormMaxWidth = 840;
 
 /// Progressive-disclosure level of the settings screen.
 ///
-/// The level is session-only and is never persisted: the screen always opens
-/// in [basic]. [advanced] adds the destructive and import/export actions;
-/// [full] is the complete aiset tree editor and is entered only after an
-/// explicit risk confirmation.
+/// The level is session-only and is never persisted: the screen opens in
+/// [basic] unless the host requests a specific [SettingsScreen.initialMode].
+/// [advanced] adds the destructive and import/export actions; [full] is the
+/// complete aiset tree editor and is entered only after an explicit risk
+/// confirmation.
 enum SettingsMode { basic, advanced, full }
+
+/// Section ids used to force expansion states when the full mode is entered.
+///
+/// The screen keeps a set of currently expanded ids ([_SettingsScreenState]
+/// state) instead of relying on each tile's own adaptive default: entering
+/// `full` resets it to [_sectionAllSettings] so the tree editor opens while
+/// the quick sections collapse.
+const String _sectionVoiceModel = 'voice-model';
+const String _sectionAppearance = 'appearance';
+const String _sectionServer = 'server';
+const String _sectionAllSettings = 'all-settings';
 
 /// Compact styling for the tree-wide expand/collapse commands: the two labels
 /// stay on one run on a 320 px phone and the strip keeps its height.
@@ -90,6 +104,8 @@ class SettingsScreen extends StatefulWidget {
     this.onDeleteAll,
     this.onSaveConfiguration,
     this.onLoadConfiguration,
+    this.initialMode = SettingsMode.basic,
+    this.expandServer = false,
   });
 
   /// The main configuration runtime.
@@ -122,14 +138,45 @@ class SettingsScreen extends StatefulWidget {
   /// Host callback that loads a configuration file; `null` hides it.
   final Future<void> Function()? onLoadConfiguration;
 
+  /// The disclosure level of this visit.
+  ///
+  /// Defaults to [SettingsMode.basic]; the shell opens [SettingsMode.advanced]
+  /// from the server network-error action. The level is never persisted.
+  final SettingsMode initialMode;
+
+  /// Whether the advanced Server settings section starts expanded.
+  ///
+  /// Used together with [initialMode] by the network-error action; it does not
+  /// change which sections exist.
+  final bool expandServer;
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
   /// The disclosure level of this visit; reset to [SettingsMode.basic] each
-  /// time the screen is opened (the state is never persisted).
-  SettingsMode _mode = SettingsMode.basic;
+  /// time the screen is opened (the state is never persisted), except when the
+  /// host requests an explicit [SettingsScreen.initialMode].
+  late SettingsMode _mode = widget.initialMode;
+
+  /// Section ids forced open in the current mode, or `null` for the adaptive
+  /// default. Entering [SettingsMode.full] sets `{all-settings}` so the tree
+  /// editor opens and the quick sections collapse.
+  Set<String>? _expandedSections;
+
+  /// Bumped on every mode change so the body (and its expansion tiles) remount
+  /// with the new [_expandedSections], instead of keeping the previous state.
+  int _expansionEpoch = 0;
+
+  /// Switches the disclosure mode and the forced section state atomically.
+  void _switchMode(SettingsMode mode, {Set<String>? expandedSections}) {
+    setState(() {
+      _mode = mode;
+      _expandedSections = expandedSections;
+      _expansionEpoch++;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -178,6 +225,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         filePicker: widget.filePicker,
         presets: widget.registry.themePresets,
         localizationBundles: widget.registry.localizationBundles,
+        accountSession: session,
         footer: dangerSection,
       ),
       debugLabel: SlotNames.settingsPage,
@@ -186,33 +234,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // in every mode: the compact controls need a working controller.
     final content = !widget.appConfig.available
         ? fullContent
-        : switch (_mode) {
-      SettingsMode.basic => _CompactSettingsBody(
-        appConfig: widget.appConfig,
-        presets: widget.registry.themePresets,
-        localizationBundles: widget.registry.localizationBundles,
-        advanced: false,
-        dangerSection: dangerSection,
-        onSave: widget.onSaveConfiguration,
-        onLoad: widget.onLoadConfiguration,
-        onAdvanced: () => setState(() => _mode = SettingsMode.advanced),
-        onSwitchSimple: () => setState(() => _mode = SettingsMode.basic),
-        onAllSettings: _requestFullMode,
-      ),
-      SettingsMode.advanced => _CompactSettingsBody(
-        appConfig: widget.appConfig,
-        presets: widget.registry.themePresets,
-        localizationBundles: widget.registry.localizationBundles,
-        advanced: true,
-        dangerSection: dangerSection,
-        onSave: widget.onSaveConfiguration,
-        onLoad: widget.onLoadConfiguration,
-        onAdvanced: () => setState(() => _mode = SettingsMode.advanced),
-        onSwitchSimple: () => setState(() => _mode = SettingsMode.basic),
-        onAllSettings: _requestFullMode,
-      ),
-      SettingsMode.full => _buildFullBody(context, fullContent),
-    };
+        : _CompactSettingsBody(
+            // Remounting on a mode change lets each ExpansionTile pick up the
+            // new forced expansion state (SPEC §16.4 progressive disclosure).
+            key: ValueKey<int>(_expansionEpoch),
+            appConfig: widget.appConfig,
+            presets: widget.registry.themePresets,
+            localizationBundles: widget.registry.localizationBundles,
+            mode: _mode,
+            expandedSections: _expandedSections,
+            dangerSection: dangerSection,
+            allSettingsContent: fullContent,
+            accountSession: session,
+            expandServer: widget.expandServer,
+            onSave: widget.onSaveConfiguration,
+            onLoad: widget.onLoadConfiguration,
+            onAdvanced: () => _switchMode(SettingsMode.advanced),
+            onSwitchSimple: () => _switchMode(SettingsMode.basic),
+            onReturnSimple: () => _switchMode(SettingsMode.basic),
+            onAllSettings: _requestFullMode,
+            onEnterRecoveryKey: session == null || store == null
+                ? null
+                : () => unawaited(_openRecoveryKeyEntry(session, store)),
+          );
     // Scope status messages to this route: a snackbar must not outlive a
     // return to the chat and cover its composer.
     return ScaffoldMessenger(
@@ -233,45 +277,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  /// The full mode: the unchanged aiset tree editor plus a top action strip.
-  Widget _buildFullBody(BuildContext context, Widget content) {
-    final tokens = AiuiTokens.of(context);
-    final l10n = aiuiL10n(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        _formWidth(
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              tokens.spacing.medium,
-              tokens.spacing.small,
-              tokens.spacing.medium,
-              0,
-            ),
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: tokens.spacing.medium,
-              runSpacing: tokens.spacing.extraSmall,
-              children: <Widget>[
-                OutlinedButton.icon(
-                  key: const Key('settings-return-simple'),
-                  onPressed: () => setState(() => _mode = SettingsMode.basic),
-                  icon: const Icon(Icons.arrow_back),
-                  label: Text(l10n.settingsReturnSimple),
-                ),
-                _SaveLoadActions(
-                  onSave: widget.onSaveConfiguration,
-                  onLoad: widget.onLoadConfiguration,
-                ),
-              ],
-            ),
-          ),
-        ),
-        Expanded(child: content),
-      ],
-    );
-  }
+  /// Opens the recovery-key entry flow from the registration dialog.
+  ///
+  /// Mirrors the shell: the entry dialog opens on top of the registration
+  /// dialog, and its own close action returns to it.
+  Future<void> _openRecoveryKeyEntry(
+    AccountSession session,
+    RecoveryKeyStore store,
+  ) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => RecoveryKeyEntry(
+      session: session,
+      store: store,
+      onClose: () => Navigator.of(dialogContext).pop(),
+    ),
+  );
 
   /// Confirms the risk, then enters the full tree editor.
   ///
@@ -300,28 +321,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
     if (confirmed == true && mounted) {
-      setState(() => _mode = SettingsMode.full);
+      _switchMode(
+        SettingsMode.full,
+        expandedSections: const <String>{_sectionAllSettings},
+      );
     }
   }
 }
 
-/// The basic/advanced body: the two collapsed sections plus mode actions.
+/// The collapsible settings body shared by the basic, advanced and full modes.
 ///
-/// A separate stateful widget keeps the apply pipeline below the screen's
-/// [ScaffoldMessenger], so a refusal or confirmation snackbar has a scaffold to
-/// attach to (SPEC §16.4).
+/// It renders the quick sections, the advanced actions and, in the full mode,
+/// the "All settings" panel holding the `settings.page` content (the core tree
+/// editor by default). A separate stateful
+/// widget keeps the apply pipeline below the screen's [ScaffoldMessenger], so a
+/// refusal or confirmation snackbar has a scaffold to attach to (SPEC §16.4).
 class _CompactSettingsBody extends StatefulWidget {
   const _CompactSettingsBody({
+    super.key,
     required this.appConfig,
     required this.presets,
     required this.localizationBundles,
-    required this.advanced,
+    required this.mode,
+    required this.expandedSections,
     required this.dangerSection,
+    required this.allSettingsContent,
+    required this.accountSession,
+    required this.expandServer,
     required this.onSave,
     required this.onLoad,
     required this.onAdvanced,
     required this.onSwitchSimple,
+    required this.onReturnSimple,
     required this.onAllSettings,
+    required this.onEnterRecoveryKey,
   });
 
   /// The main configuration runtime.
@@ -333,11 +366,28 @@ class _CompactSettingsBody extends StatefulWidget {
   /// Namespaced ARB bundles registered by plugins.
   final List<ArbBundle> localizationBundles;
 
-  /// Whether the advanced actions (danger zone, save/load, full link) show.
-  final bool advanced;
+  /// The disclosure level driving which sections and actions are present.
+  final SettingsMode mode;
+
+  /// Section ids forced open, or `null` for the adaptive default.
+  final Set<String>? expandedSections;
 
   /// The danger zone built by the screen; `null` hides it.
   final Widget? dangerSection;
+
+  /// The `settings.page` slot content shown in the full mode's tree panel.
+  ///
+  /// Resolving the slot here (instead of building an [AisetEditor] directly)
+  /// keeps a plugin override of the settings page effective in the full mode;
+  /// the core default is the tree editor view.
+  final Widget allSettingsContent;
+
+  /// Account session for the Server settings section; `null` hides the
+  /// token/register actions but keeps the address field.
+  final AccountSession? accountSession;
+
+  /// Whether the Server settings section starts expanded.
+  final bool expandServer;
 
   /// Host save callback; `null` hides the button.
   final Future<void> Function()? onSave;
@@ -351,8 +401,14 @@ class _CompactSettingsBody extends StatefulWidget {
   /// Switches back to the basic mode.
   final VoidCallback onSwitchSimple;
 
+  /// Switches from the full mode straight back to the basic mode.
+  final VoidCallback onReturnSimple;
+
   /// Requests the full tree editor (after the risk confirmation).
   final VoidCallback onAllSettings;
+
+  /// Opens the recovery-key entry flow from the registration dialog.
+  final VoidCallback? onEnterRecoveryKey;
 
   @override
   State<_CompactSettingsBody> createState() => _CompactSettingsBodyState();
@@ -392,7 +448,18 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     _controller?.editor.removeListener(_onChanged);
     _controller = widget.appConfig.controller;
     _wasDirty = _controller?.editor.isDirty ?? false;
-    _controller?.editor.addListener(_onChanged);
+    final editor = _controller?.editor;
+    if (editor != null) {
+      // The full mode's tree editor needs the absent-keys view (declared keys
+      // with neither a stored value nor a descriptor default stay visible).
+      if (!editor.showAbsent) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !identical(_controller?.editor, editor)) return;
+          editor.showAbsent = true;
+        });
+      }
+      editor.addListener(_onChanged);
+    }
   }
 
   void _onChanged() {
@@ -415,12 +482,39 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
   Widget build(BuildContext context) {
     final tokens = AiuiTokens.of(context);
     final l10n = aiuiL10n(context);
+    final isAdvanced = widget.mode != SettingsMode.basic;
+    final isFull = widget.mode == SettingsMode.full;
+    final expanded = widget.expandedSections;
+    bool? forced(String id) => expanded?.contains(id);
+    final controller = settingsController;
     return Scrollbar(
       child: SingleChildScrollView(
         padding: EdgeInsets.only(bottom: tokens.spacing.large),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
+            // The full mode keeps its exit action above the sections so it is
+            // reachable without scrolling past the expanded tree editor.
+            if (isFull)
+              _formWidth(
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    tokens.spacing.medium,
+                    tokens.spacing.small,
+                    tokens.spacing.medium,
+                    0,
+                  ),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      key: const Key('settings-return-simple'),
+                      onPressed: widget.onReturnSimple,
+                      icon: const Icon(Icons.arrow_back),
+                      label: Text(l10n.settingsReturnSimple),
+                    ),
+                  ),
+                ),
+              ),
             _formWidth(
               Padding(
                 padding: EdgeInsets.only(top: tokens.spacing.small),
@@ -433,7 +527,7 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                         appConfig: widget.appConfig,
                         busy: settingsBusy,
                         onApply: applySettingsValues,
-                        initiallyExpanded: false,
+                        initiallyExpanded: forced(_sectionVoiceModel) ?? false,
                       ),
                       _AppearancePanel(
                         appConfig: widget.appConfig,
@@ -443,14 +537,34 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                         onApply: applySettingsValues,
                         onCancel: cancelSettingsChanges,
                         onResetGroup: resetSettingsGroup,
-                        initiallyExpanded: false,
+                        initiallyExpanded:
+                            forced(_sectionAppearance) ?? false,
                       ),
+                      if (isAdvanced)
+                        _ServerSettingsPanel(
+                          appConfig: widget.appConfig,
+                          session: widget.accountSession,
+                          busy: settingsBusy,
+                          onApply: applySettingsValues,
+                          initiallyExpanded: expanded == null
+                              ? (widget.expandServer ? true : null)
+                              : forced(_sectionServer),
+                          onEnterRecoveryKey: widget.onEnterRecoveryKey,
+                        ),
+                      if (isFull && controller != null)
+                        _AllSettingsPanel(
+                          controller: controller,
+                          content: widget.allSettingsContent,
+                          storageLabel: widget.appConfig.storageLabel,
+                          initiallyExpanded:
+                              forced(_sectionAllSettings) ?? false,
+                        ),
                     ],
                   ),
                 ),
               ),
             ),
-            if (widget.advanced) ...<Widget>[
+            if (isAdvanced) ...<Widget>[
               _formWidth(
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -461,15 +575,16 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                 ),
               ),
               ?widget.dangerSection,
-              _formWidth(
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: _AdvancedModeActions(
-                    onSwitchSimple: widget.onSwitchSimple,
-                    onAllSettings: widget.onAllSettings,
+              if (!isFull)
+                _formWidth(
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: _AdvancedModeActions(
+                      onSwitchSimple: widget.onSwitchSimple,
+                      onAllSettings: widget.onAllSettings,
+                    ),
                   ),
                 ),
-              ),
             ] else
               _formWidth(
                 Padding(
@@ -490,6 +605,136 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
       ),
     );
   }
+}
+
+/// The full mode's "All settings" panel: the resolved `settings.page` content.
+///
+/// It also carries the storage/revision strip and the tree-wide
+/// expand/collapse commands. The editor keeps a bounded height because the
+/// whole page scrolls; with an unbounded parent a list-based editor could not
+/// lay out (SPEC §16.4 scrolling when space is short).
+class _AllSettingsPanel extends StatelessWidget {
+  const _AllSettingsPanel({
+    required this.controller,
+    required this.content,
+    required this.storageLabel,
+    required this.initiallyExpanded,
+  });
+
+  /// The configuration controller whose editor is rendered.
+  final AppConfigController controller;
+
+  /// The `settings.page` slot content (plugin override or the core tree view).
+  final Widget content;
+
+  /// Human-readable storage id shown beside the revision.
+  final String storageLabel;
+
+  /// Whether the panel starts open.
+  final bool initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final treeHeight = math.max(
+      320.0,
+      MediaQuery.sizeOf(context).height * 0.5,
+    );
+    return ExpansionTile(
+      key: const Key('settings-all-settings'),
+      initiallyExpanded: initiallyExpanded,
+      title: Text(l10n.settingsAllSettingsPanel),
+      tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
+      childrenPadding: EdgeInsets.fromLTRB(
+        tokens.spacing.medium,
+        tokens.spacing.small,
+        tokens.spacing.medium,
+        tokens.spacing.medium,
+      ),
+      children: <Widget>[
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: tokens.spacing.medium,
+          runSpacing: tokens.spacing.extraSmall,
+          children: <Widget>[
+            // The storage id and revision token are read-only technical values
+            // worth copying when reporting a configuration problem.
+            SelectionArea(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: tokens.spacing.medium,
+                runSpacing: tokens.spacing.extraSmall,
+                children: <Widget>[
+                  Text(
+                    l10n.settingsStorage(storageLabel),
+                    style: textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    l10n.settingsRevision(controller.revision),
+                    style: textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: tokens.spacing.small,
+              runSpacing: tokens.spacing.extraSmall,
+              children: <Widget>[
+                TextButton(
+                  key: const Key('settings-collapse-all'),
+                  style: _treeCommandStyle,
+                  onPressed: controller.editor.collapseAll,
+                  child: Text(l10n.settingsCollapseAll),
+                ),
+                TextButton(
+                  key: const Key('settings-expand-all'),
+                  style: _treeCommandStyle,
+                  onPressed: controller.editor.expandAll,
+                  child: Text(l10n.settingsExpandAll),
+                ),
+              ],
+            ),
+          ],
+        ),
+        SizedBox(height: tokens.spacing.small),
+        const Divider(height: 1),
+        SizedBox(
+          height: treeHeight,
+          child: _EmbeddedSettingsScope(child: content),
+        ),
+      ],
+    );
+  }
+}
+
+/// Marks `settings.page` content rendered inside the compact "All settings"
+/// panel, where the panel already supplies the storage strip, the tree
+/// commands and the surrounding scroll.
+///
+/// The core [SettingsEditorView] uses this to render only the tree editor in
+/// that context; a plugin override is rendered as its own widget and may
+/// ignore the scope.
+class _EmbeddedSettingsScope extends InheritedWidget {
+  const _EmbeddedSettingsScope({required super.child});
+
+  /// Whether [context] is inside the compact tree panel.
+  static bool isEmbedded(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_EmbeddedSettingsScope>() !=
+      null;
+
+  @override
+  bool updateShouldNotify(_EmbeddedSettingsScope oldWidget) => false;
 }
 
 /// The one expansion-tile theme shared by the compact and full modes: a rule
@@ -571,7 +816,9 @@ class _AdvancedModeActions extends StatelessWidget {
           key: const Key('settings-all-settings'),
           style: TextButton.styleFrom(
             minimumSize: const Size(0, 32),
-            padding: EdgeInsets.symmetric(horizontal: tokens.spacing.extraSmall),
+            padding: EdgeInsets.symmetric(
+              horizontal: tokens.spacing.extraSmall,
+            ),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
           onPressed: onAllSettings,
@@ -769,7 +1016,6 @@ bool _pointerExists(Object? tree, String pointer) {
 String _unescapePointerToken(String token) =>
     token.replaceAll('~1', '/').replaceAll('~0', '~');
 
-
 /// The core `settings.page` content: the appearance panel, the generated tree,
 /// or the repair panel.
 class SettingsEditorView extends StatefulWidget {
@@ -780,6 +1026,7 @@ class SettingsEditorView extends StatefulWidget {
     this.filePicker,
     this.presets = const <ThemePreset>[],
     this.localizationBundles = const <ArbBundle>[],
+    this.accountSession,
     this.footer,
   });
 
@@ -794,6 +1041,10 @@ class SettingsEditorView extends StatefulWidget {
 
   /// Namespaced ARB bundles registered by plugins (SPEC §16.5).
   final List<ArbBundle> localizationBundles;
+
+  /// Account session for the Server settings section in the full editor;
+  /// `null` hides the token/register actions but keeps the address field.
+  final AccountSession? accountSession;
 
   /// Optional trailing content (the danger zone) below the tree.
   ///
@@ -966,7 +1217,6 @@ class _SettingsEditorViewState extends State<SettingsEditorView>
     ),
   );
 
-
   /// Collapses every tree node through the aiset view command.
   ///
   /// The controller notifies its listeners, so the bound [_onChanged] rebuild
@@ -1041,6 +1291,16 @@ class _SettingsEditorViewState extends State<SettingsEditorView>
       );
     }
     final controller = config.controller!;
+    // Inside the compact "All Settings" panel the panel supplies the storage
+    // strip, the tree commands and the surrounding scroll, so the core view
+    // renders only the tree editor. A plugin override of the slot is the whole
+    // content widget and need not react to the scope.
+    if (_EmbeddedSettingsScope.isEmbedded(context)) {
+      return AisetEditor(
+        key: const Key('settings-editor'),
+        controller: controller.editor,
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final header = _formWidth(
@@ -1065,6 +1325,12 @@ class _SettingsEditorViewState extends State<SettingsEditorView>
                   onApply: applySettingsValues,
                   onCancel: cancelSettingsChanges,
                   onResetGroup: resetSettingsGroup,
+                ),
+                _ServerSettingsPanel(
+                  appConfig: config,
+                  session: widget.accountSession,
+                  busy: settingsBusy,
+                  onApply: applySettingsValues,
                 ),
               ],
             ),
@@ -1199,6 +1465,299 @@ class _SettingsEditorViewState extends State<SettingsEditorView>
   }
 }
 
+/// The server settings section over `server.endpoint` plus account actions.
+///
+/// The address writes `/server/endpoint` through the shared apply pipeline, so
+/// it behaves exactly like the same key in the tree editor. The token line and
+/// the register/get/refresh actions follow [AccountSession] live; the token is
+/// shown only as a fixed mask and is never logged.
+class _ServerSettingsPanel extends StatelessWidget {
+  const _ServerSettingsPanel({
+    required this.appConfig,
+    required this.session,
+    required this.busy,
+    required this.onApply,
+    this.initiallyExpanded,
+    this.onEnterRecoveryKey,
+  });
+
+  /// The main configuration runtime.
+  final AppConfigRuntime appConfig;
+
+  /// Account session that drives the token and action states; `null` keeps the
+  /// address field and hides the account actions.
+  final AccountSession? session;
+
+  /// Whether an address apply is in flight.
+  final bool busy;
+
+  /// Stages and applies `/server/endpoint`.
+  final Future<void> Function(Map<String, Object?> values) onApply;
+
+  /// Whether the card starts open; `null` uses the adaptive default.
+  final bool? initiallyExpanded;
+
+  /// Opens the recovery-key entry flow from the registration dialog; `null`
+  /// renders the link as plain text.
+  final VoidCallback? onEnterRecoveryKey;
+
+  Future<void> _openRegistration(
+    BuildContext context,
+    AccountSession session,
+  ) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => RegistrationDialog(
+      session: session,
+      onClose: () => Navigator.of(dialogContext).pop(),
+      onEnterRecoveryKey: onEnterRecoveryKey,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final session = this.session;
+    return ExpansionTile(
+      key: const Key('settings-server'),
+      initiallyExpanded:
+          initiallyExpanded ??
+          MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
+      title: Text(l10n.serverSettingsTitle),
+      tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
+      childrenPadding: EdgeInsets.fromLTRB(
+        tokens.spacing.medium,
+        tokens.spacing.small,
+        tokens.spacing.medium,
+        tokens.spacing.medium,
+      ),
+      children: <Widget>[
+        _EndpointField(
+          fieldKey: const Key('settings-server-address'),
+          label: l10n.serverSettingsAddress,
+          value: appConfig.values.serverEndpoint ?? '',
+          busy: busy,
+          onChanged: (value) =>
+              onApply(<String, Object?>{'/server/endpoint': value}),
+        ),
+        if (session != null)
+          ListenableBuilder(
+            listenable: session,
+            builder: (context, _) => _ServerAccountActions(
+              session: session,
+              onRegister: () => _openRegistration(context, session),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Token state plus register / get-token / refresh-token actions.
+class _ServerAccountActions extends StatelessWidget {
+  const _ServerAccountActions({
+    required this.session,
+    required this.onRegister,
+  });
+
+  /// Account session whose state selects the actions.
+  final AccountSession session;
+
+  /// Opens the e-mail registration dialog.
+  final VoidCallback onRegister;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final theme = Theme.of(context);
+    final token = session.apiToken;
+    final busy = session.busy;
+    // A held token can always be refreshed; a configured key without a token
+    // can be exchanged for one; an unregistered key is registered by e-mail.
+    final showRegister = session.state == AccountState.unregistered;
+    final showRefresh = token != null;
+    final showGetToken = token == null && session.hasRecoveryKey;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        SizedBox(height: tokens.spacing.small),
+        Row(
+          children: <Widget>[
+            Text(
+              '${l10n.serverSettingsToken}: ',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            if (token != null) ...<Widget>[
+              Text(
+                '••••••••',
+                key: const Key('settings-server-token-mask'),
+                style: theme.textTheme.bodyMedium,
+              ),
+              IconButton(
+                key: const Key('settings-server-copy-token'),
+                tooltip: l10n.serverSettingsToken,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.copy_outlined, size: 18),
+                onPressed: () => unawaited(_copyToken(context, token)),
+              ),
+            ] else
+              Text(
+                l10n.serverSettingsNoToken,
+                key: const Key('settings-server-no-token'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
+        if (showRegister || showRefresh || showGetToken) ...<Widget>[
+          SizedBox(height: tokens.spacing.small),
+          Wrap(
+            spacing: tokens.spacing.small,
+            runSpacing: tokens.spacing.extraSmall,
+            children: <Widget>[
+              if (showRegister)
+                OutlinedButton.icon(
+                  key: const Key('settings-server-register'),
+                  onPressed: busy ? null : onRegister,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: Text(l10n.serverRegisterAction),
+                ),
+              if (showGetToken)
+                OutlinedButton.icon(
+                  key: const Key('settings-server-get-token'),
+                  onPressed: busy ? null : () => unawaited(session.login()),
+                  icon: const Icon(Icons.key_outlined),
+                  label: Text(l10n.serverSettingsGetToken),
+                ),
+              if (showRefresh)
+                OutlinedButton.icon(
+                  key: const Key('settings-server-refresh-token'),
+                  onPressed: busy ? null : () => unawaited(session.refresh()),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(l10n.serverSettingsRefreshToken),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Copies [token] to the clipboard without logging it.
+  static Future<void> _copyToken(BuildContext context, String token) async {
+    var copied = false;
+    try {
+      await Clipboard.setData(ClipboardData(text: token));
+      copied = true;
+    } on Object {
+      copied = false;
+    }
+    if (!context.mounted) return;
+    final l10n = aiuiL10n(context);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          copied ? l10n.accountCopied : l10n.accountCopyUnavailable,
+        ),
+      ),
+    );
+  }
+}
+
+/// A URL text field applied on Enter or focus loss.
+///
+/// An equal value is ignored; range/format validation stays in the common
+/// `AppConfig` pipeline, so a malformed endpoint surfaces the standard
+/// "change was not stored" message.
+class _EndpointField extends StatefulWidget {
+  const _EndpointField({
+    required this.fieldKey,
+    required this.label,
+    required this.value,
+    required this.busy,
+    required this.onChanged,
+  });
+
+  final Key fieldKey;
+  final String label;
+  final String value;
+  final bool busy;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_EndpointField> createState() => _EndpointFieldState();
+}
+
+class _EndpointFieldState extends State<_EndpointField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+  final FocusNode _focus = FocusNode();
+
+  /// Text already submitted, so focus loss after Enter does not apply twice.
+  String? _submitted;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_onFocusChanged);
+  }
+
+  @override
+  void didUpdateWidget(_EndpointField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value == oldWidget.value) return;
+    _submitted = null;
+    if (!_focus.hasFocus) _controller.text = widget.value;
+  }
+
+  void _onFocusChanged() {
+    if (!_focus.hasFocus) _commit();
+  }
+
+  void _commit() {
+    final text = _controller.text.trim();
+    if (text == _submitted) return;
+    if (text == widget.value) {
+      _controller.text = widget.value;
+      return;
+    }
+    _submitted = text;
+    widget.onChanged(text);
+  }
+
+  @override
+  void dispose() {
+    _focus.removeListener(_onFocusChanged);
+    _focus.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      key: widget.fieldKey,
+      controller: _controller,
+      focusNode: _focus,
+      enabled: !widget.busy,
+      keyboardType: TextInputType.url,
+      autocorrect: false,
+      enableSuggestions: false,
+      decoration: InputDecoration(labelText: widget.label, isDense: true),
+      onSubmitted: (_) => _commit(),
+    );
+  }
+}
+
 /// The compact appearance/language panel over the `ui` branch.
 class _AppearancePanel extends StatelessWidget {
   const _AppearancePanel({
@@ -1262,12 +1821,15 @@ class _AppearancePanel extends StatelessWidget {
             initiallyExpanded ??
             MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
         title: Text(l10n.settingsAppearanceTitle),
-        tilePadding: EdgeInsets.symmetric(horizontal: tokens.spacing.medium),
+        tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
         childrenPadding: EdgeInsets.fromLTRB(
           tokens.spacing.medium,
-          0,
-          tokens.spacing.medium,
           tokens.spacing.small,
+          tokens.spacing.medium,
+          tokens.spacing.medium,
         ),
         children: <Widget>[
           // The four primary appearance choices share one compact grid: a
@@ -1460,12 +2022,15 @@ class _VoiceModelPanel extends StatelessWidget {
           initiallyExpanded ??
           MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
       title: Text(l10n.settingsVoiceModelTitle),
-      tilePadding: EdgeInsets.symmetric(horizontal: tokens.spacing.medium),
+      tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
       childrenPadding: EdgeInsets.fromLTRB(
         tokens.spacing.medium,
-        0,
-        tokens.spacing.medium,
         tokens.spacing.small,
+        tokens.spacing.medium,
+        tokens.spacing.medium,
       ),
       children: <Widget>[
         Align(

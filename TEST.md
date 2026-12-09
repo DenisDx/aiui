@@ -33,12 +33,16 @@ confirm the new code is present in the Web build (not tree-shaken away), and
 - Root files, grouped by area: app shell and panel/presentation wiring (incl. the
   no-voice workspace: `panel_workspace_test.dart`, `non_voice_panels_test.dart`),
   router/voice-graph, nodes (`local_chat`, `qwenaudio`, `local_sound`,
-  `aiuisrv1`), settings (schema, runtime, storage, tools mapping, env) and the
+  `aiuisrv1`), settings (schema, runtime, storage, tools mapping, env; the
+  progressive-disclosure modes incl. the full-mode risk warning:
+  `settings_modes_test.dart`) and the
   end-to-end settings wipe (`delete_all_flow_test.dart`), tools/MCP, audio,
   theme/l10n (incl. `aiset_theme_extension_test.dart`: the aiset editor theme
   rides the aiui `ThemeData` in both brightnesses), bootstrap. Server-area root
   files: `server_client_test.dart` (account client),
-  `server_stats_controller_test.dart` and `server_panel_test.dart` (panel states).
+  `server_stats_controller_test.dart` and `server_panel_test.dart` (panel
+  states), `server_settings_section_test.dart` (Settings Server section and the
+  panel's "Open server settings" action).
 - `test/auth/` — key authentication: base58, BIP-39 mnemonic, key derivation
   (the pinned reference vector of `spec_auth_key_derivation.md`), ECDSA P-384,
   ML-DSA-65, identifier, `auth_client` handshake (outcome/error mapping,
@@ -47,7 +51,9 @@ confirm the new code is present in the Web build (not tree-shaken away), and
   auth server that verifies **real** P-384/ML-DSA signatures.
 - `test/account/` — account windows: start screen gating, new-user flow,
   recovery-key entry (word-by-word validation), registration dialog, account
-  settings section, delete-all danger zone (`delete_all_section_test.dart`).
+  settings section, delete-all danger zone (`delete_all_section_test.dart`),
+  and the help buttons + registration recovery-key link
+  (`account_help_and_links_test.dart`).
 - `test/server/` — `fake_server_http.dart`, the shared fake HTTP transport
   for the aiui_services account-client tests.
 - `test/account_shell_wiring_test.dart` — shell integration: the start screen

@@ -158,6 +158,29 @@ void main() {
     expect(find.byKey(const Key('settings-editor')), findsNothing);
   });
 
+  testWidgets('full collapses the quick sections and expands All settings', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime);
+    await _enterFull(tester);
+
+    // The new tree panel is present and expanded, so the editor is built.
+    expect(find.byKey(const Key('settings-all-settings')), findsOneWidget);
+    expect(find.text('All settings'), findsOneWidget);
+    expect(find.byKey(const Key('settings-editor')), findsOneWidget);
+
+    // Entering full collapsed the other sections: their controls stay unbuilt.
+    expect(find.byKey(const Key('settings-theme-mode')), findsNothing);
+    expect(find.byKey(const Key('settings-server-address')), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const Key('settings-appearance'))).height,
+      lessThan(100),
+      reason: 'the appearance card must be collapsed in the full mode',
+    );
+  });
+
   testWidgets('switch to simple mode returns to basic', (tester) async {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);

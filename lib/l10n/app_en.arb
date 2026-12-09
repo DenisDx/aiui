@@ -181,6 +181,7 @@
   "settingsAdvancedMode": "Advanced settings",
   "settingsSwitchSimple": "Switch to simple mode",
   "settingsAllSettings": "All settings",
+  "settingsAllSettingsPanel": "All settings",
   "settingsReturnSimple": "Return to simple mode",
   "settingsAdvancedWarningTitle": "Advanced settings",
   "settingsAdvancedWarningBody": "This mode shows every setting, including dangerous ones. Changing them can break the application or cause loss of data and access.",
@@ -598,6 +599,13 @@
   "serverNotConfiguredHint": "Server account data appears when the app runs against an aiui.services server.",
   "serverSetupMessage": "Server not configured.",
   "serverSetupAction": "Setup",
+  "serverSettingsTitle": "Server settings",
+  "serverSettingsAddress": "Server address",
+  "serverSettingsToken": "Token",
+  "serverSettingsNoToken": "No token",
+  "serverSettingsRefreshToken": "Refresh token",
+  "serverSettingsGetToken": "Get token",
+  "serverOpenSettings": "Open server settings",
   "serverLoading": "Loading server data…",
   "serverErrorNetwork": "Server unreachable",
   "serverErrorUnauthorized": "Invalid or expired API key",
@@ -692,7 +700,6 @@
   },
   "accountRegisterTitle": "Register on the server",
   "accountRegisterExplanation": "Enter an e-mail to register this recovery key on the server. You can also do this later.",
-  "accountRegisterWarning": "If you already have an account, do not register it again — this detaches all your other devices and their data is lost. Instead, enter your recovery key on this device.",
   "accountRegisterEmailLabel": "E-mail",
   "accountRegisterEmailRequired": "Enter an e-mail address.",
   "accountRegisterEmailInvalid": "Enter a valid e-mail address.",
@@ -731,7 +738,14 @@
   "accountAuthEmailKnown": "This e-mail is already known. If it belongs to you, enter this device's recovery key instead.",
   "accountAuthNonceInvalid": "The security challenge expired. Try again.",
   "accountAuthUnauthorized": "The server rejected the request. Try again.",
-  "accountAuthNetwork": "The server could not be reached. Check the connection and try again.",
+  "accountAuthNetwork": "The server {address} could not be reached. Check the connection and try again.",
+  "@accountAuthNetwork": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "accountAuthProtocol": "The server returned an unexpected response.",
   "accountAuthHttpError": "The server reported an error (HTTP {status}).",
   "@accountAuthHttpError": {
@@ -792,5 +806,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "actionHelp": "Help",
+  "helpRegisterTitle": "About server registration",
+  "helpRegisterBody": "Registering on an aiui-compatible server links your recovery key to an account identified by your e-mail. The account holds your balance and lets you save your settings to the server and restore them on another device by entering the same recovery key. Registration is optional — without it the app still works locally.",
+  "helpRecoveryKeyTitle": "About the recovery key",
+  "helpRecoveryKeyBody": "The recovery key is a 12-word phrase that identifies your account across devices. Write it down and keep it safe — it is the only way to restore your account and data, and anyone who has it can access your account.",
+  "helpNewUserTitle": "About the recovery key",
+  "helpNoServerTitle": "About servers",
+  "helpNoServerBody": "The app can connect to an aiui-compatible server to store settings, register an account and sync across devices. Without a server the app still runs locally.",
+  "accountRegisterWarningPrefix": "If you already have an account, do not register it again — this detaches all your other devices and their data is lost. Instead, ",
+  "accountRegisterWarningSuffix": ".",
+  "accountAuthEmailKnownPrefix": "This e-mail is already known. If it belongs to you, ",
+  "accountAuthEmailKnownSuffix": " instead.",
+  "accountEnterRecoveryKeyLink": "enter your recovery key on this device"
 }

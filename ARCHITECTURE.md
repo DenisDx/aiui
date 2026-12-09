@@ -1,12 +1,12 @@
 # aiui Architecture
 
-Revision 56 — server-integration follow-ups (non-voice panel workspace with conditional prompt panels, delete-all-settings wipe, aiset `AisetTheme` extension; `proposal_server_integration.md` T10–T13) implemented 2026-12-09 on top of the rev 55 account client / key authentication / account windows.
+Revision 57 — settings progressive disclosure (basic/advanced/full modes with the risk-guarded "All settings" tree editor), the advanced Server settings section (`server.endpoint` + token actions), the account-window help buttons and the registration dialog's recovery-key link, implemented 2026-12-09 on top of the rev 56 server-integration follow-ups.
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
 built-in tools (Brave native-only, memory) and the MCP client with the Web same-origin
 preset are implemented (step 4) and ContextBuilder is implemented (step 5); `local_chat`
-and the chat presentation are implemented (step 6b); `qwenaudio` (Live dialect) is
+and the chat presentation are implemented (step 6b); `qwenaudio` (dual-dialect, Realtime primary) is
 implemented (step 6c); the `local_sound` node is implemented (step 7b-1); the Web
 capture/playback backend is implemented (step 7b-2, compile-verified; browser runtime
 pending uitester) and native is an explicit unavailable stub. The aiui_services account
@@ -14,8 +14,10 @@ client (`lib/server/`), key authentication (`lib/auth/`) and the account windows
 (`lib/presentation/account/`) are implemented (T1–T5), as are the follow-ups: the
 non-voice panel workspace with the conditional prompt panels, the
 delete-all-settings wipe and the aiset `AisetTheme` extension registration
-(T10–T13); live interop against a real aiui_services server is pending its
-ongoing rework.
+(T10–T13), and the settings progressive-disclosure modes (basic/advanced/full)
+with the advanced Server settings section, the account-window help buttons and
+the registration dialog's recovery-key link; live interop against a real
+aiui_services server is pending its ongoing rework.
 
 ## 1. Project file structure
 
@@ -77,8 +79,8 @@ aiui/
 │   │                       #   mcp/ — Streamable HTTP client, config/approval,
 │   │                       #   discovery provider, Web `origin` preset
 │   ├── nodes/              # local_chat node (kind `local_chat`, src stamping, owned
-│   │                       #   confirmation responses); qwenaudio (Live dialect) +
-│   │                       #   lib/nodes/qwen/ (adapter/transport/config); local_sound;
+│   │                       #   confirmation responses); qwenaudio (Realtime primary +
+│   │                       #   Live dialect) + lib/nodes/qwen/ (adapter/transport/config); local_sound;
 │   │                       #   aiuisrv1 stub (thin pipe, unavailable transport, no tools/context)
 │   ├── presentation/       # chat: ChatBackend (commands+display stream),
 │   │                       #   ChatPresentationModel (sealed items), ChatPage (thin
@@ -89,14 +91,17 @@ aiui/
 │   │                       #   chat_conversation, model_events_panel; aiui_shell.dart
 │   │                       #   (menu: Settings/Save/Load/MCP servers + plugin items;
 │   │                       #   start-screen gating, session→stats token sync, voice vs
-│   │                       #   non-voice workspace choice, delete-all wipe),
-│   │                       #   settings_page.dart (aiset tree), mcp_servers_page.dart
+│   │                       #   non-voice workspace choice, server-error → advanced
+│   │                       #   Settings action, delete-all wipe),
+│   │                       #   settings_page.dart (basic/advanced/full modes + aiset
+│   │                       #   tree), mcp_servers_page.dart
 │   │                       #   (approval); theme/ (aiui_tokens, aiui_theme_provider),
 │   │                       #   aiui_layout.dart (adaptive), l10n/l10n.dart,
 │   │                       #   ui_content.dart (H3-03 adapter); account/ (StartScreen,
 │   │                       #   NewUserFlow, RecoveryKeyEntry + display dialog,
 │   │                       #   RegistrationDialog, AccountSettingsSection,
-│   │                       #   DeleteAllSettingsSection)
+│   │                       #   DeleteAllSettingsSection, HelpButton + language
+│   │                       #   switcher shared by the windows)
 │   ├── l10n/               # ARB bundles (en/ru/zh/zh_Hans/yue) + generated app_localizations*.dart
 │   ├── audio/              # converters (pcm_converter.dart: PcmFormat, AudioConverter/
 │   │                       #   AudioConverterFactory, windowed-sinc resampler, s16le/f32le,
@@ -586,13 +591,33 @@ Implemented today:
   from it; Brave branches are absent on Web (platform policy). A failed/invalid stored doc yields an
   unavailable-but-repairable runtime (`issues`/`canRepair`/`repairText`/`repairBytes`, revision-checked
   write + reopen). Presentation (`lib/presentation/`): `aiui_shell.dart` menu (Settings…/Save
-  configuration…/Load configuration…/MCP servers… + plugin items), `settings_page.dart` renders the
-  aiset generated tree through the `settings.page` slot from `runtime.controller.editor`
-  (AisetEditorController), `mcp_servers_page.dart` edits `enabled`/`approved`/`allowed_tools` (imported
-  servers unapproved until approved; changes take effect at reload); Save/Load dialogs with
-  diff(review)/confirm/advisory apply-policy wording. The settings screen caps the appearance panel
-  and storage strip at a shared 840 px form column (matching the aiset editor), collapses the
-  appearance panel below the compact breakpoint, bounds the expanded strip, and opts the aiset
+  configuration…/Load configuration…/MCP servers… + plugin items); `mcp_servers_page.dart` edits
+  `enabled`/`approved`/`allowed_tools` (imported servers unapproved until approved; changes take
+  effect at reload); Save/Load dialogs with diff(review)/confirm/advisory apply-policy wording.
+  `settings_page.dart` composes a three-mode PROGRESSIVE-DISCLOSURE body (`SettingsMode`
+  basic/advanced/full; session-only, never persisted; a mode switch remounts the body so the
+  expansion tiles pick up the forced state) when the stored document is usable — an unusable
+  document instead shows the `settings.page` slot content (core `SettingsEditorView`: repair
+  panel, quick sections and the aiset tree from `runtime.controller.editor`,
+  AisetEditorController), so a plugin replacing the slot covers the repair path. **Basic** — the
+  `AccountSettingsSection` block plus two collapsed quick sections ("Quick model preset", with
+  one button per Qwen frontend model (`qwen3.8-omni-flash-realtime` /
+  `qwen-audio-4.0-realtime-preview`): a tap atomically sets `providers.qwen.{model,region,voice}`
+  through the shared `_apply` pipeline, never touching `workspace_id`; and "Appearance and
+  language") and an "Advanced settings" button. **Advanced** — adds the **Server settings
+  section** (`_ServerSettingsPanel` over `server.endpoint` + `AccountSession`: a URL field
+  applied on Enter/focus loss through the same pipeline, a token line shown only as a fixed mask
+  with a copy action, and register (unregistered key) / get-token (stored key, no token) /
+  refresh-token (token held) actions), the save/load buttons, the danger zone, a "Switch to
+  simple mode" button and an inline "All settings" link. **Full** — the "All settings" panel: the
+  complete aiset tree editor in a bounded-height card with the storage/revision strip and the
+  tree-wide Collapse/Expand commands, entered from the link behind a risk-confirmation dialog (a
+  cancel leaves the mode untouched); "Return to simple mode" goes straight back to basic. The
+  quick sections start collapsed in every mode (the Server section uses the adaptive desktop
+  default unless the host forces it); entering `full` forces the All-settings panel open while
+  they stay collapsed. The shell's server-panel error action opens Settings directly in advanced
+  mode with the Server section expanded (`initialMode`/`expandServer`). The screen caps every
+  section at a shared 840 px form column (matching the aiset editor) and opts the aiset
   controller into `showAbsent = true` so declared theme palette roles are visible/editable (aiset
   defects AISET-1/2/3 are documented in `local_aiset_bug_report1.md`, not fixed here). The appearance
   panel lays out its four controls (theme preset/mode/density/language) in a responsive 4/2/1-column
@@ -600,10 +625,7 @@ Implemented today:
   aiset `set` requires every parent container to exist, it first prepends `set <ancestor> {}` for any
   absent ancestors (e.g. `/ui`) in the SAME atomic batch, so edits apply even on legacy documents
   without a top-level `ui`. Discard clears both the aiset draft and the host refusal notice (a
-  dirty→clean transition also clears it). The header also has a "Quick model preset" section (above the
-  appearance panel) with a button per Qwen frontend model (`qwen3.8-omni-flash-realtime` /
-  `qwen-audio-4.0-realtime-preview`); a tap atomically sets `providers.qwen.{model,region,voice}` through
-  the same `_apply` pipeline (never touches `workspace_id`).
+  dirty→clean transition also clears it).
 - **Theme/l10n (implemented, SPEC §16, `lib/presentation/theme/` + `lib/l10n/`):** semantic design
   tokens defined once (`aiui_tokens.dart`: spacing/palette/typography/geometry/density, flat names
   like `spacing.medium`) and projected into Material 3 `ColorScheme`/`TextTheme`/`ThemeData` and an
@@ -691,7 +713,11 @@ Implemented today:
   `server`, plus one CONDITIONAL prompt panel — `server_config` ("Server not configured." with a
   Setup button, registered only while `server.endpoint` is empty). The `server` panel is
   account-state-driven: no recovery key → "create key" action, a key without registration → "register"
-  action, otherwise the account data or an error. LARGE panels (full width, height-resizable):
+  action, otherwise the account data or an error. A load failure renders the typed error with a
+  Retry and an "Open server settings" action (a network error also repeats the server address),
+  and the error/suspended/deleted account states add the same action when the auth failure was
+  network/protocol — the shell routes it to advanced-mode Settings with the Server settings
+  section expanded. LARGE panels (full width, height-resizable):
   `debug` (top, model-event log/usage) and `chat` (bottom, conversation). Standard panels drag-reorder
   (header handle), `×` hides, hidden panels reopen from a header icon row; order/hidden persist in
   `ui.panels` (`order`+`hidden`; ids of currently unregistered panels are resolved away and rejoin by
@@ -758,12 +784,20 @@ Implemented today:
   store and installs it into the session; server registration (e-mail) is optional.
   `RecoveryKeyEntry` validates the phrase word-by-word (BIP-39 checksum) before saving.
   `RegistrationDialog` maps every documented outcome/error (incl. `wait_seconds` and
-  `retry_after`) to localized text via `account_messages.dart`.
+  `retry_after`) to localized text via `account_messages.dart`; its warning box and its
+  e-mail-known message render "enter your recovery key" as a tappable link
+  (`onEnterRecoveryKey` → `RecoveryKeyEntry` opened on top of the dialog; the account
+  section and the Server settings section pass the callback, a host without the flow gets
+  plain text). Every account window header also carries a compact `HelpButton`
+  (`help_button.dart`, beside the dialog language switcher) that opens a modal
+  `HelpDialog` with window-specific localized help (recovery key / registration /
+  server).
   `AccountSettingsSection` shows the account state and offers register / sign in /
   show the stored words / replace the stored key; the settings page mounts it above the
   generated tree so the actions stay reachable without expanding a branch.
-  The settings page footer adds the **danger zone** (`DeleteAllSettingsSection`,
-  `delete_all_section.dart`, proposal T11): a card whose confirmation dialog lists
+  The settings page adds the **danger zone** (`DeleteAllSettingsSection`,
+  `delete_all_section.dart`, proposal T11) to the advanced and full modes (basic hides
+  it): a card whose confirmation dialog lists
   what is removed and offers the stored recovery key for copying first (once, via
   the display dialog); on explicit consent it invokes the host wipe. The shell's
   `_deleteAllLocalData` performs it best-effort and sequentially —
@@ -809,9 +843,10 @@ Implemented today:
   `ServerStatsController.setApiToken` (a token change triggers the reload), shows the
   `StartScreen` ONCE when neither the session nor the store has a recovery key (dismiss
   is remembered for the run), passes `serverStats`/`accountSession`/`recoveryKeyStore`/
-  `serverConfigured` plus the setup/create-key callbacks to BOTH workspaces, and hands
+  `serverConfigured` plus the setup/create-key/open-server-settings callbacks to BOTH
+  workspaces, and hands
   the session + store + the delete-all wipe callback to the settings screen for the
-  `AccountSettingsSection` and the danger zone.
+  `AccountSettingsSection`, the Server settings section and the danger zone.
   Shutdown order: close ALL open sessions → bounded drain (shared `shutdownDrainTimeout`,
   default 2 s) → plugins → bounded store flush → MCP sessions → services; non-timeout
   drain failures are aggregated into disposal errors. **Late-work fence (implemented):**

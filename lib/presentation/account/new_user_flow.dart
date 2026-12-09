@@ -16,6 +16,7 @@ import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_warning.dart';
+import 'help_button.dart';
 import 'language_switcher_button.dart';
 import 'mnemonic_words_view.dart';
 import 'no_server_notice_dialog.dart';
@@ -29,6 +30,8 @@ class NewUserFlow extends StatefulWidget {
   /// [generateMnemonic]. [onSelectLocale] adds the header language switcher;
   /// [onConfigureServer] and [onExternalConfig] open Settings from the
   /// "continue without registration" notice when the host wires them.
+  /// [onEnterRecoveryKey] opens the key-entry flow from the registration
+  /// dialog's link.
   const NewUserFlow({
     super.key,
     required this.session,
@@ -38,6 +41,7 @@ class NewUserFlow extends StatefulWidget {
     this.onSelectLocale,
     this.onConfigureServer,
     this.onExternalConfig,
+    this.onEnterRecoveryKey,
   });
 
   /// Account session that receives the new key.
@@ -60,6 +64,9 @@ class NewUserFlow extends StatefulWidget {
 
   /// Opens Settings from the no-server notice's external-configuration link.
   final VoidCallback? onExternalConfig;
+
+  /// Opens the recovery-key entry flow from the registration dialog's link.
+  final VoidCallback? onEnterRecoveryKey;
 
   @override
   State<NewUserFlow> createState() => _NewUserFlowState();
@@ -114,6 +121,7 @@ class _NewUserFlowState extends State<NewUserFlow> {
       session: widget.session,
       onClose: () => Navigator.of(dialogContext).pop(),
       onSelectLocale: widget.onSelectLocale,
+      onEnterRecoveryKey: widget.onEnterRecoveryKey,
     ),
   );
 
@@ -160,6 +168,11 @@ class _NewUserFlowState extends State<NewUserFlow> {
                       key: const Key('new-user-language'),
                       onSelectLocale: widget.onSelectLocale,
                     ),
+                  HelpButton(
+                    key: const Key('new-user-help'),
+                    title: l10n.helpNewUserTitle,
+                    body: l10n.helpRecoveryKeyBody,
+                  ),
                   IconButton(
                     key: const Key('new-user-close'),
                     tooltip: l10n.actionClose,

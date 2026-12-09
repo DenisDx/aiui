@@ -181,6 +181,7 @@
   "settingsAdvancedMode": "高级设置",
   "settingsSwitchSimple": "切换到简单模式",
   "settingsAllSettings": "所有设置",
+  "settingsAllSettingsPanel": "所有设置",
   "settingsReturnSimple": "返回简单模式",
   "settingsAdvancedWarningTitle": "高级设置",
   "settingsAdvancedWarningBody": "此模式显示所有设置，包括危险的设置。更改这些设置可能会损坏应用或导致数据和访问权限丢失。",
@@ -598,6 +599,13 @@
   "serverNotConfiguredHint": "當應用程式連線至 aiui.services 伺服器時會顯示帳戶資料。",
   "serverSetupMessage": "伺服器未設定。",
   "serverSetupAction": "設定",
+  "serverSettingsTitle": "伺服器設定",
+  "serverSettingsAddress": "伺服器位址",
+  "serverSettingsToken": "權杖",
+  "serverSettingsNoToken": "沒有權杖",
+  "serverSettingsRefreshToken": "重新整理權杖",
+  "serverSettingsGetToken": "取得權杖",
+  "serverOpenSettings": "開啟伺服器設定",
   "serverLoading": "正在載入伺服器資料…",
   "serverErrorNetwork": "伺服器無法連線",
   "serverErrorUnauthorized": "API 金鑰無效或已過期",
@@ -692,7 +700,6 @@
   },
   "accountRegisterTitle": "在伺服器上註冊",
   "accountRegisterExplanation": "輸入 e-mail 以在伺服器上註冊此復原金鑰。也可以稍後再做。",
-  "accountRegisterWarning": "若你已有帳號，請勿再次註冊——這會解除所有其他裝置的連結，並遺失其資料。請改為在此裝置輸入復原金鑰。",
   "accountRegisterEmailLabel": "E-mail",
   "accountRegisterEmailRequired": "請輸入 e-mail 地址。",
   "accountRegisterEmailInvalid": "請輸入有效的 e-mail 地址。",
@@ -731,7 +738,14 @@
   "accountAuthEmailKnown": "此 e-mail 已存在。若它屬於你，請改為輸入此裝置的復原金鑰。",
   "accountAuthNonceInvalid": "驗證挑戰已過期。請重試。",
   "accountAuthUnauthorized": "伺服器拒絕了請求。請重試。",
-  "accountAuthNetwork": "無法連線至伺服器。請檢查連線後重試。",
+  "accountAuthNetwork": "無法連線至伺服器 {address}。請檢查連線後重試。",
+  "@accountAuthNetwork": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "accountAuthProtocol": "伺服器傳回非預期的回應。",
   "accountAuthHttpError": "伺服器回報錯誤（HTTP {status}）。",
   "@accountAuthHttpError": {
@@ -792,5 +806,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "actionHelp": "說明",
+  "helpRegisterTitle": "關於伺服器註冊",
+  "helpRegisterBody": "在 aiui 相容伺服器上註冊，會把你的復原金鑰連結到以 e-mail 識別的帳號。帳號會保存餘額，讓你將設定儲存到伺服器，並可在其他裝置輸入同一復原金鑰來還原。註冊是選用的——不註冊時應用程式仍可在本機使用。",
+  "helpRecoveryKeyTitle": "關於復原金鑰",
+  "helpRecoveryKeyBody": "復原金鑰是由 12 個詞組成的短語，用來在不同裝置上識別你的帳號。請寫下來並妥善保管——這是還原帳號與資料的唯一方法，任何持有它的人都能存取你的帳號。",
+  "helpNewUserTitle": "關於復原金鑰",
+  "helpNoServerTitle": "關於伺服器",
+  "helpNoServerBody": "應用程式可以連線到 aiui 相容伺服器來儲存設定、註冊帳號並在裝置間同步。沒有伺服器時，應用程式仍可在本機運作。",
+  "accountRegisterWarningPrefix": "若你已有帳號，請勿再次註冊——這會解除所有其他裝置的連結，並遺失其資料。請改為",
+  "accountRegisterWarningSuffix": "。",
+  "accountAuthEmailKnownPrefix": "此 e-mail 已存在。若它屬於你，請改為",
+  "accountAuthEmailKnownSuffix": "。",
+  "accountEnterRecoveryKeyLink": "在此裝置輸入復原金鑰"
 }

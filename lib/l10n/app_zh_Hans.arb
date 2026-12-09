@@ -181,6 +181,7 @@
   "settingsAdvancedMode": "高级设置",
   "settingsSwitchSimple": "切换到简单模式",
   "settingsAllSettings": "所有设置",
+  "settingsAllSettingsPanel": "所有设置",
   "settingsReturnSimple": "返回简单模式",
   "settingsAdvancedWarningTitle": "高级设置",
   "settingsAdvancedWarningBody": "此模式显示所有设置，包括危险的设置。更改这些设置可能会损坏应用或导致数据和访问权限丢失。",
@@ -598,6 +599,13 @@
   "serverNotConfiguredHint": "当应用连接到 aiui.services 服务器时会显示账户数据。",
   "serverSetupMessage": "服务器未配置。",
   "serverSetupAction": "设置",
+  "serverSettingsTitle": "服务器设置",
+  "serverSettingsAddress": "服务器地址",
+  "serverSettingsToken": "令牌",
+  "serverSettingsNoToken": "无令牌",
+  "serverSettingsRefreshToken": "刷新令牌",
+  "serverSettingsGetToken": "获取令牌",
+  "serverOpenSettings": "打开服务器设置",
   "serverLoading": "正在加载服务器数据…",
   "serverErrorNetwork": "服务器无法访问",
   "serverErrorUnauthorized": "API 密钥无效或已过期",
@@ -692,7 +700,6 @@
   },
   "accountRegisterTitle": "在服务器上注册",
   "accountRegisterExplanation": "输入 e-mail 以在服务器上注册此恢复密钥。也可以稍后再做。",
-  "accountRegisterWarning": "如果你已有账户，请勿再次注册——这会解除所有其他设备的关联，并丢失其数据。请改为在此设备输入恢复密钥。",
   "accountRegisterEmailLabel": "E-mail",
   "accountRegisterEmailRequired": "请输入 e-mail 地址。",
   "accountRegisterEmailInvalid": "请输入有效的 e-mail 地址。",
@@ -731,7 +738,14 @@
   "accountAuthEmailKnown": "此 e-mail 已存在。如果它属于你，请改为输入此设备的恢复密钥。",
   "accountAuthNonceInvalid": "验证挑战已过期。请重试。",
   "accountAuthUnauthorized": "服务器拒绝了请求。请重试。",
-  "accountAuthNetwork": "无法连接到服务器。请检查连接后重试。",
+  "accountAuthNetwork": "无法连接到服务器 {address}。请检查连接后重试。",
+  "@accountAuthNetwork": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "accountAuthProtocol": "服务器返回了意外的响应。",
   "accountAuthHttpError": "服务器报告了错误（HTTP {status}）。",
   "@accountAuthHttpError": {
@@ -792,5 +806,18 @@
         "type": "String"
       }
     }
-  }
+  },
+  "actionHelp": "帮助",
+  "helpRegisterTitle": "关于服务器注册",
+  "helpRegisterBody": "在 aiui 兼容服务器上注册，会把你的恢复密钥关联到以 e-mail 标识的账户。账户保存余额，让你把设置保存到服务器，并可在其他设备输入同一恢复密钥来恢复。注册是可选的——不注册时应用仍可在本地使用。",
+  "helpRecoveryKeyTitle": "关于恢复密钥",
+  "helpRecoveryKeyBody": "恢复密钥是由 12 个词组成的短语，用于在不同设备上标识你的账户。请抄写下来并妥善保管——这是恢复账户和数据的唯一方法，任何拥有它的人都能访问你的账户。",
+  "helpNewUserTitle": "关于恢复密钥",
+  "helpNoServerTitle": "关于服务器",
+  "helpNoServerBody": "应用可以连接 aiui 兼容服务器来保存设置、注册账户并在设备间同步。没有服务器时，应用仍可在本地运行。",
+  "accountRegisterWarningPrefix": "如果你已有账户，请勿再次注册——这会解除所有其他设备的关联，并丢失其数据。请改为",
+  "accountRegisterWarningSuffix": "。",
+  "accountAuthEmailKnownPrefix": "此 e-mail 已存在。如果它属于你，请改为",
+  "accountAuthEmailKnownSuffix": "。",
+  "accountEnterRecoveryKeyLink": "在此设备输入恢复密钥"
 }

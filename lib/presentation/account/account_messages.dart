@@ -29,7 +29,9 @@ String accountStateLabel(AppLocalizations l10n, AccountState state) =>
 String? accountExchangeMessage(AppLocalizations l10n, AccountSession session) {
   if (session.busy) return l10n.accountWorking;
   final failure = session.lastError;
-  if (failure != null) return accountFailureMessage(l10n, failure);
+  if (failure != null) {
+    return accountFailureMessage(l10n, failure, _sessionAddress(session));
+  }
   final code = session.lastOutcomeCode;
   if (code == null) return null;
   final wait = session.waitSeconds;
@@ -55,10 +57,12 @@ String? accountExchangeMessage(AppLocalizations l10n, AccountSession session) {
 /// A response that arrived with a non-2xx status is a server/protocol error,
 /// not a transport failure: it is reported with its HTTP status. "The server
 /// could not be reached" is reserved for exchanges that failed before any
-/// response was available ([AuthErrorKind.network] without a status code).
+/// response was available ([AuthErrorKind.network] without a status code), and
+/// names [address] — the origin the client actually tried.
 String accountFailureMessage(
   AppLocalizations l10n,
   AuthClientException failure,
+  String address,
 ) {
   final wait = failure.retryAfterSeconds;
   final status = failure.statusCode;
@@ -74,7 +78,7 @@ String accountFailureMessage(
     AuthErrorCodes.accountDeleted => l10n.accountAuthDeleted,
     AuthErrorCodes.nonceInvalid => l10n.accountAuthNonceInvalid,
     AuthErrorCodes.unauthorized => l10n.accountAuthUnauthorized,
-    AuthErrorCodes.networkError => l10n.accountAuthNetwork,
+    AuthErrorCodes.networkError => l10n.accountAuthNetwork(address),
     AuthErrorCodes.invalidResponse =>
       httpError ? l10n.accountAuthHttpError(status) : l10n.accountAuthProtocol,
     AuthErrorCodes.unsupportedAlgorithm => l10n.accountAuthUnsupportedAlgorithm,
@@ -84,7 +88,7 @@ String accountFailureMessage(
     AuthErrorCodes.signatureInvalid ||
     AuthErrorCodes.invalidSignature => l10n.accountAuthInvalidSignature,
     _ => switch (failure.kind) {
-      AuthErrorKind.network => l10n.accountAuthNetwork,
+      AuthErrorKind.network => l10n.accountAuthNetwork(address),
       AuthErrorKind.protocol =>
         httpError
             ? l10n.accountAuthHttpError(status)
@@ -100,6 +104,13 @@ String accountFailureMessage(
     },
   };
 }
+
+/// The server origin the session's client tried, as localized display text.
+///
+/// Reuses the client's resolved origin so the address in a network failure is
+/// the one actually attempted, not a separately re-parsed setting.
+String _sessionAddress(AccountSession session) =>
+    session.client.origin.toString();
 
 /// Whether the last exchange in [session] ended in a failure worth warning
 /// about (as opposed to a non-error unregistered/pending state).

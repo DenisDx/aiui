@@ -403,3 +403,6 @@ Change:
   configuration, "Switch to simple mode", and an inline "All settings" link; **full** — the complete aiset
   tree editor, entered via the "All settings" link behind a risk-warning dialog ("OK, I understand the
   risk" / "Cancel"), with "Return to simple mode" that goes straight back to basic.
+- The `settings.page` plugin slot is narrowed accordingly: it supplies the full aiset tree editor, which
+  the full-mode "All settings" panel renders (so a plugin can still override the editor), and covers the
+  unusable-document repair path; it no longer replaces the whole settings screen.

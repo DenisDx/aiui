@@ -24,8 +24,9 @@ nodes and owns the session, context and tools. It works in two ways:
   is specified in `spec_ui_theme.md`.
 
 > The app runs out of the box with no keys or model: without a configured voice
-> model the workspace opens on the non-voice panels (server account, plus the
-> server-setup and recovery-key prompts when needed). The live voice
+> model the workspace opens on the non-voice panels (the server-account panel,
+> whose content follows the account state, plus the server-setup prompt while
+> `server.endpoint` is empty). The live voice
 > graph (mic ↔ Qwen Audio ↔ playback + transcript) is wired and uses the real
 > router; live voice needs your DashScope key + workspace, a secure context for
 > the microphone, and (on the Web) the proxy/server (see below).
@@ -42,7 +43,7 @@ cp .env.example .env
 ```
 
 - The aiset-flutter clone is a read-only, git-ignored dependency.
-- **Keys** (native platforms): `DASHSCOPE_API_KEY` (Qwen Audio Live) and
+- **Keys** (native platforms): `DASHSCOPE_API_KEY` (Qwen Audio) and
   `BRAVE_API_KEY` (web search/fetch) in `.env` (or the environment; override the
   `.env` path with `AIUI_ENV_FILE`). The Web build holds no secrets — the
   same-origin server/proxy supplies them.
@@ -52,8 +53,16 @@ cp .env.example .env
   screen appears once if no recovery key is stored: create a new 12-word
   recovery key or enter an existing one. You can optionally register the key on
   the server with your e-mail (start screen → New user, or the Account section
-  in Settings: register / sign in / show the words / replace them). Signed in,
-  the `server` panel shows the account balance and recent ledger. The 12 words
+  in Settings: register / sign in / show the words / replace them; the
+  registration dialog's "enter your recovery key" wording is a link that opens
+  the key-entry flow). Every account window also has a **?** help button with a
+  short explanation of the recovery key, the registration or the server. The
+  **Server settings** section (advanced mode) edits the server address and
+  manages the account token — shown only as a masked value with a copy action —
+  through register / get-token / refresh-token buttons that follow the account
+  state; the same state drives the `server` panel (no key → "create key",
+  unregistered key → "register", signed in → the account balance and recent
+  ledger, or an explicit error). The 12 words
   are the only secret and are kept in a separate local document, never in the
   exportable configuration. Settings also has a **Danger zone** — "Delete all
   settings on this device": after a confirmation (which lets you view and copy
@@ -80,23 +89,31 @@ cp .env.example .env
   narrow screens (320 px floor, 360 px clean). When the percent branch is active, the central area's
   right edge is draggable to resize it for the session (not persisted). The width share/threshold
   are also editable in the Appearance panel.
-- **Settings screen**: the header has "Collapse all" / "Expand all" buttons; the storage id and
-  revision (and error/palette technical text) are selectable/copyable. Theme/density/language edits
-  apply even on configs without a top-level `ui` (the host creates absent branches first), and
-  Discard clears the error notice. The appearance controls use a responsive 4/2/1-column grid. A
-  "Quick model preset" section switches the voice model in one tap (Omni-Realtime / Live preview).
+- **Settings screen**: three session-level modes, never persisted. **Basic** —
+  the Account block, two collapsed sections ("Quick model preset": one tap
+  switches the voice model, Omni-Realtime / Live preview; "Appearance and
+  language") and an "Advanced settings" button. **Advanced** — adds the Server
+  settings section, save/load configuration, the danger zone, a "Switch to
+  simple mode" button and an inline "All settings" link. **Full** — the complete
+  settings tree behind the "All settings" link, entered after a risk-confirmation
+  dialog, with the storage id/revision line (selectable/copyable, like the
+  error/palette technical text) and "Collapse all"/"Expand all" buttons;
+  "Return to simple mode" goes straight back to basic. Theme/density/language
+  edits apply even on configs without a top-level `ui` (the host creates absent
+  branches first), and Discard clears the error notice. The appearance controls
+  use a responsive 4/2/1-column grid.
 - **Main screen (panels)**: the workspace is a reorderable/hideable panel grid — standard panels
-  (fixed height, adaptive width) for recording, turn/total tokens, the server account and (when
-  needed) the server-setup and recovery-key prompts, and large height-resizable panels for the
-  debug log (top) and the chat (bottom). Panels drag-reorder, hide via `×` and reopen from header
+  (fixed height, adaptive width) for recording, turn/total tokens, the server account and the
+  server-setup prompt (only while `server.endpoint` is empty), and large height-resizable panels
+  for the debug log (top) and the chat (bottom). Panels drag-reorder, hide via `×` and reopen from header
   icons; order/hidden persist in `ui.panels`. Without a configured voice model the same grid
   without the voice panels is the main screen.
 - **Qwen model**: `providers.qwen.model` is a free-text field. The PRIMARY model is
   `qwen3.8-omni-flash-realtime` (Qwen-Omni-Realtime, workspace-less endpoint); `qwen-audio-4.0-realtime-preview`
   (Live) is kept as a temporary instance; other well-formed ids are accepted with a non-fatal warning.
   Realtime reports token usage (`response.done.usage`); Live reports session seconds.
-- **Settings**: the appearance panel and storage strip share an 840 px form column, the appearance
-  panel collapses on narrow screens, theme palette roles are listed (editable), and "Reset theme"
+- **Settings**: the settings sections share an 840 px form column (the quick sections start
+  collapsed and open on demand), theme palette roles are listed (editable), and "Reset theme"
   clears nested theme overrides instead of pinning defaults.
 - **Configuration**: one `aiui.config` document — native `settings.json5` in the
   app-private data dir (`AIUI_CONFIG_FILE` override), Web IndexedDB.

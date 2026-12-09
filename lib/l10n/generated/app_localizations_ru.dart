@@ -344,6 +344,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsAllSettings => 'Все настройки';
 
   @override
+  String get settingsAllSettingsPanel => 'Все настройки';
+
+  @override
   String get settingsReturnSimple => 'Вернуться в простой режим';
 
   @override
@@ -887,6 +890,27 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverSetupAction => 'Настроить';
 
   @override
+  String get serverSettingsTitle => 'Настройки сервера';
+
+  @override
+  String get serverSettingsAddress => 'Адрес сервера';
+
+  @override
+  String get serverSettingsToken => 'Токен';
+
+  @override
+  String get serverSettingsNoToken => 'Нет токена';
+
+  @override
+  String get serverSettingsRefreshToken => 'Обновить токен';
+
+  @override
+  String get serverSettingsGetToken => 'Получить токен';
+
+  @override
+  String get serverOpenSettings => 'Открыть настройки сервера';
+
+  @override
   String get serverLoading => 'Загрузка данных сервера…';
 
   @override
@@ -1072,10 +1096,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Введите e-mail, чтобы зарегистрировать этот ключ восстановления на сервере. Это можно сделать и позже.';
 
   @override
-  String get accountRegisterWarning =>
-      'Если у вас уже есть аккаунт, не регистрируйте его снова — это отключит все другие устройства, и их данные будут потеряны. Вместо этого введите ключ восстановления на этом устройстве.';
-
-  @override
   String get accountRegisterEmailLabel => 'E-mail';
 
   @override
@@ -1142,8 +1162,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get accountAuthUnauthorized => 'Сервер отклонил запрос. Повторите.';
 
   @override
-  String get accountAuthNetwork =>
-      'Не удалось связаться с сервером. Проверьте соединение и повторите.';
+  String accountAuthNetwork(String address) {
+    return 'Сервер $address недоступен. Проверьте подключение и попробуйте снова.';
+  }
 
   @override
   String get accountAuthProtocol => 'Сервер вернул неожиданный ответ.';
@@ -1258,4 +1279,49 @@ class AppLocalizationsRu extends AppLocalizations {
   String deleteAllFailed(String message) {
     return 'Не удалось удалить часть данных: $message';
   }
+
+  @override
+  String get actionHelp => 'Помощь';
+
+  @override
+  String get helpRegisterTitle => 'О регистрации на сервере';
+
+  @override
+  String get helpRegisterBody =>
+      'Регистрация на aiui-совместимом сервере связывает ваш ключ восстановления с аккаунтом, привязанным к e-mail. Аккаунт хранит баланс и позволяет сохранять настройки на сервере и восстанавливать их на другом устройстве, введя тот же ключ. Регистрация необязательна — без неё приложение работает локально.';
+
+  @override
+  String get helpRecoveryKeyTitle => 'О ключе восстановления';
+
+  @override
+  String get helpRecoveryKeyBody =>
+      'Ключ восстановления — это фраза из 12 слов, которая идентифицирует ваш аккаунт на разных устройствах. Запишите её и храните в надёжном месте — это единственный способ восстановить аккаунт и данные, а любой, у кого есть ключ, может получить доступ к аккаунту.';
+
+  @override
+  String get helpNewUserTitle => 'О ключе восстановления';
+
+  @override
+  String get helpNoServerTitle => 'О серверах';
+
+  @override
+  String get helpNoServerBody =>
+      'Приложение может подключаться к aiui-совместимому серверу для хранения настроек, регистрации аккаунта и синхронизации между устройствами. Без сервера приложение работает локально.';
+
+  @override
+  String get accountRegisterWarningPrefix =>
+      'Если у вас уже есть аккаунт, не регистрируйте его снова — это отключит все другие устройства, и их данные будут потеряны. Вместо этого ';
+
+  @override
+  String get accountRegisterWarningSuffix => '.';
+
+  @override
+  String get accountAuthEmailKnownPrefix =>
+      'Этот e-mail уже известен. Если он принадлежит вам, ';
+
+  @override
+  String get accountAuthEmailKnownSuffix => ' вместо регистрации.';
+
+  @override
+  String get accountEnterRecoveryKeyLink =>
+      'введите ключ восстановления на этом устройстве';
 }

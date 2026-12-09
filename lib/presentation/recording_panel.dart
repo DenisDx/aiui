@@ -1,4 +1,4 @@
-/// The recording standard panel (spec_panel_view.md §4.1, SPEC §9.1/§9.3).
+/// The recording standard panel (spec_panel_view.md §5.1, SPEC §9.1/§9.3).
 ///
 /// It shows the microphone state and the model-connection state, the
 /// hang-up/reconnect control, the user's latest transcribed utterance, and two

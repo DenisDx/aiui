@@ -1,4 +1,4 @@
-/// Stage-1 status panels: token usage and aiui.services (spec_panel_view.md §4).
+/// Stage-1 status panels: token usage and aiui.services (spec_panel_view.md §5).
 library;
 
 import 'dart:async';
@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../auth/account_session.dart';
+import '../auth/auth_client.dart' show AuthErrorKind;
 import '../nodes/qwenaudio_node.dart';
 import '../server/server_models.dart';
 import '../server/server_stats_controller.dart';
@@ -150,6 +151,7 @@ class ServerPanel extends StatefulWidget {
     this.accountSession,
     this.onGenerateKey,
     this.onRegister,
+    this.onOpenServerSettings,
   });
 
   /// Whether the Qwen connection badge is shown.
@@ -178,6 +180,10 @@ class ServerPanel extends StatefulWidget {
 
   /// Opens the e-mail registration dialog for the configured key.
   final VoidCallback? onRegister;
+
+  /// Opens Settings in the advanced mode with the Server settings section;
+  /// `null` hides the "Open server settings" action.
+  final VoidCallback? onOpenServerSettings;
 
   @override
   State<ServerPanel> createState() => _ServerPanelState();
@@ -295,6 +301,13 @@ class _ServerPanelState extends State<ServerPanel> {
           key: const Key('server-error'),
           style: Theme.of(context).textTheme.titleSmall,
         ),
+        if (error.kind == AiuiServerErrorKind.network && stats.origin != null)
+          Text(
+            '${l10n.serverSettingsAddress}: ${stats.origin}',
+            key: const Key('server-error-address'),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: tokens.palette.onSurfaceVariant),
+          ),
         SizedBox(height: tokens.spacing.extraSmall),
         Expanded(
           child: SingleChildScrollView(
@@ -309,10 +322,22 @@ class _ServerPanelState extends State<ServerPanel> {
         SizedBox(height: tokens.spacing.extraSmall),
         Align(
           alignment: AlignmentDirectional.centerStart,
-          child: TextButton(
-            key: const Key('server-error-retry'),
-            onPressed: () => unawaited(stats.refresh()),
-            child: Text(l10n.accountRetry),
+          child: Wrap(
+            spacing: tokens.spacing.small,
+            runSpacing: tokens.spacing.extraSmall,
+            children: <Widget>[
+              TextButton(
+                key: const Key('server-error-retry'),
+                onPressed: () => unawaited(stats.refresh()),
+                child: Text(l10n.accountRetry),
+              ),
+              if (widget.onOpenServerSettings case final open?)
+                TextButton(
+                  key: const Key('server-error-open-settings'),
+                  onPressed: open,
+                  child: Text(l10n.serverOpenSettings),
+                ),
+            ],
           ),
         ),
       ];
@@ -363,6 +388,7 @@ class _ServerPanelState extends State<ServerPanel> {
     required String hint,
     required Key titleKey,
     required Key hintKey,
+    Widget? action,
   }) {
     return <Widget>[
       Text(title, key: titleKey, style: Theme.of(context).textTheme.titleSmall),
@@ -375,6 +401,10 @@ class _ServerPanelState extends State<ServerPanel> {
               ?.copyWith(color: tokens.palette.onSurfaceVariant),
         ),
       ),
+      if (action != null) ...<Widget>[
+        SizedBox(height: tokens.spacing.extraSmall),
+        Align(alignment: AlignmentDirectional.centerStart, child: action),
+      ],
     ];
   }
 
@@ -424,6 +454,10 @@ class _ServerPanelState extends State<ServerPanel> {
       case AccountState.suspended:
       case AccountState.deleted:
         final failure = session.lastError;
+        final canOpenSettings =
+            widget.onOpenServerSettings != null &&
+            (failure?.kind == AuthErrorKind.network ||
+                failure?.kind == AuthErrorKind.protocol);
         return _messageBlock(
           context,
           l10n,
@@ -431,9 +465,20 @@ class _ServerPanelState extends State<ServerPanel> {
           title: accountStateLabel(l10n, session.state),
           hint: failure == null
               ? l10n.serverAccountError
-              : accountFailureMessage(l10n, failure),
+              : accountFailureMessage(
+                  l10n,
+                  failure,
+                  session.client.origin.toString(),
+                ),
           titleKey: const Key('server-account-error'),
           hintKey: const Key('server-account-error-detail'),
+          action: canOpenSettings
+              ? TextButton(
+                  key: const Key('server-account-open-settings'),
+                  onPressed: widget.onOpenServerSettings,
+                  child: Text(l10n.serverOpenSettings),
+                )
+              : null,
         );
       case AccountState.active:
         return null;
@@ -460,9 +505,9 @@ class _ServerPanelState extends State<ServerPanel> {
         ),
       ),
       SizedBox(height: tokens.spacing.extraSmall),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: FilledButton.tonal(
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton(
           key: actionKey,
           onPressed: onPressed,
           child: Text(actionLabel),

@@ -19,6 +19,7 @@ import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
+import 'help_button.dart';
 import 'language_switcher_button.dart';
 
 /// Modal word-by-word recovery-key entry.
@@ -195,6 +196,11 @@ class _RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
                             key: const Key('recovery-key-entry-language'),
                             onSelectLocale: widget.onSelectLocale,
                           ),
+                        HelpButton(
+                          key: const Key('recovery-key-entry-help'),
+                          title: l10n.helpRecoveryKeyTitle,
+                          body: l10n.helpRecoveryKeyBody,
+                        ),
                         IconButton(
                           key: const Key('recovery-key-entry-close-icon'),
                           tooltip: l10n.actionClose,

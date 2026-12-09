@@ -115,7 +115,7 @@ class _LiveAudioIndicatorsState extends State<LiveAudioIndicators> {
     final bands = spectrumBands(
       _fft.magnitudes,
       bins: liveSpectrumBands,
-      // The 16 kHz capture band (SPEC / spec_panel_view.md §4.1).
+      // The 16 kHz capture band (SPEC / spec_panel_view.md §5.1).
       sampleRate: frame.sampleRate.toDouble(),
     );
     final columns = _buffer.envelope(liveWaveformColumns);

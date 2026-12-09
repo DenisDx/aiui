@@ -63,7 +63,7 @@ abstract final class AiuiPanelIds {
   /// The model-event log (large, pinned top).
   static const String debug = 'debug';
 
-  /// Default standard-panel order (spec_panel_view.md §4).
+  /// Default standard-panel order (spec_panel_view.md §5).
   ///
   /// The setup prompt follows `server`; it registers only while its condition
   /// holds (no server endpoint), so the resolved order naturally skips it

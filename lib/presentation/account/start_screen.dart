@@ -17,6 +17,7 @@ import '../../auth/account_session.dart';
 import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
+import 'help_button.dart';
 import 'language_switcher_button.dart';
 
 /// Modal start screen shown when no recovery key is configured.
@@ -140,6 +141,11 @@ class _StartScreenState extends State<StartScreen> {
                       key: const Key('start-screen-language'),
                       onSelectLocale: widget.onSelectLocale,
                     ),
+                  HelpButton(
+                    key: const Key('start-screen-help'),
+                    title: l10n.helpNewUserTitle,
+                    body: l10n.helpRecoveryKeyBody,
+                  ),
                   IconButton(
                     key: const Key('start-screen-close'),
                     tooltip: l10n.actionClose,

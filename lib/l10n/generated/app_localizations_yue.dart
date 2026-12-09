@@ -328,6 +328,9 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsAllSettings => '所有設定';
 
   @override
+  String get settingsAllSettingsPanel => '所有設定';
+
+  @override
   String get settingsReturnSimple => '返去簡單模式';
 
   @override
@@ -852,6 +855,27 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverSetupAction => '設定';
 
   @override
+  String get serverSettingsTitle => '伺服器設定';
+
+  @override
+  String get serverSettingsAddress => '伺服器位址';
+
+  @override
+  String get serverSettingsToken => '權杖';
+
+  @override
+  String get serverSettingsNoToken => '冇權杖';
+
+  @override
+  String get serverSettingsRefreshToken => '更新權杖';
+
+  @override
+  String get serverSettingsGetToken => '攞權杖';
+
+  @override
+  String get serverOpenSettings => '打開伺服器設定';
+
+  @override
   String get serverLoading => '正在載入伺服器資料…';
 
   @override
@@ -1024,10 +1048,6 @@ class AppLocalizationsYue extends AppLocalizations {
   String get accountRegisterExplanation => '輸入 e-mail 去喺伺服器登記呢條復原鎖匙。都可以遲啲先做。';
 
   @override
-  String get accountRegisterWarning =>
-      '如果你已經有帳戶，唔好再登記——咁會解除所有其他裝置嘅連結，佢哋嘅資料會冇咗。請改為喺呢部裝置輸入復原鎖匙。';
-
-  @override
   String get accountRegisterEmailLabel => 'E-mail';
 
   @override
@@ -1085,7 +1105,9 @@ class AppLocalizationsYue extends AppLocalizations {
   String get accountAuthUnauthorized => '伺服器拒絕咗請求。請再試。';
 
   @override
-  String get accountAuthNetwork => '連唔到伺服器。請檢查連線再試。';
+  String accountAuthNetwork(String address) {
+    return '連唔到伺服器 $address。請檢查連線再試。';
+  }
 
   @override
   String get accountAuthProtocol => '伺服器回傳咗預期以外嘅回應。';
@@ -1193,4 +1215,47 @@ class AppLocalizationsYue extends AppLocalizations {
   String deleteAllFailed(String message) {
     return '有部分資料刪除唔到：$message';
   }
+
+  @override
+  String get actionHelp => '說明';
+
+  @override
+  String get helpRegisterTitle => '關於伺服器登記';
+
+  @override
+  String get helpRegisterBody =>
+      '喺 aiui 相容伺服器度登記，會將你嘅復原鎖匙連結到用 e-mail 識別嘅帳戶。帳戶會保存餘額，俾你將設定存去伺服器，仲可以喺其他裝置輸入同一條復原鎖匙嚟還原。登記係自選嘅——唔登記應用程式一樣可以喺本機用。';
+
+  @override
+  String get helpRecoveryKeyTitle => '關於復原鎖匙';
+
+  @override
+  String get helpRecoveryKeyBody =>
+      '復原鎖匙係由 12 個字組成嘅短語，用嚟喺唔同裝置識別你嘅帳戶。請寫低佢並且好好保存——呢個係還原帳戶同資料嘅唯一方法，任何擁有佢嘅人都可以存取你嘅帳戶。';
+
+  @override
+  String get helpNewUserTitle => '關於復原鎖匙';
+
+  @override
+  String get helpNoServerTitle => '關於伺服器';
+
+  @override
+  String get helpNoServerBody =>
+      '應用程式可以連去 aiui 相容伺服器嚟保存設定、登記帳戶同喺裝置之間同步。冇伺服器嘅時候，應用程式一樣可以喺本機運作。';
+
+  @override
+  String get accountRegisterWarningPrefix =>
+      '如果你已經有帳戶，唔好再登記——咁會解除所有其他裝置嘅連結，佢哋嘅資料會冇咗。請改為';
+
+  @override
+  String get accountRegisterWarningSuffix => '。';
+
+  @override
+  String get accountAuthEmailKnownPrefix => '呢個 e-mail 已經存在。如果係你嘅，請改為';
+
+  @override
+  String get accountAuthEmailKnownSuffix => '。';
+
+  @override
+  String get accountEnterRecoveryKeyLink => '喺呢部裝置輸入復原鎖匙';
 }
