@@ -21,14 +21,15 @@ import '../auth/account_session.dart';
 import '../auth/auth_client.dart';
 import '../auth/recovery_key_store.dart';
 import '../generated/plugins.g.dart';
-import '../nodes/aiuisrv1_node.dart';
-import '../nodes/local_chat_node.dart';
-import '../nodes/local_sound_node.dart';
+import '../nodes/node_aiui_live_sound_llm.dart';
+import '../nodes/node_screen_chat.dart';
+import '../nodes/node_sound_device.dart';
+import '../nodes/node_aiui_graph.dart';
 import '../nodes/qwen/qwen_adapter.dart';
 import '../nodes/qwen/qwen_config.dart';
 import '../nodes/qwen/qwen_initial_context.dart';
 import '../nodes/qwen/qwen_ws_transport.dart';
-import '../nodes/qwenaudio_node.dart';
+import '../nodes/node_qwen_live_sound_llm.dart';
 import '../presentation/chat_backend.dart';
 import '../presentation/panel_model.dart';
 import '../presentation/settings_page.dart';
@@ -69,14 +70,14 @@ final class AiuiVoiceGraph {
   /// The final application-scope router (possibly plugin-wrapped).
   final Router router;
 
-  /// The `local_sound` node (microphone/playback).
-  final LocalSoundNode sound;
+  /// The `sound_device` node (microphone/playback).
+  final NodeSoundDevice sound;
 
-  /// The `local_chat` node (transcript/display and typed commands).
-  final LocalChatNode chat;
+  /// The `screen_chat` node (transcript/display and typed commands).
+  final NodeScreenChat chat;
 
-  /// The `qwenaudio` node, when the registered factory created the standard one.
-  final QwenAudioNode? model;
+  /// The `qwen_live_sound_llm` node, when the registered factory created the standard one.
+  final NodeQwenLiveSoundLLM? model;
 }
 
 /// Node instances captured while the standard router builds the voice graph.
@@ -87,9 +88,9 @@ final class _BuiltVoiceNodes {
     required this.model,
   });
 
-  final LocalSoundNode sound;
-  final LocalChatNode chat;
-  final QwenAudioNode? model;
+  final NodeSoundDevice sound;
+  final NodeScreenChat chat;
+  final NodeQwenLiveSoundLLM? model;
 }
 
 /// The assembled application runtime.
@@ -429,14 +430,16 @@ Uri? parseServerEndpoint(String? raw) => parseDebugServerOrigin(raw);
 ///
 /// [MemoryStore] is registered the same way (SPEC 11.7) and is initialized
 /// before plugins start. A [PlatformAudioBackend] is registered as a LAZY
-/// standard service for the `local_sound` composition seam (step 7b-2): Web
+/// standard service for the `sound_device` composition seam (step 7b-2): Web
 /// resolves the browser backend, other targets an explicit unavailable stub,
 /// and [platformAudioBackend] wins when injected. Nothing resolves it at
-/// startup, so the shell does not open a microphone. The `qwenaudio` node is
-/// registered when a Qwen configuration is available; the `aiuisrv1` thin-pipe
+/// startup, so the shell does not open a microphone. The `qwen_live_sound_llm` node is
+/// registered when a Qwen configuration is available; the `aiui_live_sound_llm` thin-pipe
 /// stub (SPEC §9.4) is registered unconditionally, with a default transport
 /// that reports `aiuisrv_unavailable` on first use because Stage 1 has no
-/// server. The built-in tools are
+/// server. The `aiui_graph` stub (spec_graph §NodeAIUIGraph) is registered the
+/// same way and reports `aiui_graph_unavailable` until the server can execute a
+/// whole graph for the client. The built-in tools are
 /// registered as core standard tools before freeze, so plugins may replace any
 /// of them. Per the approved
 /// platform policy (SPEC_.md), the Brave `web_search`/`web_fetch` built-ins are
@@ -894,7 +897,7 @@ Future<AiuiRuntime> bootstrapAiui({
   registry.registerStandardService<MemoryStore>(
     () => memoryStore ?? createPlatformMemoryStore(),
   );
-  // Lazy composition seam for `local_sound`: the shell never resolves it, so a
+  // Lazy composition seam for `sound_device`: the shell never resolves it, so a
   // Web AudioContext/microphone is not created during bootstrap.
   registry.registerStandardService<PlatformAudioBackend>(
     () => createPlatformAudioBackend(override: platformAudioBackend),
@@ -944,25 +947,25 @@ Future<AiuiRuntime> bootstrapAiui({
         if (spec == null) {
           throw StateError('the voice graph has no node "$nodeId"');
         }
-        final factory = registry.nodeFactory(spec.kind);
+        final factory = registry.nodeFactory(spec.type);
         if (factory == null) {
           throw StateError(
-            'no node factory is registered for kind "${spec.kind}"',
+            'no node factory is registered for type "${spec.type}"',
           );
         }
         final node = factory(nodeId);
-        nodesByKind[spec.kind] = node;
+        nodesByKind[spec.type] = node;
         return node;
       },
     );
-    final sound = nodesByKind['local_sound'];
-    final chat = nodesByKind['local_chat'];
-    final model = nodesByKind['qwenaudio'];
-    if (sound is LocalSoundNode && chat is LocalChatNode) {
+    final sound = nodesByKind['sound_device'];
+    final chat = nodesByKind['screen_chat'];
+    final model = nodesByKind['qwen_live_sound_llm'];
+    if (sound is NodeSoundDevice && chat is NodeScreenChat) {
       builtVoiceNodes = _BuiltVoiceNodes(
         sound: sound,
         chat: chat,
-        model: model is QwenAudioNode ? model : null,
+        model: model is NodeQwenLiveSoundLLM ? model : null,
       );
     }
     return built;
@@ -998,8 +1001,8 @@ Future<AiuiRuntime> bootstrapAiui({
         qwenContextProvider ??
         ((sid) => _loadQwenSessionContext(registry, router, sid));
     registry.registerNode(
-      'qwenaudio',
-      (id) => QwenAudioNode(
+      'qwen_live_sound_llm',
+      (id) => NodeQwenLiveSoundLLM(
         id: id,
         config: resolvedQwenConfig,
         secrets: resolvedSecrets,
@@ -1015,17 +1018,24 @@ Future<AiuiRuntime> bootstrapAiui({
   // only when the router actually builds this node, and capture itself is
   // opened only by an explicit start (never at application startup).
   registry.registerNode(
-    'local_sound',
-    (id) => LocalSoundNode(
+    'sound_device',
+    (id) => NodeSoundDevice(
       id: id,
       backend: registry.services.get<PlatformAudioBackend>(),
     ),
   );
-  registry.registerNode('local_chat', (id) => LocalChatNode(id: id));
-  // SPEC §9.4: the `aiuisrv1` thin pipe is always available to the graph. Its
+  registry.registerNode('screen_chat', (id) => NodeScreenChat(id: id));
+  // SPEC §9.4: the `aiui_live_sound_llm` thin pipe is always available to the graph. Its
   // Stage-1 default transport has no server and reports an explicit
   // `aiuisrv_unavailable` error on first use, never a fake response.
-  registry.registerNode('aiuisrv1', (id) => Aiuisrv1Node(id: id));
+  registry.registerNode(
+    'aiui_live_sound_llm',
+    (id) => NodeAIUILiveSoundLLM(id: id),
+  );
+  // spec_graph §NodeAIUIGraph: the whole server-side graph as one wrapper. The
+  // server-side graph-execution function does not exist yet, so the default
+  // transport reports an explicit `aiui_graph_unavailable` error on first use.
+  registry.registerNode('aiui_graph', (id) => NodeAIUIGraph(id: id));
 
   host.freeze();
 
@@ -1446,26 +1456,29 @@ Map<String, NodeKindDescriptor> _voiceGraphKindDescriptors({
   required QwenConfig qwenConfig,
   required SecretsProvider secrets,
 }) => <String, NodeKindDescriptor>{
-  'local_sound': _kindDescriptorOf(
-    LocalSoundNode(
-      id: 'probe_local_sound',
+  'sound_device': _kindDescriptorOf(
+    NodeSoundDevice(
+      id: 'probe_sound_device',
       backend: const UnavailablePlatformAudioBackend(),
     ),
   ),
-  'qwenaudio': _kindDescriptorOf(
-    QwenAudioNode(
-      id: 'probe_qwenaudio',
+  'qwen_live_sound_llm': _kindDescriptorOf(
+    NodeQwenLiveSoundLLM(
+      id: 'probe_qwen_live_sound_llm',
       config: qwenConfig,
       secrets: secrets,
       contextProvider: _probeQwenContext,
     ),
   ),
-  'local_chat': _kindDescriptorOf(LocalChatNode(id: 'probe_local_chat')),
-  'aiuisrv1': _kindDescriptorOf(Aiuisrv1Node(id: 'probe_aiuisrv1')),
+  'screen_chat': _kindDescriptorOf(NodeScreenChat(id: 'probe_screen_chat')),
+  'aiui_live_sound_llm': _kindDescriptorOf(
+    NodeAIUILiveSoundLLM(id: 'probe_aiui_live_sound_llm'),
+  ),
+  'aiui_graph': _kindDescriptorOf(NodeAIUIGraph(id: 'probe_aiui_graph')),
 };
 
 NodeKindDescriptor _kindDescriptorOf(Node node) => NodeKindDescriptor(
-  kind: node.kind,
+  type: node.type,
   inputs: node.inputs,
   outputs: node.outputs,
   supportedEvents: node.supportedEvents,

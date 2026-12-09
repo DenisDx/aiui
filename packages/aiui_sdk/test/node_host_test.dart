@@ -24,7 +24,7 @@ class _PlainNode implements Node {
   final String id;
 
   @override
-  String get kind => 'fake';
+  String get type => 'fake';
 
   @override
   List<PortSpec> get inputs => const <PortSpec>[];

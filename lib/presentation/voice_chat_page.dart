@@ -15,9 +15,9 @@ import 'package:flutter/material.dart';
 import 'package:aiui_core/aiui_core.dart' as core show Router;
 
 import '../auth/account_session.dart';
-import '../nodes/local_chat_node.dart';
-import '../nodes/local_sound_node.dart';
-import '../nodes/qwenaudio_node.dart';
+import '../nodes/node_screen_chat.dart';
+import '../nodes/node_sound_device.dart';
+import '../nodes/node_qwen_live_sound_llm.dart';
 import '../server/server_stats_controller.dart';
 import '../tools/http_client.dart';
 import '../tools/platform_origin.dart';
@@ -68,14 +68,14 @@ class VoiceChatPage extends StatefulWidget {
   /// The final application-scope router (possibly plugin-wrapped).
   final core.Router router;
 
-  /// The `local_chat` node (display stream and typed commands).
-  final LocalChatNode chat;
+  /// The `screen_chat` node (display stream and typed commands).
+  final NodeScreenChat chat;
 
-  /// The `local_sound` node (capture and playback).
-  final LocalSoundNode sound;
+  /// The `sound_device` node (capture and playback).
+  final NodeSoundDevice sound;
 
-  /// The `qwenaudio` node (model connection and hang-up seam), if present.
-  final QwenAudioNode? model;
+  /// The `qwen_live_sound_llm` node (model connection and hang-up seam), if present.
+  final NodeQwenLiveSoundLLM? model;
 
   /// Platform attachment picker; `null` disables the attach button.
   final ChatFilePicker? filePicker;

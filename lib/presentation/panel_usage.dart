@@ -3,7 +3,7 @@ library;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
-import '../nodes/qwenaudio_node.dart';
+import '../nodes/node_qwen_live_sound_llm.dart';
 
 /// Splits cumulative model usage into a session total and a current-turn delta.
 ///

@@ -1,4 +1,4 @@
-/// The `qwenaudio` graph node (SPEC §9.3, stage-1 step 6c).
+/// The `qwen_live_sound_llm` graph node (SPEC §9.3, stage-1 step 6c).
 ///
 /// The node wraps a [QwenRealtimeAdapter] and owns all aiui translation:
 ///
@@ -96,8 +96,8 @@ final class QwenUsageTotals {
   int get seconds => (values['seconds'] ?? 0).toInt();
 }
 
-/// The `qwenaudio` node.
-final class QwenAudioNode implements Node, HostedNode {
+/// The `qwen_live_sound_llm` node.
+final class NodeQwenLiveSoundLLM implements Node, HostedNode {
   /// Creates the node.
   ///
   /// [contextProvider] supplies the session context at connection time.
@@ -105,7 +105,7 @@ final class QwenAudioNode implements Node, HostedNode {
   /// [transportFactory] and the platform transport. [audioConverterFactory]
   /// selects the PCM conversion path; the default resamples non-16 kHz mono
   /// PCM16LE input to 16 kHz (SPEC §4.2).
-  QwenAudioNode({
+  NodeQwenLiveSoundLLM({
     required this.id,
     required this.config,
     required SecretsProvider secrets,
@@ -164,7 +164,7 @@ final class QwenAudioNode implements Node, HostedNode {
   final Duration retryDelay;
 
   @override
-  String get kind => 'qwenaudio';
+  String get type => 'qwen_live_sound_llm';
 
   @override
   final List<PortSpec> inputs = <PortSpec>[
@@ -190,7 +190,7 @@ final class QwenAudioNode implements Node, HostedNode {
   };
 
   @override
-  final SettingsRef settings = SettingsRef('nodes.qwenaudio');
+  final SettingsRef settings = SettingsRef('nodes.qwen_live_sound_llm');
 
   @override
   final NodeCapabilities capabilities = NodeCapabilities(
@@ -1463,7 +1463,7 @@ final class QwenAudioNode implements Node, HostedNode {
         'message': message,
         'text': message,
         'fatal': fatal,
-        'source': 'qwenaudio',
+        'source': 'qwen_live_sound_llm',
       },
     );
   }
@@ -1483,7 +1483,9 @@ final class QwenAudioNode implements Node, HostedNode {
     final host = _host;
     final session = _session;
     if (host == null || session == null) {
-      throw StateError('qwenaudio node "$id" is not bound to a host/session');
+      throw StateError(
+        'qwen_live_sound_llm node "$id" is not bound to a host/session',
+      );
     }
     host.emit(
       EventPacket(
@@ -1516,7 +1518,9 @@ final class QwenAudioNode implements Node, HostedNode {
   SessionHandle _requireSession() {
     final session = _session;
     if (session == null) {
-      throw StateError('qwenaudio node "$id" is not bound to a session');
+      throw StateError(
+        'qwen_live_sound_llm node "$id" is not bound to a session',
+      );
     }
     return session;
   }

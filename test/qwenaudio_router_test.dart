@@ -1,4 +1,4 @@
-/// Router integration assertion for `qwenaudio` (step-6 integration rule).
+/// Router integration assertion for `qwen_live_sound_llm` (step-6 integration rule).
 ///
 /// The node is placed in a real router graph: its output reaches a sink through
 /// the standard seam with the node's own `src`; a router `cancel` increments the
@@ -11,7 +11,7 @@ import 'dart:convert';
 
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
-import 'package:aiui/nodes/qwenaudio_node.dart';
+import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
 import 'package:aiui/tools/secrets.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
@@ -26,7 +26,7 @@ final class _SourceNode implements Node {
   String get id => 'src';
 
   @override
-  String get kind => 'test_src';
+  String get type => 'test_src';
 
   @override
   List<PortSpec> get inputs => const <PortSpec>[];
@@ -61,7 +61,7 @@ final class _SinkNode implements Node {
   String get id => 'sink';
 
   @override
-  String get kind => 'test_sink';
+  String get type => 'test_sink';
 
   @override
   List<PortSpec> get inputs => <PortSpec>[
@@ -101,9 +101,9 @@ Graph _graph() {
   final qwenEvent = GraphPortRef('qwen', 'event_out');
   return Graph(
     nodes: const <GraphNodeSpec>[
-      GraphNodeSpec(id: 'src', kind: 'test_src'),
-      GraphNodeSpec(id: 'qwen', kind: 'qwenaudio'),
-      GraphNodeSpec(id: 'sink', kind: 'test_sink'),
+      GraphNodeSpec(id: 'src', type: 'test_src'),
+      GraphNodeSpec(id: 'qwen', type: 'qwen_live_sound_llm'),
+      GraphNodeSpec(id: 'sink', type: 'test_sink'),
     ],
     connections: <GraphConnection>[
       GraphConnection(
@@ -129,14 +129,14 @@ Graph _graph() {
     ],
     kinds: <String, NodeKindDescriptor>{
       'test_src': NodeKindDescriptor(
-        kind: 'test_src',
+        type: 'test_src',
         outputs: <PortSpec>[
           PortSpec('audio_out', PortType.audio),
           PortSpec('event_out', PortType.event),
         ],
       ),
-      'qwenaudio': NodeKindDescriptor(
-        kind: 'qwenaudio',
+      'qwen_live_sound_llm': NodeKindDescriptor(
+        type: 'qwen_live_sound_llm',
         inputs: <PortSpec>[
           PortSpec('audio_in', PortType.audio),
           PortSpec('event_in', PortType.event),
@@ -147,7 +147,7 @@ Graph _graph() {
         ],
       ),
       'test_sink': NodeKindDescriptor(
-        kind: 'test_sink',
+        type: 'test_sink',
         inputs: <PortSpec>[
           PortSpec('audio_in', PortType.audio),
           PortSpec('event_in', PortType.event),
@@ -208,8 +208,8 @@ void main() {
     final server = FakeQwenServer();
     final sink = _SinkNode();
     final timers = ManualQwenTimerScheduler();
-    late QwenAudioNode qwen;
-    qwen = QwenAudioNode(
+    late NodeQwenLiveSoundLLM qwen;
+    qwen = NodeQwenLiveSoundLLM(
       id: 'qwen',
       config: QwenConfig(workspaceId: 'ws-123', model: qwenLiveModel),
       secrets: MapSecretsProvider(<String, String>{
@@ -330,8 +330,8 @@ void main() {
       diagnostics: const NullRouterDiagnosticSink(),
     );
 
-    late QwenAudioNode qwen;
-    qwen = QwenAudioNode(
+    late NodeQwenLiveSoundLLM qwen;
+    qwen = NodeQwenLiveSoundLLM(
       id: 'qwen',
       config: QwenConfig(workspaceId: 'ws-123', model: qwenLiveModel),
       secrets: MapSecretsProvider(<String, String>{
@@ -482,8 +482,8 @@ void main() {
         diagnostics: const NullRouterDiagnosticSink(),
       );
 
-      late QwenAudioNode qwen;
-      qwen = QwenAudioNode(
+      late NodeQwenLiveSoundLLM qwen;
+      qwen = NodeQwenLiveSoundLLM(
         id: 'qwen',
         config: QwenConfig(workspaceId: 'ws-123', model: qwenLiveModel),
         secrets: MapSecretsProvider(<String, String>{

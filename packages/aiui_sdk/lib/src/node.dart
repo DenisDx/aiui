@@ -100,7 +100,7 @@ final class SettingsRef {
     return SettingsRef._(path);
   }
 
-  /// Configuration path of the branch, for example `nodes.qwenaudio`.
+  /// Configuration path of the branch, for example `nodes.qwen_live_sound_llm`.
   final String path;
 
   @override
@@ -369,8 +369,8 @@ abstract interface class Node {
   /// Node id, unique within a graph.
   String get id;
 
-  /// Node kind, for example `local_sound`.
-  String get kind;
+  /// Node type, for example `sound_device` (spec_graph §2.1).
+  String get type;
 
   /// Declared inputs.
   List<PortSpec> get inputs;

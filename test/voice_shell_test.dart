@@ -20,7 +20,7 @@ import 'package:aiset_core/aiset_core.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'local_sound_fakes.dart' show FakePlatformAudioBackend;
+import 'sound_device_fakes.dart' show FakePlatformAudioBackend;
 import 'qwen_fakes.dart' show FakeQwenServer;
 
 void main() {

@@ -2,27 +2,21 @@ import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:test/test.dart';
 
-/// The graph example of SPEC 6.2.
-const String _specExample = '''
+/// A producer-declared graph using the `nodes` map and `outputs` (spec_graph
+/// §2–§3).
+const String _example = '''
 {
-  nodes: [
-    { id: "snd",  kind: "local_sound" },
-    { id: "chat", kind: "local_chat" },
-    { id: "qwen", kind: "qwenaudio" }
-  ],
-  links: [
-    { from: "snd.audio_out",  to: "qwen.audio_in" },
-    { from: "qwen.audio_out", to: "snd.audio_in"  },
-    { from: "chat.event_out", to: "qwen.event_in" },
-    { from: "qwen.event_out", to: "chat.event_in" },
-    { from: "snd.event_out",  to: "qwen.event_in" }
-  ]
+  nodes: {
+    snd:  { type: "sound_device", outputs: ["qwen"] },
+    chat: { type: "screen_chat",  outputs: ["qwen"] },
+    qwen: { type: "qwen_live_sound_llm",   outputs: ["snd", "chat"] },
+  },
 }
 ''';
 
 Map<String, NodeKindDescriptor> _kinds() => <String, NodeKindDescriptor>{
-  'local_sound': NodeKindDescriptor(
-    kind: 'local_sound',
+  'sound_device': NodeKindDescriptor(
+    type: 'sound_device',
     inputs: <PortSpec>[PortSpec('audio_in', PortType.audio)],
     outputs: <PortSpec>[
       PortSpec('audio_out', PortType.audio),
@@ -35,8 +29,8 @@ Map<String, NodeKindDescriptor> _kinds() => <String, NodeKindDescriptor>{
       'cancel',
     },
   ),
-  'local_chat': NodeKindDescriptor(
-    kind: 'local_chat',
+  'screen_chat': NodeKindDescriptor(
+    type: 'screen_chat',
     inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
     outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
     supportedEvents: const <String>{
@@ -46,8 +40,8 @@ Map<String, NodeKindDescriptor> _kinds() => <String, NodeKindDescriptor>{
       'confirmation.response',
     },
   ),
-  'qwenaudio': NodeKindDescriptor(
-    kind: 'qwenaudio',
+  'qwen_live_sound_llm': NodeKindDescriptor(
+    type: 'qwen_live_sound_llm',
     inputs: <PortSpec>[
       PortSpec('audio_in', PortType.audio),
       PortSpec('event_in', PortType.event),
@@ -73,9 +67,9 @@ GraphLoadResult _load(String source) =>
     loadGraphFromJson5(source, kinds: _kinds(), origin: 'test-graph');
 
 void main() {
-  group('graph loading', () {
-    test('the SPEC 6.2 example loads with every link accepted', () {
-      final result = _load(_specExample);
+  group('graph loading (nodes map + outputs)', () {
+    test('the producer-declared example loads with every connection', () {
+      final result = _load(_example);
       final report = result.report;
       expect(report.errors, isEmpty, reason: report.errors.join('\n'));
       final graph = result.graph;
@@ -84,18 +78,39 @@ void main() {
       expect(graph.connections, hasLength(5));
       expect(
         graph.connections.map((link) => '${link.from}=>${link.to}'),
-        containsAll(<String>[
+        <String>[
           'snd.audio_out=>qwen.audio_in',
-          'qwen.audio_out=>snd.audio_in',
-          'chat.event_out=>qwen.event_in',
-          'qwen.event_out=>chat.event_in',
           'snd.event_out=>qwen.event_in',
-        ]),
+          'chat.event_out=>qwen.event_in',
+          'qwen.audio_out=>snd.audio_in',
+          'qwen.event_out=>chat.event_in',
+        ],
+      );
+      expect(graph.connections.map((link) => link.type), <PortType>[
+        PortType.audio,
+        PortType.event,
+        PortType.event,
+        PortType.audio,
+        PortType.event,
+      ]);
+    });
+
+    test('type-matching does not connect an output without a matching input', () {
+      // `qwen.event_out` has no `event_in` on `sound_device`, and
+      // `qwen.audio_out` has no `audio_in` on `screen_chat`; both simply skip.
+      final graph = _load(_example).graph!;
+      expect(
+        graph.connections.map((link) => '${link.from}=>${link.to}'),
+        isNot(contains('qwen.event_out=>snd.event_in')),
+      );
+      expect(
+        graph.connections.map((link) => '${link.from}=>${link.to}'),
+        isNot(contains('qwen.audio_out=>chat.audio_in')),
       );
     });
 
     test('multi-connections are stored in the destination input', () {
-      final graph = _load(_specExample).graph!;
+      final graph = _load(_example).graph!;
       final qwenEventIn = graph.subscriptionsOf('qwen', 'event_in');
       expect(qwenEventIn, hasLength(2));
       expect(
@@ -116,8 +131,8 @@ void main() {
     });
 
     test('port and node helpers resolve through descriptors', () {
-      final graph = _load(_specExample).graph!;
-      expect(graph.node('qwen')?.kind, 'qwenaudio');
+      final graph = _load(_example).graph!;
+      expect(graph.node('qwen')?.type, 'qwen_live_sound_llm');
       expect(graph.node('missing'), isNull);
       expect(
         graph.descriptorOf('qwen')?.input('event_in')?.type,
@@ -133,39 +148,160 @@ void main() {
       expect(GraphPortRef.tryParse('.event_in'), isNull);
     });
 
-    test('a port type mismatch rejects the connection', () {
+    test('type defaults to the node id', () {
+      final result = _load('{nodes: {qwen_live_sound_llm: {}}}');
+      expect(result.report.errors, isEmpty);
+      final node = result.graph!.node('qwen_live_sound_llm');
+      expect(node, isNotNull);
+      expect(node!.type, 'qwen_live_sound_llm');
+      expect(node.id, 'qwen_live_sound_llm');
+    });
+
+    test('an explicit type may differ from the id', () {
+      final result = _load('{nodes: {model: {type: "qwen_live_sound_llm"}}}');
+      expect(result.report.errors, isEmpty);
+      final node = result.graph!.node('model')!;
+      expect(node.id, 'model');
+      expect(node.type, 'qwen_live_sound_llm');
+    });
+
+    test('enabled: false drops the node from the constructed graph', () {
       final result = _load('''
         {
-          nodes: [{id: "chat", kind: "local_chat"}, {id: "qwen", kind: "qwenaudio"}],
-          links: [{from: "chat.event_out", to: "qwen.audio_in"}],
+          nodes: {
+            qwen_live_sound_llm: {},
+            screen_chat: { enabled: false },
+          },
         }
       ''');
-      final report = result.report;
-      expect(report.isValid, isFalse);
+      expect(result.report.errors, isEmpty);
+      final graph = result.graph!;
+      expect(graph.nodes.map((node) => node.id), <String>['qwen_live_sound_llm']);
+      expect(graph.node('screen_chat'), isNull);
+      expect(graph.subscriptions, isNot(contains('screen_chat')));
+    });
+
+    test('connections to a disabled destination are dropped without an error', () {
+      final result = _load('''
+        {
+          nodes: {
+            screen_chat: { enabled: false },
+            qwen_live_sound_llm: { outputs: ["screen_chat"] },
+          },
+        }
+      ''');
+      expect(result.report.errors, isEmpty);
+      expect(result.graph!.connections, isEmpty);
+    });
+
+    test('tags are carried on the node spec', () {
+      final result = _load('''
+        {nodes: {qwen_live_sound_llm: {tags: ["aaa", "bbb"]}}}
+      ''');
+      expect(result.report.errors, isEmpty);
+      expect(result.graph!.node('qwen_live_sound_llm')!.tags, <String>['aaa', 'bbb']);
+    });
+
+    test('outputs derive fan-out connections by matching port types', () {
+      final kinds = <String, NodeKindDescriptor>{
+        'source': NodeKindDescriptor(
+          type: 'source',
+          outputs: <PortSpec>[
+            PortSpec('event_out', PortType.event),
+            PortSpec('audio_out', PortType.audio),
+          ],
+        ),
+        'sink_a': NodeKindDescriptor(
+          type: 'sink_a',
+          inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
+        ),
+        'sink_b': NodeKindDescriptor(
+          type: 'sink_b',
+          inputs: <PortSpec>[
+            PortSpec('audio_in', PortType.audio),
+            PortSpec('event_in', PortType.event),
+          ],
+        ),
+      };
+      final result = loadGraphFromJson5('''
+        {
+          nodes: {
+            src: { type: "source", outputs: ["a", "b"] },
+            a: { type: "sink_a" },
+            b: { type: "sink_b" },
+          },
+        }
+      ''', kinds: kinds);
+      expect(result.report.errors, isEmpty);
       expect(
-        report.errors.map((issue) => issue.code),
-        contains(GraphIssueCodes.typeMismatch),
+        result.graph!.connections.map((link) => '${link.from}=>${link.to}'),
+        <String>[
+          'src.event_out=>a.event_in',
+          'src.event_out=>b.event_in',
+          'src.audio_out=>b.audio_in',
+        ],
+      );
+    });
+
+    test('exact duplicate derived connections are collapsed', () {
+      final result = _load('''
+        {nodes: {snd: {type: "sound_device", outputs: ["qwen", "qwen"]},
+                 qwen: {type: "qwen_live_sound_llm"}}}
+      ''');
+      expect(result.report.errors, isEmpty);
+      expect(result.graph!.connections, hasLength(2)); // audio + event
+    });
+
+    test('an unknown output target is an error but the graph loads', () {
+      final result = _load('''
+        {nodes: {qwen: {type: "qwen_live_sound_llm", outputs: ["nope"]}}}
+      ''');
+      expect(result.graph, isNotNull);
+      expect(
+        result.report.errors.map((issue) => issue.code),
+        contains(GraphIssueCodes.unknownNode),
       );
       expect(result.graph!.connections, isEmpty);
-      expect(result.graph!.subscriptionsOf('qwen', 'audio_in'), isEmpty);
+    });
+
+    test('a non-string outputs entry is an error and is skipped', () {
+      final result = _load('''
+        {nodes: {qwen: {type: "qwen_live_sound_llm", outputs: [5, "snd"]},
+                 snd: {type: "sound_device"}}}
+      ''');
+      expect(result.graph, isNotNull);
+      expect(
+        result.report.errors.map((issue) => issue.code),
+        contains(GraphIssueCodes.invalidStructure),
+      );
+      // The valid entry still derives the audio connection.
+      expect(result.graph!.connections, hasLength(1));
+    });
+
+    test('a malformed outputs field is an error', () {
+      final result = _load('{nodes: {qwen: {type: "qwen_live_sound_llm", outputs: 5}}}');
+      expect(result.graph, isNotNull);
+      expect(
+        result.report.errors.map((issue) => issue.code),
+        contains(GraphIssueCodes.invalidStructure),
+      );
     });
 
     test('a supported_events mismatch is a warning, not an error', () {
       final kinds = <String, NodeKindDescriptor>{
         'source': NodeKindDescriptor(
-          kind: 'source',
+          type: 'source',
           outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
           supportedEvents: const <String>{'alpha', 'beta'},
         ),
         'sink': NodeKindDescriptor(
-          kind: 'sink',
+          type: 'sink',
           inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
           supportedEvents: const <String>{'beta'},
         ),
       };
       final result = loadGraphFromJson5(
-        '{nodes: [{id: "a", kind: "source"}, {id: "b", kind: "sink"}], '
-        'links: [{from: "a.event_out", to: "b.event_in"}]}',
+        '{nodes: {a: {type: "source", outputs: ["b"]}, b: {type: "sink"}}}',
         kinds: kinds,
       );
       expect(result.report.isValid, isTrue);
@@ -179,242 +315,81 @@ void main() {
     test('matching supported_events produce no warning', () {
       final kinds = <String, NodeKindDescriptor>{
         'source': NodeKindDescriptor(
-          kind: 'source',
+          type: 'source',
           outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
           supportedEvents: const <String>{'alpha'},
         ),
         'sink': NodeKindDescriptor(
-          kind: 'sink',
+          type: 'sink',
           inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
           supportedEvents: const <String>{'alpha', 'beta'},
         ),
       };
       final result = loadGraphFromJson5(
-        '{nodes: [{id: "a", kind: "source"}, {id: "b", kind: "sink"}], '
-        'links: [{from: "a.event_out", to: "b.event_in"}]}',
+        '{nodes: {a: {type: "source", outputs: ["b"]}, b: {type: "sink"}}}',
         kinds: kinds,
       );
       expect(result.report.warnings, isEmpty);
       expect(result.report.isValid, isTrue);
     });
 
-    test('invalid JSON5 is a clear error with no graph', () {
-      final result = _load('{ nodes: [ }');
-      expect(result.graph, isNull);
-      expect(result.report.isValid, isFalse);
-      expect(result.report.errors.single.code, GraphIssueCodes.invalidJson5);
-      expect(result.report.errors.single.message, contains('Cannot parse'));
+    test('an empty source supported_events set suppresses the warning', () {
+      final kinds = <String, NodeKindDescriptor>{
+        'source': NodeKindDescriptor(
+          type: 'source',
+          outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
+          supportedEvents: const <String>{},
+        ),
+        'sink': NodeKindDescriptor(
+          type: 'sink',
+          inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
+          supportedEvents: const <String>{'alpha'},
+        ),
+      };
+      final result = loadGraphFromJson5(
+        '{nodes: {a: {type: "source", outputs: ["b"]}, b: {type: "sink"}}}',
+        kinds: kinds,
+      );
+      expect(result.report.errors, isEmpty);
+      expect(result.report.warnings, isEmpty);
+      expect(result.graph!.connections, hasLength(1));
     });
 
-    test('a duplicate node id is fatal', () {
-      final result = _load('''
-        {
-          nodes: [{id: "x", kind: "local_sound"}, {id: "x", kind: "local_sound"}],
-          links: [],
-        }
-      ''');
-      expect(result.graph, isNull);
-      expect(
-        result.report.errors.map((issue) => issue.code),
-        contains(GraphIssueCodes.duplicateNodeId),
-      );
-    });
-
-    test('unknown nodes and ports are errors and reject the link', () {
-      final unknownNode = _load('''
-        {
-          nodes: [{id: "qwen", kind: "qwenaudio"}],
-          links: [{from: "nope.audio_out", to: "qwen.audio_in"}],
-        }
-      ''');
-      expect(
-        unknownNode.report.errors.map((issue) => issue.code),
-        contains(GraphIssueCodes.unknownNode),
-      );
-      expect(unknownNode.graph!.connections, isEmpty);
-
-      final unknownPort = _load('''
-        {
-          nodes: [{id: "qwen", kind: "qwenaudio"}],
-          links: [{from: "qwen.audio_out", to: "qwen.audio_missing"}],
-        }
-      ''');
-      expect(
-        unknownPort.report.errors.map((issue) => issue.code),
-        contains(GraphIssueCodes.unknownPort),
-      );
-      expect(unknownPort.graph!.connections, isEmpty);
-    });
-
-    test('an unknown node kind is reported but the graph still loads', () {
-      final result = _load('''
-        {
-          nodes: [{id: "x", kind: "not_registered"}],
-          links: [],
-        }
-      ''');
+    test('an unknown node type is reported but the graph still loads', () {
+      final result = _load('{nodes: {x: {}}}');
       expect(result.graph, isNotNull);
       expect(result.report.isValid, isFalse);
       expect(result.report.errors.single.code, GraphIssueCodes.unknownNodeKind);
       expect(result.graph!.subscriptions, isEmpty);
     });
 
-    test('a malformed link is an error', () {
-      final result = _load('''
-        {
-          nodes: [{id: "qwen", kind: "qwenaudio"}],
-          links: [{from: "qwen", to: "qwen.audio_in"}],
-        }
-      ''');
-      expect(result.graph, isNotNull);
-      expect(result.report.errors.single.code, GraphIssueCodes.invalidLink);
-      expect(result.graph!.connections, isEmpty);
+    test('a non-string or empty type is rejected and the node is skipped', () {
+      for (final source in <String>['{nodes: {x: {type: 5}}}', '{nodes: {x: {type: ""}}}']) {
+        final result = _load(source);
+        expect(result.graph, isNotNull, reason: source);
+        expect(
+          result.report.errors.single.code,
+          GraphIssueCodes.invalidStructure,
+          reason: source,
+        );
+        expect(result.graph!.nodes, isEmpty, reason: source);
+      }
     });
 
-    test('the graph may omit links', () {
-      final result = _load('{nodes: [{id: "qwen", kind: "qwenaudio"}]}');
-      expect(result.report.errors, isEmpty);
-      expect(result.graph!.connections, isEmpty);
-      expect(result.graph!.subscriptionsOf('qwen', 'audio_in'), isEmpty);
-      expect(result.graph!.subscriptionsOf('qwen', 'event_in'), isEmpty);
+    test('invalid JSON5 is a clear error with no graph', () {
+      final result = _load('{ nodes: { }');
+      expect(result.graph, isNull);
+      expect(result.report.isValid, isFalse);
+      expect(result.report.errors.single.code, GraphIssueCodes.invalidJson5);
+      expect(result.report.errors.single.message, contains('Cannot parse'));
     });
 
-    test('JSON5 comments and trailing commas are accepted', () {
-      final result = _load('''
-        {
-          // Wiring for the voice loop.
-          nodes: [
-            { id: "snd", kind: "local_sound" },
-            { id: "qwen", kind: "qwenaudio" },
-          ],
-          links: [
-            { from: "snd.audio_out", to: "qwen.audio_in" },
-          ],
-        }
-      ''');
-      expect(result.report.errors, isEmpty);
-      expect(result.graph!.connections, hasLength(1));
-    });
-
-    test('exact duplicate links collapse to the first occurrence', () {
-      final result = _load('''
-        {
-          nodes: [{id: "snd", kind: "local_sound"}, {id: "qwen", kind: "qwenaudio"}],
-          links: [
-            { from: "snd.audio_out", to: "qwen.audio_in" },
-            { from: "snd.audio_out", to: "qwen.audio_in" },
-          ],
-        }
-      ''');
-      expect(result.report.errors, isEmpty);
-      expect(result.report.warnings, isEmpty);
-      expect(result.graph!.connections, hasLength(1));
-      expect(result.graph!.subscriptionsOf('qwen', 'audio_in'), <GraphPortRef>[
-        const GraphPortRef('snd', 'audio_out'),
-      ]);
-    });
-
-    test('links whose identifiers contain arrows are distinct', () {
-      final kinds = <String, NodeKindDescriptor>{
-        'relay': NodeKindDescriptor(
-          kind: 'relay',
-          inputs: <PortSpec>[PortSpec('b', PortType.event)],
-          outputs: <PortSpec>[
-            PortSpec('p1', PortType.event),
-            PortSpec('p1 -> n2', PortType.event),
-          ],
-        ),
-      };
-      final result = loadGraphFromJson5('''
-        {
-          nodes: [
-            { id: "n1", kind: "relay" },
-            { id: "a", kind: "relay" },
-            { id: "n2 -> a", kind: "relay" },
-          ],
-          links: [
-            { from: "n1.p1 -> n2", to: "a.b" },
-            { from: "n1.p1", to: "n2 -> a.b" },
-          ],
-        }
-      ''', kinds: kinds);
-      expect(result.report.errors, isEmpty);
-      expect(result.graph!.connections, hasLength(2));
-      final first = result.graph!.connections[0];
-      expect(first.from, const GraphPortRef('n1', 'p1 -> n2'));
-      expect(first.to, const GraphPortRef('a', 'b'));
-      final second = result.graph!.connections[1];
-      expect(second.from, const GraphPortRef('n1', 'p1'));
-      expect(second.to, const GraphPortRef('n2 -> a', 'b'));
-      expect(result.graph!.subscriptionsOf('a', 'b'), <GraphPortRef>[
-        const GraphPortRef('n1', 'p1 -> n2'),
-      ]);
-      expect(result.graph!.subscriptionsOf('n2 -> a', 'b'), <GraphPortRef>[
-        const GraphPortRef('n1', 'p1'),
-      ]);
-    });
-
-    test('one output to many inputs (fan-out) is preserved', () {
-      final kinds = <String, NodeKindDescriptor>{
-        'source': NodeKindDescriptor(
-          kind: 'source',
-          outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
-        ),
-        'sink_a': NodeKindDescriptor(
-          kind: 'sink_a',
-          inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
-        ),
-        'sink_b': NodeKindDescriptor(
-          kind: 'sink_b',
-          inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
-        ),
-      };
-      final result = loadGraphFromJson5(
-        '{nodes: [{id: "a", kind: "source"}, {id: "b", kind: "sink_a"}, '
-        '{id: "c", kind: "sink_b"}], links: ['
-        '{from: "a.event_out", to: "b.event_in"}, '
-        '{from: "a.event_out", to: "c.event_in"}]}',
-        kinds: kinds,
-      );
-      expect(result.report.errors, isEmpty);
-      expect(result.graph!.connections, hasLength(2));
-      expect(result.graph!.subscriptionsOf('b', 'event_in'), <GraphPortRef>[
-        const GraphPortRef('a', 'event_out'),
-      ]);
-      expect(result.graph!.subscriptionsOf('c', 'event_in'), <GraphPortRef>[
-        const GraphPortRef('a', 'event_out'),
-      ]);
-    });
-
-    test('an empty source supported_events set suppresses the warning', () {
-      final kinds = <String, NodeKindDescriptor>{
-        'source': NodeKindDescriptor(
-          kind: 'source',
-          outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
-          supportedEvents: const <String>{},
-        ),
-        'sink': NodeKindDescriptor(
-          kind: 'sink',
-          inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
-          supportedEvents: const <String>{'alpha'},
-        ),
-      };
-      final result = loadGraphFromJson5(
-        '{nodes: [{id: "a", kind: "source"}, {id: "b", kind: "sink"}], '
-        'links: [{from: "a.event_out", to: "b.event_in"}]}',
-        kinds: kinds,
-      );
-      expect(result.report.errors, isEmpty);
-      expect(result.report.warnings, isEmpty);
-      expect(result.graph!.connections, hasLength(1));
-    });
-
-    test('malformed structures are fatal or partial as documented', () {
+    test('a non-map nodes root is fatal', () {
       for (final source in <String>[
         '[1, 2]',
         '{links: []}',
         '{nodes: 5}',
-        '{nodes: [{id: "qwen", kind: "qwenaudio"}], links: 5}',
+        '{nodes: []}',
       ]) {
         final result = _load(source);
         expect(result.graph, isNull, reason: source);
@@ -424,36 +399,65 @@ void main() {
           reason: source,
         );
       }
+    });
 
-      final badNode = _load(
-        '{nodes: ["qwen", {id: "qwen", kind: "qwenaudio"}], links: []}',
-      );
-      expect(badNode.graph, isNotNull);
+    test('an empty or dotted node key is rejected', () {
+      final result = _load('{nodes: {"": {}, "a.b": {}}}');
+      expect(result.graph, isNotNull);
       expect(
-        badNode.report.errors.single.code,
+        result.report.errors.map((issue) => issue.code),
+        everyElement(GraphIssueCodes.invalidStructure),
+      );
+      expect(result.graph!.nodes, isEmpty);
+    });
+
+    test('a non-map node entry is rejected and skipped', () {
+      final result = _load('{nodes: {qwen_live_sound_llm: 5, sound_device: {}}}');
+      expect(result.graph, isNotNull);
+      expect(
+        result.report.errors.single.code,
         GraphIssueCodes.invalidStructure,
       );
-      expect(badNode.graph!.nodes, hasLength(1));
+      expect(result.graph!.nodes.map((node) => node.id), <String>['sound_device']);
+    });
 
-      final badLink = _load(
-        '{nodes: [{id: "qwen", kind: "qwenaudio"}], links: [5]}',
+    test('malformed tags are errors', () {
+      final result = _load('{nodes: {qwen_live_sound_llm: {tags: [1, "ok"]}}}');
+      expect(result.graph, isNotNull);
+      expect(
+        result.report.errors.single.code,
+        GraphIssueCodes.invalidStructure,
       );
-      expect(badLink.graph, isNotNull);
-      expect(badLink.report.errors.single.code, GraphIssueCodes.invalidLink);
-      expect(badLink.graph!.connections, isEmpty);
+      expect(result.graph!.node('qwen_live_sound_llm')!.tags, <String>['ok']);
+    });
+
+    test('JSON5 comments and trailing commas are accepted', () {
+      final result = _load('''
+        {
+          // Wiring for the voice loop.
+          nodes: {
+            qwen_live_sound_llm: {
+              outputs: ["sound_device"],
+            },
+            sound_device: {},
+          },
+        }
+      ''');
+      expect(result.report.errors, isEmpty);
+      expect(result.graph!.connections, hasLength(1));
     });
   });
 
-  group('node kind descriptors', () {
-    test('reject empty or dotted kind names', () {
-      expect(() => NodeKindDescriptor(kind: ''), throwsArgumentError);
-      expect(() => NodeKindDescriptor(kind: 'a.b'), throwsArgumentError);
+  group('node type descriptors', () {
+    test('reject empty or dotted type names', () {
+      expect(() => NodeKindDescriptor(type: ''), throwsArgumentError);
+      expect(() => NodeKindDescriptor(type: 'a.b'), throwsArgumentError);
     });
 
     test('reject invalid or duplicate port names per direction', () {
       expect(
         () => NodeKindDescriptor(
-          kind: 'k',
+          type: 'k',
           inputs: <PortSpec>[
             PortSpec('in', PortType.audio),
             PortSpec('in', PortType.event),
@@ -463,7 +467,7 @@ void main() {
       );
       expect(
         () => NodeKindDescriptor(
-          kind: 'k',
+          type: 'k',
           outputs: <PortSpec>[
             PortSpec('out', PortType.audio),
             PortSpec('out', PortType.audio),
@@ -477,12 +481,30 @@ void main() {
 
     test('the same name may be an input and an output', () {
       final descriptor = NodeKindDescriptor(
-        kind: 'k',
+        type: 'k',
         inputs: <PortSpec>[PortSpec('stream', PortType.audio)],
         outputs: <PortSpec>[PortSpec('stream', PortType.audio)],
       );
       expect(descriptor.input('stream'), isNotNull);
       expect(descriptor.output('stream'), isNotNull);
+    });
+
+    test('GraphNodeSpec carries id, type, enabled and tags', () {
+      const spec = GraphNodeSpec(
+        id: 'model',
+        type: 'qwen_live_sound_llm',
+        enabled: false,
+        tags: <String>['x'],
+      );
+      expect(spec.id, 'model');
+      expect(spec.type, 'qwen_live_sound_llm');
+      expect(spec.enabled, isFalse);
+      expect(spec.tags, <String>['x']);
+
+      const defaulted = GraphNodeSpec(id: 'sound_device');
+      expect(defaulted.type, 'sound_device');
+      expect(defaulted.enabled, isTrue);
+      expect(defaulted.tags, isEmpty);
     });
   });
 }

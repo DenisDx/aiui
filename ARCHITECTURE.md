@@ -5,10 +5,10 @@ Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
 built-in tools (Brave native-only, memory) and the MCP client with the Web same-origin
-preset are implemented (step 4) and ContextBuilder is implemented (step 5); `local_chat`
-and the chat presentation are implemented (step 6b); `qwenaudio` (dual-dialect, Realtime primary) is
-implemented (step 6c); the `local_sound` node is implemented (step 7b-1); the Web
-capture/playback backend is implemented (step 7b-2, compile-verified; browser runtime
+preset are implemented (step 4) and ContextBuilder is implemented (step 5); `screen_chat`
+and the chat presentation are implemented (step 6b); `qwen_live_sound_llm` (dual-dialect,
+Realtime primary) is implemented (step 6c); the `sound_device` node is implemented (step 7b-1);
+the Web capture/playback backend is implemented (step 7b-2, compile-verified; browser runtime
 pending uitester) and native is an explicit unavailable stub. The aiui_services account
 client (`lib/server/`), key authentication (`lib/auth/`) and the account windows
 (`lib/presentation/account/`) are implemented (T1–T5), as are the follow-ups: the
@@ -78,10 +78,11 @@ aiui/
 │   │                       #   HTTP port (io/web/stub, lazy), secrets seam;
 │   │                       #   mcp/ — Streamable HTTP client, config/approval,
 │   │                       #   discovery provider, Web `origin` preset
-│   ├── nodes/              # local_chat node (kind `local_chat`, src stamping, owned
-│   │                       #   confirmation responses); qwenaudio (Realtime primary +
-│   │                       #   Live dialect) + lib/nodes/qwen/ (adapter/transport/config); local_sound;
-│   │                       #   aiuisrv1 stub (thin pipe, unavailable transport, no tools/context)
+│   ├── nodes/              # screen_chat node (kind `screen_chat`, src stamping, owned
+│   │                       #   confirmation responses); qwen_live_sound_llm (Realtime primary +
+│   │                       #   Live dialect) + lib/nodes/qwen/ (adapter/transport/config); sound_device;
+│   │                       #   aiui_live_sound_llm stub (thin pipe, unavailable transport, no
+│   │                       #   tools/context)
 │   ├── presentation/       # chat: ChatBackend (commands+display stream),
 │   │                       #   ChatPresentationModel (sealed items), ChatPage (thin
 │   │                       #   Material), ChatPreparedDemoPage (runtime-null fallback);
@@ -305,7 +306,7 @@ Implemented today:
   `duration_budget_exceeded`/`volume_budget_exceeded`; never retried. Note: schema default
   `max_concurrent_calls=1` now caps parallel calls to the SAME tool at 1 (global per-session
   cap of 8 still applies). Safety contracts: confirmation responders authorized via
-  injected `ToolConfirmationTrust` (trusted node ids/kinds; default kind `local_chat`;
+  injected `ToolConfirmationTrust` (trusted node ids/kinds; default kind `screen_chat`;
   router attaches a kind resolver; real config step 8) — forged responses rejected
   (`tool_confirmation_forbidden`); beforeCall may modify arguments but retargeting to a
   different mode OR confirmation policy is rejected (`retarget_rejected`); duplicate active
@@ -433,8 +434,8 @@ Implemented today:
   bootstrap never touches the platform factory). Tool argument validator extended:
   allOf/anyOf/oneOf + local $ref/$defs (JSON Pointer); external/unresolved/cyclic refs and
   recursion > 256 fail closed; format annotation-only.
-- **`local_chat` node + chat presentation (implemented, SPEC §9.2):** `lib/nodes/
-  local_chat_node.dart` (kind `local_chat`; input `event_in`/output `event_out`; stamps its
+- **`screen_chat` node + chat presentation (implemented, SPEC §9.2):** `lib/nodes/
+  node_screen_chat.dart` (kind `screen_chat`; input `event_in`/output `event_out`; stamps its
   own `src`, ignores model-supplied envelope sources, emits `confirmation.response` ONLY
   for a pending confirmation it owns, correlated by call_id; `text.input` carries
   attachments, `attachment.added` for attachment-only sends, `cancel` reason=user_stop).
@@ -449,7 +450,7 @@ Implemented today:
   `ChatPreparedDemoPage` (scripted fake-model backend + prepared states; now only
   the shell's `runtime == null` fallback). Platform file picker deferred to step 8 (injected
   `ChatFilePicker` seam).
-- **`qwenaudio` node + Qwen adapter (implemented, SPEC §9.3, `SPEC_.md` transport + primary-model amendments):**
+- **`qwen_live_sound_llm` node + Qwen adapter (implemented, SPEC §9.3, `SPEC_.md` transport + primary-model amendments):**
   `lib/nodes/qwen/` — protocol-agnostic `QwenRealtimeAdapter`/`QwenRealtimeSession` +
   `QwenLiveAdapter`, now DUAL-DIALECT, selected by `QwenConfig.dialect` (`live` vs `realtime`):
   - **Live** (`qwen-audio-4.0-realtime-preview` → `qwen-audio-3.1-live`): `/api-ws/v1/live` on
@@ -473,7 +474,7 @@ Implemented today:
   (base64url, padding stripped; never in the URL; plaintext `ws` only for the documented local-development
   loopback/RFC1918 exception with a loud non-fatal warning). Server token secret
   `AIUI_SERVER_API_TOKEN` (`debug.server_api_token_ref`); provider key `DASHSCOPE_API_KEY`; redacted
-  errors. `lib/nodes/qwenaudio_node.dart`
+  errors. `lib/nodes/node_qwen_live_sound_llm.dart`
   (`Node`+`HostedNode`): lazy connect on first packet; canonical initial prompt merges
   ContextResult.notifications + initial session-log entries (dedup by task id) + enabled
   flat tools + memory; audio in mono PCM16LE (non-16 kHz input RESAMPLED to 16 kHz via
@@ -506,8 +507,8 @@ Implemented today:
   Deferred (documented): Realtime dialect adapter,
   reference WS proxy, browser-runtime Web proxy test, node disposal/lifecycle hook,
   step-7 resamplers, attachments transport.
-- **`local_sound` node + audio backend/VAD seams (implemented, SPEC §9.1):**
-  `lib/nodes/local_sound_node.dart` (kind `local_sound`, `HostedNode`; input `audio_in`;
+- **`sound_device` node + audio backend/VAD seams (implemented, SPEC §9.1):**
+  `lib/nodes/node_sound_device.dart` (kind `sound_device`, `HostedNode`; input `audio_in`;
   outputs `audio_out`/`event_out`) with an injectable `PlatformAudioBackend`
   (`startCapture`/`stopCapture`/`play`/`stopPlayback` + echo-reference contract,
   effective-vs-requested processing declaration) and `Vad` (default `EnergyVad`,
@@ -683,19 +684,20 @@ Implemented today:
   F-9: one Brave policy at bootstrap (runtime `braveToolsEnabled` ??
   `options.includeBraveTools` ?? compile-time) forces the descriptor's `includeBraveTools` to it, so
   "settings present" and "tools registered" never diverge.
-- **`aiuisrv1` node stub (implemented, SPEC §9.4):** `lib/nodes/aiuisrv1_node.dart` — kind
-  `aiuisrv1`, `HostedNode` thin pipe; ports `audio_in`/`event_in` → `audio_out`/`event_out`
-  (qwenaudio-like), NO tool events and NO client-side context. The default
+- **`aiui_live_sound_llm` node stub (implemented, SPEC §9.4):**
+  `lib/nodes/node_aiui_live_sound_llm.dart` — kind `aiui_live_sound_llm`, `HostedNode` thin pipe;
+  ports `audio_in`/`event_in` → `audio_out`/`event_out` (qwen_live_sound_llm-like), NO tool
+  events and NO client-side context. The default
   `UnavailableAiuisrvTransport` fails every use with a non-fatal `session.error`
   (`aiuisrv_unavailable`, fatal:false) — no audio, no fabricated text; a real transport is added
   later behind the `AiuisrvTransport` seam (fixed logical endpoint `/ws/v1/session`; never
   contacted in Stage 1 — no server). Server-originated tool/confirmation/task events are rejected
   with `aiuisrv_unsupported_event` (they never reach client tool execution).
 - **Live voice graph (implemented, SPEC §6.2/§9.1/§9.3):** `assets/voice_graph.json5`
-  declares three nodes (`local_sound`, `qwenaudio`, `local_chat`) and four links —
-  `local_sound.audio_out → qwenaudio.audio_in` (mic), `qwenaudio.audio_out →
-  local_sound.audio_in` (model voice), `qwenaudio.event_out → local_chat.event_in`
-  (transcript/text/status), `local_chat.event_out → qwenaudio.event_in` (typed text/
+  declares three nodes (`sound_device`, `qwen_live_sound_llm`, `screen_chat`) and four links —
+  `sound_device.audio_out → qwen_live_sound_llm.audio_in` (mic), `qwen_live_sound_llm.audio_out →
+  sound_device.audio_in` (model voice), `qwen_live_sound_llm.event_out → screen_chat.event_in`
+  (transcript/text/status), `screen_chat.event_out → qwen_live_sound_llm.event_in` (typed text/
   confirmations). Bootstrap loads and validates it via `loadGraphFromJson5` and builds the
   production `RouterImpl` (only when Qwen config is available; an injected/plugin router still
   wins); the node factories resolve by `kind`, so plugin node overrides apply. Successful standard
@@ -703,7 +705,7 @@ Implemented today:
   `VoiceChatPage` + `RouterChatBackend` when `voiceGraph != null`, otherwise
   `PanelWorkspacePage` (the non-voice panel grid — see the panel-workspace bullet);
   the prepared chat demo is now only the `runtime == null` fallback. The mic starts ONLY from the explicit
-  `chat-start-voice` control (`local_sound.start(session)` — `onPacket` plays `audio_in` WITHOUT
+  `chat-start-voice` control (`sound_device.start(session)` — `onPacket` plays `audio_in` WITHOUT
   opening capture), and barge-in clears the epoch via the router cancel path.
 - **Panel workspace (implemented, SPEC_.md §Panel workspace, `spec_panel_view.md`):** the main screen
   is a reorderable/hideable panel grid (`lib/presentation/panel_model.dart`/`panel_host.dart` +
@@ -812,8 +814,8 @@ Implemented today:
   secret-name → raw value) used ONLY in DEBUG — always stripped on export (even includeSecrets)
   and on release import/repair; in debug the bootstrap seeds an `OverlaySecretsProvider`
   (non-empty overrides win) so the DashScope/Brave keys reach the tools, MCP redaction and
-  qwenaudio without entering a release build. `debug.server_base_url` is a debug-only server origin
-  that overrides the same-origin target of the Web MCP `origin` preset and the qwenaudio Web proxy
+  qwen_live_sound_llm without entering a release build. `debug.server_base_url` is a debug-only server origin
+  that overrides the same-origin target of the Web MCP `origin` preset and the qwen_live_sound_llm Web proxy
   (precedence: explicit injection > debug origin > `Uri.base`); `QwenConfig.debugLocalServer`
   permits a plaintext RFC1918/127.0.0.0-8 origin in debug only. The helper
   `tool/inject_debug_secrets.py` writes the `debug_secrets` section into a config json5 without
@@ -964,7 +966,7 @@ Implemented today:
   scope/builder with exception-safe cleanup. The model node will send the initial context
   via `session.update` (step 6).
 - **Chat/presentation flow (implemented):** user action → typed command (sendText/attach/
-  cancel/respondConfirmation) → `ChatBackend` (LocalChatNode) → event envelope with
+  cancel/respondConfirmation) → `ChatBackend` (NodeScreenChat) → event envelope with
   src=node id → router → (future model node). Inbound model/router events → display
   stream → `ChatPresentationModel` (sealed items) → `ChatPage`; `confirmation.required`
   opens a dialog, `respondConfirmation` emits a correlated `confirmation.response`.
@@ -992,7 +994,7 @@ Implemented today:
   macrotask yield; close/reopen is gated by handler drain (`waitForSessionDrain`).
 
 Planned runtime flows (authoritative description: SPEC §9; not implemented):
-real nodes local_chat/qwenaudio/local_sound (steps 6–7), audio timeline mapping and
+real nodes screen_chat/qwen_live_sound_llm/sound_device (steps 6–7), audio timeline mapping and
 converters. Contract amendment IMPLEMENTED (user decision 2026-12-03, `SPEC_.md`,
 State: implemented): `ts` is uniformly creation time (ms) for all packets; audio frame
 position is the required per-packet field `frame_ts` (ms from stream start, 0 on start).

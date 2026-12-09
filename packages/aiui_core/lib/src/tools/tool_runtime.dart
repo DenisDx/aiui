@@ -202,7 +202,7 @@ abstract final class ToolErrorCodes {
 /// Trusted sources of `confirmation.response` (SPEC 7.8, 7.10).
 ///
 /// Only a trusted UI may allow a dangerous call. The default trusts nodes of
-/// kind `local_chat`; the settings layer (SPEC 15 step 8) will supply the real
+/// kind `screen_chat`; the settings layer (SPEC 15 step 8) will supply the real
 /// configuration. A response from any other source is rejected with a
 /// diagnostic and never executes the call (step4a-review R4-01).
 final class ToolConfirmationTrust {
@@ -213,7 +213,7 @@ final class ToolConfirmationTrust {
   /// that dimension trusts nothing.
   const ToolConfirmationTrust({
     this.trustedNodeIds = const <String>{},
-    this.trustedKinds = const <String>{'local_chat'},
+    this.trustedKinds = const <String>{'screen_chat'},
   });
 
   /// Node ids allowed to answer confirmations.

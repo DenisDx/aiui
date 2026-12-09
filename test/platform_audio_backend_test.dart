@@ -15,7 +15,7 @@ import 'package:aiui/audio/web_audio_support.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'local_sound_fakes.dart';
+import 'sound_device_fakes.dart';
 
 const AudioProcessingSettings _aecNsAgc = AudioProcessingSettings(
   echoCancellation: true,

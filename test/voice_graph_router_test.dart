@@ -1,30 +1,30 @@
 /// Event-level round trip through the shipped voice graph and the router:
-/// `local_sound` microphone -> `qwenaudio` (fake transport) -> `local_sound`
-/// playback, plus transcript delivery to `local_chat`.
+/// `sound_device` microphone -> `qwen_live_sound_llm` (fake transport) -> `sound_device`
+/// playback, plus transcript delivery to `screen_chat`.
 library;
 
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:aiui/audio/pcm_converter.dart';
-import 'package:aiui/nodes/local_chat_node.dart';
-import 'package:aiui/nodes/local_sound_node.dart';
+import 'package:aiui/nodes/node_screen_chat.dart';
+import 'package:aiui/nodes/node_sound_device.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
-import 'package:aiui/nodes/qwenaudio_node.dart';
+import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
 import 'package:aiui/tools/secrets.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'local_sound_fakes.dart' show FakePlatformAudioBackend;
+import 'sound_device_fakes.dart' show FakePlatformAudioBackend;
 import 'qwen_fakes.dart'
     show FakeQwenServer, ManualQwenTimerScheduler, pumpUntil;
 
 const String _key = 'test-dashscope-key';
 
 NodeKindDescriptor _descriptor(Node node) => NodeKindDescriptor(
-  kind: node.kind,
+  type: node.type,
   inputs: node.inputs,
   outputs: node.outputs,
   supportedEvents: node.supportedEvents,
@@ -38,13 +38,13 @@ void main() {
     );
     final server = FakeQwenServer();
     final timers = ManualQwenTimerScheduler();
-    final sound = LocalSoundNode(
-      id: 'local_sound',
+    final sound = NodeSoundDevice(
+      id: 'sound_device',
       backend: audio,
       clock: () => 1000,
     );
-    final qwen = QwenAudioNode(
-      id: 'qwenaudio',
+    final qwen = NodeQwenLiveSoundLLM(
+      id: 'qwen_live_sound_llm',
       config: QwenConfig(workspaceId: 'ws-test', model: qwenLiveModel),
       secrets: MapSecretsProvider(<String, String>{
         SecretNames.dashscopeApiKey: _key,
@@ -55,11 +55,11 @@ void main() {
       timers: timers,
       readyTimeout: const Duration(seconds: 1),
     );
-    final chat = LocalChatNode(id: 'local_chat', clock: () => 1000);
+    final chat = NodeScreenChat(id: 'screen_chat', clock: () => 1000);
     final kinds = <String, NodeKindDescriptor>{
-      'local_sound': _descriptor(sound),
-      'qwenaudio': _descriptor(qwen),
-      'local_chat': _descriptor(chat),
+      'sound_device': _descriptor(sound),
+      'qwen_live_sound_llm': _descriptor(qwen),
+      'screen_chat': _descriptor(chat),
     };
     final source = File('assets/voice_graph.json5').readAsStringSync();
     final loaded = loadGraphFromJson5(
@@ -73,9 +73,9 @@ void main() {
     final router = RouterImpl(
       graph: graph,
       nodeProvider: (id) => switch (id) {
-        'local_sound' => sound,
-        'qwenaudio' => qwen,
-        'local_chat' => chat,
+        'sound_device' => sound,
+        'qwen_live_sound_llm' => qwen,
+        'screen_chat' => chat,
         _ => throw StateError('unexpected graph node "$id"'),
       },
     );
@@ -95,7 +95,7 @@ void main() {
     await sound.start(session);
     expect(audio.captureStarted, isTrue);
 
-    // A microphone frame travels local_sound.audio_out -> qwenaudio.audio_in and
+    // A microphone frame travels sound_device.audio_out -> qwen_live_sound_llm.audio_in and
     // establishes the model session.
     audio.captureTone(sampleCount: 320, sampleOffset: 0);
     await pumpUntil(
@@ -112,7 +112,7 @@ void main() {
       ),
     );
 
-    // Model transcript is routed qwenaudio.event_out -> local_chat.event_in.
+    // Model transcript is routed qwen_live_sound_llm.event_out -> screen_chat.event_in.
     server.last.serverSend(<String, Object?>{
       'type': 'session.input_transcript.delta',
       'event_id': 'evt_in_1',
@@ -128,7 +128,7 @@ void main() {
       ),
     );
 
-    // Model voice is routed qwenaudio.audio_out -> local_sound.audio_in and is
+    // Model voice is routed qwen_live_sound_llm.audio_out -> sound_device.audio_in and is
     // handed to the platform playback backend.
     server.last.serverSend(<String, Object?>{
       'type': 'session.output_audio.delta',

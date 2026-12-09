@@ -1,4 +1,4 @@
-/// Test doubles for the `local_sound` node (step 7b-1).
+/// Test doubles for the `sound_device` node (step 7b-1).
 library;
 
 import 'dart:async';

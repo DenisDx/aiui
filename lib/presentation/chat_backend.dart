@@ -1,7 +1,7 @@
 /// Typed contracts between the chat presentation layer and its backend.
 ///
 /// The presentation model calls [ChatCommandSink] methods; the core-runtime
-/// side (the `local_chat` node) implements them and turns each call into a
+/// side (the `screen_chat` node) implements them and turns each call into a
 /// typed packet (SPEC §9.2, §17.1). [ChatBackend] adds the display-event stream
 /// the model subscribes to. Widgets depend only on the presentation model.
 library;

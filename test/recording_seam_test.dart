@@ -1,17 +1,17 @@
 // The recording seam: live RMS levels, raw PCM frames and the explicit
 // start/stop control.
 
-import 'package:aiui/nodes/local_sound_node.dart';
+import 'package:aiui/nodes/node_sound_device.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'local_sound_fakes.dart';
+import 'sound_device_fakes.dart';
 
 void main() {
   test(
     'captureLevel emits RMS and stopCapture closes and allows restart',
     () async {
       final backend = FakePlatformAudioBackend();
-      final node = LocalSoundNode(
+      final node = NodeSoundDevice(
         id: 'snd',
         backend: backend,
         vad: ScriptedVad(),
@@ -50,7 +50,7 @@ void main() {
     'captureFrames publishes the same normalized PCM as the level',
     () async {
       final backend = FakePlatformAudioBackend();
-      final node = LocalSoundNode(
+      final node = NodeSoundDevice(
         id: 'snd',
         backend: backend,
         vad: ScriptedVad(),
@@ -83,7 +83,7 @@ void main() {
 
   test('stopCapture is safe before any start', () async {
     final backend = FakePlatformAudioBackend();
-    final node = LocalSoundNode(
+    final node = NodeSoundDevice(
       id: 'snd',
       backend: backend,
       vad: ScriptedVad(),

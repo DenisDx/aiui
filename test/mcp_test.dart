@@ -516,7 +516,7 @@ final class _RuntimeHarness {
         confirmationTimeout: const Duration(milliseconds: 50),
       ),
       confirmationTrust: const ToolConfirmationTrust(
-        trustedNodeIds: <String>{'local_chat'},
+        trustedNodeIds: <String>{'screen_chat'},
       ),
     );
     runtime.attachEventSink((session, event) => events.add(event));
@@ -581,7 +581,7 @@ final class _RuntimeHarness {
           epoch: 0,
           seq: 2,
           ts: 1000,
-          src: 'local_chat',
+          src: 'screen_chat',
           kind: EventKinds.confirmationResponse,
           payload: <String, Object?>{
             'call_id': callId,

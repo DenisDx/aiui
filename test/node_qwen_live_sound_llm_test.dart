@@ -1,4 +1,4 @@
-/// End-to-end tests of the `qwenaudio` node against a fake Live server.
+/// End-to-end tests of the `qwen_live_sound_llm` node against a fake Live server.
 library;
 
 import 'dart:convert';
@@ -8,7 +8,7 @@ import 'package:aiui/nodes/qwen/qwen_adapter.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
 import 'package:aiui/nodes/qwen/qwen_ws_transport.dart';
-import 'package:aiui/nodes/qwenaudio_node.dart';
+import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
 import 'package:aiui/tools/secrets.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -95,7 +95,7 @@ final class _Fixture {
     required this.timers,
   });
 
-  final QwenAudioNode node;
+  final NodeQwenLiveSoundLLM node;
   final FakeQwenServer server;
   final RecordingQwenHost host;
   final FakeQwenSession session;
@@ -116,7 +116,7 @@ Future<_Fixture> _start({
   final host = RecordingQwenHost();
   final session = FakeQwenSession('s1');
   final timers = ManualQwenTimerScheduler();
-  final node = QwenAudioNode(
+  final node = NodeQwenLiveSoundLLM(
     id: nodeId,
     config: config ?? _config(),
     secrets: _secrets(),
@@ -577,7 +577,7 @@ void main() {
     final server = FakeQwenServer();
     final host = RecordingQwenHost();
     final session = FakeQwenSession('s1');
-    final node = QwenAudioNode(
+    final node = NodeQwenLiveSoundLLM(
       id: 'qwen',
       config: _config(),
       secrets: _secrets(),
@@ -1155,7 +1155,7 @@ void main() {
       final server = FakeQwenServer();
       final host = RecordingQwenHost();
       final session = FakeQwenSession('s1');
-      final node = QwenAudioNode(
+      final node = NodeQwenLiveSoundLLM(
         id: 'qwen',
         config: _config(),
         secrets: _secrets(),
@@ -1256,7 +1256,7 @@ void main() {
       ..connectErrors.add(
         const QwenWsTransportException('the WebSocket connection failed'),
       );
-    final node = QwenAudioNode(
+    final node = NodeQwenLiveSoundLLM(
       id: 'qwen',
       config: _config(),
       secrets: _secrets(),

@@ -1,4 +1,4 @@
-/// The `local_sound` graph node (SPEC §9.1, stage-1 step 7b-1).
+/// The `sound_device` graph node (SPEC §9.1, stage-1 step 7b-1).
 ///
 /// The node owns the device-independent audio logic:
 ///
@@ -122,7 +122,7 @@ final class LocalSoundMetrics {
   final int deviceChanges;
 }
 
-/// Configuration of the `local_sound` node.
+/// Configuration of the `sound_device` node.
 final class LocalSoundConfig {
   /// Creates a configuration.
   const LocalSoundConfig({
@@ -170,15 +170,15 @@ final class LocalSoundConfig {
   final int maxPlaybackBufferMs;
 }
 
-/// The `local_sound` node.
-final class LocalSoundNode implements Node, HostedNode {
+/// The `sound_device` node.
+final class NodeSoundDevice implements Node, HostedNode {
   /// Creates the node.
   ///
   /// [backend] is the platform seam (a fake in tests, the browser/native
   /// implementation in step 7b-2). [vad] defaults to an [EnergyVad] tuned by
   /// [config]; passing one lets tests script decisions. [clock] returns
   /// milliseconds for the packet `ts` field.
-  LocalSoundNode({
+  NodeSoundDevice({
     required this.id,
     required this.backend,
     this.config = const LocalSoundConfig(),
@@ -217,7 +217,7 @@ final class LocalSoundNode implements Node, HostedNode {
   final String id;
 
   @override
-  String get kind => 'local_sound';
+  String get type => 'sound_device';
 
   @override
   final List<PortSpec> inputs = <PortSpec>[
@@ -232,7 +232,7 @@ final class LocalSoundNode implements Node, HostedNode {
 
   /// Events the node can process defensively when delivered.
   ///
-  /// `local_sound` has no `event_in` port (SPEC §9.1); a composition owner may
+  /// `sound_device` has no `event_in` port (SPEC §9.1); a composition owner may
   /// still call [handleCancel] or deliver a `cancel`/`response.cancelled`
   /// packet directly, for example for a stop button.
   @override
@@ -242,7 +242,7 @@ final class LocalSoundNode implements Node, HostedNode {
   };
 
   @override
-  final SettingsRef settings = SettingsRef('nodes.local_sound');
+  final SettingsRef settings = SettingsRef('nodes.sound_device');
 
   @override
   final NodeCapabilities capabilities = NodeCapabilities(
@@ -471,7 +471,7 @@ final class LocalSoundNode implements Node, HostedNode {
 
   /// Handles a cancel command delivered directly (stop button).
   ///
-  /// The router normally handles `cancel`; `local_sound` has no `event_in`
+  /// The router normally handles `cancel`; `sound_device` has no `event_in`
   /// port, so this method exists for a composition owner and for defensive
   /// handling when an event packet is passed to [onPacket].
   Future<void> handleCancel(EventPacket packet) async {
@@ -1362,7 +1362,7 @@ final class LocalSoundNode implements Node, HostedNode {
         'message': message,
         'text': message,
         'fatal': false,
-        'source': 'local_sound',
+        'source': 'sound_device',
       },
     );
   }
@@ -1397,7 +1397,7 @@ final class LocalSoundNode implements Node, HostedNode {
   SessionHandle _requireSession() {
     final session = _session;
     if (session == null) {
-      throw StateError('local_sound node "$id" is not bound to a session');
+      throw StateError('sound_device node "$id" is not bound to a session');
     }
     return session;
   }

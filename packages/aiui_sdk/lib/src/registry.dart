@@ -241,8 +241,8 @@ abstract interface class AiuiRegistry {
   /// Replaces the content of the UI slot [slot] (SPEC 11.6, 11.8).
   void overrideWidget(String slot, SlotBuilder builder, {int priority = 0});
 
-  /// Registers a node factory under [kind] (SPEC 11.9).
-  void registerNode(String kind, NodeFactoryFn factory, {int priority = 0});
+  /// Registers a node factory under [type] (SPEC 11.9).
+  void registerNode(String type, NodeFactoryFn factory, {int priority = 0});
 
   /// Registers a tool (SPEC 7.2, 11.9).
   void registerTool(ToolSpec spec, ToolHandler handler, {int priority = 0});
@@ -537,11 +537,11 @@ final class AiuiRegistryImpl
   }
 
   @override
-  void registerNode(String kind, NodeFactoryFn factory, {int priority = 0}) {
-    _ensureMutable('register node kind "$kind"');
+  void registerNode(String type, NodeFactoryFn factory, {int priority = 0}) {
+    _ensureMutable('register node type "$type"');
     _nodes.add(
       _NodeRecord(
-        kind: kind,
+        kind: type,
         factory: factory,
         priority: priority,
         pluginId: _currentPluginId,
@@ -884,10 +884,10 @@ final class AiuiRegistryImpl
     return content;
   }
 
-  /// Resolves the winning node factory for [kind], or `null`.
-  NodeFactoryFn? nodeFactory(String kind) {
+  /// Resolves the winning node factory for [type], or `null`.
+  NodeFactoryFn? nodeFactory(String type) {
     for (final record in _nodes) {
-      if (record.kind == kind && isPluginRuntimeEnabled(record.pluginId)) {
+      if (record.kind == type && isPluginRuntimeEnabled(record.pluginId)) {
         return record.factory;
       }
     }

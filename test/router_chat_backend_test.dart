@@ -9,7 +9,7 @@ import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/audio/pcm_converter.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
-import 'package:aiui/nodes/qwenaudio_node.dart';
+import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
 import 'package:aiui/presentation/chat_presentation_model.dart';
 import 'package:aiui/presentation/router_chat_backend.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
@@ -18,7 +18,7 @@ import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'local_sound_fakes.dart' show FakePlatformAudioBackend;
+import 'sound_device_fakes.dart' show FakePlatformAudioBackend;
 import 'qwen_fakes.dart' show FakeQwenServer, pumpUntil;
 
 const String _key = 'test-dashscope-key';
@@ -78,7 +78,7 @@ void main() {
       final session = backend.session!;
       expect(voice.router.session(session.sid), same(session));
 
-      // Microphone frame -> local_sound -> qwenaudio (fake transport).
+      // Microphone frame -> sound_device -> qwen_live_sound_llm (fake transport).
       audio.captureTone(sampleCount: 320);
       await pumpUntil(
         () => server.transports.isNotEmpty && server.last.connected,
@@ -94,7 +94,7 @@ void main() {
         ),
       );
 
-      // Transcript -> local_chat -> presentation model.
+      // Transcript -> screen_chat -> presentation model.
       server.last.serverSend(<String, Object?>{
         'type': 'session.input_transcript.delta',
         'event_id': 'evt_in_1',
@@ -108,7 +108,7 @@ void main() {
         ),
       );
 
-      // Model audio -> qwenaudio -> local_sound -> fake playback.
+      // Model audio -> qwen_live_sound_llm -> sound_device -> fake playback.
       server.last.serverSend(<String, Object?>{
         'type': 'session.output_audio.delta',
         'event_id': 'evt_out_1',
@@ -118,7 +118,7 @@ void main() {
       });
       await pumpUntil(() => audio.played.isNotEmpty);
 
-      // Typed text -> local_chat -> qwenaudio -> model session.
+      // Typed text -> screen_chat -> qwen_live_sound_llm -> model session.
       model.sendText('typed hello');
       await pumpUntil(
         () => server.last.sent.any((frame) => frame.contains('typed hello')),
@@ -131,7 +131,7 @@ void main() {
       expect(session.epoch, greaterThan(epochBefore));
       await pumpUntil(() => audio.stopPlaybackCalls > 0);
 
-      // A confirmation is owned by local_chat and answered through it.
+      // A confirmation is owned by screen_chat and answered through it.
       voice.router.publishEvent(
         EventPacket(
           sid: session.sid,

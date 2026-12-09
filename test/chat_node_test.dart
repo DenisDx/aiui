@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:aiui/nodes/local_chat_node.dart';
+import 'package:aiui/nodes/node_screen_chat.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -48,11 +48,11 @@ EventPacket _event({
 
 void main() {
   late List<EventPacket> emitted;
-  late LocalChatNode node;
+  late NodeScreenChat node;
   late _Session session;
 
-  LocalChatNode buildNode() {
-    final node = LocalChatNode(id: 'chat', clock: () => 1000);
+  NodeScreenChat buildNode() {
+    final node = NodeScreenChat(id: 'chat', clock: () => 1000);
     node.bindHost(_CaptureHost(emitted));
     return node;
   }
@@ -66,8 +66,8 @@ void main() {
 
   tearDown(() => node.dispose());
 
-  test('declares the SPEC §9.2 ports, kind and events', () {
-    expect(node.kind, 'local_chat');
+  test('declares the SPEC §9.2 ports, type and events', () {
+    expect(node.type, 'screen_chat');
     expect(node.inputs.single.name, 'event_in');
     expect(node.inputs.single.type, PortType.event);
     expect(node.outputs.single.name, 'event_out');
@@ -215,7 +215,7 @@ void main() {
   });
 
   test('commands before a host is bound fail explicitly', () {
-    final unbound = LocalChatNode(id: 'chat', clock: () => 1000);
+    final unbound = NodeScreenChat(id: 'chat', clock: () => 1000);
     addTearDown(unbound.dispose);
     unbound.bindSession(session);
 

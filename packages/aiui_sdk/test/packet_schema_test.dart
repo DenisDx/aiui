@@ -90,7 +90,7 @@ void main() {
           'turn_id': 't1',
           'response_id': 'r9',
           'segment_id': 'seg1',
-          'producer_id': 'qwenaudio',
+          'producer_id': 'qwen_live_sound_llm',
           'revision': 3,
           'final': true,
           'config_revision': 7,
@@ -103,7 +103,7 @@ void main() {
       expect(packet.turnId, 't1');
       expect(packet.responseId, 'r9');
       expect(packet.segmentId, 'seg1');
-      expect(packet.producerId, 'qwenaudio');
+      expect(packet.producerId, 'qwen_live_sound_llm');
       expect(packet.revision, 3);
       expect(packet.finalValue, isTrue);
       expect(packet.configRevision, 7);
@@ -527,7 +527,7 @@ void main() {
           'turn_id': 't1',
           'response_id': 'r9',
           'segment_id': 'seg1',
-          'producer_id': 'qwenaudio',
+          'producer_id': 'qwen_live_sound_llm',
           'revision': 3,
           'final': true,
           'config_revision': 7,
@@ -540,7 +540,7 @@ void main() {
       expect(packet.turnId, 't1');
       expect(packet.responseId, 'r9');
       expect(packet.segmentId, 'seg1');
-      expect(packet.producerId, 'qwenaudio');
+      expect(packet.producerId, 'qwen_live_sound_llm');
       expect(packet.revision, 3);
       expect(packet.finalValue, isTrue);
       expect(packet.configRevision, 7);
@@ -788,7 +788,7 @@ final class _EchoNode implements Node {
   String get id => 'echo';
 
   @override
-  String get kind => 'echo';
+  String get type => 'echo';
 
   @override
   List<PortSpec> get inputs => <PortSpec>[PortSpec('audio_in', PortType.audio)];

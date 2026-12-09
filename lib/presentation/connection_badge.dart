@@ -5,7 +5,7 @@ library;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-import '../nodes/qwenaudio_node.dart';
+import '../nodes/node_qwen_live_sound_llm.dart';
 import 'l10n/l10n.dart';
 
 /// A small icon + label badge for a [QwenConnectionState].

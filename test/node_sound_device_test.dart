@@ -1,14 +1,14 @@
-/// Tests of the `local_sound` node with a fake backend and scripted VAD.
+/// Tests of the `sound_device` node with a fake backend and scripted VAD.
 library;
 
 import 'package:aiui/audio/pcm_converter.dart';
 import 'package:aiui/audio/platform_audio_backend.dart';
 import 'package:aiui/audio/vad.dart';
-import 'package:aiui/nodes/local_sound_node.dart';
+import 'package:aiui/nodes/node_sound_device.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'local_sound_fakes.dart';
+import 'sound_device_fakes.dart';
 
 const LocalSoundConfig _config = LocalSoundConfig(
   captureSampleRate: 16000,
@@ -94,7 +94,7 @@ final class _Fixture {
     required this.vad,
   });
 
-  final LocalSoundNode node;
+  final NodeSoundDevice node;
   final FakePlatformAudioBackend backend;
   final RecordingLocalSoundHost host;
   final FakeLocalSoundSession session;
@@ -115,7 +115,7 @@ Future<_Fixture> _start({
   final vad = ScriptedVad()..decisions.addAll(script);
   final host = RecordingLocalSoundHost();
   final session = FakeLocalSoundSession('s1');
-  final node = LocalSoundNode(
+  final node = NodeSoundDevice(
     id: 'snd',
     backend: audioBackend,
     config: config,
@@ -487,7 +487,7 @@ void main() {
       final backend = FakePlatformAudioBackend();
       final host = RecordingLocalSoundHost();
       final session = FakeLocalSoundSession('s1');
-      final node = LocalSoundNode(
+      final node = NodeSoundDevice(
         id: 'snd',
         backend: backend,
         clock: () => 1000,

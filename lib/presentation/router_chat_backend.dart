@@ -2,18 +2,18 @@
 ///
 /// It is the replacement for the scripted `ChatDemoBackend` when the shipped
 /// graph and router are available. It does not own audio processing: the
-/// router routes microphone and model audio between `local_sound` and
-/// `qwenaudio` (SPEC §9.1, §9.3). This layer owns the dialog session lifecycle:
+/// router routes microphone and model audio between `sound_device` and
+/// `qwen_live_sound_llm` (SPEC §9.1, §9.3). This layer owns the dialog session lifecycle:
 ///
-/// * opens the router session and binds it to `local_chat`;
-/// * starts `local_sound` capture only from an explicit user action;
+/// * opens the router session and binds it to `screen_chat`;
+/// * starts `sound_device` capture only from an explicit user action;
 /// * exposes the model-connection state and a hang-up/reconnect control that
 ///   closes or reopens only the provider session (SPEC §9.3);
 /// * forwards typed text, attachments, cancel and confirmation decisions
-///   through the `local_chat` node so its ownership checks are preserved;
-/// * exposes the `local_chat` display stream to [ChatPresentationModel].
+///   through the `screen_chat` node so its ownership checks are preserved;
+/// * exposes the `screen_chat` display stream to [ChatPresentationModel].
 ///
-/// Barge-in uses the existing router cancel path: the `local_chat` `cancel`
+/// Barge-in uses the existing router cancel path: the `screen_chat` `cancel`
 /// command is intercepted by the router, which advances the session epoch and
 /// broadcasts `response.cancelled`; this backend additionally stops the local
 /// playback buffer (SPEC §6.4).
@@ -24,10 +24,10 @@ import 'dart:async';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 
-import '../nodes/local_chat_node.dart';
-import '../nodes/local_sound_node.dart';
+import '../nodes/node_screen_chat.dart';
+import '../nodes/node_sound_device.dart';
 import '../nodes/qwen/qwen_adapter.dart';
-import '../nodes/qwenaudio_node.dart';
+import '../nodes/node_qwen_live_sound_llm.dart';
 import 'chat_backend.dart';
 
 /// Session id used by the live voice dialog.
@@ -50,16 +50,16 @@ final class RouterChatBackend implements ChatBackend {
   /// The final application-scope router.
   final Router router;
 
-  /// The `local_chat` node.
-  final LocalChatNode chat;
+  /// The `screen_chat` node.
+  final NodeScreenChat chat;
 
-  /// The `local_sound` node.
-  final LocalSoundNode sound;
+  /// The `sound_device` node.
+  final NodeSoundDevice sound;
 
-  /// The `qwenaudio` node, when the shipped graph built the standard one.
+  /// The `qwen_live_sound_llm` node, when the shipped graph built the standard one.
   ///
   /// It exposes the model-connection status and the hang-up/reconnect seam.
-  final QwenAudioNode? model;
+  final NodeQwenLiveSoundLLM? model;
 
   /// Session id opened by this backend.
   final String sid;
@@ -77,7 +77,7 @@ final class RouterChatBackend implements ChatBackend {
   Stream<EventPacket> get displayEvents => chat.displayEvents;
 
   /// Current model-connection state, or [QwenConnectionState.disconnected]
-  /// when the shipped graph has no `qwenaudio` node.
+  /// when the shipped graph has no `qwen_live_sound_llm` node.
   QwenConnectionState get connectionState =>
       model?.connectionState ?? QwenConnectionState.disconnected;
 
@@ -119,7 +119,7 @@ final class RouterChatBackend implements ChatBackend {
     await sound.start(session);
   }
 
-  /// Stops microphone capture through the `local_sound` node.
+  /// Stops microphone capture through the `sound_device` node.
   ///
   /// The dialog session stays open, so a later [start] reuses it. Idempotent
   /// when capture is already closed.
@@ -156,7 +156,7 @@ final class RouterChatBackend implements ChatBackend {
   /// Opens or reopens the router session and binds it to the chat node.
   ///
   /// The model connection is opened lazily by the first captured frame
-  /// (`qwenaudio.onPacket`) or by an explicit [reconnect], so merely starting
+  /// (`qwen_live_sound_llm.onPacket`) or by an explicit [reconnect], so merely starting
   /// the microphone does not hold a session when no audio arrives.
   RouterSession _openSession() {
     var session = _session;
@@ -193,7 +193,7 @@ final class RouterChatBackend implements ChatBackend {
     try {
       _openSession();
       final accepted = chat.cancel();
-      // `local_sound` has no `event_in`, so it does not receive the router's
+      // `sound_device` has no `event_in`, so it does not receive the router's
       // `response.cancelled`: stop its local playback buffer directly.
       unawaited(sound.stopPlayback(reason: 'user_stop'));
       return accepted;

@@ -1,10 +1,10 @@
-/// End-to-end tests of the standard node output seam with `local_chat`.
+/// End-to-end tests of the standard node output seam with `screen_chat`.
 ///
 /// The node emits only through the router-bound [NodeHost]; the packets must
 /// reach a graph sink with the node's own `src`.
 library;
 
-import 'package:aiui/nodes/local_chat_node.dart';
+import 'package:aiui/nodes/node_screen_chat.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +17,7 @@ final class _SinkNode implements Node {
   String get id => 'sink';
 
   @override
-  String get kind => 'sink';
+  String get type => 'sink';
 
   @override
   List<PortSpec> get inputs => <PortSpec>[PortSpec('event_in', PortType.event)];
@@ -51,20 +51,20 @@ Graph _graph() {
   final to = GraphPortRef('sink', 'event_in');
   return Graph(
     nodes: const <GraphNodeSpec>[
-      GraphNodeSpec(id: 'chat', kind: 'local_chat'),
-      GraphNodeSpec(id: 'sink', kind: 'sink'),
+      GraphNodeSpec(id: 'chat', type: 'screen_chat'),
+      GraphNodeSpec(id: 'sink', type: 'sink'),
     ],
     connections: <GraphConnection>[
       GraphConnection(from: from, to: to, type: PortType.event),
     ],
     kinds: <String, NodeKindDescriptor>{
-      'local_chat': NodeKindDescriptor(
-        kind: 'local_chat',
+      'screen_chat': NodeKindDescriptor(
+        type: 'screen_chat',
         inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
         outputs: <PortSpec>[PortSpec('event_out', PortType.event)],
       ),
       'sink': NodeKindDescriptor(
-        kind: 'sink',
+        type: 'sink',
         inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
       ),
     },
@@ -89,13 +89,13 @@ EventPacket _confirmationRequired() => EventPacket(
 );
 
 void main() {
-  late LocalChatNode chat;
+  late NodeScreenChat chat;
   late _SinkNode sink;
   late Router router;
   late SessionHandle session;
 
   setUp(() {
-    chat = LocalChatNode(id: 'chat');
+    chat = NodeScreenChat(id: 'chat');
     sink = _SinkNode();
     router = Router(
       graph: _graph(),

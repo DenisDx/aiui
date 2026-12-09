@@ -833,13 +833,13 @@ final class RouterImpl implements Router, ComposableRouter {
        ) {
     toolRuntime?.attachEventSink(_dispatchRouterEvent);
     toolRuntime?.attachNodeKindResolver(
-      (nodeId) => _graph.descriptorOf(nodeId)?.kind,
+      (nodeId) => _graph.descriptorOf(nodeId)?.type,
     );
     for (final spec in graph.nodes) {
-      final descriptor = graph.kinds[spec.kind];
+      final descriptor = graph.kinds[spec.type];
       if (descriptor == null) {
         throw StateError(
-          'Node "${spec.id}" has kind "${spec.kind}" without a descriptor',
+          'Node "${spec.id}" has type "${spec.type}" without a descriptor',
         );
       }
       final node = nodeProvider(spec.id);
@@ -987,7 +987,7 @@ final class RouterImpl implements Router, ComposableRouter {
     _toolRuntime = runtime;
     runtime.attachEventSink(_dispatchRouterEvent);
     runtime.attachNodeKindResolver(
-      (nodeId) => _graph.descriptorOf(nodeId)?.kind,
+      (nodeId) => _graph.descriptorOf(nodeId)?.type,
     );
   }
 
@@ -2156,7 +2156,7 @@ final class RouterImpl implements Router, ComposableRouter {
           'text': failure.text,
           'fatal': node.execution.required,
           'node_id': node.id,
-          'node_kind': _graph.descriptorOf(node.id)?.kind ?? node.kind,
+          'node_kind': _graph.descriptorOf(node.id)?.type ?? node.type,
           'port': channel.port.name,
           'attempts': failure.attempts,
           'epoch': packet.epoch,

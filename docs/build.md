@@ -40,7 +40,7 @@ Fill `.env` with your own keys, or export them in the environment
 
 - `BRAVE_API_KEY` — the built-in `web_search`/`web_fetch` tools (native
   platforms only; in the Web build they are absent by design).
-- `DASHSCOPE_API_KEY` — the `qwenaudio` node (Qwen Audio Live).
+- `DASHSCOPE_API_KEY` — the `qwen_live_sound_llm` node (Qwen Audio Live).
 
 A missing key never breaks startup: the affected tool fails with a clear
 error at call time, and key values are never logged and never exported with

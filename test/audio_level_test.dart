@@ -7,7 +7,7 @@ import 'package:aiui/audio/audio_level.dart';
 import 'package:aiui/audio/pcm_converter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'local_sound_fakes.dart' show pcm16Tone;
+import 'sound_device_fakes.dart' show pcm16Tone;
 
 void main() {
   group('normalizedRms', () {

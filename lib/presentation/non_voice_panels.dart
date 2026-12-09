@@ -14,7 +14,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../auth/account_session.dart';
-import '../nodes/qwenaudio_node.dart';
+import '../nodes/node_qwen_live_sound_llm.dart';
 import '../server/server_stats_controller.dart';
 import 'l10n/l10n.dart';
 import 'panel_model.dart';

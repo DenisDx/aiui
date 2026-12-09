@@ -18,12 +18,12 @@ final class _Link {
 final class _FakeNode implements Node {
   _FakeNode({
     required this.id,
-    String? kind,
+    String? type,
     required List<PortSpec> inputs,
     required List<PortSpec> outputs,
     this.supportedEvents = const <String>{},
     NodeExecution? execution,
-  }) : kind = kind ?? 'kind_$id',
+  }) : type = type ?? 'kind_$id',
        inputs = List<PortSpec>.unmodifiable(inputs),
        outputs = List<PortSpec>.unmodifiable(outputs),
        execution = execution ?? NodeExecution();
@@ -32,7 +32,7 @@ final class _FakeNode implements Node {
   final String id;
 
   @override
-  final String kind;
+  final String type;
 
   @override
   final List<PortSpec> inputs;
@@ -166,7 +166,7 @@ final class _Harness {
     );
     final ui = _FakeNode(
       id: 'ui',
-      kind: uiKind,
+      type: uiKind,
       inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
       outputs: const <PortSpec>[],
       execution: uiExecution,
@@ -299,8 +299,8 @@ Graph _buildGraph(List<_FakeNode> nodes, List<_Link> links) {
   final byId = <String, _FakeNode>{for (final node in nodes) node.id: node};
   final kinds = <String, NodeKindDescriptor>{
     for (final node in nodes)
-      node.kind: NodeKindDescriptor(
-        kind: node.kind,
+      node.type: NodeKindDescriptor(
+        type: node.type,
         inputs: node.inputs,
         outputs: node.outputs,
         supportedEvents: node.supportedEvents,
@@ -325,7 +325,7 @@ Graph _buildGraph(List<_FakeNode> nodes, List<_Link> links) {
   }
   return Graph(
     nodes: <GraphNodeSpec>[
-      for (final node in nodes) GraphNodeSpec(id: node.id, kind: node.kind),
+      for (final node in nodes) GraphNodeSpec(id: node.id, type: node.type),
     ],
     connections: connections,
     kinds: kinds,
@@ -2864,9 +2864,9 @@ void main() {
     });
   });
 
-  group('default local_chat confirmation trust', () {
+  group('default screen_chat confirmation trust', () {
     test(
-      'a local_chat-kind responder is trusted without injected ids',
+      'a screen_chat-kind responder is trusted without injected ids',
       () async {
         var calls = 0;
         final harness = _Harness.create(
@@ -2879,7 +2879,7 @@ void main() {
               },
             ),
           ],
-          uiKind: 'local_chat',
+          uiKind: 'screen_chat',
           confirmationTrust: const ToolConfirmationTrust(),
         );
         addTearDown(harness.dispose);

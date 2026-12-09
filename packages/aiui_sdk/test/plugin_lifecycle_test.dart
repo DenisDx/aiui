@@ -270,7 +270,7 @@ final class _RegistryOnly implements AiuiRegistry {
   void registerLocalization(ArbBundle bundle) {}
 
   @override
-  void registerNode(String kind, NodeFactoryFn factory, {int priority = 0}) {}
+  void registerNode(String type, NodeFactoryFn factory, {int priority = 0}) {}
 
   @override
   void registerProvider(

@@ -124,7 +124,7 @@ final class _Harness {
             confirmationTimeout: const Duration(milliseconds: 100),
           ),
       confirmationTrust: const ToolConfirmationTrust(
-        trustedNodeIds: <String>{'local_chat'},
+        trustedNodeIds: <String>{'screen_chat'},
       ),
     );
     runtime.attachEventSink((session, event) => events.add(event));
@@ -162,7 +162,7 @@ final class _Harness {
       session,
       _event(
         EventKinds.confirmationResponse,
-        src: 'local_chat',
+        src: 'screen_chat',
         payload: <String, Object?>{
           'call_id': callId,
           'decision': allow ? 'allow' : 'reject',

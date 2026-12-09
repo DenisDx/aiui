@@ -7,8 +7,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:aiui/audio/live_audio_analysis.dart';
-import 'package:aiui/nodes/local_sound_node.dart';
-import 'package:aiui/nodes/qwenaudio_node.dart';
+import 'package:aiui/nodes/node_sound_device.dart';
+import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
 import 'package:aiui/presentation/live_audio_indicators.dart';
 import 'package:aiui/presentation/recording_panel.dart';
 // aiset_flutter uses the same Material library; keep type compatibility.

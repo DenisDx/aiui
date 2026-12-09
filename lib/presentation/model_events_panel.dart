@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../nodes/qwen/qwen_adapter.dart';
-import '../nodes/qwenaudio_node.dart';
+import '../nodes/node_qwen_live_sound_llm.dart';
 import 'l10n/l10n.dart';
 import 'theme/aiui_tokens.dart';
 

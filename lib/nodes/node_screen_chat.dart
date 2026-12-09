@@ -1,4 +1,4 @@
-/// The `local_chat` graph node (SPEC §9.2).
+/// The `screen_chat` graph node (SPEC §9.2).
 ///
 /// The node owns the dialog UI's outbound commands: typed text with
 /// attachments, attachment-only messages, cancellation and the response to a
@@ -19,25 +19,25 @@ import 'package:aiui_sdk/aiui_sdk.dart';
 
 import '../presentation/chat_backend.dart';
 
-/// The `local_chat` dialog node (SPEC §9.2).
+/// The `screen_chat` dialog node (SPEC §9.2).
 ///
 /// Input `event_in` carries everything to display; output `event_out` carries
 /// only user commands: `text.input` (with attachments), `attachment.added`,
 /// `cancel` and `confirmation.response`. Confirmation responses are emitted
 /// only for a pending confirmation the node observed and owns, correlated by
 /// `call_id`; the node cannot emit an arbitrary confirmation event.
-final class LocalChatNode implements Node, HostedNode, ChatBackend {
+final class NodeScreenChat implements Node, HostedNode, ChatBackend {
   /// Creates the node with a unique [id].
   ///
   /// [clock] returns the current time in milliseconds and exists for tests.
-  LocalChatNode({required this.id, int Function()? clock})
+  NodeScreenChat({required this.id, int Function()? clock})
     : _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   @override
   final String id;
 
   @override
-  String get kind => 'local_chat';
+  String get type => 'screen_chat';
 
   @override
   final List<PortSpec> inputs = <PortSpec>[
@@ -71,7 +71,7 @@ final class LocalChatNode implements Node, HostedNode, ChatBackend {
   };
 
   @override
-  final SettingsRef settings = SettingsRef('nodes.local_chat');
+  final SettingsRef settings = SettingsRef('nodes.screen_chat');
 
   @override
   final NodeCapabilities capabilities = const NodeCapabilities(
@@ -203,7 +203,7 @@ final class LocalChatNode implements Node, HostedNode, ChatBackend {
     final session = _session;
     if (session == null) {
       throw StateError(
-        'local_chat node "$id" is not bound to a session; open the session '
+        'screen_chat node "$id" is not bound to a session; open the session '
         'before issuing dialog commands',
       );
     }
@@ -238,7 +238,7 @@ final class LocalChatNode implements Node, HostedNode, ChatBackend {
     final host = _host;
     if (host == null) {
       throw StateError(
-        'local_chat node "$id" has no output host; the router binds it when '
+        'screen_chat node "$id" has no output host; the router binds it when '
         'the node is provided to the graph',
       );
     }

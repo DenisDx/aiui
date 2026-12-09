@@ -1,25 +1,37 @@
-// aiui Stage 1 voice graph (SPEC §6.2, §9.1–9.3).
+// aiui Stage 1 voice graph (spec_graph §2–§3, §5; SPEC §6.2, §9.1–9.3).
 //
-// Three nodes, four links:
-//   local_sound.audio_out  -> qwenaudio.audio_in   (microphone frames)
-//   qwenaudio.audio_out    -> local_sound.audio_in (model voice)
-//   qwenaudio.event_out    -> local_chat.event_in  (transcript/text/status display)
-//   local_chat.event_out   -> qwenaudio.event_in   (typed text/cancel/confirmation commands)
+// The graph is declared producer-side: each node lists the nodes it sends to
+// in `outputs`, and the router derives the typed connections by matching port
+// types (audio↔audio, event↔event).
 //
-// `local_sound` declares no `event_in` port; its `event_out` (speech/playback/
-// cancel) is handled by the router: `cancel` is a router command, not graph
-// traffic. The confirmation response from `local_chat` is intercepted by the
+//   sound_device.outputs      -> qwen_live_sound_llm
+//     audio_out -> qwen_live_sound_llm.audio_in   (microphone frames)
+//     event_out -> qwen_live_sound_llm.event_in   (speech/playback events;
+//                                                  benign supported_events
+//                                                  warning, cleaned up in a
+//                                                  later node-restructure phase)
+//   qwen_live_sound_llm.outputs -> sound_device, screen_chat
+//     audio_out -> sound_device.audio_in          (model voice)
+//     event_out -> screen_chat.event_in           (transcript/text/status display)
+//   screen_chat.outputs       -> qwen_live_sound_llm
+//     event_out -> qwen_live_sound_llm.event_in   (typed text/cancel/confirmation)
+//
+// `sound_device` declares no `event_in` port, so qwen_live_sound_llm's
+// `event_out` does not reach it; `cancel` is a router command, not graph
+// traffic. The confirmation response from `screen_chat` is intercepted by the
 // router's ToolRuntime before graph delivery.
+//
+// `type` is omitted wherever it equals the node id.
 {
-  nodes: [
-    { id: "local_sound", kind: "local_sound" },
-    { id: "qwenaudio", kind: "qwenaudio" },
-    { id: "local_chat", kind: "local_chat" },
-  ],
-  links: [
-    { from: "local_sound.audio_out", to: "qwenaudio.audio_in" },
-    { from: "qwenaudio.audio_out", to: "local_sound.audio_in" },
-    { from: "qwenaudio.event_out", to: "local_chat.event_in" },
-    { from: "local_chat.event_out", to: "qwenaudio.event_in" },
-  ],
+  nodes: {
+    sound_device: {
+      outputs: ["qwen_live_sound_llm"],
+    },
+    qwen_live_sound_llm: {
+      outputs: ["sound_device", "screen_chat"],
+    },
+    screen_chat: {
+      outputs: ["qwen_live_sound_llm"],
+    },
+  },
 }

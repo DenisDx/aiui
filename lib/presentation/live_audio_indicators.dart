@@ -2,7 +2,7 @@
 ///
 /// One widget owns both visuals so the FFT spectrum and the scrolling waveform
 /// read the same captured samples from a single [AudioSampleRingBuffer]. The
-/// widget is pure view state: capture is owned by `local_sound`, and neither
+/// widget is pure view state: capture is owned by `sound_device`, and neither
 /// the transform nor painting ever touches the audio callback.
 library;
 
@@ -27,7 +27,7 @@ const int liveWaveformColumns = 96;
 class LiveAudioIndicators extends StatefulWidget {
   /// Creates the indicators.
   ///
-  /// [frames] is the broadcast sample stream from `local_sound`; [recording]
+  /// [frames] is the broadcast sample stream from `sound_device`; [recording]
   /// clears the history when capture stops. [height] bounds both visuals.
   /// [vertical] stacks the spectrum above the waveform instead of placing them
   /// side by side, for compact widths (SPEC §16.1).

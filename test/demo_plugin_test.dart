@@ -121,7 +121,7 @@ final class _ToolProbeNode implements Node {
   String get id => 'probe';
 
   @override
-  String get kind => 'probe';
+  String get type => 'probe';
 
   @override
   List<PortSpec> get inputs => <PortSpec>[PortSpec('event_in', PortType.event)];
@@ -384,12 +384,12 @@ void main() {
         final probe = _ToolProbeNode();
         final graph = Graph(
           nodes: <GraphNodeSpec>[
-            const GraphNodeSpec(id: 'probe', kind: 'probe'),
+            const GraphNodeSpec(id: 'probe', type: 'probe'),
           ],
           connections: const <GraphConnection>[],
           kinds: <String, NodeKindDescriptor>{
             'probe': NodeKindDescriptor(
-              kind: 'probe',
+              type: 'probe',
               inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
               supportedEvents: <String>{
                 EventKinds.toolStatus,

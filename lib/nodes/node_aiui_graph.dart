@@ -1,131 +1,73 @@
-/// The `aiuisrv1` graph node (SPEC §9.4, Stage 1 stub).
+/// The `aiui_graph` graph node: a thin client pipe to a whole server-side
+/// graph (spec_graph §NodeAIUIGraph).
 ///
-/// The node is the thin client pipe to an aiuisrv server: audio and text enter
-/// on `audio_in`/`event_in`, and server text and audio leave on
-/// `event_out`/`audio_out`. Unlike `qwenaudio`, it has **no tool round-trip**
-/// and **no client-side context**: the server owns both, so the node never
-/// fetches a session context, declares tool events or forwards server-side
-/// tool/task events to the router.
+/// This is the "smart speaker / thin client" mode. The client sends microphone
+/// audio and typed text; the server runs its entire graph (STT, model, tools,
+/// TTS) and returns answer audio and text/status. The node therefore has **no
+/// client-side tools and no client-side context**: the server owns both.
 ///
-/// Stage 1 has no aiuisrv server. The default [UnavailableAiuisrvTransport]
-/// therefore fails every connection explicitly with a non-fatal
-/// `session.error`; it never fabricates a response or reports a silent success.
-/// A real transport is added later behind the [AiuisrvTransport] seam without
-/// changing the node.
+/// No server-side graph-execution function exists yet, so the default
+/// transport fails every connection explicitly with a non-fatal `session.error`
+/// and never fabricates a response. A real transport is added behind the
+/// existing [AiuisrvTransport] seam without changing the node; the fixed
+/// endpoint is left at the seam default until that protocol is defined.
 library;
 
 import 'dart:async';
 
 import 'package:aiui_sdk/aiui_sdk.dart';
 
-/// The fixed aiuisrv endpoint of the Stage-1 node.
-///
-/// SPEC §9.4 fixes one aiuisrv target per node: the node has no per-instance
-/// host/port settings. The connected server exposes its streaming session on a
-/// single same-origin channel; [aiuisrvEndpoint] names that logical target for
-/// a future transport. The Stage-1 stub never contacts it.
-const String aiuisrvEndpoint = '/ws/v1/session';
+import 'node_aiui_live_sound_llm.dart';
 
-/// Message reported when no aiuisrv transport is available.
-const String aiuisrvUnavailableMessage =
-    'the aiuisrv transport is not implemented in Stage 1 (no server); '
-    'the input was not sent';
+/// Message reported when no aiui graph transport is available.
+const String aiuiGraphUnavailableMessage =
+    'the aiui graph transport is not implemented yet (no server-side graph '
+    'execution function); the input was not sent';
 
-/// Connection request passed to an [AiuisrvTransport].
-final class AiuisrvConnectRequest {
-  /// Creates a request for session [sid] at the fixed aiuisrv [endpoint].
-  const AiuisrvConnectRequest({
-    required this.sid,
-    this.endpoint = aiuisrvEndpoint,
-  });
+/// Marker distinguishing packets of this node from sibling server pipes.
+const String aiuiGraphSource = 'aiui_graph';
 
-  /// Session id the server session belongs to.
-  final String sid;
-
-  /// Fixed aiuisrv endpoint; never configurable per node (SPEC §9.4).
-  final String endpoint;
-}
-
-/// Thrown by a transport when no aiuisrv server can serve the request.
-final class AiuisrvUnavailableException implements Exception {
-  /// Creates an exception with a model/UI-safe [message].
-  const AiuisrvUnavailableException([this.message = aiuisrvUnavailableMessage]);
-
-  /// Human-readable reason; never contains secrets.
-  final String message;
-
-  @override
-  String toString() => 'AiuisrvUnavailableException: $message';
-}
-
-/// One connected aiuisrv session.
-///
-/// The server owns tools and context; this contract only carries the thin data
-/// pipe. A real transport maps its wire protocol to these calls and to the
-/// [events] stream, whose packets belong to the requested session id.
-abstract interface class AiuisrvSession {
-  /// Server-originated packets for this session (`audio`, `text.*`,
-  /// `transcript.*`, `response.*`, `cancel`, `session.error`).
-  Stream<Packet> get events;
-
-  /// Sends one audio packet to the server.
-  Future<void> sendAudio(AudioPacket packet);
-
-  /// Sends one text/event input to the server.
-  Future<void> sendEvent(EventPacket packet);
-
-  /// Cancels the current server response.
-  Future<void> cancel();
-
-  /// Closes the session and releases its resources.
-  Future<void> close();
-}
-
-/// Connector seam of the `aiuisrv1` node.
-///
-/// A real aiuisrv transport is added by implementing this interface and passing
-/// an instance to [Aiuisrv1Node]; the node itself does not change.
-abstract interface class AiuisrvTransport {
-  /// Opens [request] and returns the connected session.
-  Future<AiuisrvSession> connect(AiuisrvConnectRequest request);
-}
-
-/// The Stage-1 default transport: there is no server, so it fails explicitly.
-final class UnavailableAiuisrvTransport implements AiuisrvTransport {
+/// The default transport: the server cannot execute a graph yet, so it fails
+/// explicitly instead of returning a fake session.
+final class UnavailableAiuiGraphTransport implements AiuisrvTransport {
   /// Creates the unavailable transport.
-  const UnavailableAiuisrvTransport();
+  const UnavailableAiuiGraphTransport();
 
   @override
   Future<AiuisrvSession> connect(AiuisrvConnectRequest request) =>
-      Future<AiuisrvSession>.error(const AiuisrvUnavailableException());
+      Future<AiuisrvSession>.error(
+        const AiuisrvUnavailableException(aiuiGraphUnavailableMessage),
+      );
 }
 
-/// The `aiuisrv1` node.
-final class Aiuisrv1Node implements Node, HostedNode {
+/// The `aiui_graph` node.
+final class NodeAIUIGraph implements Node, HostedNode {
   /// Creates the node.
   ///
-  /// [transport] is injectable for tests and for a future real aiuisrv
-  /// implementation; the default reports the endpoint as unavailable. [clock]
-  /// returns milliseconds for locally produced packet timestamps.
-  Aiuisrv1Node({
+  /// [transport] is injectable for tests and for the future real transport;
+  /// the default reports the server graph as unavailable. [clock] returns
+  /// milliseconds for locally produced packet timestamps.
+  NodeAIUIGraph({
     required this.id,
     AiuisrvTransport? transport,
     int Function()? clock,
-  }) : _transport = transport ?? const UnavailableAiuisrvTransport(),
+  }) : _transport = transport ?? const UnavailableAiuiGraphTransport(),
        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   @override
   final String id;
 
   @override
-  String get kind => 'aiuisrv1';
+  String get type => aiuiGraphSource;
 
+  /// Microphone audio and typed/control events enter here.
   @override
   final List<PortSpec> inputs = <PortSpec>[
     PortSpec('audio_in', PortType.audio),
     PortSpec('event_in', PortType.event),
   ];
 
+  /// Answer audio and text/status leave here.
   @override
   final List<PortSpec> outputs = <PortSpec>[
     PortSpec('audio_out', PortType.audio),
@@ -134,8 +76,8 @@ final class Aiuisrv1Node implements Node, HostedNode {
 
   /// Input events the thin pipe understands.
   ///
-  /// Tool results and task notifications are deliberately absent: tools and
-  /// context live on the server (SPEC §9.4).
+  /// Tool results and task notifications are deliberately absent: tools,
+  /// model and context live on the server.
   @override
   final Set<String> supportedEvents = const <String>{
     EventKinds.textInput,
@@ -145,7 +87,7 @@ final class Aiuisrv1Node implements Node, HostedNode {
   };
 
   @override
-  final SettingsRef settings = SettingsRef('nodes.aiuisrv1');
+  final SettingsRef settings = SettingsRef('nodes.aiui_graph');
 
   @override
   final NodeCapabilities capabilities = const NodeCapabilities(
@@ -196,8 +138,8 @@ final class Aiuisrv1Node implements Node, HostedNode {
 
   /// Closes the server session and cancels the event subscription.
   ///
-  /// The router has no node-disposal hook in Stage 1; the composition owner
-  /// calls this on shutdown.
+  /// The router has no node-disposal hook yet; the composition owner calls
+  /// this on shutdown.
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
@@ -245,7 +187,7 @@ final class Aiuisrv1Node implements Node, HostedNode {
         // local buffered state that would need clearing.
         return;
       case EventKinds.sessionError:
-        // Another node's error is display data, not an aiuisrv command.
+        // Another node's error is display data, not a server command.
         return;
       default:
         // Unknown events are tolerated (SPEC §5).
@@ -277,7 +219,7 @@ final class Aiuisrv1Node implements Node, HostedNode {
       _reportUnavailable(error.message);
     } on Object {
       _unavailable = true;
-      _reportUnavailable(aiuisrvUnavailableMessage);
+      _reportUnavailable(aiuiGraphUnavailableMessage);
     }
   }
 
@@ -306,9 +248,9 @@ final class Aiuisrv1Node implements Node, HostedNode {
     }
     if (packet is! EventPacket) return;
     if (_isClientOnlyEvent(packet.kind)) {
-      // Tools and context are server-side (SPEC §9.4): a server-side tool or
-      // task event must never turn into client-side tool execution. Report it
-      // explicitly instead of silently dropping or forwarding it.
+      // Tools and context are server-side: a server-side tool or task event
+      // must never turn into client-side tool execution. Report it explicitly
+      // instead of silently dropping or forwarding it.
       _reportServerEventUnsupported(packet.kind);
       return;
     }
@@ -323,29 +265,29 @@ final class Aiuisrv1Node implements Node, HostedNode {
   void _reportUnavailable(String message) {
     if (_unavailableReported) return;
     _unavailableReported = true;
-    _emitError('aiuisrv_unavailable', message);
+    _emitError('aiui_graph_unavailable', message);
   }
 
   void _reportConnectionLost() {
     if (_disposed || _remote == null) return;
     _unavailable = true;
-    _reportUnavailable('the aiuisrv connection was lost');
+    _reportUnavailable('the aiui graph connection was lost');
   }
 
   void _reportSendError() {
     if (_sendErrorReported) return;
     _sendErrorReported = true;
     _emitError(
-      'aiuisrv_send_failed',
-      'the aiuisrv transport could not accept the input',
+      'aiui_graph_send_failed',
+      'the aiui graph transport could not accept the input',
     );
   }
 
   void _reportServerEventUnsupported(String kind) {
     if (!_rejectedServerEvents.add(kind)) return;
     _emitError(
-      'aiuisrv_unsupported_event',
-      'the aiuisrv1 node has no client-side tools or context; '
+      'aiui_graph_unsupported_event',
+      'the aiui_graph node has no client-side tools or context; '
           'the server event "$kind" was not delivered',
     );
   }
@@ -368,7 +310,7 @@ final class Aiuisrv1Node implements Node, HostedNode {
           'message': message,
           'text': message,
           'fatal': false,
-          'source': 'aiuisrv1',
+          'source': aiuiGraphSource,
         },
       ),
       fromPort: 'event_out',

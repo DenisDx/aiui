@@ -147,13 +147,32 @@ final class GraphPortRef {
 /// A node declaration of the graph.
 final class GraphNodeSpec {
   /// Creates a node declaration.
-  const GraphNodeSpec({required this.id, required this.kind});
+  ///
+  /// [type] defaults to [id] (spec_graph §2.1), [enabled] to `true` and
+  /// [tags] to an empty list, matching the graph document defaults.
+  const GraphNodeSpec({
+    required this.id,
+    String? type,
+    this.enabled = true,
+    this.tags = const <String>[],
+  }) : type = type ?? id;
 
   /// Node id, unique within the graph.
   final String id;
 
-  /// Node kind resolved through the registered kind descriptors.
-  final String kind;
+  /// Node type resolved through the registered type descriptors.
+  ///
+  /// Equals [id] when the declaration omits `type` (spec_graph §2.1).
+  final String type;
+
+  /// Whether the node is part of the running graph (default `true`).
+  ///
+  /// A disabled node keeps its settings but is not instantiated (spec_graph
+  /// §2.2, §3).
+  final bool enabled;
+
+  /// Optional identification tags (reserved for future use).
+  final List<String> tags;
 }
 
 /// One validated connection between an output and an input.
@@ -175,38 +194,38 @@ final class GraphConnection {
   final PortType type;
 }
 
-/// Declared ports and events of one node kind.
+/// Declared ports and events of one node type.
 ///
 /// Until the node factory is registered (SPEC 15 step 3), the graph is
 /// validated structurally against these descriptors. Construction validates
-/// the kind and port names in every build mode: names are non-empty and
+/// the type and port names in every build mode: names are non-empty and
 /// dot-free, and port names are unique within each direction.
 final class NodeKindDescriptor {
-  /// Creates a descriptor for [kind].
+  /// Creates a descriptor for [type].
   ///
-  /// Throws [ArgumentError] when [kind] is empty or contains a dot, or when a
+  /// Throws [ArgumentError] when [type] is empty or contains a dot, or when a
   /// port name is invalid or duplicated within its direction.
   NodeKindDescriptor({
-    required this.kind,
+    required this.type,
     List<PortSpec> inputs = const <PortSpec>[],
     List<PortSpec> outputs = const <PortSpec>[],
     Set<String> supportedEvents = const <String>{},
   }) : inputs = List<PortSpec>.unmodifiable(inputs),
        outputs = List<PortSpec>.unmodifiable(outputs),
        supportedEvents = Set<String>.unmodifiable(supportedEvents) {
-    if (kind.isEmpty || kind.contains('.')) {
+    if (type.isEmpty || type.contains('.')) {
       throw ArgumentError.value(
-        kind,
-        'kind',
-        'node kind must be non-empty and dot-free',
+        type,
+        'type',
+        'node type must be non-empty and dot-free',
       );
     }
-    _validatePorts(inputs, 'input', kind);
-    _validatePorts(outputs, 'output', kind);
+    _validatePorts(inputs, 'input', type);
+    _validatePorts(outputs, 'output', type);
   }
 
-  /// Node kind, for example `local_sound`.
-  final String kind;
+  /// Node type, for example `sound_device`.
+  final String type;
 
   /// Declared inputs.
   final List<PortSpec> inputs;
@@ -260,12 +279,12 @@ final class Graph {
   /// Validated connections in declaration order. Invalid links are absent.
   final List<GraphConnection> connections;
 
-  /// Kind descriptors used for validation.
+  /// Type descriptors used for validation, keyed by the node type string.
   final Map<String, NodeKindDescriptor> kinds;
 
   /// Subscriptions stored in the inputs: node -> input port -> outputs.
   ///
-  /// Every declared input of a known node kind is present, with an empty list
+  /// Every declared input of a known node type is present, with an empty list
   /// when nothing is connected.
   final Map<String, Map<String, List<GraphPortRef>>> subscriptions;
 
@@ -281,7 +300,7 @@ final class Graph {
   NodeKindDescriptor? descriptorOf(String nodeId) {
     final spec = node(nodeId);
     if (spec == null) return null;
-    return kinds[spec.kind];
+    return kinds[spec.type];
   }
 
   /// Returns the outputs feeding [inputPort] of [nodeId].
@@ -302,7 +321,7 @@ final class GraphLoadResult {
 }
 
 /// Rejects invalid or duplicate port names of one direction.
-void _validatePorts(List<PortSpec> ports, String direction, String kind) {
+void _validatePorts(List<PortSpec> ports, String direction, String type) {
   final seen = <String>{};
   for (final port in ports) {
     final name = port.name;
@@ -310,13 +329,13 @@ void _validatePorts(List<PortSpec> ports, String direction, String kind) {
       throw ArgumentError.value(
         name,
         'ports',
-        'node kind "$kind" $direction port names must be non-empty and '
+        'node type "$type" $direction port names must be non-empty and '
             'dot-free',
       );
     }
     if (!seen.add(name)) {
       throw ArgumentError(
-        'node kind "$kind" declares duplicate $direction port "$name"',
+        'node type "$type" declares duplicate $direction port "$name"',
       );
     }
   }

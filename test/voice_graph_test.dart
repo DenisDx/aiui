@@ -4,39 +4,39 @@ library;
 import 'dart:io';
 
 import 'package:aiui/app/bootstrap.dart';
-import 'package:aiui/nodes/aiuisrv1_node.dart';
-import 'package:aiui/nodes/local_chat_node.dart';
-import 'package:aiui/nodes/local_sound_node.dart';
+import 'package:aiui/nodes/node_aiui_live_sound_llm.dart';
+import 'package:aiui/nodes/node_screen_chat.dart';
+import 'package:aiui/nodes/node_sound_device.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
-import 'package:aiui/nodes/qwenaudio_node.dart';
+import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/tools/secrets.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'local_sound_fakes.dart' show FakePlatformAudioBackend;
+import 'sound_device_fakes.dart' show FakePlatformAudioBackend;
 
 Map<String, NodeKindDescriptor> _kindDescriptors() =>
     <String, NodeKindDescriptor>{
-      'local_sound': _descriptor(
-        LocalSoundNode(id: 'probe_sound', backend: FakePlatformAudioBackend()),
+      'sound_device': _descriptor(
+        NodeSoundDevice(id: 'probe_sound', backend: FakePlatformAudioBackend()),
       ),
-      'qwenaudio': _descriptor(
-        QwenAudioNode(
+      'qwen_live_sound_llm': _descriptor(
+        NodeQwenLiveSoundLLM(
           id: 'probe_qwen',
           config: QwenConfig(workspaceId: 'probe-workspace'),
           secrets: const EmptySecretsProvider(),
           contextProvider: (_) async => const QwenInitialContextSnapshot(),
         ),
       ),
-      'local_chat': _descriptor(LocalChatNode(id: 'probe_chat')),
-      'aiuisrv1': _descriptor(Aiuisrv1Node(id: 'probe_server')),
+      'screen_chat': _descriptor(NodeScreenChat(id: 'probe_chat')),
+      'aiui_live_sound_llm': _descriptor(NodeAIUILiveSoundLLM(id: 'probe_server')),
     };
 
 NodeKindDescriptor _descriptor(Node node) => NodeKindDescriptor(
-  kind: node.kind,
+  type: node.type,
   inputs: node.inputs,
   outputs: node.outputs,
   supportedEvents: node.supportedEvents,
@@ -56,35 +56,40 @@ void main() {
     final graph = result.graph!;
 
     expect(
-      <String>[for (final node in graph.nodes) '${node.id}:${node.kind}'],
+      <String>[for (final node in graph.nodes) '${node.id}:${node.type}'],
       <String>[
-        'local_sound:local_sound',
-        'qwenaudio:qwenaudio',
-        'local_chat:local_chat',
+        'sound_device:sound_device',
+        'qwen_live_sound_llm:qwen_live_sound_llm',
+        'screen_chat:screen_chat',
       ],
     );
 
-    // The exact wiring: microphone/model audio plus the comment/command edges.
+    // The producer-declared wiring: microphone/model audio plus the
+    // comment/command edges. Type matching also derives the benign
+    // `sound_device.event_out -> qwen_live_sound_llm.event_in` edge (a supported_events
+    // warning that a later node-restructure phase cleans up).
     expect(
       <String>[
         for (final link in graph.connections) '${link.from} -> ${link.to}',
       ],
       <String>[
-        'local_sound.audio_out -> qwenaudio.audio_in',
-        'qwenaudio.audio_out -> local_sound.audio_in',
-        'qwenaudio.event_out -> local_chat.event_in',
-        'local_chat.event_out -> qwenaudio.event_in',
+        'sound_device.audio_out -> qwen_live_sound_llm.audio_in',
+        'sound_device.event_out -> qwen_live_sound_llm.event_in',
+        'qwen_live_sound_llm.audio_out -> sound_device.audio_in',
+        'qwen_live_sound_llm.event_out -> screen_chat.event_in',
+        'screen_chat.event_out -> qwen_live_sound_llm.event_in',
       ],
     );
     expect(graph.connections.map((link) => link.type), <PortType>[
       PortType.audio,
+      PortType.event,
       PortType.audio,
       PortType.event,
       PortType.event,
     ]);
 
     // `supported_events` is a single set per node kind in Stage 1: the
-    // `local_chat` set describes what it displays, so the reverse edge warns.
+    // `screen_chat` set describes what it displays, so the reverse edge warns.
     // Only warning-level findings are acceptable.
     expect(
       result.report.warnings,
@@ -100,25 +105,25 @@ void main() {
 
   test('the graph uses the declared node ports', () {
     final kinds = _kindDescriptors();
-    expect(kinds['local_sound']!.inputs.map((port) => port.name), <String>[
+    expect(kinds['sound_device']!.inputs.map((port) => port.name), <String>[
       'audio_in',
     ]);
-    expect(kinds['local_sound']!.outputs.map((port) => port.name), <String>[
+    expect(kinds['sound_device']!.outputs.map((port) => port.name), <String>[
       'audio_out',
       'event_out',
     ]);
-    expect(kinds['qwenaudio']!.inputs.map((port) => port.name), <String>[
+    expect(kinds['qwen_live_sound_llm']!.inputs.map((port) => port.name), <String>[
       'audio_in',
       'event_in',
     ]);
-    expect(kinds['qwenaudio']!.outputs.map((port) => port.name), <String>[
+    expect(kinds['qwen_live_sound_llm']!.outputs.map((port) => port.name), <String>[
       'audio_out',
       'event_out',
     ]);
-    expect(kinds['local_chat']!.inputs.map((port) => port.name), <String>[
+    expect(kinds['screen_chat']!.inputs.map((port) => port.name), <String>[
       'event_in',
     ]);
-    expect(kinds['local_chat']!.outputs.map((port) => port.name), <String>[
+    expect(kinds['screen_chat']!.outputs.map((port) => port.name), <String>[
       'event_out',
     ]);
   });

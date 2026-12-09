@@ -1,4 +1,4 @@
-/// Voice activity detection for the `local_sound` node (SPEC §9.1, §6.4).
+/// Voice activity detection for the `sound_device` node (SPEC §9.1, §6.4).
 ///
 /// A [Vad] classifies captured frames and confirms speech edges over a minimum
 /// duration, so a single noisy frame cannot start or stop an utterance. VAD

@@ -1,4 +1,4 @@
-/// Platform selection for the real `local_sound` audio backend (step 7b-2).
+/// Platform selection for the real `sound_device` audio backend (step 7b-2).
 ///
 /// Web builds use browser media capture and WebAudio; other targets use an
 /// explicit unavailable stub. The choice is made at compile time through

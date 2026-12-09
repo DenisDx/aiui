@@ -4,7 +4,7 @@
 import 'dart:async';
 
 import 'package:aiui/nodes/qwen/qwen_adapter.dart';
-import 'package:aiui/nodes/qwenaudio_node.dart';
+import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
 import 'package:aiui/presentation/model_events_panel.dart';
 // aiset_flutter uses the same Material library; keep type compatibility.
 // ignore: deprecated_member_use

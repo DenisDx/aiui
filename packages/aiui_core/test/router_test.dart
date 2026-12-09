@@ -24,7 +24,7 @@ final class _FakeNode implements Node {
     this.supportedEvents = const <String>{},
     NodeExecution? execution,
     this.handler,
-  }) : kind = 'kind_$id',
+  }) : type = 'kind_$id',
        inputs = List<PortSpec>.unmodifiable(inputs),
        outputs = List<PortSpec>.unmodifiable(outputs),
        execution = execution ?? NodeExecution();
@@ -33,7 +33,7 @@ final class _FakeNode implements Node {
   final String id;
 
   @override
-  final String kind;
+  final String type;
 
   @override
   final List<PortSpec> inputs;
@@ -69,14 +69,14 @@ final class _FakeNode implements Node {
 /// Fake node that declares the standard output seam ([HostedNode]).
 final class _HostedNode implements Node, HostedNode {
   _HostedNode({required this.id, required List<PortSpec> outputs})
-    : kind = 'kind_$id',
+    : type = 'kind_$id',
       outputs = List<PortSpec>.unmodifiable(outputs);
 
   @override
   final String id;
 
   @override
-  final String kind;
+  final String type;
 
   @override
   final List<PortSpec> outputs;
@@ -238,8 +238,8 @@ Graph _buildGraph(List<Node> nodes, List<_Link> links) {
   final byId = <String, Node>{for (final node in nodes) node.id: node};
   final kinds = <String, NodeKindDescriptor>{
     for (final node in nodes)
-      node.kind: NodeKindDescriptor(
-        kind: node.kind,
+      node.type: NodeKindDescriptor(
+        type: node.type,
         inputs: node.inputs,
         outputs: node.outputs,
         supportedEvents: node.supportedEvents,
@@ -264,7 +264,7 @@ Graph _buildGraph(List<Node> nodes, List<_Link> links) {
   }
   return Graph(
     nodes: <GraphNodeSpec>[
-      for (final node in nodes) GraphNodeSpec(id: node.id, kind: node.kind),
+      for (final node in nodes) GraphNodeSpec(id: node.id, type: node.type),
     ],
     connections: connections,
     kinds: kinds,

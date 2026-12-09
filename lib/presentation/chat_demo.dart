@@ -3,7 +3,7 @@
 /// A fake dialog backend and page that exercise the whole presentation layer
 /// with prepared messages, statuses and a pending confirmation, and no
 /// microphone or model connection. Text is answered by a scripted fake model
-/// node seam, so the demo is interactive without the `qwenaudio` node
+/// node seam, so the demo is interactive without the `qwen_live_sound_llm` node
 /// (SPEC §15 step 6c).
 library;
 
@@ -17,7 +17,7 @@ import 'package:aiui_sdk/aiui_sdk.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-import '../nodes/local_chat_node.dart';
+import '../nodes/node_screen_chat.dart';
 import 'chat_backend.dart';
 import 'chat_page.dart';
 import 'chat_presentation_model.dart';
@@ -25,7 +25,7 @@ import 'l10n/l10n.dart';
 
 /// A scripted stand-in for the model node used by the demo and tests.
 ///
-/// Commands are handled by a real [LocalChatNode] (so `src` stamping and
+/// Commands are handled by a real [NodeScreenChat] (so `src` stamping and
 /// confirmation ownership are exercised), while the "model" side turns
 /// `text.input` into `text.delta`/`text.final` and answers `cancel` with
 /// `response.cancelled`. No network or model is involved.
@@ -36,7 +36,7 @@ final class ChatDemoBackend implements ChatBackend {
   factory ChatDemoBackend.prepared({AppLocalizations? l10n}) {
     final strings = l10n ?? lookupAppLocalizations(const Locale('en'));
     late ChatDemoBackend backend;
-    final node = LocalChatNode(id: 'chat');
+    final node = NodeScreenChat(id: 'chat');
     node.bindHost(_DemoNodeHost((event) => backend._handleCommand(event)));
     backend = ChatDemoBackend._(node, _DemoSession(), _preparedEvents(strings));
     backend._l10n = strings;
@@ -48,7 +48,7 @@ final class ChatDemoBackend implements ChatBackend {
   }
 
   late AppLocalizations _l10n;
-  final LocalChatNode _node;
+  final NodeScreenChat _node;
   final _DemoSession _session;
 
   /// Events that seed the prepared conversation.

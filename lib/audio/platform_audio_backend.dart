@@ -1,6 +1,6 @@
 /// Platform audio capture and playback seam (SPEC §9.1, stage-1 step 7b-1).
 ///
-/// The `local_sound` node owns the audio state machine (VAD, barge-in,
+/// The `sound_device` node owns the audio state machine (VAD, barge-in,
 /// playback accounting) and talks to the operating system only through
 /// [PlatformAudioBackend]. The Web browser implementation lives in
 /// `platform_audio_backend_web.dart`; other targets use the explicit
@@ -309,7 +309,7 @@ final class AudioBackendError {
   final bool recoverable;
 }
 
-/// Platform capture and playback contract used by the `local_sound` node.
+/// Platform capture and playback contract used by the `sound_device` node.
 ///
 /// Implementations are injected; the node never imports a browser or native
 /// audio API. Callbacks are invoked on the backend's audio/event loop and must

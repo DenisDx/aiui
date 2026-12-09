@@ -1,9 +1,9 @@
-/// Tests of the `aiuisrv1` Stage-1 stub node (SPEC §9.4).
+/// Tests of the `aiui_live_sound_llm` Stage-1 stub node (SPEC §9.4).
 library;
 
 import 'dart:async';
 
-import 'package:aiui/nodes/aiuisrv1_node.dart';
+import 'package:aiui/nodes/node_aiui_live_sound_llm.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -134,10 +134,10 @@ EventPacket _event(String kind, {Map<String, Object?>? payload}) => EventPacket(
 );
 
 void main() {
-  test('exposes the qwenaudio-like ports without client tools or context', () {
-    final node = Aiuisrv1Node(id: 'srv');
+  test('exposes the qwen_live_sound_llm-like ports without client tools or context', () {
+    final node = NodeAIUILiveSoundLLM(id: 'srv');
 
-    expect(node.kind, 'aiuisrv1');
+    expect(node.type, 'aiui_live_sound_llm');
     expect(node.inputs.map((port) => port.name), <String>[
       'audio_in',
       'event_in',
@@ -167,12 +167,12 @@ void main() {
     expect(node.supportedEvents, isNot(contains(EventKinds.taskFailed)));
     expect(node.capabilities.resultTypes, isNot(contains(EventKinds.toolCall)));
     expect(node.capabilities.promptSupport, isFalse);
-    expect(node.settings.path, 'nodes.aiuisrv1');
+    expect(node.settings.path, 'nodes.aiui_live_sound_llm');
   });
 
   test('the default transport reports an explicit unsupported error', () async {
     final host = _RecordingHost();
-    final node = Aiuisrv1Node(id: 'srv', clock: () => 7)..bindHost(host);
+    final node = NodeAIUILiveSoundLLM(id: 'srv', clock: () => 7)..bindHost(host);
     final session = _Session('s1');
 
     await node.onPacket(
@@ -188,7 +188,7 @@ void main() {
     expect(error.kind, EventKinds.sessionError);
     expect(error.payload!['code'], 'aiuisrv_unavailable');
     expect(error.payload!['fatal'], isFalse);
-    expect(error.payload!['source'], 'aiuisrv1');
+    expect(error.payload!['source'], 'aiui_live_sound_llm');
     expect(error.payload!['message'], contains('Stage 1'));
     expect(error.sid, 's1');
     expect(host.audio, isEmpty);
@@ -209,7 +209,7 @@ void main() {
       final fake = _FakeSession();
       final transport = _FakeTransport(fake);
       final host = _RecordingHost();
-      final node = Aiuisrv1Node(id: 'srv', transport: transport, clock: () => 7)
+      final node = NodeAIUILiveSoundLLM(id: 'srv', transport: transport, clock: () => 7)
         ..bindHost(host);
       final session = _Session('s1');
 
@@ -276,7 +276,7 @@ void main() {
   test(
     'a transport failure names the reason without leaking details',
     () async {
-      final node = Aiuisrv1Node(
+      final node = NodeAIUILiveSoundLLM(
         id: 'srv',
         transport: _ThrowingTransport(),
         clock: () => 7,

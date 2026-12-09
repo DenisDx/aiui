@@ -406,3 +406,23 @@ Change:
 - The `settings.page` plugin slot is narrowed accordingly: it supplies the full aiset tree editor, which
   the full-mode "All settings" panel renders (so a plugin can still override the editor), and covers the
   unusable-document repair path; it no longer replaces the whole settings screen.
+
+## Graph configuration structure: plugin settings live in `nodes`; providers in one place
+
+Affected: SPEC.md §6.2 (graph), §10 (configuration); `spec_graph.md` §7–§8
+Approval: user instruction 2026-12-09 — a general rule, stated as a strong recommendation
+State: confirmed requirement (not yet implemented)
+Change:
+- **Strong recommendation** for the configuration layout:
+  - All **graph-node** configuration — including the nodes whose types are contributed by plugins —
+    lives in the dedicated **`nodes`** branch, keyed by the node id: `nodes: { <id>: { … } }`. A
+    plugin's graph nodes (their `type`/`enabled`/`tags`/`outputs` and type-specific fields) are its
+    entries here.
+  - A **more complex plugin** that adds settings beyond the graph, or one that substantially reshapes
+    the application, is free to create its own top-level configuration sections wherever it wants. The
+    `nodes` rule governs only the graph-node wiring it contributes, not the plugin's own settings.
+  - **Providers** are kept in a single, separate top-level **`providers`** section
+    (`providers: { … }`): every provider (endpoint, credentials, region, model) is declared in one
+    place, and a node's `provider` field refers to it by name. Providers are not duplicated across
+    node entries.
+Reference: `spec_graph.md` §7 (Configuration) and §8 (Related configuration).

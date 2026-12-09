@@ -240,7 +240,7 @@ final class QwenSessionEnd {
 /// [summary] is a compact JSON rendering of the event with audio payloads
 /// replaced by length markers, so a diagnostic view never stores full base64.
 ///
-/// High-rate events may be coalesced by a consumer (the `qwenaudio` node
+/// High-rate events may be coalesced by a consumer (the `qwen_live_sound_llm` node
 /// aggregates 50 Hz audio deltas); [repeatCount] and [payloadBytes] then
 /// describe how many wire events the single entry represents.
 final class QwenServerEvent {

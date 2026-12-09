@@ -983,11 +983,11 @@ void main() {
 
       final probe = _SessionErrorProbeNode();
       final graph = Graph(
-        nodes: <GraphNodeSpec>[const GraphNodeSpec(id: 'ui', kind: 'probe')],
+        nodes: <GraphNodeSpec>[const GraphNodeSpec(id: 'ui', type: 'probe')],
         connections: const <GraphConnection>[],
         kinds: <String, NodeKindDescriptor>{
           'probe': NodeKindDescriptor(
-            kind: 'probe',
+            type: 'probe',
             inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
             supportedEvents: <String>{EventKinds.sessionError},
           ),
@@ -1048,11 +1048,11 @@ void main() {
       const dashscopeKey = 'dashscope-secret-not-a-real-key';
       final probe = _SessionErrorProbeNode();
       final graph = Graph(
-        nodes: <GraphNodeSpec>[const GraphNodeSpec(id: 'ui', kind: 'probe')],
+        nodes: <GraphNodeSpec>[const GraphNodeSpec(id: 'ui', type: 'probe')],
         connections: const <GraphConnection>[],
         kinds: <String, NodeKindDescriptor>{
           'probe': NodeKindDescriptor(
-            kind: 'probe',
+            type: 'probe',
             inputs: <PortSpec>[PortSpec('event_in', PortType.event)],
             supportedEvents: <String>{EventKinds.sessionError},
           ),
@@ -1393,7 +1393,7 @@ void main() {
     },
   );
   test(
-    'bootstrap registers the qwenaudio node factory when configured',
+    'bootstrap registers the qwen_live_sound_llm node factory when configured',
     () async {
       final runtime = await bootstrapAiui(
         appConfigOptions: const AppConfigBootstrapOptions.memory(),
@@ -1405,14 +1405,14 @@ void main() {
       );
       addTearDown(runtime.dispose);
 
-      final factory = runtime.registry.nodeFactory('qwenaudio');
+      final factory = runtime.registry.nodeFactory('qwen_live_sound_llm');
       expect(factory, isNotNull);
       final node = factory!('qwen');
-      expect(node.kind, 'qwenaudio');
+      expect(node.type, 'qwen_live_sound_llm');
       expect(node.id, 'qwen');
     },
   );
-  test('bootstrap registers the aiuisrv1 node factory', () async {
+  test('bootstrap registers the aiui_live_sound_llm node factory', () async {
     final runtime = await bootstrapAiui(
       appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
@@ -1422,10 +1422,10 @@ void main() {
     );
     addTearDown(runtime.dispose);
 
-    final factory = runtime.registry.nodeFactory('aiuisrv1');
+    final factory = runtime.registry.nodeFactory('aiui_live_sound_llm');
     expect(factory, isNotNull);
     final node = factory!('srv');
-    expect(node.kind, 'aiuisrv1');
+    expect(node.type, 'aiui_live_sound_llm');
     expect(node.id, 'srv');
     expect(node.inputs.map((port) => port.name), <String>[
       'audio_in',
@@ -1446,7 +1446,7 @@ final class _SessionErrorProbeNode implements Node {
   String get id => 'ui';
 
   @override
-  String get kind => 'probe';
+  String get type => 'probe';
 
   @override
   List<PortSpec> get inputs => <PortSpec>[PortSpec('event_in', PortType.event)];

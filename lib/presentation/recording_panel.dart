@@ -4,8 +4,8 @@
 /// hang-up/reconnect control, the user's latest transcribed utterance, and two
 /// compact live indicators driven by real captured PCM: a 50–3000 Hz spectrum
 /// and a left-scrolling amplitude waveform. The widget owns only view state:
-/// capture is started and stopped by the page through the `local_sound` node,
-/// and the model session through `qwenaudio`. The event log lives in the
+/// capture is started and stopped by the page through the `sound_device` node,
+/// and the model session through `qwen_live_sound_llm`. The event log lives in the
 /// `debug` large panel; token usage lives in the token panels.
 library;
 
@@ -16,8 +16,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../audio/live_audio_analysis.dart';
-import '../nodes/local_sound_node.dart';
-import '../nodes/qwenaudio_node.dart';
+import '../nodes/node_sound_device.dart';
+import '../nodes/node_qwen_live_sound_llm.dart';
 import 'connection_badge.dart';
 import 'l10n/l10n.dart';
 import 'live_audio_indicators.dart';
@@ -47,7 +47,7 @@ class RecordingPanel extends StatefulWidget {
     this.sessionBusy = false,
   });
 
-  /// Current `local_sound` state.
+  /// Current `sound_device` state.
   final LocalSoundState state;
 
   /// Live normalized mono capture frames.

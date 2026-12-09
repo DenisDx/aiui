@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../auth/account_session.dart';
 import '../auth/auth_client.dart' show AuthErrorKind;
-import '../nodes/qwenaudio_node.dart';
+import '../nodes/node_qwen_live_sound_llm.dart';
 import '../server/server_models.dart';
 import '../server/server_stats_controller.dart';
 import 'account/account_messages.dart';

@@ -176,7 +176,7 @@ This file tracks only the current actionable state; it does not duplicate the SP
 
 - [x] **step4a-fixes** (accepted 2026-12-03, independently re-verified): R4-01…08, C4-01…04,
       T4-01 fixed with regressions (core 103→140). Mechanisms: ToolConfirmationTrust (default
-      kind local_chat), same-mode+policy retarget constraint, duplicate_call/invalid_parent
+      kind screen_chat), same-mode+policy retarget constraint, duplicate_call/invalid_parent
       guards, child context exclusion, fail-closed validator declaration pass + deep-frozen
       args (json_value.dart, depth 64), publishEvent validate/stamp/actual-result, async
       TaskStore + store_error paths, request cancellation race, ToolSpec.target extractor,
@@ -391,24 +391,25 @@ This file tracks only the current actionable state; it does not duplicate the SP
       **⚠ HEAD 8512c4d «6c done» is BROKEN (bare PLACEHOLDER, undeclared methods) — the
       user must commit the current working tree (3 router files) to replace it.**
 
-- [x] **step6b-local_chat** (accepted 2026-12-04, independently re-verified): local_chat node
+- [x] **step6b-screen_chat** (accepted 2026-12-04, independently re-verified): screen_chat node
       (src stamping, owned confirmation responses, text.input+attachments), ChatBackend +
       ChatPresentationModel (SEP-01) + thin ChatPage + ChatPreparedDemoPage (shell home).
       Checks: analyze clean, flutter 159/159 (+26), core 245/245, sdk 105/105, Python 27+26,
       sync hashes unchanged, build web OK. **F1 fixed:** `.gitignore` `local_*` → `local_*.md`
-      (was excluding lib/nodes/local_chat_node.dart); AGENTS_.md correction proposal created.
+      (the `local_*` pattern also matched the then-current chat node file, now
+      lib/nodes/node_screen_chat.dart); AGENTS_.md correction proposal created.
       SDK has no node output/factory seam → injected emitter workaround (F2 → 6c phase 0).
       Platform file picker deferred (F3 → step 8).
 
 - [x] **step6c-phase0-node-seam** (accepted 2026-12-04, independently re-verified): SDK
       `NodeHost`/`HostedNode` additive seam + RouterImpl `_RouterNodeHost` binding (src
-      stamped, receive-path reused, fail-closed on non-SDK Packet); LocalChatNode migrated
+      stamped, receive-path reused, fail-closed on non-SDK Packet); NodeScreenChat migrated
       off the injected emitter. Checks: analyze clean, flutter 162/162, sdk 107/107,
       core 248/248, Python 53, sync hashes unchanged. ARCHITECTURE rev 20. F1 (chat_demo
       compile fix) accepted as mandatory consequence; F3 (fail-closed restamp) accepted.
 
-- [x] **step6c-qwenaudio** (accepted 2026-12-04, independently re-verified): protocol-agnostic
-      QwenRealtimeAdapter + Live dialect (qwen-audio-3.1-live /api-ws/v1/live), qwenaudio
+- [x] **step6c-qwen_live_sound_llm** (accepted 2026-12-04, independently re-verified): protocol-agnostic
+      QwenRealtimeAdapter + Live dialect (qwen-audio-3.1-live /api-ws/v1/live), qwen_live_sound_llm
       HostedNode (session.update codex+tools, async tools round-trip, local cancel,
       transcript/text/response mapping, PCM 16k↔24k framing), native Bearer WSS + Web
       same-origin proxy client (first-message auth), config seams (region default
@@ -418,8 +419,8 @@ This file tracks only the current actionable state; it does not duplicate the SP
       F1–F10 accepted (documented Stage-1 limitations/heuristics). Follow-ups tracked.
 
 - [x] **docs-readme-9** (accepted 2026-12-04): README статус — shell home = prepared чат-demo;
-      local_chat + chat UI и qwenaudio (Live, qwenConfig seam, Web proxy client) в landed;
-      not-implemented = local_sound / settings UI / theming-l10n / demo plugin. Обновлён и
+      screen_chat + chat UI и qwen_live_sound_llm (Live, qwenConfig seam, Web proxy client) в landed;
+      not-implemented = sound_device / settings UI / theming-l10n / demo plugin. Обновлён и
       устаревший статус 6b (F1 — оправдано).
 
 - [x] **step6c-review** (accepted 2026-12-04): verdict **fix round before follow-ups/step 7**.
@@ -460,17 +461,17 @@ This file tracks only the current actionable state; it does not duplicate the SP
       inner→item resolution), N6C-01 session-lifetime cancelled ids, N6C-02 injective
       event-id encoding. Checks: analyze clean, flutter 208/208, sdk 107/107, core 248/248,
       Python 53, sync hashes unchanged, build web OK. ARCHITECTURE rev 23.
-      **STEP 6 FULLY CLOSED** (local_chat + qwenaudio Live; live A-01/A-13 pending key).
+      **STEP 6 FULLY CLOSED** (screen_chat + qwen_live_sound_llm Live; live A-01/A-13 pending key).
 
 - [x] **step7a-audio-converters** (accepted 2026-12-04, independently re-verified): lib/audio/
       pcm_converter.dart — PcmFormat/AudioConverter/AudioConverterFactory + windowed-sinc
       (Blackman 8-zero-crossing) mono resampler (s16le/f32le), streaming convert/flush;
-      qwenaudio accepts non-16 kHz mono input and resamples to 16 kHz (F3 CLOSED); output
+      qwen_live_sound_llm accepts non-16 kHz mono input and resamples to 16 kHz (F3 CLOSED); output
       stays 24 kHz. Checks: analyze clean, flutter 218/218, sdk 107/107, core 248/248,
       Python 53, sync hashes unchanged, build web OK. ARCHITECTURE rev 24. F7A-01…06
       accepted (documented).
 
-- [x] **step7b-1-local-sound** (accepted 2026-12-04, independently re-verified): local_sound
+- [x] **step7b-1-sound-device** (accepted 2026-12-04, independently re-verified): sound_device
       node (full-duplex capture/VAD, barge-in cancel + epoch-cleared playback buffer +
       playback.progress, audio_variant honest, stale drops) + PlatformAudioBackend/Vad
       seams + fake-backend tests. Checks: analyze clean, flutter 229/229, sdk 107/107,
@@ -501,7 +502,7 @@ This file tracks only the current actionable state; it does not duplicate the SP
 - [x] **step-debug-tooling** (accepted 2026-12-05, coordinator-verified): `tool/inject_debug_secrets.py`
       (injects `debug_secrets`, never prints values); `debug_secrets` config subtree (secret:true,
       stripped on export/import/repair in release, seeds `OverlaySecretsProvider` in debug only);
-      `debug.server_base_url` (debug-only server origin override for MCP origin preset + qwenaudio
+      `debug.server_base_url` (debug-only server origin override for MCP origin preset + qwen_live_sound_llm
       Web proxy; `QwenConfig.debugLocalServer` permits RFC1918/127.0.0.0-8 in debug). flutter 427,
       sdk 111, core 268, Python 61, web debug+release build OK. ARCHITECTURE rev 37. F2 (debug
       branch visible in release UI), F4 (helper `--name` strictness) → optional follow-ups.
@@ -509,7 +510,7 @@ This file tracks only the current actionable state; it does not duplicate the SP
 ## Queued (deferred follow-ups)
 
 - [x] **step-voice-graph** (accepted 2026-12-05, coordinator-verified): committed
-      `assets/voice_graph.json5` (local_sound ↔ qwenaudio + local_chat, 4 links); bootstrap builds
+      `assets/voice_graph.json5` (sound_device ↔ qwen_live_sound_llm + screen_chat, 4 links); bootstrap builds
       the production RouterImpl from the graph (Qwen-config-gated, plugin seam intact) + exposes
       `AiuiRuntime.voiceGraph`; shell uses VoiceChatPage/RouterChatBackend (explicit mic start,
       demo fallback). + **step-voice-graph-fixes** (F1 capture-on-playback removed; F2 mic ARB
@@ -529,19 +530,19 @@ This file tracks only the current actionable state; it does not duplicate the SP
       `AIUI_SERVER_API_TOKEN` + `debug.server_api_token_ref`. Native unchanged (Bearer). flutter 448.
       + **step-qwen-error-diagnostics** (accepted): missing token/key name the exact config field;
       proxy refusal envelope + close code/reason surfaced. flutter 453. ARCHITECTURE rev 40.
-- [x] **step-record-panel** (accepted 2026-12-06, coordinator-verified): local_sound `captureLevel`
+- [x] **step-record-panel** (accepted 2026-12-06, coordinator-verified): sound_device `captureLevel`
       (broadcast Stream<double> RMS) + `stopCapture()`; `RecordingPanel`/`LevelHistory` (state badge +
       rolling ~2 s amplitude graph + `chat-start-voice` mic toggle via RouterChatBackend.start/stop);
       5 ARB keys ×5 locales. flutter 468, sdk 111, core 268, Python 62. ARCHITECTURE rev 41.
       R3 (restart capture from suspended/unavailable) — pre-existing, deferred.
-- [x] **step-voice-panel** (accepted 2026-12-06, coordinator-verified): QwenAudioNode
+- [x] **step-voice-panel** (accepted 2026-12-06, coordinator-verified): NodeQwenLiveSoundLLM
       `connectionState`/`connectionChanges` + `disconnect()`/`reconnect()` (hang-up closes provider WS
-      only); RouterChatBackend.hangUp/reconnect + `inputTranscripts` ("Heard:" line); local_sound
+      only); RouterChatBackend.hangUp/reconnect + `inputTranscripts` ("Heard:" line); sound_device
       `captureFrames` (PCM Float32) + self-written FFT (`lib/audio/fft.dart`) → 24-band spectrum + 5 s
       waveform (`live_audio_indicators.dart`). flutter 490, sdk 111, core 268, Python 62.
       ARCHITECTURE rev 42. No pub dependency added.
 - [x] **step-model-events-debug** (+ step-usage-fix, accepted 2026-12-06): QwenRealtimeCallbacks
-      `onServerEvent`/`onUsage` → QwenAudioNode `serverEvents`/`usageChanges` (compact, audio-elided,
+      `onServerEvent`/`onUsage` → NodeQwenLiveSoundLLM `serverEvents`/`usageChanges` (compact, audio-elided,
       redacted summaries); `debug.model_events_log` (bool, default false, live) gates a 200-entry event
       log in the panel; usage readout (QwenUsageTotals) = latest CUMULATIVE value per field (provider
       sends cumulative `seconds`), reset on reconnect. flutter 496, sdk 111, core 268, Python 62.
@@ -628,13 +629,13 @@ This file tracks only the current actionable state; it does not duplicate the SP
       (SDK `defaults` doc → root-shaped), F8B-06 (Android rotation/pending-result + MIME + cache
       cleanup), F8B-07 (missing regressions). Decision F8B-05: path-only import diff accepted.
 - [ ] F-02 (namespaced ARB/route/asset collision detection at build/freeze — step3 F-02).
-- [ ] Realtime dialect adapter (qwenaudio), reference WS proxy, browser-runtime Web proxy test,
+- [ ] Realtime dialect adapter (qwen_live_sound_llm), reference WS proxy, browser-runtime Web proxy test,
       uitester browser runtime (HTTPS). Node disposal/lifecycle hook (F-RESTART).
 
 ## Done (step 11)
 
-- [x] **step11-aiuisrv1-node** (accepted 2026-12-05; coordinator-verified): `aiuisrv1` stub node
-      (kind `aiuisrv1`, thin pipe audio_in/event_in → audio_out/event_out, no tools/context;
+- [x] **step11-aiui-live-sound-llm-node** (accepted 2026-12-05; coordinator-verified): `aiui_live_sound_llm` stub node
+      (kind `aiui_live_sound_llm`, thin pipe audio_in/event_in → audio_out/event_out, no tools/context;
       UnavailableAiuisrvTransport → non-fatal `aiuisrv_unavailable`; AiuisrvTransport seam;
       tool/task events rejected `aiuisrv_unsupported_event`). Checks: analyze clean, flutter
       396/396, sdk 111/111, core 268/268, Python 53, sync fb8a6911…/8d6a75e4…, build web OK.
@@ -709,12 +710,12 @@ This file tracks only the current actionable state; it does not duplicate the SP
 - [x] **docs-readme-10** (accepted 2026-12-04): README — env/`.env` secrets (AIUI_ENV_FILE, env
       wins; Web empty by policy), one `aiui.config` (native `<app-data>/settings.json5`,
       AIUI_CONFIG_FILE override; Web IndexedDB), settings foundation in landed list; removed stale
-      "local_sound not implemented" + ".env not read" claims; not-implemented = settings UI
+      "sound_device not implemented" + ".env not read" claims; not-implemented = settings UI
       (step8b), theming/l10n, demo plugin.
 
 ## Queued (after step 8 / interleavable)
 
-- [ ] Realtime dialect adapter (qwenaudio fallback) — SPEC_.md partial-implementation follow-up.
+- [ ] Realtime dialect adapter (qwen_live_sound_llm fallback) — SPEC_.md partial-implementation follow-up.
 - [ ] Reference WS auth proxy (dev/acceptance tooling) + browser-runtime Web proxy test.
 - [ ] uitester browser runtime (HTTPS secure context): capture/playback/progress/barge-in/suspend,
       H7B2-01 audible-vs-context-clock, IndexedDB stores, WebHttpClient SSE, Web `origin` preset.
@@ -743,7 +744,7 @@ This file tracks only the current actionable state; it does not duplicate the SP
       backlog/progress); N7B2-03 = CaptureSupersededException surfaced after cleanup on both
       superseded paths, else original error. Checks: analyze clean, flutter 279/279, sdk 107/107,
       core 248/248, Python 53, sync hashes unchanged, build web OK. ARCHITECTURE rev 28.
-      **STEP 7 FULLY CLOSED** (converters + local_sound node + Web backend/stub + all fixes).
+      **STEP 7 FULLY CLOSED** (converters + sound_device node + Web backend/stub + all fixes).
 
 - [x] **step7b-refix-review** (accepted 2026-12-04): verdict — final bounded patch (N7B2-01…03),
       no further broad review. R7B2-01 (partial, residual = N7B2-03), R7B2-02/03/04/05 fixed;
@@ -791,7 +792,7 @@ This file tracks only the current actionable state; it does not duplicate the SP
 - [ ] Brave seam consistency (step8a-fixes F-9, info): descriptor `includeBraveTools` (compile-time)
       vs runtime `braveToolsEnabled` are independent — injecting false on native leaves Brave
       branches; true on Web registers tools without settings. Reconcile at step 10/embedding.
-- [ ] `_audioVariant` honesty (step7b-2 F7B2-01): local_sound labels the variant `raw` via
+- [ ] `_audioVariant` honesty (step7b-2 F7B2-01): sound_device labels the variant `raw` via
       `effective.isRaw` even when processing is inferred (`effectiveInferred`) — switch to
       `processing.raw`/an `inferred` variant. → **FIXED** in step7-finalfix (2026-12-04):
       `_audioVariant` = `inferred` when `effectiveInferred`, else `processing.raw` → `raw`,
@@ -815,14 +816,14 @@ This file tracks only the current actionable state; it does not duplicate the SP
 - [ ] Contract completeness (step3-review H3-02): SettingsBranch schema/defaults/descriptors/
       validation/migrations — CLOSED in step8a. ProviderFactoryFn typing (provider steps) —
       before claiming full SPEC support / demo plugin. (CodexSpec §8 fields DONE at step 5.)
-- [ ] local_sound control-port decision (step7b-1 F7B1-01): SPEC §9.1 gives local_sound no
+- [ ] sound_device control-port decision (step7b-1 F7B1-01): SPEC §9.1 gives sound_device no
       `event_in`, so router-issued `cancel` (stop button / device loss) cannot reach it via
       the graph; Stage 1 uses the composition seam (stopPlayback()/handleCancel()). Decide:
       add an `event_in` control port (SPEC amendment) or keep the seam — before UI wiring.
 - [ ] Node output/emitter + factory seam (step6b F2): Node.onPacket has no emission channel
       and NodeFactoryFn receives only an id — add a NodeHost/emitter (or return-output) seam
       at 6c so router-backed nodes send on their outputs without an injected emitter; verify
-      default local_chat-kind confirmation trust end-to-end.
+      default screen_chat-kind confirmation trust end-to-end.
 - [ ] Platform file picker (step6b F3): injectable `ChatFilePicker` + config picker seams
       landed in step8a (Web download/open, native MethodChannel). Attach-button enablement +
       native platform handler → step8b.
@@ -838,9 +839,9 @@ This file tracks only the current actionable state; it does not duplicate the SP
 - [ ] Optional SDK hardening tests (step3-refix-review residuals, info): service/slot
       core-priority ordering cases; fully nested lifecycle-failure combinations. Low priority.
 - [ ] Step-6 integration assertion (step4a-refix-review assumption): real node wrappers
-      (qwenaudio/local_chat) MUST stamp src themselves and ignore model-supplied envelope
+      (qwen_live_sound_llm/screen_chat) MUST stamp src themselves and ignore model-supplied envelope
       sources; model wrapper must not emit arbitrary confirmation events; verify default
-      local_chat-kind trust end-to-end when real nodes land.
+      screen_chat-kind trust end-to-end when real nodes land.
 - [ ] Native task-store directory: CLOSED in step8a — app-private dir resolver
       (`lib/storage/app_data_directory.dart`) now feeds config/task/memory; systemTemp no
       longer a destination; `AIUI_TASK_STORE_DIR`/`AIUI_MEMORY_STORE_DIR` remain overrides.
@@ -861,7 +862,7 @@ This file tracks only the current actionable state; it does not duplicate the SP
       follow-ups: Realtime dialect adapter, reference WS auth proxy (tooling), browser-runtime
       Web proxy test → 8 aiset settings UI + save/load menu (+ platform file picker, real
       .env/secrets, app-private storage dirs) → 9 presentation/theme/l10n → 10 demo plugin →
-      11 aiuisrv1 stub + docs + acceptance. Node disposal/lifecycle hook rides with the
+      11 aiui_live_sound_llm stub + docs + acceptance. Node disposal/lifecycle hook rides with the
       node registry (F-RESTART).
 
 ## Planned: aiui + aiui services v1 (SPEC_.md amendments 2026-12-04; NOT started)
@@ -888,7 +889,7 @@ This file tracks only the current actionable state; it does not duplicate the SP
       (template `.env.example` from skeleton-1). Needed for live acceptance A-01…A-13;
       until then development uses a model emulator.
 - [ ] Qwen Audio Live exact model name/endpoint confirmation (SPEC §20.1) — research at
-      implementation of `qwenaudio` (step 6), with the user's access.
+      implementation of `qwen_live_sound_llm` (step 6), with the user's access.
 
 ## Standing rules
 
