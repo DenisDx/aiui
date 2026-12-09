@@ -9,6 +9,7 @@ import 'package:aiui/server/server_stats_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'account/account_test_utils.dart';
 import 'server/fake_server_http.dart';
 
 const String _token = 'server-secret-token';
@@ -69,6 +70,126 @@ void main() {
     expect(find.byKey(const Key('server-no-key-hint')), findsOneWidget);
     expect(find.byKey(const Key('server-balance')), findsNothing);
     expect(http.requests, isEmpty);
+  });
+
+  testWidgets('the no-key state offers the create-key action', (tester) async {
+    final session = sessionWithoutKey();
+    addTearDown(session.dispose);
+    final controller = ServerStatsController(
+      origin: _origin,
+      apiToken: null,
+      httpClient: FakeHttpClient((_) => jsonResponse(sampleAccount)),
+    );
+    addTearDown(controller.dispose);
+    var createCalls = 0;
+
+    await tester.pumpWidget(
+      _host(
+        ServerPanel(
+          stats: controller,
+          accountSession: session,
+          onGenerateKey: () => createCalls++,
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('server-create-key')), findsOneWidget);
+    expect(find.text('Create key'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('server-create-key')));
+    expect(createCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an unregistered key offers the registration action', (
+    tester,
+  ) async {
+    final session = sessionWithReferenceKey();
+    addTearDown(session.dispose);
+    final controller = ServerStatsController(
+      origin: _origin,
+      apiToken: null,
+      httpClient: FakeHttpClient((_) => jsonResponse(sampleAccount)),
+    );
+    addTearDown(controller.dispose);
+    var registerCalls = 0;
+
+    await tester.pumpWidget(
+      _host(
+        ServerPanel(
+          stats: controller,
+          accountSession: session,
+          onRegister: () => registerCalls++,
+        ),
+      ),
+    );
+
+    expect(find.text('Not registered on the server.'), findsOneWidget);
+    expect(find.byKey(const Key('server-register')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('server-register')));
+    expect(registerCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a pending registration explains the e-mail confirmation', (
+    tester,
+  ) async {
+    final session = sessionForServer(
+      bothAlgorithmServer(
+        proofOutcome: const <String, Object?>{
+          'ok': true,
+          'code': 'CONFIRM_REGISTRATION',
+          'wait_seconds': 30,
+        },
+      ),
+      withReferenceKey: true,
+    );
+    addTearDown(session.dispose);
+    await session.login();
+    final controller = ServerStatsController(
+      origin: _origin,
+      apiToken: null,
+      httpClient: FakeHttpClient((_) => jsonResponse(sampleAccount)),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _host(ServerPanel(stats: controller, accountSession: session)),
+    );
+
+    expect(find.byKey(const Key('server-pending')), findsOneWidget);
+    expect(find.byKey(const Key('server-pending-hint')), findsOneWidget);
+    expect(
+      find.text(
+        'This recovery key is already awaiting confirmation. Check your '
+        'e-mail.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a failed account exchange shows the mapped failure', (
+    tester,
+  ) async {
+    final session = sessionWithoutKey();
+    addTearDown(session.dispose);
+    // Signing in without a key ends in the error state with a typed failure.
+    await session.login();
+    final controller = ServerStatsController(
+      origin: _origin,
+      apiToken: null,
+      httpClient: FakeHttpClient((_) => jsonResponse(sampleAccount)),
+    );
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _host(ServerPanel(stats: controller, accountSession: session)),
+    );
+
+    expect(find.byKey(const Key('server-account-error')), findsOneWidget);
+    expect(
+      find.text('No recovery key is configured on this device.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('shows the not-configured state without an origin', (

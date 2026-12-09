@@ -121,6 +121,7 @@ void main() {
 
     expect(find.byKey(const Key('no-server-notice')), findsNothing);
     expect(find.byKey(const Key('new-user-flow')), findsNothing);
-    expect(find.byKey(const Key('settings-editor')), findsOneWidget);
+    // Settings opens in the basic mode; the compact controls are the proof.
+    expect(find.byKey(const Key('settings-advanced-mode')), findsOneWidget);
   });
 }

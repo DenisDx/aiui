@@ -88,6 +88,7 @@ void _disposeAfterTest(WidgetTester tester, AiuiRuntime runtime) {
 }
 
 Future<void> _choose(WidgetTester tester, Key key, String option) async {
+  await _openAppearance(tester);
   await tester.ensureVisible(find.byKey(key));
   await tester.tap(find.byKey(key));
   await tester.pumpAndSettle();
@@ -95,20 +96,43 @@ Future<void> _choose(WidgetTester tester, Key key, String option) async {
   await tester.pumpAndSettle();
 }
 
+/// Expands the collapsed appearance section when its controls are not built.
+Future<void> _openAppearance(WidgetTester tester) async {
+  if (find.byKey(const Key('settings-theme-mode')).evaluate().isNotEmpty) {
+    return;
+  }
+  await tester.tap(find.text('Appearance and language'));
+  await tester.pumpAndSettle();
+}
+
 /// The preset button of the given frontend model id.
 Finder _presetButton(String model) =>
     find.byKey(ValueKey<String>('settings-model-preset-$model'));
 
+/// Expands the collapsed voice-model section when its buttons are not built.
+Future<void> _openVoiceModel(WidgetTester tester) async {
+  if (_presetButton(qwenDefaultModel).evaluate().isNotEmpty) return;
+  await tester.tap(find.text('Quick model preset'));
+  await tester.pumpAndSettle();
+}
+
 /// Taps a voice-model preset, opening the panel first on a compact screen.
 Future<void> _tapPreset(WidgetTester tester, String model) async {
+  await _openVoiceModel(tester);
   final button = _presetButton(model);
-  if (button.evaluate().isEmpty) {
-    await tester.tap(find.text('Quick model preset'));
-    await tester.pumpAndSettle();
-  }
   await tester.ensureVisible(button);
   await tester.pumpAndSettle();
   await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
+/// Switches the settings screen to the full tree editor through the warning.
+Future<void> _openFullMode(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-all-settings')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-advanced-warning-confirm')));
   await tester.pumpAndSettle();
 }
 
@@ -180,6 +204,7 @@ void main() {
 
     // `ui.layout.width_percent` has a minimum of 1; 0 is a valid integer draft
     // and an invalid setting, so the shared pipeline refuses it.
+    await _openAppearance(tester);
     final width = find.byKey(const Key('settings-width-percent'));
     await tester.enterText(width, '0');
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -213,6 +238,8 @@ void main() {
     _disposeAfterTest(tester, runtime);
     await _pump(tester, runtime);
 
+    // The aiset toolbar discard exists in the full tree editor.
+    await _openFullMode(tester);
     // The pixel threshold has a minimum of 320; 0 is refused by the pipeline.
     final threshold = find.byKey(const Key('settings-width-threshold'));
     await tester.enterText(threshold, '0');
@@ -312,6 +339,7 @@ void main() {
     _disposeAfterTest(tester, runtime);
     await _pump(tester, runtime);
 
+    await _openVoiceModel(tester);
     // The effective default (no stored model) marks the primary preset.
     expect(
       tester.widget(_presetButton(qwenDefaultModel)),

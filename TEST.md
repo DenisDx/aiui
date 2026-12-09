@@ -30,12 +30,15 @@ confirm the new code is present in the Web build (not tree-shaken away), and
 
 ## App suite layout (`test/`)
 
-- Root files, grouped by area: app shell and panel/presentation wiring,
+- Root files, grouped by area: app shell and panel/presentation wiring (incl. the
+  no-voice workspace: `panel_workspace_test.dart`, `non_voice_panels_test.dart`),
   router/voice-graph, nodes (`local_chat`, `qwenaudio`, `local_sound`,
-  `aiuisrv1`), settings (schema, runtime, storage, tools mapping, env),
-  tools/MCP, audio, theme/l10n, bootstrap. Server-area root files:
-  `server_client_test.dart` (account client), `server_stats_controller_test.dart`
-  and `server_panel_test.dart` (panel states).
+  `aiuisrv1`), settings (schema, runtime, storage, tools mapping, env) and the
+  end-to-end settings wipe (`delete_all_flow_test.dart`), tools/MCP, audio,
+  theme/l10n (incl. `aiset_theme_extension_test.dart`: the aiset editor theme
+  rides the aiui `ThemeData` in both brightnesses), bootstrap. Server-area root
+  files: `server_client_test.dart` (account client),
+  `server_stats_controller_test.dart` and `server_panel_test.dart` (panel states).
 - `test/auth/` — key authentication: base58, BIP-39 mnemonic, key derivation
   (the pinned reference vector of `spec_auth_key_derivation.md`), ECDSA P-384,
   ML-DSA-65, identifier, `auth_client` handshake (outcome/error mapping,
@@ -44,7 +47,7 @@ confirm the new code is present in the Web build (not tree-shaken away), and
   auth server that verifies **real** P-384/ML-DSA signatures.
 - `test/account/` — account windows: start screen gating, new-user flow,
   recovery-key entry (word-by-word validation), registration dialog, account
-  settings section.
+  settings section, delete-all danger zone (`delete_all_section_test.dart`).
 - `test/server/` — `fake_server_http.dart`, the shared fake HTTP transport
   for the aiui_services account-client tests.
 - `test/account_shell_wiring_test.dart` — shell integration: the start screen
@@ -58,7 +61,11 @@ confirm the new code is present in the Web build (not tree-shaken away), and
   (generator, `--check` behavior), `inject_debug_secrets_test.py` (helper).
 
 Contract and pure-runtime tests live in `packages/aiui_sdk/test/` and
-`packages/aiui_core/test/`, not in this directory.
+`packages/aiui_core/test/`, not in this directory. The read-only aiset clone
+ships its own suite under `packages/aiset_flutter/packages/aiset_flutter/test/`
+(e.g. `theme_from_color_scheme_test.dart` pins the `AisetTheme.fromColorScheme`
+bridge that aiui's theme registration consumes); it is not run by the commands
+above.
 
 ## Not covered by automated tests
 

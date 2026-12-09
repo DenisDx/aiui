@@ -345,7 +345,15 @@ Change:
   `ui.layout.medium_min_width`) and LARGE panels (full width, own height, height-resizable by a drag
   edge) — `debug` (top) and `chat` (bottom).
 - Stage-1 panels: `record` (mic/connect + a 50–3000 Hz spectrum + a left-scrolling waveform),
-  `tokens_turn`, `tokens_total`, `server`. A plugin may contribute panels through a registration seam.
+  `tokens_turn`, `tokens_total`, `server`; plus one **conditional prompt panel** — `server_config`
+  (shown when `server.endpoint` is empty; a "server not configured" prompt with a Setup action).
+  A plugin may contribute panels through a registration seam.
+- The `server` panel is account-state-driven: with no recovery key it shows a "create key" action,
+  with a key but no registration a "register" action, and otherwise the account data or an error.
+- The voice panels (`record`/`tokens_turn`/`tokens_total`/`chat`/`debug`) require a configured voice
+  model; the non-voice panels (`server`, `server_config`) render without a model in a dedicated
+  non-voice panel workspace (`PanelWorkspacePage`) when the voice graph is absent, so the aiui.services
+  server panel is not gated on the voice model.
 - Standard panels drag-reorder via a header handle; `×` hides; hidden panels reopen from a header icon
   row. Order/hidden persist in `ui.panels` (`order` + `hidden`).
 Reference: `spec_panel_view.md`.
@@ -382,3 +390,16 @@ Change:
   `scheme://host[:port]`, default **`https://aiui.services`**), editable in Settings. The client resolves the
   account/auth/stats origin as: debug `debug.server_base_url` → `server.endpoint` → the Web load origin
   (fallback when the endpoint is empty). It is no longer derived from the Qwen proxy origin.
+
+## Settings UI: three modes (basic / advanced / full)
+
+Affected: SPEC.md §A.11 (simple/advanced UI modes, previously "Future")
+Approval: user instruction 2026-12-09
+State: implemented (2026-12-09)
+Change:
+- The Settings screen has three progressive-disclosure modes (session-level, not persisted, default
+  **basic**): **basic** — Account plus two collapsed sections ("Quick model preset", "Appearance and
+  language") and an "Advanced settings" button; **advanced** — adds the Danger zone, save/load
+  configuration, "Switch to simple mode", and an inline "All settings" link; **full** — the complete aiset
+  tree editor, entered via the "All settings" link behind a risk-warning dialog ("OK, I understand the
+  risk" / "Cancel"), with "Return to simple mode" that goes straight back to basic.

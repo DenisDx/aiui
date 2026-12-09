@@ -90,6 +90,10 @@ void main() {
     await tester.tap(find.byKey(const Key('aiui-menu-settings')));
     await tester.pumpAndSettle();
 
+    // The danger zone is an advanced-mode action.
+    await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+    await tester.pumpAndSettle();
+
     final danger = find.byKey(const Key('settings-delete-all'));
     expect(danger, findsOneWidget);
     await tester.ensureVisible(danger);

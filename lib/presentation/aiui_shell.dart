@@ -25,6 +25,7 @@ import '../settings/app_config_schema.dart';
 import '../tools/secrets.dart';
 import 'account/new_user_flow.dart';
 import 'account/recovery_key_entry.dart';
+import 'account/registration_dialog.dart';
 import 'account/start_screen.dart';
 import 'chat_demo.dart';
 import 'l10n/l10n.dart';
@@ -282,6 +283,28 @@ class _AiuiShellState extends State<AiuiShell> {
     unawaited(_openNewUserFlow(session, runtime.recoveryKeyStore));
   }
 
+  /// Opens the e-mail registration dialog from the workspace prompt.
+  ///
+  /// A runtime without an account session has nothing to register; the action
+  /// falls back to the server settings.
+  void _registerAccount(AiuiRuntime runtime) {
+    final session = runtime.accountSession;
+    if (session == null) {
+      _openSettingsFromAccount();
+      return;
+    }
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (dialogContext) => RegistrationDialog(
+          session: session,
+          onClose: () => Navigator.of(dialogContext).pop(),
+          onSelectLocale: _setLocale,
+        ),
+      ),
+    );
+  }
+
   List<Widget> _appBarActions() {
     final runtime = _runtime;
     if (runtime == null) return const <Widget>[];
@@ -350,6 +373,8 @@ class _AiuiShellState extends State<AiuiShell> {
             accountSession: runtime.accountSession,
             recoveryKeyStore: runtime.recoveryKeyStore,
             onDeleteAll: () => _deleteAllLocalData(runtime),
+            onSaveConfiguration: () => _saveConfiguration(runtime),
+            onLoadConfiguration: () => _loadConfiguration(runtime),
           ),
         ),
       );
@@ -815,10 +840,10 @@ class _AiuiShellState extends State<AiuiShell> {
         panelRegistry: runtime.panelRegistry,
         serverStats: runtime.serverStats,
         accountSession: runtime.accountSession,
-        recoveryKeyStore: runtime.recoveryKeyStore,
         serverConfigured: serverConfigured,
         onSetupServer: _openSettingsFromAccount,
-        onCreateKey: () => _createRecoveryKey(runtime),
+        onGenerateKey: () => _createRecoveryKey(runtime),
+        onRegister: () => _registerAccount(runtime),
         onPanelsChanged: (order, hidden) =>
             unawaited(_savePanels(runtime, order, hidden)),
       );
@@ -828,10 +853,10 @@ class _AiuiShellState extends State<AiuiShell> {
     return PanelWorkspacePage(
       serverStats: runtime.serverStats,
       accountSession: runtime.accountSession,
-      recoveryKeyStore: runtime.recoveryKeyStore,
       serverConfigured: serverConfigured,
       onSetupServer: _openSettingsFromAccount,
-      onCreateKey: () => _createRecoveryKey(runtime),
+      onGenerateKey: () => _createRecoveryKey(runtime),
+      onRegister: () => _registerAccount(runtime),
       actions: _appBarActions(),
       secondaryPanel: _shellNavigation(runtime),
       maxWidthPx: maxWidthPx,

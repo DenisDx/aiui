@@ -1,0 +1,213 @@
+// Progressive-disclosure modes of the settings screen (basic / advanced /
+// full), including the risk warning that guards the full tree editor.
+
+import 'package:aiui/app/bootstrap.dart';
+import 'package:aiui/presentation/settings_page.dart';
+import 'package:aiui/settings/app_config_runtime.dart';
+import 'package:aiui_core/aiui_core.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<AiuiRuntime> _bootstrap() => bootstrapAiui(
+  locale: 'en',
+  taskStore: InMemoryTaskStore(),
+  memoryStore: InMemoryMemoryStore(),
+  braveToolsEnabled: false,
+  appConfigOptions: const AppConfigBootstrapOptions.memory(),
+);
+
+void _disposeAfterTest(WidgetTester tester, AiuiRuntime runtime) {
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(runtime.dispose);
+  });
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  AiuiRuntime runtime, {
+  Future<void> Function()? onSave,
+  Future<void> Function()? onLoad,
+}) async {
+  tester.view.physicalSize = const Size(1000, 1000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: SettingsScreen(
+        appConfig: runtime.appConfig,
+        registry: runtime.registry,
+        filePicker: runtime.configFilePicker,
+        onDeleteAll: () async {},
+        onSaveConfiguration: onSave,
+        onLoadConfiguration: onLoad,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enterAdvanced(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enterFull(WidgetTester tester) async {
+  await _enterAdvanced(tester);
+  await tester.tap(find.byKey(const Key('settings-all-settings')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-advanced-warning-confirm')));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('opens in basic with two collapsed sections', (tester) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime);
+
+    expect(find.byKey(const Key('settings-advanced-mode')), findsOneWidget);
+    expect(find.text('Quick model preset'), findsOneWidget);
+    expect(find.text('Appearance and language'), findsOneWidget);
+
+    // Both sections are collapsed, so their controls are not built yet.
+    expect(find.byKey(const Key('settings-theme-mode')), findsNothing);
+    expect(
+      find.byKey(const Key('settings-model-preset-qwen3.8-omni-flash-realtime')),
+      findsNothing,
+    );
+
+    // The full editor, the danger zone and the import/export actions are not
+    // part of the basic mode.
+    expect(find.byKey(const Key('settings-editor')), findsNothing);
+    expect(find.byKey(const Key('settings-danger-zone')), findsNothing);
+    expect(find.byKey(const Key('settings-save-config')), findsNothing);
+    expect(find.byKey(const Key('settings-load-config')), findsNothing);
+  });
+
+  testWidgets('advanced adds the danger zone, save/load and mode actions', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(
+      tester,
+      runtime,
+      onSave: () async {},
+      onLoad: () async {},
+    );
+    await _enterAdvanced(tester);
+
+    expect(find.byKey(const Key('settings-danger-zone')), findsOneWidget);
+    expect(find.byKey(const Key('settings-save-config')), findsOneWidget);
+    expect(find.byKey(const Key('settings-load-config')), findsOneWidget);
+    expect(find.byKey(const Key('settings-switch-simple')), findsOneWidget);
+    expect(find.byKey(const Key('settings-all-settings')), findsOneWidget);
+    expect(find.byKey(const Key('settings-editor')), findsNothing);
+  });
+
+  testWidgets('the all-settings link warns and cancel stays in advanced', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime);
+    await _enterAdvanced(tester);
+
+    await tester.tap(find.byKey(const Key('settings-all-settings')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('settings-advanced-warning')), findsOneWidget);
+    expect(
+      find.text(
+        'This mode shows every setting, including dangerous ones. '
+        'Changing them can break the application or cause loss of data and '
+        'access.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('settings-advanced-warning-cancel')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('settings-advanced-warning')), findsNothing);
+    expect(find.byKey(const Key('settings-editor')), findsNothing);
+    expect(find.byKey(const Key('settings-switch-simple')), findsOneWidget);
+  });
+
+  testWidgets('confirming the warning enters full; return goes to basic', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime);
+    await _enterFull(tester);
+
+    expect(find.byKey(const Key('settings-editor')), findsOneWidget);
+    expect(find.byKey(const Key('settings-return-simple')), findsOneWidget);
+    expect(find.byKey(const Key('settings-danger-zone')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('settings-return-simple')));
+    await tester.pumpAndSettle();
+
+    // Return goes straight to basic, not to advanced.
+    expect(find.byKey(const Key('settings-advanced-mode')), findsOneWidget);
+    expect(find.byKey(const Key('settings-switch-simple')), findsNothing);
+    expect(find.byKey(const Key('settings-editor')), findsNothing);
+  });
+
+  testWidgets('switch to simple mode returns to basic', (tester) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime);
+    await _enterAdvanced(tester);
+
+    await tester.tap(find.byKey(const Key('settings-switch-simple')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('settings-advanced-mode')), findsOneWidget);
+    expect(find.byKey(const Key('settings-danger-zone')), findsNothing);
+  });
+
+  testWidgets('save and load buttons forward to the shell callbacks', (
+    tester,
+  ) async {
+    var saves = 0;
+    var loads = 0;
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(
+      tester,
+      runtime,
+      onSave: () async => saves++,
+      onLoad: () async => loads++,
+    );
+    await _enterAdvanced(tester);
+
+    await tester.tap(find.byKey(const Key('settings-save-config')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-load-config')));
+    await tester.pumpAndSettle();
+
+    expect(saves, 1);
+    expect(loads, 1);
+  });
+
+  testWidgets('a new visit opens in basic again', (tester) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime);
+    await _enterFull(tester);
+    expect(find.byKey(const Key('settings-editor')), findsOneWidget);
+
+    // Remount the screen: the mode is session state, never persisted.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await _pump(tester, runtime);
+
+    expect(find.byKey(const Key('settings-advanced-mode')), findsOneWidget);
+    expect(find.byKey(const Key('settings-editor')), findsNothing);
+  });
+}

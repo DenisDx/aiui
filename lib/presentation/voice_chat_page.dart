@@ -15,7 +15,6 @@ import 'package:flutter/material.dart';
 import 'package:aiui_core/aiui_core.dart' as core show Router;
 
 import '../auth/account_session.dart';
-import '../auth/recovery_key_store.dart';
 import '../nodes/local_chat_node.dart';
 import '../nodes/local_sound_node.dart';
 import '../nodes/qwenaudio_node.dart';
@@ -59,10 +58,10 @@ class VoiceChatPage extends StatefulWidget {
     this.onPanelsChanged,
     this.serverStats,
     this.accountSession,
-    this.recoveryKeyStore,
     this.serverConfigured = true,
     this.onSetupServer,
-    this.onCreateKey,
+    this.onGenerateKey,
+    this.onRegister,
   });
 
   /// The final application-scope router (possibly plugin-wrapped).
@@ -113,14 +112,11 @@ class VoiceChatPage extends StatefulWidget {
   /// leaves the panel in its explicit placeholder state.
   final ServerStatsController? serverStats;
 
-  /// The account session that gates the recovery-key prompt panel.
+  /// The account session that drives the `server` panel's no-token prompt.
   ///
   /// The non-voice panel set is rebuilt when this notifies, so a key created
-  /// after the page is built removes the prompt without a page reload.
+  /// after the page is built switches the prompt without a page reload.
   final AccountSession? accountSession;
-
-  /// Recovery-key store handed to the create-key flow by the caller.
-  final RecoveryKeyStore? recoveryKeyStore;
 
   /// Whether `server.endpoint` is configured (non-empty).
   ///
@@ -132,8 +128,11 @@ class VoiceChatPage extends StatefulWidget {
   /// Opens the server configuration (the setup prompt action).
   final VoidCallback? onSetupServer;
 
-  /// Opens the new-user flow (the recovery-key prompt action).
-  final VoidCallback? onCreateKey;
+  /// Opens the new-user flow (the create-key action).
+  final VoidCallback? onGenerateKey;
+
+  /// Opens the e-mail registration dialog (the register action).
+  final VoidCallback? onRegister;
 
   @override
   State<VoiceChatPage> createState() => _VoiceChatPageState();
@@ -387,11 +386,10 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       buildNonVoicePanels(
         serverStats: _serverStats,
         accountSession: widget.accountSession,
-        recoveryKeyStore: widget.recoveryKeyStore,
         serverConfigured: widget.serverConfigured,
-        hasRecoveryKey: widget.accountSession?.hasRecoveryKey ?? true,
         onSetupServer: widget.onSetupServer ?? () {},
-        onCreateKey: widget.onCreateKey ?? () {},
+        onGenerateKey: widget.onGenerateKey ?? () {},
+        onRegister: widget.onRegister ?? () {},
         connectionState: backend.connectionState,
         connectionChanges: backend.connectionChanges,
       ),
@@ -443,9 +441,9 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       appBar: AppBar(title: Text(l10n.appTitle), actions: widget.actions),
       body: SafeArea(
         child: ListenableBuilder(
-          // The non-voice set (recovery-key/server-setup prompts) follows the
-          // account session; `serverConfigured` arrives as a new widget value
-          // when the shell rebuilds on a configuration change.
+          // The non-voice set (server account prompt) follows the account
+          // session; `serverConfigured` arrives as a new widget value when the
+          // shell rebuilds on a configuration change.
           listenable: widget.accountSession ?? _noAccountChanges,
           builder: (context, _) {
             final panels = _descriptors(chat, debug);

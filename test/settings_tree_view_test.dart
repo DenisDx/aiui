@@ -41,6 +41,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // The tree-level commands live in the full mode.
+    await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-all-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-advanced-warning-confirm')));
+    await tester.pumpAndSettle();
+
     final editor = runtime.appConfig.controller!.editor;
     expect(editor.allCollapsed, isFalse);
     expect(editor.allExpanded, isFalse);

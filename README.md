@@ -23,7 +23,9 @@ nodes and owns the session, context and tools. It works in two ways:
   export/import it as json5. The theme format (colors, typography, platform tags)
   is specified in `spec_ui_theme.md`.
 
-> A prepared chat demo runs out of the box with no keys or model. The live voice
+> The app runs out of the box with no keys or model: without a configured voice
+> model the workspace opens on the non-voice panels (server account, plus the
+> server-setup and recovery-key prompts when needed). The live voice
 > graph (mic ↔ Qwen Audio ↔ playback + transcript) is wired and uses the real
 > router; live voice needs your DashScope key + workspace, a secure context for
 > the microphone, and (on the Web) the proxy/server (see below).
@@ -53,7 +55,12 @@ cp .env.example .env
   in Settings: register / sign in / show the words / replace them). Signed in,
   the `server` panel shows the account balance and recent ledger. The 12 words
   are the only secret and are kept in a separate local document, never in the
-  exportable configuration. The aiui_services server this client speaks to is
+  exportable configuration. Settings also has a **Danger zone** — "Delete all
+  settings on this device": after a confirmation (which lets you view and copy
+  the words first) it removes only local device data — the stored recovery key,
+  the account session, the task and memory stores — and resets the configuration
+  to the first-run skeleton; the start screen then offers a fresh key. The
+  aiui_services server this client speaks to is
   still being reworked; until it is reachable, these windows show an explicit
   error instead of account data.
 - **Qwen voice**: enable it and set the workspace/region in settings, or via
@@ -79,9 +86,11 @@ cp .env.example .env
   Discard clears the error notice. The appearance controls use a responsive 4/2/1-column grid. A
   "Quick model preset" section switches the voice model in one tap (Omni-Realtime / Live preview).
 - **Main screen (panels)**: the workspace is a reorderable/hideable panel grid — standard panels
-  (fixed height, adaptive width) for recording, turn/total tokens and server, and large
-  height-resizable panels for the debug log (top) and the chat (bottom). Panels drag-reorder, hide
-  via `×` and reopen from header icons; order/hidden persist in `ui.panels`.
+  (fixed height, adaptive width) for recording, turn/total tokens, the server account and (when
+  needed) the server-setup and recovery-key prompts, and large height-resizable panels for the
+  debug log (top) and the chat (bottom). Panels drag-reorder, hide via `×` and reopen from header
+  icons; order/hidden persist in `ui.panels`. Without a configured voice model the same grid
+  without the voice panels is the main screen.
 - **Qwen model**: `providers.qwen.model` is a free-text field. The PRIMARY model is
   `qwen3.8-omni-flash-realtime` (Qwen-Omni-Realtime, workspace-less endpoint); `qwen-audio-4.0-realtime-preview`
   (Live) is kept as a temporary instance; other well-formed ids are accepted with a non-fatal warning.

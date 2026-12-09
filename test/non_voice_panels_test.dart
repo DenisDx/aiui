@@ -10,17 +10,16 @@ import 'package:flutter_test/flutter_test.dart';
 /// Builds the non-voice set with the given state.
 List<AiuiPanelDescriptor> _panels({
   bool serverConfigured = true,
-  bool hasRecoveryKey = true,
   VoidCallback? onSetupServer,
-  VoidCallback? onCreateKey,
+  VoidCallback? onGenerateKey,
+  VoidCallback? onRegister,
 }) => buildNonVoicePanels(
   serverStats: null,
   accountSession: null,
-  recoveryKeyStore: null,
   serverConfigured: serverConfigured,
-  hasRecoveryKey: hasRecoveryKey,
   onSetupServer: onSetupServer ?? () {},
-  onCreateKey: onCreateKey ?? () {},
+  onGenerateKey: onGenerateKey ?? () {},
+  onRegister: onRegister ?? () {},
 );
 
 List<String> _ids(List<AiuiPanelDescriptor> panels) => <String>[
@@ -35,33 +34,22 @@ Widget _host(Widget child) => MaterialApp(
 
 void main() {
   group('buildNonVoicePanels', () {
-    test(
-      'a configured server and a stored key leave only the server panel',
-      () {
-        expect(_ids(_panels()), <String>[AiuiPanelIds.server]);
-      },
-    );
-
-    test('the setup prompts register while their conditions hold', () {
-      expect(
-        _ids(_panels(serverConfigured: false, hasRecoveryKey: false)),
-        <String>[
-          AiuiPanelIds.server,
-          AiuiPanelIds.serverConfig,
-          AiuiPanelIds.recoveryKey,
-        ],
-      );
+    test('a configured server leaves only the server panel', () {
+      expect(_ids(_panels()), <String>[AiuiPanelIds.server]);
     });
 
-    test('each prompt registers independently', () {
+    test('the setup prompt registers while the endpoint is empty', () {
       expect(_ids(_panels(serverConfigured: false)), <String>[
         AiuiPanelIds.server,
         AiuiPanelIds.serverConfig,
       ]);
-      expect(_ids(_panels(hasRecoveryKey: false)), <String>[
-        AiuiPanelIds.server,
-        AiuiPanelIds.recoveryKey,
-      ]);
+    });
+
+    test('the removed recovery-key panel is never registered', () {
+      expect(
+        _ids(_panels(serverConfigured: false)),
+        isNot(contains('recovery_key')),
+      );
     });
   });
 
@@ -87,27 +75,5 @@ void main() {
     expect(find.text('Server not configured.'), findsOneWidget);
     await tester.tap(find.byKey(const Key('server-config-setup')));
     expect(setupCalls, 1);
-  });
-
-  testWidgets('the recovery prompt shows the message and runs the action', (
-    tester,
-  ) async {
-    var createCalls = 0;
-    final panel = _panels(
-      hasRecoveryKey: false,
-      onCreateKey: () => createCalls++,
-    ).singleWhere((panel) => panel.id == AiuiPanelIds.recoveryKey);
-    await tester.pumpWidget(_host(Builder(builder: panel.builder)));
-
-    expect(
-      find.text(
-        'Create a recovery key to save settings, register on the server and '
-        'move your data.',
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const Key('recovery-key-create')));
-    expect(createCalls, 1);
-    expect(tester.takeException(), isNull);
   });
 }

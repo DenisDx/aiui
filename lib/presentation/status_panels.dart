@@ -7,9 +7,11 @@ import 'dart:async';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../auth/account_session.dart';
 import '../nodes/qwenaudio_node.dart';
 import '../server/server_models.dart';
 import '../server/server_stats_controller.dart';
+import 'account/account_messages.dart';
 import 'connection_badge.dart';
 import 'l10n/l10n.dart';
 import 'panel_usage.dart';
@@ -131,6 +133,11 @@ class TokenUsagePanel extends StatelessWidget {
 /// the panel renders an explicit placeholder; a failed request renders the
 /// typed failure category, never a fabricated balance. [account] remains as a
 /// prepared-state seam for embedding and tests.
+///
+/// When an origin exists but no token does, [accountSession] drives the
+/// placeholder: an unconfigured key offers [onGenerateKey], an unregistered key
+/// offers [onRegister], a pending registration explains the confirmation, and a
+/// failed/suspended/deleted account shows the mapped failure.
 class ServerPanel extends StatefulWidget {
   /// Creates the panel.
   const ServerPanel({
@@ -140,6 +147,9 @@ class ServerPanel extends StatefulWidget {
     this.showConnection = true,
     this.account,
     this.stats,
+    this.accountSession,
+    this.onGenerateKey,
+    this.onRegister,
   });
 
   /// Whether the Qwen connection badge is shown.
@@ -159,6 +169,15 @@ class ServerPanel extends StatefulWidget {
 
   /// Live account loader; when present it wins over [account].
   final ServerStatsController? stats;
+
+  /// Account session that selects the no-token prompt.
+  final AccountSession? accountSession;
+
+  /// Opens the new-user flow that generates and shows a recovery key.
+  final VoidCallback? onGenerateKey;
+
+  /// Opens the e-mail registration dialog for the configured key.
+  final VoidCallback? onRegister;
 
   @override
   State<ServerPanel> createState() => _ServerPanelState();
@@ -310,6 +329,8 @@ class _ServerPanelState extends State<ServerPanel> {
           hintKey: const Key('server-not-configured-hint'),
         );
       }
+      final accountState = _accountStateBlock(context, l10n, tokens);
+      if (accountState != null) return accountState;
       return _messageBlock(
         context,
         l10n,
@@ -352,6 +373,99 @@ class _ServerPanelState extends State<ServerPanel> {
           key: hintKey,
           style: Theme.of(context).textTheme.labelSmall
               ?.copyWith(color: tokens.palette.onSurfaceVariant),
+        ),
+      ),
+    ];
+  }
+
+  /// No-token branch driven by the account state.
+  ///
+  /// Returns `null` when there is no session, or it is already active (a token
+  /// should exist then), so the caller keeps the credential placeholder.
+  List<Widget>? _accountStateBlock(
+    BuildContext context,
+    AppLocalizations l10n,
+    AiuiTokens tokens,
+  ) {
+    final session = widget.accountSession;
+    if (session == null) return null;
+    switch (session.state) {
+      case AccountState.unconfigured:
+        return _promptBlock(
+          context,
+          tokens,
+          message: l10n.accountNoKeyPanel,
+          messageKey: const Key('server-no-key'),
+          actionLabel: l10n.accountCreateKeyNow,
+          actionKey: const Key('server-create-key'),
+          onPressed: widget.onGenerateKey,
+        );
+      case AccountState.unregistered:
+        return _promptBlock(
+          context,
+          tokens,
+          message: l10n.serverRegisterPrompt,
+          messageKey: const Key('server-register-prompt'),
+          actionLabel: l10n.serverRegisterAction,
+          actionKey: const Key('server-register'),
+          onPressed: widget.onRegister,
+        );
+      case AccountState.pending:
+        return _messageBlock(
+          context,
+          l10n,
+          tokens,
+          title: accountStateLabel(l10n, session.state),
+          hint: l10n.accountAuthConfirmRegistration,
+          titleKey: const Key('server-pending'),
+          hintKey: const Key('server-pending-hint'),
+        );
+      case AccountState.error:
+      case AccountState.suspended:
+      case AccountState.deleted:
+        final failure = session.lastError;
+        return _messageBlock(
+          context,
+          l10n,
+          tokens,
+          title: accountStateLabel(l10n, session.state),
+          hint: failure == null
+              ? l10n.serverAccountError
+              : accountFailureMessage(l10n, failure),
+          titleKey: const Key('server-account-error'),
+          hintKey: const Key('server-account-error-detail'),
+        );
+      case AccountState.active:
+        return null;
+    }
+  }
+
+  /// Message with a single action button, used by the no-key/registration
+  /// prompts.
+  List<Widget> _promptBlock(
+    BuildContext context,
+    AiuiTokens tokens, {
+    required String message,
+    required Key messageKey,
+    required String actionLabel,
+    required Key actionKey,
+    required VoidCallback? onPressed,
+  }) {
+    return <Widget>[
+      Expanded(
+        child: Text(
+          message,
+          key: messageKey,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+      SizedBox(height: tokens.spacing.extraSmall),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: FilledButton.tonal(
+          key: actionKey,
+          onPressed: onPressed,
+          child: Text(actionLabel),
         ),
       ),
     ];

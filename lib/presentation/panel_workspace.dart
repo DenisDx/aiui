@@ -2,11 +2,11 @@
 ///
 /// When the production voice graph is unavailable the shell shows this page
 /// instead of a chat: the same [`PanelHost`] over the shared non-voice panel
-/// set ([buildNonVoicePanels]) — the server account panel and the setup
-/// prompts — with the same adaptive width, app-bar actions and secondary
-/// navigation panel as the voice page. The panel set is rebuilt from the live
-/// [AccountSession], so a newly created recovery key or a changed server
-/// endpoint makes the corresponding prompt appear or disappear.
+/// set ([buildNonVoicePanels]) — the server account panel and the setup prompt
+/// — with the same adaptive width, app-bar actions and secondary navigation
+/// panel as the voice page. The panel set is rebuilt from the live
+/// [AccountSession], so a changed account state or server endpoint switches the
+/// corresponding prompt.
 library;
 
 // aiset_flutter uses the same Material library; keep type compatibility.
@@ -14,7 +14,6 @@ library;
 import 'package:flutter/material.dart';
 
 import '../auth/account_session.dart';
-import '../auth/recovery_key_store.dart';
 import '../server/server_stats_controller.dart';
 import 'aiui_layout.dart';
 import 'l10n/l10n.dart';
@@ -26,19 +25,18 @@ import 'panel_model.dart';
 class PanelWorkspacePage extends StatefulWidget {
   /// Creates the workspace.
   ///
-  /// [serverConfigured] reflects a non-empty `server.endpoint`; [onSetupServer]
-  /// and [onCreateKey] open the configuration and the new-user flow. The
-  /// recovery-key prompt is driven by [accountSession] (the store check is
-  /// asynchronous); it is hidden while [accountSession] is `null` because no
-  /// account exists to create a key for.
+  /// [serverConfigured] reflects a non-empty `server.endpoint`; [onSetupServer],
+  /// [onGenerateKey] and [onRegister] open the configuration, the new-user flow
+  /// and e-mail registration. The `server` panel's prompt follows
+  /// [accountSession].
   const PanelWorkspacePage({
     super.key,
     this.serverStats,
     this.accountSession,
-    this.recoveryKeyStore,
     this.serverConfigured = true,
     this.onSetupServer,
-    this.onCreateKey,
+    this.onGenerateKey,
+    this.onRegister,
     this.actions = const <Widget>[],
     this.secondaryPanel,
     this.maxWidthPx = 600,
@@ -52,11 +50,8 @@ class PanelWorkspacePage extends StatefulWidget {
   /// Injected server account loader.
   final ServerStatsController? serverStats;
 
-  /// The account session that gates the recovery-key prompt.
+  /// The account session that drives the `server` panel's no-token prompt.
   final AccountSession? accountSession;
-
-  /// Recovery-key store handed to the create-key flow by the caller.
-  final RecoveryKeyStore? recoveryKeyStore;
 
   /// Whether `server.endpoint` is set.
   final bool serverConfigured;
@@ -65,7 +60,10 @@ class PanelWorkspacePage extends StatefulWidget {
   final VoidCallback? onSetupServer;
 
   /// Opens the new-user flow.
-  final VoidCallback? onCreateKey;
+  final VoidCallback? onGenerateKey;
+
+  /// Opens the e-mail registration dialog.
+  final VoidCallback? onRegister;
 
   /// Extra app-bar actions (the application menu).
   final List<Widget> actions;
@@ -140,11 +138,10 @@ class _PanelWorkspacePageState extends State<PanelWorkspacePage> {
       buildNonVoicePanels(
         serverStats: widget.serverStats,
         accountSession: widget.accountSession,
-        recoveryKeyStore: widget.recoveryKeyStore,
         serverConfigured: widget.serverConfigured,
-        hasRecoveryKey: widget.accountSession?.hasRecoveryKey ?? true,
         onSetupServer: widget.onSetupServer ?? () {},
-        onCreateKey: widget.onCreateKey ?? () {},
+        onGenerateKey: widget.onGenerateKey ?? () {},
+        onRegister: widget.onRegister ?? () {},
       ),
     );
     return registry.descriptors;

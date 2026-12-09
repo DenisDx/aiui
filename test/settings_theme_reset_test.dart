@@ -62,6 +62,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // The appearance card is collapsed by default in the basic mode.
+    await tester.tap(find.text('Appearance and language'));
+    await tester.pumpAndSettle();
+
     await tester.ensureVisible(find.byKey(const Key('settings-reset-theme')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings-reset-theme')));

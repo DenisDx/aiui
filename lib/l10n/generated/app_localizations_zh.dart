@@ -319,6 +319,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsVoiceModelLive => 'Qwen Audio Live（预览）';
 
   @override
+  String get settingsAdvancedMode => '高级设置';
+
+  @override
+  String get settingsSwitchSimple => '切换到简单模式';
+
+  @override
+  String get settingsAllSettings => '所有设置';
+
+  @override
+  String get settingsReturnSimple => '返回简单模式';
+
+  @override
+  String get settingsAdvancedWarningTitle => '高级设置';
+
+  @override
+  String get settingsAdvancedWarningBody =>
+      '此模式显示所有设置，包括危险的设置。更改这些设置可能会损坏应用或导致数据和访问权限丢失。';
+
+  @override
+  String get settingsAdvancedWarningConfirm => '确定，我了解风险';
+
+  @override
+  String get settingsAdvancedWarningCancel => '取消';
+
+  @override
   String get settingsChangesApplied => '外观更改已应用。';
 
   @override
@@ -804,6 +829,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serverNoApiKeyHint => '請設定 AIUI_SERVER_API_TOKEN（或除錯密鑰）以載入伺服器帳戶。';
+
+  @override
+  String get serverRegisterPrompt => '未在伺服器上註冊。';
+
+  @override
+  String get serverRegisterAction => '註冊';
+
+  @override
+  String get serverAccountError => '帳戶錯誤。請在設定中重試。';
 
   @override
   String get serverNotConfigured => '未連線至 aiui.services';
@@ -1473,6 +1507,31 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get settingsVoiceModelLive => 'Qwen Audio Live（预览）';
 
   @override
+  String get settingsAdvancedMode => '高级设置';
+
+  @override
+  String get settingsSwitchSimple => '切换到简单模式';
+
+  @override
+  String get settingsAllSettings => '所有设置';
+
+  @override
+  String get settingsReturnSimple => '返回简单模式';
+
+  @override
+  String get settingsAdvancedWarningTitle => '高级设置';
+
+  @override
+  String get settingsAdvancedWarningBody =>
+      '此模式显示所有设置，包括危险的设置。更改这些设置可能会损坏应用或导致数据和访问权限丢失。';
+
+  @override
+  String get settingsAdvancedWarningConfirm => '确定，我了解风险';
+
+  @override
+  String get settingsAdvancedWarningCancel => '取消';
+
+  @override
   String get settingsChangesApplied => '外观更改已应用。';
 
   @override
@@ -1958,6 +2017,15 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get serverNoApiKeyHint => '请设置 AIUI_SERVER_API_TOKEN（或调试密钥）以加载服务器账户。';
+
+  @override
+  String get serverRegisterPrompt => '未在服务器上注册。';
+
+  @override
+  String get serverRegisterAction => '注册';
+
+  @override
+  String get serverAccountError => '账户错误。请在设置中重试。';
 
   @override
   String get serverNotConfigured => '未连接到 aiui.services';

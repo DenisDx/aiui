@@ -653,6 +653,10 @@ void main() {
       await tester.tap(find.byKey(const Key('aiui-menu-settings')));
       await tester.pumpAndSettle();
 
+      // The appearance section is collapsed in the basic mode.
+      await tester.tap(find.text('Appearance and language'));
+      await tester.pumpAndSettle();
+
       expect(find.byKey(const Key('settings-theme-preset')), findsOneWidget);
       await tester.tap(find.byKey(const Key('settings-theme-preset')));
       await tester.pumpAndSettle();
@@ -710,6 +714,10 @@ void main() {
       await tester.tap(find.byKey(const Key('aiui-menu')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('aiui-menu-settings')));
+      await tester.pumpAndSettle();
+
+      // The appearance section is collapsed in the basic mode.
+      await tester.tap(find.text('Appearance and language'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('settings-theme-preset')));

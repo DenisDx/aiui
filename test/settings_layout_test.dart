@@ -42,6 +42,22 @@ void _disposeAfterTest(WidgetTester tester, AiuiRuntime runtime) {
   });
 }
 
+/// Switches the settings screen to the full tree editor through the warning.
+Future<void> _openFullMode(WidgetTester tester) async {
+  final advanced = find.byKey(const Key('settings-advanced-mode'));
+  await tester.ensureVisible(advanced);
+  await tester.pumpAndSettle();
+  await tester.tap(advanced);
+  await tester.pumpAndSettle();
+  final all = find.byKey(const Key('settings-all-settings'));
+  await tester.ensureVisible(all);
+  await tester.pumpAndSettle();
+  await tester.tap(all);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-advanced-warning-confirm')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('a desktop appearance row keeps its value next to the label', (
     tester,
@@ -49,6 +65,10 @@ void main() {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);
     await _pump(tester, runtime, size: const Size(1400, 900));
+
+    // The appearance card starts collapsed in the basic mode.
+    await tester.tap(find.text('Appearance and language'));
+    await tester.pumpAndSettle();
 
     final label = find.text('Theme preset').first;
     final dropdown = find.byKey(const Key('settings-theme-preset'));
@@ -78,6 +98,7 @@ void main() {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);
     await _pump(tester, runtime, size: const Size(320, 800));
+    await _openFullMode(tester);
 
     expect(tester.takeException(), isNull);
     final storage = find.text('Storage: memory');
@@ -104,6 +125,7 @@ void main() {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);
     await _pump(tester, runtime, size: const Size(320, 568));
+    await _openFullMode(tester);
 
     // Compact widths start collapsed so the tree is usable immediately.
     await tester.tap(find.text('Appearance and language'));
@@ -162,6 +184,7 @@ void main() {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);
     await _pump(tester, runtime, size: const Size(1400, 900));
+    await _openFullMode(tester);
 
     // The expanded expansion tiles must not add a second line above the
     // storage strip; the strip's own divider is the only rule.
@@ -200,6 +223,7 @@ void main() {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);
     await _pump(tester, runtime, size: const Size(1000, 1000));
+    await _openFullMode(tester);
 
     // `ui.palettes.light.primary` has no stored value and no descriptor
     // default; the host opts into the aiset absent-keys view so the role is
@@ -222,6 +246,8 @@ void main() {
 
     // `ui.layout` is nested under the collapsed `ui` tree node; the appearance
     // panel surfaces both knobs so they do not need two expansions.
+    await tester.tap(find.text('Appearance and language'));
+    await tester.pumpAndSettle();
     final width = find.byKey(const Key('settings-width-percent'));
     final threshold = find.byKey(const Key('settings-width-threshold'));
     expect(width, findsOneWidget);
@@ -247,6 +273,7 @@ void main() {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);
     await _pump(tester, runtime, size: const Size(320, 800));
+    await _openFullMode(tester);
 
     final storage = find.text('Storage: memory');
     final revision = find.textContaining('Revision sha256:');

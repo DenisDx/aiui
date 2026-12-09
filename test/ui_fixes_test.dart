@@ -226,6 +226,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
 
+      // The appearance section is collapsed in the basic mode.
+      await tester.tap(find.text('Appearance and language'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings-language')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Русский').last);
@@ -277,6 +280,16 @@ void main() {
             filePicker: runtime.configFilePicker,
           ),
         ),
+      );
+      await tester.pumpAndSettle();
+
+      // The modified-value row lives in the full tree editor.
+      await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-all-settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('settings-advanced-warning-confirm')),
       );
       await tester.pumpAndSettle();
 

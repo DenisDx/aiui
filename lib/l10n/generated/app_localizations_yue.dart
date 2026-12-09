@@ -319,6 +319,31 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsVoiceModelLive => 'Qwen Audio Live（預覽）';
 
   @override
+  String get settingsAdvancedMode => '進階設定';
+
+  @override
+  String get settingsSwitchSimple => '切換去簡單模式';
+
+  @override
+  String get settingsAllSettings => '所有設定';
+
+  @override
+  String get settingsReturnSimple => '返去簡單模式';
+
+  @override
+  String get settingsAdvancedWarningTitle => '進階設定';
+
+  @override
+  String get settingsAdvancedWarningBody =>
+      '呢個模式會顯示所有設定，包括危險嘅設定。改咗佢哋可能會整壞應用程式，或者令資料同存取權流失。';
+
+  @override
+  String get settingsAdvancedWarningConfirm => '好，我明白風險';
+
+  @override
+  String get settingsAdvancedWarningCancel => '取消';
+
+  @override
   String get settingsChangesApplied => '外觀改動已套用。';
 
   @override
@@ -804,6 +829,15 @@ class AppLocalizationsYue extends AppLocalizations {
   @override
   String get serverNoApiKeyHint =>
       '請設定 AIUI_SERVER_API_TOKEN（或除錯密鑰）先可以載入伺服器帳戶。';
+
+  @override
+  String get serverRegisterPrompt => '未喺伺服器度註冊。';
+
+  @override
+  String get serverRegisterAction => '註冊';
+
+  @override
+  String get serverAccountError => '帳戶錯誤。請喺設定度再試。';
 
   @override
   String get serverNotConfigured => '未連線到 aiui.services';

@@ -668,6 +668,54 @@ abstract class AppLocalizations {
   /// **'Qwen Audio Live (preview)'**
   String get settingsVoiceModelLive;
 
+  /// No description provided for @settingsAdvancedMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced settings'**
+  String get settingsAdvancedMode;
+
+  /// No description provided for @settingsSwitchSimple.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to simple mode'**
+  String get settingsSwitchSimple;
+
+  /// No description provided for @settingsAllSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'All settings'**
+  String get settingsAllSettings;
+
+  /// No description provided for @settingsReturnSimple.
+  ///
+  /// In en, this message translates to:
+  /// **'Return to simple mode'**
+  String get settingsReturnSimple;
+
+  /// No description provided for @settingsAdvancedWarningTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced settings'**
+  String get settingsAdvancedWarningTitle;
+
+  /// No description provided for @settingsAdvancedWarningBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This mode shows every setting, including dangerous ones. Changing them can break the application or cause loss of data and access.'**
+  String get settingsAdvancedWarningBody;
+
+  /// No description provided for @settingsAdvancedWarningConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'OK, I understand the risk'**
+  String get settingsAdvancedWarningConfirm;
+
+  /// No description provided for @settingsAdvancedWarningCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get settingsAdvancedWarningCancel;
+
   /// No description provided for @settingsChangesApplied.
   ///
   /// In en, this message translates to:
@@ -1441,6 +1489,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set AIUI_SERVER_API_TOKEN (or a debug secret) to load the server account.'**
   String get serverNoApiKeyHint;
+
+  /// No description provided for @serverRegisterPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Not registered on the server.'**
+  String get serverRegisterPrompt;
+
+  /// No description provided for @serverRegisterAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Register'**
+  String get serverRegisterAction;
+
+  /// No description provided for @serverAccountError.
+  ///
+  /// In en, this message translates to:
+  /// **'Account error. Try again from Settings.'**
+  String get serverAccountError;
 
   /// No description provided for @serverNotConfigured.
   ///

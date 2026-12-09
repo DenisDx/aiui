@@ -8,6 +8,7 @@
 /// available (SPEC §16.3, §16.4, UI-07).
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -41,6 +42,14 @@ import 'ui_content.dart';
 /// narrower form; on a phone the cap is inactive and the same widgets use the
 /// full viewport (SPEC §16.4 adaptivity).
 const double _kSettingsFormMaxWidth = 840;
+
+/// Progressive-disclosure level of the settings screen.
+///
+/// The level is session-only and is never persisted: the screen always opens
+/// in [basic]. [advanced] adds the destructive and import/export actions;
+/// [full] is the complete aiset tree editor and is entered only after an
+/// explicit risk confirmation.
+enum SettingsMode { basic, advanced, full }
 
 /// Compact styling for the tree-wide expand/collapse commands: the two labels
 /// stay on one run on a 320 px phone and the strip keeps its height.
@@ -79,6 +88,8 @@ class SettingsScreen extends StatefulWidget {
     this.accountSession,
     this.recoveryKeyStore,
     this.onDeleteAll,
+    this.onSaveConfiguration,
+    this.onLoadConfiguration,
   });
 
   /// The main configuration runtime.
@@ -102,11 +113,24 @@ class SettingsScreen extends StatefulWidget {
   /// stores) so the settings screen stays free of destructive persistence.
   final Future<void> Function()? onDeleteAll;
 
+  /// Host callback that saves the configuration to a file; `null` hides it.
+  ///
+  /// The shell owns the file dialog and the outcome messages, so the settings
+  /// screen only forwards the user's intent.
+  final Future<void> Function()? onSaveConfiguration;
+
+  /// Host callback that loads a configuration file; `null` hides it.
+  final Future<void> Function()? onLoadConfiguration;
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  /// The disclosure level of this visit; reset to [SettingsMode.basic] each
+  /// time the screen is opened (the state is never persisted).
+  SettingsMode _mode = SettingsMode.basic;
+
   @override
   Widget build(BuildContext context) {
     final session = widget.accountSession;
@@ -120,9 +144,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           );
     final onDeleteAll = widget.onDeleteAll;
-    // The danger zone lives below the tree, not above it: the appearance
-    // header keeps its viewport height, and the destructive action stays at
-    // the end of the settings page where users expect it.
+    // The danger zone lives below the ordinary settings: the appearance header
+    // keeps its viewport height, and the destructive action stays at the end of
+    // the page where users expect it. It is hidden in the basic mode.
     final dangerSection = onDeleteAll == null
         ? null
         : _formWidth(
@@ -135,7 +159,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           );
-    final content = buildUiContent(
+    final fullContent = buildUiContent(
       context,
       () => widget.registry.slots.build(
         SlotNames.settingsPage,
@@ -158,6 +182,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       debugLabel: SlotNames.settingsPage,
     );
+    // An unusable document shows the repair panel (owned by the editor view)
+    // in every mode: the compact controls need a working controller.
+    final content = !widget.appConfig.available
+        ? fullContent
+        : switch (_mode) {
+      SettingsMode.basic => _CompactSettingsBody(
+        appConfig: widget.appConfig,
+        presets: widget.registry.themePresets,
+        localizationBundles: widget.registry.localizationBundles,
+        advanced: false,
+        dangerSection: dangerSection,
+        onSave: widget.onSaveConfiguration,
+        onLoad: widget.onLoadConfiguration,
+        onAdvanced: () => setState(() => _mode = SettingsMode.advanced),
+        onSwitchSimple: () => setState(() => _mode = SettingsMode.basic),
+        onAllSettings: _requestFullMode,
+      ),
+      SettingsMode.advanced => _CompactSettingsBody(
+        appConfig: widget.appConfig,
+        presets: widget.registry.themePresets,
+        localizationBundles: widget.registry.localizationBundles,
+        advanced: true,
+        dangerSection: dangerSection,
+        onSave: widget.onSaveConfiguration,
+        onLoad: widget.onLoadConfiguration,
+        onAdvanced: () => setState(() => _mode = SettingsMode.advanced),
+        onSwitchSimple: () => setState(() => _mode = SettingsMode.basic),
+        onAllSettings: _requestFullMode,
+      ),
+      SettingsMode.full => _buildFullBody(context, fullContent),
+    };
     // Scope status messages to this route: a snackbar must not outlive a
     // return to the chat and cover its composer.
     return ScaffoldMessenger(
@@ -177,7 +232,543 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
+
+  /// The full mode: the unchanged aiset tree editor plus a top action strip.
+  Widget _buildFullBody(BuildContext context, Widget content) {
+    final tokens = AiuiTokens.of(context);
+    final l10n = aiuiL10n(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _formWidth(
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              tokens.spacing.medium,
+              tokens.spacing.small,
+              tokens.spacing.medium,
+              0,
+            ),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: tokens.spacing.medium,
+              runSpacing: tokens.spacing.extraSmall,
+              children: <Widget>[
+                OutlinedButton.icon(
+                  key: const Key('settings-return-simple'),
+                  onPressed: () => setState(() => _mode = SettingsMode.basic),
+                  icon: const Icon(Icons.arrow_back),
+                  label: Text(l10n.settingsReturnSimple),
+                ),
+                _SaveLoadActions(
+                  onSave: widget.onSaveConfiguration,
+                  onLoad: widget.onLoadConfiguration,
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(child: content),
+      ],
+    );
+  }
+
+  /// Confirms the risk, then enters the full tree editor.
+  ///
+  /// The dialog is shown before the mode changes, so a cancellation leaves the
+  /// current mode and its content untouched.
+  Future<void> _requestFullMode() async {
+    final l10n = aiuiL10n(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('settings-advanced-warning'),
+        title: Text(l10n.settingsAdvancedWarningTitle),
+        content: Text(l10n.settingsAdvancedWarningBody),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('settings-advanced-warning-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.settingsAdvancedWarningCancel),
+          ),
+          FilledButton(
+            key: const Key('settings-advanced-warning-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.settingsAdvancedWarningConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      setState(() => _mode = SettingsMode.full);
+    }
+  }
 }
+
+/// The basic/advanced body: the two collapsed sections plus mode actions.
+///
+/// A separate stateful widget keeps the apply pipeline below the screen's
+/// [ScaffoldMessenger], so a refusal or confirmation snackbar has a scaffold to
+/// attach to (SPEC §16.4).
+class _CompactSettingsBody extends StatefulWidget {
+  const _CompactSettingsBody({
+    required this.appConfig,
+    required this.presets,
+    required this.localizationBundles,
+    required this.advanced,
+    required this.dangerSection,
+    required this.onSave,
+    required this.onLoad,
+    required this.onAdvanced,
+    required this.onSwitchSimple,
+    required this.onAllSettings,
+  });
+
+  /// The main configuration runtime.
+  final AppConfigRuntime appConfig;
+
+  /// Theme presets registered by the application or a plugin.
+  final List<ThemePreset> presets;
+
+  /// Namespaced ARB bundles registered by plugins.
+  final List<ArbBundle> localizationBundles;
+
+  /// Whether the advanced actions (danger zone, save/load, full link) show.
+  final bool advanced;
+
+  /// The danger zone built by the screen; `null` hides it.
+  final Widget? dangerSection;
+
+  /// Host save callback; `null` hides the button.
+  final Future<void> Function()? onSave;
+
+  /// Host load callback; `null` hides the button.
+  final Future<void> Function()? onLoad;
+
+  /// Switches to the advanced mode.
+  final VoidCallback onAdvanced;
+
+  /// Switches back to the basic mode.
+  final VoidCallback onSwitchSimple;
+
+  /// Requests the full tree editor (after the risk confirmation).
+  final VoidCallback onAllSettings;
+
+  @override
+  State<_CompactSettingsBody> createState() => _CompactSettingsBodyState();
+}
+
+class _CompactSettingsBodyState extends State<_CompactSettingsBody>
+    with _ConfigEditing<_CompactSettingsBody> {
+  AppConfigController? _controller;
+
+  /// The editor's dirty state at the previous notification.
+  ///
+  /// A transition to clean means the draft was discarded, so the refusal
+  /// snackbar that describes it must disappear with it.
+  bool _wasDirty = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindController();
+  }
+
+  @override
+  void didUpdateWidget(_CompactSettingsBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.appConfig, widget.appConfig)) _bindController();
+  }
+
+  @override
+  void dispose() {
+    _controller?.editor.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  /// Follows the editor so an external apply (import, reset) or a discard
+  /// refreshes the compact controls.
+  void _bindController() {
+    _controller?.editor.removeListener(_onChanged);
+    _controller = widget.appConfig.controller;
+    _wasDirty = _controller?.editor.isDirty ?? false;
+    _controller?.editor.addListener(_onChanged);
+  }
+
+  void _onChanged() {
+    if (!mounted) return;
+    final editor = _controller?.editor;
+    if (editor != null) {
+      final dirty = editor.isDirty;
+      if (_wasDirty && !dirty) {
+        ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+      }
+      _wasDirty = dirty;
+    }
+    setState(() {});
+  }
+
+  @override
+  AppConfigRuntime get settingsRuntime => widget.appConfig;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AiuiTokens.of(context);
+    final l10n = aiuiL10n(context);
+    return Scrollbar(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: tokens.spacing.large),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            _formWidth(
+              Padding(
+                padding: EdgeInsets.only(top: tokens.spacing.small),
+                child: ExpansionTileTheme(
+                  data: _settingsTileTheme(context),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      _VoiceModelPanel(
+                        appConfig: widget.appConfig,
+                        busy: settingsBusy,
+                        onApply: applySettingsValues,
+                        initiallyExpanded: false,
+                      ),
+                      _AppearancePanel(
+                        appConfig: widget.appConfig,
+                        presets: widget.presets,
+                        localizationBundles: widget.localizationBundles,
+                        busy: settingsBusy,
+                        onApply: applySettingsValues,
+                        onCancel: cancelSettingsChanges,
+                        onResetGroup: resetSettingsGroup,
+                        initiallyExpanded: false,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (widget.advanced) ...<Widget>[
+              _formWidth(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: _SaveLoadActions(
+                    onSave: widget.onSave,
+                    onLoad: widget.onLoad,
+                  ),
+                ),
+              ),
+              ?widget.dangerSection,
+              _formWidth(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: _AdvancedModeActions(
+                    onSwitchSimple: widget.onSwitchSimple,
+                    onAllSettings: widget.onAllSettings,
+                  ),
+                ),
+              ),
+            ] else
+              _formWidth(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      key: const Key('settings-advanced-mode'),
+                      onPressed: widget.onAdvanced,
+                      icon: const Icon(Icons.tune),
+                      label: Text(l10n.settingsAdvancedMode),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The one expansion-tile theme shared by the compact and full modes: a rule
+/// above an open card and none below it, so stacked cards read as one list.
+ExpansionTileThemeData _settingsTileTheme(BuildContext context) =>
+    ExpansionTileThemeData(
+      shape: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
+      collapsedShape: const Border(),
+    );
+
+/// Save/load configuration buttons forwarded to the shell callbacks.
+class _SaveLoadActions extends StatelessWidget {
+  const _SaveLoadActions({this.onSave, this.onLoad});
+
+  /// Host save callback; `null` hides the button.
+  final Future<void> Function()? onSave;
+
+  /// Host load callback; `null` hides the button.
+  final Future<void> Function()? onLoad;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    return Wrap(
+      spacing: tokens.spacing.small,
+      runSpacing: tokens.spacing.extraSmall,
+      children: <Widget>[
+        if (onSave != null)
+          OutlinedButton.icon(
+            key: const Key('settings-save-config'),
+            onPressed: () => unawaited(onSave!()),
+            icon: const Icon(Icons.save_outlined),
+            label: Text(l10n.menuSave),
+          ),
+        if (onLoad != null)
+          OutlinedButton.icon(
+            key: const Key('settings-load-config'),
+            onPressed: () => unawaited(onLoad!()),
+            icon: const Icon(Icons.folder_open_outlined),
+            label: Text(l10n.accountStartLoadConfig),
+          ),
+      ],
+    );
+  }
+}
+
+/// The advanced mode's exit actions: back to basic, or on to the full editor.
+class _AdvancedModeActions extends StatelessWidget {
+  const _AdvancedModeActions({
+    required this.onSwitchSimple,
+    required this.onAllSettings,
+  });
+
+  /// Switches to the basic mode.
+  final VoidCallback onSwitchSimple;
+
+  /// Requests the full mode (after the risk confirmation).
+  final VoidCallback onAllSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: tokens.spacing.medium,
+      runSpacing: tokens.spacing.extraSmall,
+      children: <Widget>[
+        OutlinedButton.icon(
+          key: const Key('settings-switch-simple'),
+          onPressed: onSwitchSimple,
+          icon: const Icon(Icons.arrow_back),
+          label: Text(l10n.settingsSwitchSimple),
+        ),
+        // A plain inline link, visually secondary to the mode button.
+        TextButton(
+          key: const Key('settings-all-settings'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 32),
+            padding: EdgeInsets.symmetric(horizontal: tokens.spacing.extraSmall),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          onPressed: onAllSettings,
+          child: Text(l10n.settingsAllSettings),
+        ),
+      ],
+    );
+  }
+}
+
+/// Shared apply/reset pipeline for every settings mode.
+///
+/// The compact body and the full tree editor stage changes through the same one
+/// `AppConfig`: aiset validates the candidate, an invalid draft writes nothing
+/// and the last working configuration stays active (SPEC §10.4, §16.4).
+mixin _ConfigEditing<T extends StatefulWidget> on State<T> {
+  /// The configuration runtime this screen edits.
+  AppConfigRuntime get settingsRuntime;
+
+  bool _busy = false;
+
+  /// Whether an apply is in flight.
+  bool get settingsBusy => _busy;
+
+  /// The controller behind [settingsRuntime].
+  AppConfigController? get settingsController => settingsRuntime.controller;
+
+  /// Stages and applies [values] through the one AppConfig.
+  ///
+  /// A `set` operation creates the addressed key but requires its parent
+  /// container to exist. A stored document may predate a branch (for example a
+  /// configuration written before the `ui` branch existed), so every absent
+  /// ancestor is created with an empty object in the same atomic batch before
+  /// the requested key is written.
+  Future<void> applySettingsValues(Map<String, Object?> values) async {
+    final controller = settingsController;
+    if (controller == null || _busy || values.isEmpty) return;
+    final l10n = aiuiL10n(context);
+    setState(() => _busy = true);
+    try {
+      final storedTree =
+          controller.editor.snapshot?.storedTree ??
+          (await controller.editor.load()).storedTree;
+      final operations = <AisetOperation>[];
+      final ensured = <String>{};
+      for (final entry in values.entries) {
+        for (final ancestor in _ancestorPointers(entry.key)) {
+          if (!ensured.add(ancestor) || _pointerExists(storedTree, ancestor)) {
+            continue;
+          }
+          operations.add(
+            AisetOperation(
+              kind: AisetOperationKind.set,
+              path: ancestor,
+              valueText: '{}',
+            ),
+          );
+        }
+        operations.add(
+          AisetOperation(
+            kind: AisetOperationKind.set,
+            path: entry.key,
+            valueText: jsonEncode(entry.value),
+          ),
+        );
+      }
+      await controller.editor.stageOperations(operations);
+      final outcome = await controller.editor.applyPending();
+      if (!mounted) return;
+      if (outcome.status != AisetApplyStatus.applied) {
+        final message = _failureDetail(outcome);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.settingsChangeNotStored(message))),
+        );
+        return;
+      }
+      setState(() {});
+      // Confirm only after the frame that installs the new appearance/locale,
+      // so the message is formatted in the new language (not one behind) and
+      // the snackbar is owned by this route (it never covers the chat input).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(aiuiL10n(context).settingsChangesApplied),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Drops the unsaved draft and the refusal notice an earlier apply left.
+  ///
+  /// The editor clears its own apply diagnostics on the draft-epoch change; the
+  /// route snackbar is host state, so it is dismissed here as well. Discarding
+  /// must leave no validation error behind (SPEC §16.4).
+  void cancelSettingsChanges() {
+    settingsController?.editor.clearStaged();
+    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+    setState(() {});
+  }
+
+  /// The `ui` branch defaults used by the reset commands.
+  Map<String, Object?> settingsUiDefaults() {
+    final defaults = AppConfigSchema.defaults(
+      includeBraveTools: settingsRuntime.options.braveToolsIncluded,
+    );
+    return (defaults['ui'] as Map).cast<String, Object?>();
+  }
+
+  /// Resets one appearance group (or the whole `ui` branch when [path] is
+  /// empty) to its descriptor defaults.
+  Future<void> resetSettingsGroup(String path) async {
+    final defaults = settingsUiDefaults();
+    if (path == 'theme') {
+      // The theme group is spread over several top-level keys. Write the three
+      // scalar choices and CLEAR the nested overrides instead of copying the
+      // descriptor defaults into them: an absent key resolves to the descriptor
+      // default anyway, while a written value would pin the setting and stop a
+      // later preset from changing those roles (SPEC §16.2 inherited roles,
+      // §16.3 user values override a preset).
+      await applySettingsValues(<String, Object?>{
+        for (final key in const <String>[
+          'theme_mode',
+          'theme_preset',
+          'density',
+        ])
+          '/ui/$key': defaults[key],
+        '/ui/spacing': const <String, Object?>{},
+        '/ui/typography': const <String, Object?>{},
+        '/ui/geometry': const <String, Object?>{},
+        '/ui/palettes': const <String, Object?>{
+          'light': <String, Object?>{},
+          'dark': <String, Object?>{},
+        },
+      });
+      return;
+    }
+    final value = path.isEmpty ? defaults : defaults[path];
+    await applySettingsValues(<String, Object?>{'/ui${_pointer(path)}': value});
+  }
+
+  String _pointer(String key) => key.isEmpty ? '' : '/$key';
+
+  /// The most specific message of a refused apply.
+  ///
+  /// The pipeline's summary is the generic "Staged operations are invalid"; the
+  /// first operation issue names the actual rule and pointer, which is what the
+  /// user needs to correct the value.
+  String _failureDetail(AisetApplyOutcome outcome) {
+    final issues = outcome.write?.issues;
+    if (issues != null && issues.isNotEmpty) return issues.first.message;
+    return outcome.failure?.message ?? '${outcome.status}';
+  }
+}
+
+/// The pointers of every container between the root and [pointer].
+///
+/// `/ui/localization/mode` yields `/ui` and `/ui/localization`, outermost
+/// first. The root and the leaf are not included.
+List<String> _ancestorPointers(String pointer) {
+  final tokens = pointer.split('/');
+  final ancestors = <String>[];
+  var prefix = '';
+  for (var index = 1; index < tokens.length - 1; index++) {
+    prefix = '$prefix/${tokens[index]}';
+    ancestors.add(prefix);
+  }
+  return ancestors;
+}
+
+/// Whether [tree] holds the JSON Pointer [pointer].
+bool _pointerExists(Object? tree, String pointer) {
+  Object? node = tree;
+  for (final token in pointer.split('/').skip(1)) {
+    if (node is Map) {
+      final key = _unescapePointerToken(token);
+      if (!node.containsKey(key)) return false;
+      node = node[key];
+    } else if (node is List) {
+      final index = int.tryParse(token);
+      if (index == null || index < 0 || index >= node.length) return false;
+      node = node[index];
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Decodes one RFC 6901 pointer token.
+String _unescapePointerToken(String token) =>
+    token.replaceAll('~1', '/').replaceAll('~0', '~');
+
 
 /// The core `settings.page` content: the appearance panel, the generated tree,
 /// or the repair panel.
@@ -214,10 +805,13 @@ class SettingsEditorView extends StatefulWidget {
   State<SettingsEditorView> createState() => _SettingsEditorViewState();
 }
 
-class _SettingsEditorViewState extends State<SettingsEditorView> {
+class _SettingsEditorViewState extends State<SettingsEditorView>
+    with _ConfigEditing<SettingsEditorView> {
   bool _repairing = false;
-  bool _busy = false;
   AppConfigController? _controller;
+
+  @override
+  AppConfigRuntime get settingsRuntime => widget.appConfig;
 
   /// Scroll position of the appearance header strip.
   ///
@@ -372,136 +966,6 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
     ),
   );
 
-  /// Stages and applies one or more `set` operations through the one AppConfig.
-  ///
-  /// The aiset pipeline validates the effective candidate; an invalid draft
-  /// writes nothing and the last working configuration stays active
-  /// (SPEC §16.4).
-  ///
-  /// A `set` operation creates the addressed key but requires its parent
-  /// container to exist. A stored document may predate a branch (for example a
-  /// configuration written before the `ui` branch existed), so every absent
-  /// ancestor is created with an empty object in the same atomic batch before
-  /// the requested key is written.
-  Future<void> _apply(Map<String, Object?> values) async {
-    final controller = _controller;
-    if (controller == null || _busy || values.isEmpty) return;
-    final l10n = aiuiL10n(context);
-    setState(() => _busy = true);
-    try {
-      final storedTree =
-          controller.editor.snapshot?.storedTree ??
-          (await controller.editor.load()).storedTree;
-      final operations = <AisetOperation>[];
-      final ensured = <String>{};
-      for (final entry in values.entries) {
-        for (final ancestor in _ancestorPointers(entry.key)) {
-          if (!ensured.add(ancestor) || _pointerExists(storedTree, ancestor)) {
-            continue;
-          }
-          operations.add(
-            AisetOperation(
-              kind: AisetOperationKind.set,
-              path: ancestor,
-              valueText: '{}',
-            ),
-          );
-        }
-        operations.add(
-          AisetOperation(
-            kind: AisetOperationKind.set,
-            path: entry.key,
-            valueText: jsonEncode(entry.value),
-          ),
-        );
-      }
-      await controller.editor.stageOperations(operations);
-      final outcome = await controller.editor.applyPending();
-      if (!mounted) return;
-      if (outcome.status != AisetApplyStatus.applied) {
-        final message = _failureDetail(outcome);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.settingsChangeNotStored(message))),
-        );
-        return;
-      }
-      setState(() {});
-      // Confirm only after the frame that installs the new appearance/locale,
-      // so the message is formatted in the new language (not one behind) and
-      // the snackbar is owned by this route (it never covers the chat input).
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(
-            content: Text(aiuiL10n(context).settingsChangesApplied),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      });
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  /// Drops the unsaved draft and the refusal notice an earlier apply left.
-  ///
-  /// The editor clears its own apply diagnostics on the draft-epoch change; the
-  /// route snackbar is host state, so it is dismissed here as well. Discarding
-  /// must leave no validation error behind (SPEC §16.4).
-  void _cancelChanges() {
-    _controller?.editor.clearStaged();
-    ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
-    setState(() {});
-  }
-
-  /// The most specific message of a refused apply.
-  ///
-  /// The pipeline's summary is the generic "Staged operations are invalid"; the
-  /// first operation issue names the actual rule and pointer, which is what the
-  /// user needs to correct the value.
-  String _failureDetail(AisetApplyOutcome outcome) {
-    final issues = outcome.write?.issues;
-    if (issues != null && issues.isNotEmpty) return issues.first.message;
-    return outcome.failure?.message ?? '${outcome.status}';
-  }
-
-  /// The pointers of every container between the root and [pointer].
-  ///
-  /// `/ui/localization/mode` yields `/ui` and `/ui/localization`, outermost
-  /// first. The root and the leaf are not included.
-  static List<String> _ancestorPointers(String pointer) {
-    final tokens = pointer.split('/');
-    final ancestors = <String>[];
-    var prefix = '';
-    for (var index = 1; index < tokens.length - 1; index++) {
-      prefix = '$prefix/${tokens[index]}';
-      ancestors.add(prefix);
-    }
-    return ancestors;
-  }
-
-  /// Whether [tree] holds the JSON Pointer [pointer].
-  static bool _pointerExists(Object? tree, String pointer) {
-    Object? node = tree;
-    for (final token in pointer.split('/').skip(1)) {
-      if (node is Map) {
-        final key = _unescapePointerToken(token);
-        if (!node.containsKey(key)) return false;
-        node = node[key];
-      } else if (node is List) {
-        final index = int.tryParse(token);
-        if (index == null || index < 0 || index >= node.length) return false;
-        node = node[index];
-      } else {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /// Decodes one RFC 6901 pointer token.
-  static String _unescapePointerToken(String token) =>
-      token.replaceAll('~1', '/').replaceAll('~0', '~');
 
   /// Collapses every tree node through the aiset view command.
   ///
@@ -511,45 +975,6 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
 
   /// Expands every tree node through the aiset view command.
   void _expandAll() => _controller?.editor.expandAll();
-
-  Map<String, Object?> _defaults() {
-    final defaults = AppConfigSchema.defaults(
-      includeBraveTools: widget.appConfig.options.braveToolsIncluded,
-    );
-    return (defaults['ui'] as Map).cast<String, Object?>();
-  }
-
-  Future<void> _resetGroup(String path) async {
-    final defaults = _defaults();
-    if (path == 'theme') {
-      // The theme group is spread over several top-level keys. Write the three
-      // scalar choices and CLEAR the nested overrides instead of copying the
-      // descriptor defaults into them: an absent key resolves to the descriptor
-      // default anyway, while a written value would pin the setting and stop a
-      // later preset from changing those roles (SPEC §16.2 inherited roles,
-      // §16.3 user values override a preset).
-      await _apply(<String, Object?>{
-        for (final key in const <String>[
-          'theme_mode',
-          'theme_preset',
-          'density',
-        ])
-          '/ui/$key': defaults[key],
-        '/ui/spacing': const <String, Object?>{},
-        '/ui/typography': const <String, Object?>{},
-        '/ui/geometry': const <String, Object?>{},
-        '/ui/palettes': const <String, Object?>{
-          'light': <String, Object?>{},
-          'dark': <String, Object?>{},
-        },
-      });
-      return;
-    }
-    final value = path.isEmpty ? defaults : defaults[path];
-    await _apply(<String, Object?>{'/ui${_pointer(path)}': value});
-  }
-
-  String _pointer(String key) => key.isEmpty ? '' : '/$key';
 
   @override
   Widget build(BuildContext context) {
@@ -623,28 +1048,23 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
           // storage strip below already has the host divider, so the bottom
           // rule is dropped: one rule, not two, around the strip (D10).
           ExpansionTileTheme(
-            data: ExpansionTileThemeData(
-              shape: Border(
-                top: BorderSide(color: Theme.of(context).dividerColor),
-              ),
-              collapsedShape: const Border(),
-            ),
+            data: _settingsTileTheme(context),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 _VoiceModelPanel(
                   appConfig: config,
-                  busy: _busy,
-                  onApply: _apply,
+                  busy: settingsBusy,
+                  onApply: applySettingsValues,
                 ),
                 _AppearancePanel(
                   appConfig: config,
                   presets: widget.presets,
                   localizationBundles: widget.localizationBundles,
-                  busy: _busy,
-                  onApply: _apply,
-                  onCancel: _cancelChanges,
-                  onResetGroup: _resetGroup,
+                  busy: settingsBusy,
+                  onApply: applySettingsValues,
+                  onCancel: cancelSettingsChanges,
+                  onResetGroup: resetSettingsGroup,
                 ),
               ],
             ),
@@ -789,6 +1209,7 @@ class _AppearancePanel extends StatelessWidget {
     required this.onApply,
     required this.onCancel,
     required this.onResetGroup,
+    this.initiallyExpanded,
   });
 
   final AppConfigRuntime appConfig;
@@ -798,6 +1219,10 @@ class _AppearancePanel extends StatelessWidget {
   final Future<void> Function(Map<String, Object?> values) onApply;
   final VoidCallback onCancel;
   final Future<void> Function(String path) onResetGroup;
+
+  /// Whether the card starts open; `null` uses the adaptive default (open on
+  /// desktop/tablet, collapsed on a phone).
+  final bool? initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -834,6 +1259,7 @@ class _AppearancePanel extends StatelessWidget {
         // start collapsed there so the tree is usable and the panel opens on
         // demand. Desktop/tablet keep it open (SPEC §16.4 adaptivity).
         initiallyExpanded:
+            initiallyExpanded ??
             MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
         title: Text(l10n.settingsAppearanceTitle),
         tilePadding: EdgeInsets.symmetric(horizontal: tokens.spacing.medium),
@@ -998,11 +1424,15 @@ class _VoiceModelPanel extends StatelessWidget {
     required this.appConfig,
     required this.busy,
     required this.onApply,
+    this.initiallyExpanded,
   });
 
   final AppConfigRuntime appConfig;
   final bool busy;
   final Future<void> Function(Map<String, Object?> values) onApply;
+
+  /// Whether the card starts open; `null` uses the adaptive default.
+  final bool? initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -1027,6 +1457,7 @@ class _VoiceModelPanel extends StatelessWidget {
       // Same compact behavior as the appearance panel: collapsed on a phone so
       // the tree keeps the viewport, open on desktop/tablet.
       initiallyExpanded:
+          initiallyExpanded ??
           MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
       title: Text(l10n.settingsVoiceModelTitle),
       tilePadding: EdgeInsets.symmetric(horizontal: tokens.spacing.medium),

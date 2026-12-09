@@ -20,8 +20,9 @@ status and controls (recording, spectrum, waveform, tokens, server), where:
 1. **Large panel — `debug`** (top) — model-event log + usage; visible only in a debug
    build and when `diagnostics.model_events_log` is on. Height-resizable, hideable via
    `×`, reopenable from the header.
-2. **Panel region** — the grid of STANDARD panels (recording, tokens, server, and
-   plugin panels) + any future large panels. This is the section being specified.
+2. **Panel region** — the grid of STANDARD panels (recording, tokens, server, the
+   conditional setup prompts, and plugin panels) + any future large panels. This is
+   the section being specified.
 3. **Large panel — `chat`** (bottom) — the conversation, filling the remaining space;
    height-resizable, hideable/reopenable like the others.
 
@@ -76,8 +77,18 @@ persist), differing only in sizing:
 | `tokens_total` | Total tokens | cumulative token usage for the account/session (from `response.done.usage`) |
 | `tokens_turn` | Turn tokens | token usage of the current conversation turn |
 | `server` | aiui.services | server connection state, server balance, spending history (only when a server is used) |
+| `server_config` | Server setup | conditional prompt: "Server not configured." with a hint and a Setup button (opens Settings); registered only while `server.endpoint` is empty |
 
-Panels are ordered by default: `record`, `tokens_turn`, `tokens_total`, `server`.
+Panels are ordered by default: `record`, `tokens_turn`, `tokens_total`, `server`,
+then the `server_config` prompt panel.
+
+The `server_config` prompt panel is a standard panel but appears **conditionally**: it
+registers only while `server.endpoint` is empty, so it appears and disappears with the
+app state instead of being hidden by the user. While they are absent, the §6
+unknown-id rules keep any stored `ui.panels` entries harmless. The `server`
+panel keeps the model (Qwen) connection badge on the voice page only
+(`ServerPanel.showConnection`); the no-voice workspace registers it without
+the badge.
 
 ### 4.1 Recording panel improvements
 
@@ -116,14 +127,19 @@ ui: {
 - `hidden` lists currently-hidden ids.
 - These are ordinary `AppConfig` values: they apply live and are saved through the same
   aiset pipeline as other settings (a plugin or future version can extend the list).
-- Panel visibility is per panel: a panel whose data is unavailable (e.g. `server` when
-  no server is configured) may still be shown empty, or auto-hidden by policy.
+- Panel visibility is per panel: a panel whose data is unavailable may still be
+  shown empty, or auto-hidden by policy. The Stage-1 answer for the unconfigured
+  server is the conditional `server_config` prompt (§4) — the `server` panel
+  itself stays registered.
 
 ## 7. Plugin panels
 
 - Panels are registered like other extension points. A plugin contributes a panel with:
   an id, a localized title, an icon, and a widget builder; plus its persisted id goes
   into `ui.panels.order`.
+- Built-in panels use the same registration seam and may register conditionally (the
+  §4 prompt panels do), so the host rebuilds the descriptor list when a condition
+  changes.
 - The panel host is responsible for grid, drag/drop, hide/show, and persistence; a
   plugin only supplies content. Plugin panel ids are namespaced (e.g. `plugin.demo.balance`).
 - A plugin panel must honor the standard `H` height and the 1.5H–2H width model.
@@ -138,6 +154,9 @@ ui: {
 - Tokens (total/turn) and server panels render live data when available.
 - Drag-and-drop reorders; `×` hides; header icons reopen; order/hidden persist across
   restarts via `ui.panels`.
+- The conditional `server_config` prompt panel appears only while `server.endpoint` is empty; Setup
+  opens Settings. The `server` panel shows create-key / register / account data by account state, and
+  the Qwen connection badge shows on the voice page only.
 - A plugin can add a panel that participates in the same grid and persistence.
 - The menu stays as today (hidden on narrow, right secondary panel on wide); a standard
   menu-duplicating panel is possible but optional.

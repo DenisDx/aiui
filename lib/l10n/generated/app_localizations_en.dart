@@ -335,6 +335,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsVoiceModelLive => 'Qwen Audio Live (preview)';
 
   @override
+  String get settingsAdvancedMode => 'Advanced settings';
+
+  @override
+  String get settingsSwitchSimple => 'Switch to simple mode';
+
+  @override
+  String get settingsAllSettings => 'All settings';
+
+  @override
+  String get settingsReturnSimple => 'Return to simple mode';
+
+  @override
+  String get settingsAdvancedWarningTitle => 'Advanced settings';
+
+  @override
+  String get settingsAdvancedWarningBody =>
+      'This mode shows every setting, including dangerous ones. Changing them can break the application or cause loss of data and access.';
+
+  @override
+  String get settingsAdvancedWarningConfirm => 'OK, I understand the risk';
+
+  @override
+  String get settingsAdvancedWarningCancel => 'Cancel';
+
+  @override
   String get settingsChangesApplied => 'Appearance changes were applied.';
 
   @override
@@ -836,6 +861,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get serverNoApiKeyHint =>
       'Set AIUI_SERVER_API_TOKEN (or a debug secret) to load the server account.';
+
+  @override
+  String get serverRegisterPrompt => 'Not registered on the server.';
+
+  @override
+  String get serverRegisterAction => 'Register';
+
+  @override
+  String get serverAccountError => 'Account error. Try again from Settings.';
 
   @override
   String get serverNotConfigured => 'Not connected to aiui.services';

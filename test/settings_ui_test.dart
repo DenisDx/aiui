@@ -78,6 +78,22 @@ void _disposeAfterTest(WidgetTester tester, AiuiRuntime runtime) {
   });
 }
 
+/// Switches the settings screen to the full tree editor through the warning.
+Future<void> _openFullMode(WidgetTester tester) async {
+  final advanced = find.byKey(const Key('settings-advanced-mode'));
+  await tester.ensureVisible(advanced);
+  await tester.pumpAndSettle();
+  await tester.tap(advanced);
+  await tester.pumpAndSettle();
+  final all = find.byKey(const Key('settings-all-settings'));
+  await tester.ensureVisible(all);
+  await tester.pumpAndSettle();
+  await tester.tap(all);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-advanced-warning-confirm')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('the settings page renders the generated tree', (tester) async {
     final runtime = await _bootstrap();
@@ -94,6 +110,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    // The screen opens in the basic mode; the full editor is one level deeper.
+    expect(find.byKey(const Key('settings-advanced-mode')), findsOneWidget);
+    await _openFullMode(tester);
     expect(find.byKey(const Key('settings-editor')), findsOneWidget);
     expect(find.byType(AisetEditor), findsOneWidget);
   });

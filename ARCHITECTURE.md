@@ -1,6 +1,6 @@
 # aiui Architecture
 
-Revision 55 — aiui↔aiui_services integration (account client, key authentication, account windows; `proposal_server_integration.md` T1–T5) implemented 2026-12-07 on top of the rev 54 Stage-1 design-fix pass.
+Revision 56 — server-integration follow-ups (non-voice panel workspace with conditional prompt panels, delete-all-settings wipe, aiset `AisetTheme` extension; `proposal_server_integration.md` T10–T13) implemented 2026-12-09 on top of the rev 55 account client / key authentication / account windows.
 Authoritative requirements: `SPEC.md` v1.0.0 + approved amendments in `SPEC_.md`.
 This document describes the **implemented** structure and fixes the binding source-folder
 layout (SPEC §17.3–17.4). Planned folders are marked as such. The tool subsystem,
@@ -11,8 +11,11 @@ implemented (step 6c); the `local_sound` node is implemented (step 7b-1); the We
 capture/playback backend is implemented (step 7b-2, compile-verified; browser runtime
 pending uitester) and native is an explicit unavailable stub. The aiui_services account
 client (`lib/server/`), key authentication (`lib/auth/`) and the account windows
-(`lib/presentation/account/`) are implemented (T1–T5); live interop against a real
-aiui_services server is pending its ongoing rework.
+(`lib/presentation/account/`) are implemented (T1–T5), as are the follow-ups: the
+non-voice panel workspace with the conditional prompt panels, the
+delete-all-settings wipe and the aiset `AisetTheme` extension registration
+(T10–T13); live interop against a real aiui_services server is pending its
+ongoing rework.
 
 ## 1. Project file structure
 
@@ -79,14 +82,21 @@ aiui/
 │   │                       #   aiuisrv1 stub (thin pipe, unavailable transport, no tools/context)
 │   ├── presentation/       # chat: ChatBackend (commands+display stream),
 │   │                       #   ChatPresentationModel (sealed items), ChatPage (thin
-│   │                       #   Material), ChatPreparedDemoPage; aiui_shell.dart (menu:
-│   │                       #   Settings/Save/Load/MCP servers + plugin items; start-screen
-│   │                       #   gating, session→stats token sync), settings_page.dart
-│   │                       #   (aiset tree), mcp_servers_page.dart (approval); theme/ (aiui_tokens,
-│   │                       #   aiui_theme_provider), aiui_layout.dart (adaptive), l10n/l10n.dart,
+│   │                       #   Material), ChatPreparedDemoPage (runtime-null fallback);
+│   │                       #   panel workspace: panel_model/panel_host (grid),
+│   │                       #   status_panels, non_voice_panels (shared server + prompt
+│   │                       #   set), panel_workspace (no-voice page), recording_panel,
+│   │                       #   chat_conversation, model_events_panel; aiui_shell.dart
+│   │                       #   (menu: Settings/Save/Load/MCP servers + plugin items;
+│   │                       #   start-screen gating, session→stats token sync, voice vs
+│   │                       #   non-voice workspace choice, delete-all wipe),
+│   │                       #   settings_page.dart (aiset tree), mcp_servers_page.dart
+│   │                       #   (approval); theme/ (aiui_tokens, aiui_theme_provider),
+│   │                       #   aiui_layout.dart (adaptive), l10n/l10n.dart,
 │   │                       #   ui_content.dart (H3-03 adapter); account/ (StartScreen,
 │   │                       #   NewUserFlow, RecoveryKeyEntry + display dialog,
-│   │                       #   RegistrationDialog, AccountSettingsSection)
+│   │                       #   RegistrationDialog, AccountSettingsSection,
+│   │                       #   DeleteAllSettingsSection)
 │   ├── l10n/               # ARB bundles (en/ru/zh/zh_Hans/yue) + generated app_localizations*.dart
 │   ├── audio/              # converters (pcm_converter.dart: PcmFormat, AudioConverter/
 │   │                       #   AudioConverterFactory, windowed-sinc resampler, s16le/f32le,
@@ -102,13 +112,14 @@ aiui/
 ├── tool/
 │   ├── aiui.py             # build-time assembly: sync | run | build
 │   └── gen_schema.py       # schema → Dart generator (deterministic; --check mode)
-├── test/                   # app tests: shell/wiring, router/graph, nodes, settings,
-│   ├── auth/               #   key-auth crypto + client (reference vector, fake server
-│   ├── account/            #   that verifies real signatures), account windows,
-│   ├── server/             #   aiui_services client (shared fake HTTP transport);
-│   └── web/                #   compile-only Web probe; Python tool tests (aiui_test.py,
-│                           #   gen_schema_test.py, inject_debug_secrets_test.py);
-│                           #   contract/graph tests live in packages/*/test/
+├── test/                   # app tests: shell/wiring, panel workspace, router/graph,
+│   ├── auth/               #   nodes, settings, key-auth crypto + client (reference
+│   ├── account/            #   vector, fake server that verifies real signatures),
+│   ├── server/             #   account windows + delete-all, aiui_services client
+│   └── web/                #   (shared fake HTTP transport); compile-only Web probe;
+│                           #   Python tool tests (aiui_test.py, gen_schema_test.py,
+│                           #   inject_debug_secrets_test.py); contract/graph tests
+│                           #   live in packages/*/test/
 ├── android/  web/          # platform shells (start platforms; iOS/desktop later)
 ├── memory/  .opencode/     # local agent state (git-ignored)
 └── build/                  # build output (git-ignored)
@@ -349,7 +360,8 @@ Implemented today:
   `policies.confirm_side_effects`) share one `MemoryStore` app-scope service (interface +
   in-memory/durable/file impls in core; Web IndexedDB adapter in `lib/storage/`, database
   `aiui_memory` separate from tasks `aiui`; shared `SnapshotBackend`). Records id/text/time;
-  json5 export/import with explicit malformed-import rejection. Injectable seams:
+  json5 export/import with explicit malformed-import rejection; the interface includes
+  `clear()` (empties the store — used by the settings danger-zone wipe). Injectable seams:
   `HttpClientPort` (dart:io native / js_interop fetch Web / stub), `SecretsProvider`
   (default empty — missing `BRAVE_API_KEY` → clear tool.result error at call time, never a
   startup failure; keys never logged; `X-Subscription-Token` header), `BuiltinToolsConfig`
@@ -429,8 +441,8 @@ Implemented today:
   (command sink + display stream), `ChatPresentationModel` (sealed ChatItem variants, no
   widget/network/audio logic — SEP-01), thin `ChatPage` (list, composer, attach, stop,
   non-dismissible confirmation dialog; Material defaults — tokens/l10n at step 9), and
-  `ChatPreparedDemoPage` (scripted fake-model backend + prepared states; the shell home
-  until real model wiring at 6c). Platform file picker deferred to step 8 (injected
+  `ChatPreparedDemoPage` (scripted fake-model backend + prepared states; now only
+  the shell's `runtime == null` fallback). Platform file picker deferred to step 8 (injected
   `ChatFilePicker` seam).
 - **`qwenaudio` node + Qwen adapter (implemented, SPEC §9.3, `SPEC_.md` transport + primary-model amendments):**
   `lib/nodes/qwen/` — protocol-agnostic `QwenRealtimeAdapter`/`QwenRealtimeSession` +
@@ -595,7 +607,11 @@ Implemented today:
 - **Theme/l10n (implemented, SPEC §16, `lib/presentation/theme/` + `lib/l10n/`):** semantic design
   tokens defined once (`aiui_tokens.dart`: spacing/palette/typography/geometry/density, flat names
   like `spacing.medium`) and projected into Material 3 `ColorScheme`/`TextTheme`/`ThemeData` and an
-  aiset `AisetTheme`. Resolution order: built-in defaults → selected `ThemePreset` → explicitly
+  aiset `AisetTheme`: `toThemeData` registers the `AisetTheme` extension (plus its colors/typography/
+  spacing/radii/density/motion facets) on `ThemeData.extensions`, colors derived via
+  `AisetTheme.fromColorScheme` over the SAME `ColorScheme` the theme builds, so the embedded aiset
+  settings editor follows aiui's palette without resetting its draft (SPEC §16.2).
+  Resolution order: built-in defaults → selected `ThemePreset` → explicitly
   stored user `ui` values (descriptor defaults must NOT defeat a preset) → `ThemeProvider`
   (standard impl runs the `ui.theme` hook last; a plugin can wrap/replace it). Built-in theme
   presets (`assets/themes.json` + `aiui_builtin_themes.dart`): `signal`/`aurora`/`ember`, each a
@@ -661,8 +677,10 @@ Implemented today:
   confirmations). Bootstrap loads and validates it via `loadGraphFromJson5` and builds the
   production `RouterImpl` (only when Qwen config is available; an injected/plugin router still
   wins); the node factories resolve by `kind`, so plugin node overrides apply. Successful standard
-  nodes are exposed as `AiuiRuntime.voiceGraph`. The shell uses `VoiceChatPage` + `RouterChatBackend`
-  when `voiceGraph != null`, else the prepared demo; the mic starts ONLY from the explicit
+  nodes are exposed as `AiuiRuntime.voiceGraph`. The shell shows ONE of two workspaces:
+  `VoiceChatPage` + `RouterChatBackend` when `voiceGraph != null`, otherwise
+  `PanelWorkspacePage` (the non-voice panel grid — see the panel-workspace bullet);
+  the prepared chat demo is now only the `runtime == null` fallback. The mic starts ONLY from the explicit
   `chat-start-voice` control (`local_sound.start(session)` — `onPacket` plays `audio_in` WITHOUT
   opening capture), and barge-in clears the epoch via the router cancel path.
 - **Panel workspace (implemented, SPEC_.md §Panel workspace, `spec_panel_view.md`):** the main screen
@@ -670,10 +688,22 @@ Implemented today:
   `status_panels.dart` + `chat_conversation.dart` + `model_events_panel.dart`). STANDARD panels
   (height `H`=180, width 1.5H–2H, flex-wrap; single column < `ui.layout.medium_min_width`): `record`
   (mic/connect + 50–3000 Hz spectrum + left-scrolling waveform), `tokens_turn`, `tokens_total`,
-  `server`. LARGE panels (full width, height-resizable): `debug` (top, model-event log/usage) and
-  `chat` (bottom, conversation). Standard panels drag-reorder (header handle), `×` hides, hidden panels
-  reopen from a header icon row; order/hidden persist in `ui.panels` (`order`+`hidden`). Panels
-  register through `AiuiPanelRegistry` (plugin seam). The grid uses the theme token
+  `server`, plus one CONDITIONAL prompt panel — `server_config` ("Server not configured." with a
+  Setup button, registered only while `server.endpoint` is empty). The `server` panel is
+  account-state-driven: no recovery key → "create key" action, a key without registration → "register"
+  action, otherwise the account data or an error. LARGE panels (full width, height-resizable):
+  `debug` (top, model-event log/usage) and `chat` (bottom, conversation). Standard panels drag-reorder
+  (header handle), `×` hides, hidden panels reopen from a header icon row; order/hidden persist in
+  `ui.panels` (`order`+`hidden`; ids of currently unregistered panels are resolved away and rejoin by
+  append when they register again). Panels register through `AiuiPanelRegistry` (plugin seam).
+  `buildNonVoicePanels(...)` (`non_voice_panels.dart`) builds the shared server + conditional-prompt
+  set for BOTH workspaces; it is a pure function of the current state, and the hosts rebuild it from
+  the live `AccountSession` (plus the `server.endpoint` value), so a created key or a configured
+  endpoint makes the corresponding prompt disappear. `ServerPanel.showConnection` keeps the Qwen
+  connection badge on the voice page only — the no-voice workspace registers the server panel without
+  it. Without a voice graph the shell shows `PanelWorkspacePage` (`panel_workspace.dart`): the same
+  `PanelHost` over the non-voice set with the same adaptive width, app-bar actions, secondary
+  navigation and `ui.panels` persistence. The grid uses the theme token
   `spacing.panel_gap` (default 8, exposed in settings) with a uniform outer margin of `gap/2`.
 - **aiui_services account client (implemented, proposal T1, `lib/server/`):**
   `AiuiServerClient` speaks the documented account API over the existing injectable
@@ -732,6 +762,17 @@ Implemented today:
   `AccountSettingsSection` shows the account state and offers register / sign in /
   show the stored words / replace the stored key; the settings page mounts it above the
   generated tree so the actions stay reachable without expanding a branch.
+  The settings page footer adds the **danger zone** (`DeleteAllSettingsSection`,
+  `delete_all_section.dart`, proposal T11): a card whose confirmation dialog lists
+  what is removed and offers the stored recovery key for copying first (once, via
+  the display dialog); on explicit consent it invokes the host wipe. The shell's
+  `_deleteAllLocalData` performs it best-effort and sequentially —
+  `recoveryKeyStore.clear()` → `AccountSession.clearRecoveryKey()` → every task
+  record discarded (`TaskStore` has no clear-all) → `MemoryStore.clear()` → the
+  `AppConfig` reset to the first-run skeleton (`AppConfigSchema.skeletonSource`)
+  through the ordinary `loadText` review/commit pipeline — then pops to the top
+  route and re-offers the start screen; per-step failures are collected and
+  reported, never thrown, and the key is never logged or rendered.
 - **Debug tooling (implemented, SPEC_.md debug amendments, `lib/settings/debug_config.dart` +
   `tool/inject_debug_secrets.py`):** `debug_secrets` is a `secret:true` config subtree (a map
   secret-name → raw value) used ONLY in DEBUG — always stripped on export (even includeSecrets)
@@ -767,8 +808,10 @@ Implemented today:
   session and forwards `session.apiToken ?? debug secret` into
   `ServerStatsController.setApiToken` (a token change triggers the reload), shows the
   `StartScreen` ONCE when neither the session nor the store has a recovery key (dismiss
-  is remembered for the run), passes `serverStats` to `VoiceChatPage`, and hands the
-  session + store to the settings screen for the `AccountSettingsSection`.
+  is remembered for the run), passes `serverStats`/`accountSession`/`recoveryKeyStore`/
+  `serverConfigured` plus the setup/create-key callbacks to BOTH workspaces, and hands
+  the session + store + the delete-all wipe callback to the settings screen for the
+  `AccountSettingsSection` and the danger zone.
   Shutdown order: close ALL open sessions → bounded drain (shared `shutdownDrainTimeout`,
   default 2 s) → plugins → bounded store flush → MCP sessions → services; non-timeout
   drain failures are aggregated into disposal errors. **Late-work fence (implemented):**
@@ -854,7 +897,10 @@ Implemented today:
   `session.apiToken ?? debug AIUI_SERVER_API_TOKEN` into
   `ServerStatsController.setApiToken`; the resulting Bearer client loads `/info`,
   `/api/v1/account` and the first ledger page into a `ServerAccountSnapshot`, which the
-  `server` panel renders (money stays exact strings end-to-end). No word, token or key
+  `server` panel renders (money stays exact strings end-to-end). The Settings danger
+  zone resets all local state — recovery-key document, session key/token, task and
+  memory stores, and the `AppConfig` reset to the first-run skeleton through the
+  ordinary load/commit pipeline (§2 account windows). No word, token or key
   value ever reaches a config export, a log or a diagnostic — the typed auth/server
   errors carry machine codes only. Known limitation: native builds without a resolved
   server origin get no account session and no start screen (Web and debug-server

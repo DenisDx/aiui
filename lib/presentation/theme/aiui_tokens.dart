@@ -18,7 +18,6 @@ import 'package:flutter/material.dart';
 import 'package:aiset_flutter/aiset_flutter.dart' show AisetTheme;
 import 'package:aiset_flutter/aiset_flutter.dart'
     show
-        AisetColors,
         AisetDensity,
         AisetMotion,
         AisetRadii,
@@ -1203,14 +1202,24 @@ final class AiuiTokens extends ThemeExtension<AiuiTokens> {
   ThemeData toThemeData(Brightness brightness) {
     final scheme = toColorScheme(brightness);
     final textTheme = toTextTheme();
-    final themeData = ThemeData(
+    final aisetTheme = toAisetTheme(scheme);
+    return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
       textTheme: textTheme,
       scaffoldBackgroundColor: palette.background,
       visualDensity: density.visualDensity,
-      extensions: <ThemeExtension<dynamic>>[this],
+      extensions: <ThemeExtension<dynamic>>[
+        this,
+        aisetTheme,
+        aisetTheme.colors,
+        aisetTheme.typography,
+        aisetTheme.spacing,
+        aisetTheme.radii,
+        aisetTheme.density,
+        aisetTheme.motion,
+      ],
       appBarTheme: AppBarTheme(
         backgroundColor: palette.surface,
         foregroundColor: palette.onSurface,
@@ -1245,22 +1254,17 @@ final class AiuiTokens extends ThemeExtension<AiuiTokens> {
         ),
       ),
     );
-    return AisetTheme.themeDataWith(themeData, theme: toAisetTheme());
   }
 
   /// Derives an aiset-flutter [AisetTheme] so the settings editor follows the
   /// same host theme (SPEC §16.2) without resetting its draft.
-  AisetTheme toAisetTheme() {
-    final colors = const AisetColors().copyWith(
-      accent: palette.primary,
-      error: palette.error,
-      secondaryText: palette.onSurfaceVariant,
-      disabledText: palette.outline.withValues(alpha: 0.55),
-      border: palette.outline,
-      fieldText: palette.onSurface,
-      revealHighlight: palette.surfaceVariant,
-      shellBackground: palette.background,
-    );
+  ///
+  /// The colors come from [AisetTheme.fromColorScheme] over [scheme] — the same
+  /// scheme this theme builds — so the editor tracks the host palette; the
+  /// typography, spacing, radii, density and motion facets are tuned to the
+  /// aiui tokens.
+  AisetTheme toAisetTheme(ColorScheme scheme) {
+    final colors = AisetTheme.fromColorScheme(scheme).colors;
     final typographyFacet = const AisetTypography().copyWith(
       caption: TextStyle(fontSize: typography.captionSize),
       captionEmphasized: TextStyle(

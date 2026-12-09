@@ -335,6 +335,31 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsVoiceModelLive => 'Qwen Audio Live (предпросмотр)';
 
   @override
+  String get settingsAdvancedMode => 'Продвинутые настройки';
+
+  @override
+  String get settingsSwitchSimple => 'Перейти в простой режим';
+
+  @override
+  String get settingsAllSettings => 'Все настройки';
+
+  @override
+  String get settingsReturnSimple => 'Вернуться в простой режим';
+
+  @override
+  String get settingsAdvancedWarningTitle => 'Продвинутые настройки';
+
+  @override
+  String get settingsAdvancedWarningBody =>
+      'В этом режиме показаны все настройки, включая опасные. Их изменение может сломать приложение или привести к потере данных и доступа.';
+
+  @override
+  String get settingsAdvancedWarningConfirm => 'ОК, я понимаю риск';
+
+  @override
+  String get settingsAdvancedWarningCancel => 'Отмена';
+
+  @override
   String get settingsChangesApplied => 'Изменения оформления применены.';
 
   @override
@@ -837,6 +862,16 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get serverNoApiKeyHint =>
       'Укажите AIUI_SERVER_API_TOKEN (или debug-секрет), чтобы загрузить аккаунт сервера.';
+
+  @override
+  String get serverRegisterPrompt => 'Не зарегистрирован на сервере.';
+
+  @override
+  String get serverRegisterAction => 'Зарегистрироваться';
+
+  @override
+  String get serverAccountError =>
+      'Ошибка учётной записи. Повторите попытку в настройках.';
 
   @override
   String get serverNotConfigured => 'Нет подключения к aiui.services';
