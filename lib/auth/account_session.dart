@@ -151,6 +151,19 @@ final class AccountSession extends ChangeNotifier {
     _notify();
   }
 
+  /// Re-points the typed auth client at [origin].
+  ///
+  /// The shell calls this when the configured server address changes, so the
+  /// next [login]/[register]/[refresh] targets the new server without
+  /// recreating the session. An equal or `null` origin is a no-op; the held
+  /// token and account state are preserved. Propagation validates [origin] the
+  /// same way [AuthClient.setOrigin] does.
+  void setOrigin(Uri? origin) {
+    if (origin == null || origin == client.origin) return;
+    client.setOrigin(origin);
+    _notify();
+  }
+
   /// Requests a fresh API token (`intent: token`).
   Future<void> login() => _authenticate(AuthIntent.token);
 

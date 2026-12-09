@@ -295,49 +295,55 @@ class _ServerPanelState extends State<ServerPanel> {
         AiuiServerErrorKind.server => l10n.serverErrorServer,
         AiuiServerErrorKind.protocol => l10n.serverErrorProtocol,
       };
+      // One scrollable block: the panel can be shorter than the title, the
+      // detail and the two actions together (for example a standard panel on a
+      // small viewport), and a fixed Column would overflow instead.
       return <Widget>[
-        Text(
-          title,
-          key: const Key('server-error'),
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        if (error.kind == AiuiServerErrorKind.network && stats.origin != null)
-          Text(
-            '${l10n.serverSettingsAddress}: ${stats.origin}',
-            key: const Key('server-error-address'),
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: tokens.palette.onSurfaceVariant),
-          ),
-        SizedBox(height: tokens.spacing.extraSmall),
         Expanded(
           child: SingleChildScrollView(
-            child: Text(
-              l10n.serverErrorDetail(error.code, error.message),
-              key: const Key('server-error-detail'),
-              style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: tokens.palette.onSurfaceVariant),
-            ),
-          ),
-        ),
-        SizedBox(height: tokens.spacing.extraSmall),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Wrap(
-            spacing: tokens.spacing.small,
-            runSpacing: tokens.spacing.extraSmall,
-            children: <Widget>[
-              TextButton(
-                key: const Key('server-error-retry'),
-                onPressed: () => unawaited(stats.refresh()),
-                child: Text(l10n.accountRetry),
-              ),
-              if (widget.onOpenServerSettings case final open?)
-                TextButton(
-                  key: const Key('server-error-open-settings'),
-                  onPressed: open,
-                  child: Text(l10n.serverOpenSettings),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  key: const Key('server-error'),
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
-            ],
+                if (error.kind == AiuiServerErrorKind.network &&
+                    stats.origin != null)
+                  Text(
+                    '${l10n.serverSettingsAddress}: ${stats.origin}',
+                    key: const Key('server-error-address'),
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: tokens.palette.onSurfaceVariant),
+                  ),
+                SizedBox(height: tokens.spacing.extraSmall),
+                Text(
+                  l10n.serverErrorDetail(error.code, error.message),
+                  key: const Key('server-error-detail'),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: tokens.palette.onSurfaceVariant),
+                ),
+                SizedBox(height: tokens.spacing.extraSmall),
+                Wrap(
+                  spacing: tokens.spacing.small,
+                  runSpacing: tokens.spacing.extraSmall,
+                  children: <Widget>[
+                    TextButton(
+                      key: const Key('server-error-retry'),
+                      onPressed: () => unawaited(stats.refresh()),
+                      child: Text(l10n.accountRetry),
+                    ),
+                    if (widget.onOpenServerSettings case final open?)
+                      TextButton(
+                        key: const Key('server-error-open-settings'),
+                        onPressed: open,
+                        child: Text(l10n.serverOpenSettings),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ];

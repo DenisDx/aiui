@@ -25,6 +25,8 @@ import '../auth/account_session.dart';
 import '../auth/recovery_key_store.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
+import '../settings/debug_config.dart';
+import '../tools/platform_origin.dart';
 import '../tools/secrets.dart';
 import 'account/new_user_flow.dart';
 import 'account/recovery_key_entry.dart';
@@ -55,12 +57,14 @@ class _AiuiShellState extends State<AiuiShell> {
   AiuiRuntime? get _runtime => widget.runtime;
 
   AccountSession? _boundSession;
+  Listenable? _boundEditor;
   bool _startScreenScheduled = false;
 
   @override
   void initState() {
     super.initState();
     _bindAccountServices();
+    _bindServerOrigin();
     _scheduleStartScreen();
   }
 
@@ -69,13 +73,16 @@ class _AiuiShellState extends State<AiuiShell> {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.runtime, widget.runtime)) return;
     _unbindAccountServices();
+    _unbindServerOrigin();
     _bindAccountServices();
+    _bindServerOrigin();
     _scheduleStartScreen();
   }
 
   @override
   void dispose() {
     _unbindAccountServices();
+    _unbindServerOrigin();
     super.dispose();
   }
 
@@ -91,6 +98,50 @@ class _AiuiShellState extends State<AiuiShell> {
   void _unbindAccountServices() {
     _boundSession?.removeListener(_syncServerToken);
     _boundSession = null;
+  }
+
+  /// Follows the one `AppConfig` so a server-address edit re-points the live
+  /// account session and stats controller.
+  ///
+  /// Mirrors the app root (`main.dart`): the editor is the change source, and
+  /// the effective values are read from the runtime on every notification.
+  void _bindServerOrigin() {
+    final editor = _runtime?.appConfig.controller?.editor;
+    if (editor == null) return;
+    _boundEditor = editor;
+    editor.addListener(_syncServerOrigin);
+    _syncServerOrigin();
+  }
+
+  void _unbindServerOrigin() {
+    _boundEditor?.removeListener(_syncServerOrigin);
+    _boundEditor = null;
+  }
+
+  /// Re-resolves the account/stats server origin from the CURRENT config.
+  ///
+  /// The precedence is the bootstrap one (`bootstrap.dart`): debug
+  /// `server_base_url` (debug builds only) → `server.endpoint` → the Web load
+  /// origin. Both services use the same helpers, so a Settings edit applies
+  /// without restarting the app. A `null` resolution (native, no endpoint)
+  /// keeps the last working target instead of disabling the session silently.
+  void _syncServerOrigin() {
+    final runtime = _runtime;
+    if (runtime == null) return;
+    final origin = _resolveServerOrigin(runtime);
+    if (origin == null) return;
+    runtime.accountSession?.setOrigin(origin);
+    runtime.serverStats?.setOrigin(origin);
+  }
+
+  Uri? _resolveServerOrigin(AiuiRuntime runtime) {
+    final values = runtime.appConfig.values;
+    final debugOrigin = runtime.appConfig.options.debugFeaturesEnabled
+        ? parseDebugServerOrigin(values.debugServerBaseUrl)
+        : null;
+    return debugOrigin ??
+        parseServerEndpoint(values.serverEndpoint) ??
+        defaultWebOrigin;
   }
 
   /// Applies the active session token, or the debug secret as a fallback.

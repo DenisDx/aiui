@@ -504,7 +504,28 @@ final class AuthClient {
   }
 
   /// Server origin (`https://host[:port]`, optional base path).
-  final Uri origin;
+  ///
+  /// Replaced at runtime through [setOrigin] when the configured server address
+  /// changes, so an already built session re-points without being recreated.
+  Uri origin;
+
+  /// Replaces the server [origin] used by subsequent exchanges.
+  ///
+  /// `null` leaves the current origin unchanged: the client always needs an
+  /// absolute target, and the shell applies the same fallback chain the
+  /// bootstrap used. A relative or host-less origin is rejected exactly like
+  /// the constructor.
+  void setOrigin(Uri? origin) {
+    if (origin == null || origin == this.origin) return;
+    if (!origin.hasScheme || origin.host.isEmpty) {
+      throw ArgumentError.value(
+        origin,
+        'origin',
+        'an absolute origin is required',
+      );
+    }
+    this.origin = origin;
+  }
 
   /// The injected transport (native `dart:io`, Web `fetch`).
   final HttpClientPort httpClient;

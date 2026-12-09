@@ -60,6 +60,7 @@ enum SettingsMode { basic, advanced, full }
 /// state) instead of relying on each tile's own adaptive default: entering
 /// `full` resets it to [_sectionAllSettings] so the tree editor opens while
 /// the quick sections collapse.
+const String _sectionAccount = 'account';
 const String _sectionVoiceModel = 'voice-model';
 const String _sectionAppearance = 'appearance';
 const String _sectionServer = 'server';
@@ -184,11 +185,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final store = widget.recoveryKeyStore;
     final accountSection = session == null || store == null
         ? null
-        : _formWidth(
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: AccountSettingsSection(session: session, store: store),
-            ),
+        : _AccountPanel(
+            session: session,
+            store: store,
+            mode: _mode,
+            initiallyExpanded:
+                _expandedSections?.contains(_sectionAccount) ?? true,
           );
     final onDeleteAll = widget.onDeleteAll;
     // The danger zone lives below the ordinary settings: the appearance header
@@ -245,6 +247,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             expandedSections: _expandedSections,
             dangerSection: dangerSection,
             allSettingsContent: fullContent,
+            accountSection: accountSection,
             accountSession: session,
             expandServer: widget.expandServer,
             onSave: widget.onSaveConfiguration,
@@ -262,17 +265,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return ScaffoldMessenger(
       child: Scaffold(
         appBar: AppBar(title: Text(aiuiL10n(context).settingsTitle)),
-        // The account block sits above the generated tree so register / show /
-        // enter / sign-in stay reachable without expanding a tree branch.
-        body: accountSection == null
-            ? content
-            : Column(
+        // The compact body renders the account panel with the other sections.
+        // An unusable document shows the repair panel instead and has no
+        // compact body, so the account block stays above it as before.
+        body: accountSection != null && !widget.appConfig.available
+            ? Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  accountSection,
+                  _formWidth(
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: accountSection,
+                    ),
+                  ),
                   Expanded(child: content),
                 ],
-              ),
+              )
+            : content,
       ),
     );
   }
@@ -346,6 +355,7 @@ class _CompactSettingsBody extends StatefulWidget {
     required this.expandedSections,
     required this.dangerSection,
     required this.allSettingsContent,
+    required this.accountSection,
     required this.accountSession,
     required this.expandServer,
     required this.onSave,
@@ -381,6 +391,9 @@ class _CompactSettingsBody extends StatefulWidget {
   /// keeps a plugin override of the settings page effective in the full mode;
   /// the core default is the tree editor view.
   final Widget allSettingsContent;
+
+  /// The Account panel rendered with the quick sections; `null` hides it.
+  final Widget? accountSection;
 
   /// Account session for the Server settings section; `null` hides the
   /// token/register actions but keeps the address field.
@@ -523,6 +536,7 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
+                      ?widget.accountSection,
                       _VoiceModelPanel(
                         appConfig: widget.appConfig,
                         busy: settingsBusy,
@@ -603,6 +617,85 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The Account section of the settings screen.
+///
+/// In the basic mode it is a plain, always-open panel without a collapse
+/// control; the advanced and full modes render a normal [ExpansionTile] that
+/// follows the shared section-expansion state. The panel header carries the
+/// single "Account" title, so [AccountSettingsSection] paints only its content.
+class _AccountPanel extends StatelessWidget {
+  const _AccountPanel({
+    required this.session,
+    required this.store,
+    required this.mode,
+    required this.initiallyExpanded,
+  });
+
+  /// Account session shown and driven by the section.
+  final AccountSession session;
+
+  /// Recovery-key store used by the show/enter flows.
+  final RecoveryKeyStore store;
+
+  /// The disclosure level driving whether the panel can collapse.
+  final SettingsMode mode;
+
+  /// Whether the open panel starts expanded; basic mode ignores it.
+  final bool initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final content = AccountSettingsSection(session: session, store: store);
+    return KeyedSubtree(
+      key: const Key('settings-account'),
+      child: mode == SettingsMode.basic
+          // The basic mode must not offer a collapse control: a plain header
+          // and the content, always open.
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.spacing.medium,
+                    vertical: tokens.spacing.small,
+                  ),
+                  child: Text(
+                    l10n.accountSettingsTitle,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    tokens.spacing.medium,
+                    0,
+                    tokens.spacing.medium,
+                    tokens.spacing.medium,
+                  ),
+                  child: content,
+                ),
+              ],
+            )
+          : ExpansionTile(
+              initiallyExpanded: initiallyExpanded,
+              title: Text(l10n.accountSettingsTitle),
+              tilePadding: EdgeInsets.symmetric(
+                horizontal: tokens.spacing.medium,
+                vertical: tokens.spacing.small,
+              ),
+              childrenPadding: EdgeInsets.fromLTRB(
+                tokens.spacing.medium,
+                tokens.spacing.small,
+                tokens.spacing.medium,
+                tokens.spacing.medium,
+              ),
+              children: <Widget>[content],
+            ),
     );
   }
 }

@@ -41,7 +41,10 @@ final class ServerStatsController extends ChangeNotifier {
   }
 
   /// The resolved server origin, or `null` when none is available.
-  final Uri? origin;
+  ///
+  /// Replaced at runtime through [setOrigin] when the configured server address
+  /// changes; [configured] and [refresh] follow the current value.
+  Uri? origin;
 
   /// Requested first-page ledger size.
   final int ledgerPageSize;
@@ -58,10 +61,11 @@ final class ServerStatsController extends ChangeNotifier {
   bool _refreshing = false;
   bool _disposed = false;
 
-  /// Incremented when the token (and therefore the client) changes.
+  /// Incremented when the request target (token or origin) changes.
   ///
-  /// A refresh that started with an older token checks it before publishing a
-  /// result, so a stale key never overwrites data fetched with the new one.
+  /// A refresh that started with an older target checks it before publishing a
+  /// result, so a stale key or origin never overwrites data fetched with the
+  /// current one.
   int _tokenEpoch = 0;
 
   AiuiServerClient? _buildClient() {
@@ -104,6 +108,30 @@ final class ServerStatsController extends ChangeNotifier {
   static String? _normalizeToken(String? token) {
     final trimmed = token?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
+  /// Replaces the server [origin] and reloads against it when possible.
+  ///
+  /// The shell calls this when the configured server address changes. Like
+  /// [setApiToken], a change rebuilds the client, bumps the stale-result guard,
+  /// clears the previous snapshot and starts a refresh when both an origin and
+  /// a token are available. An equal origin is a no-op so unrelated
+  /// configuration changes cause no traffic; `null` disables the controller.
+  void setOrigin(Uri? origin) {
+    if (origin == this.origin) return;
+    this.origin = origin;
+    _client = _buildClient();
+    _tokenEpoch++;
+    _refreshing = false;
+    _snapshot = null;
+    _error = null;
+    _ledgerError = null;
+    if (_client == null) {
+      _loading = false;
+      if (!_disposed) notifyListeners();
+      return;
+    }
+    unawaited(refresh());
   }
 
   /// Whether a server origin was resolved.

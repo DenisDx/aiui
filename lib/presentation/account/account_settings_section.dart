@@ -75,85 +75,75 @@ class AccountSettingsSection extends StatelessWidget {
         final active = session.state == AccountState.active;
         final busy = session.busy;
         final canSignIn = canRegister && !busy && !active;
-        return Card(
+        return Column(
           key: const Key('account-settings-section'),
-          child: Padding(
-            padding: EdgeInsets.all(tokens.spacing.medium),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              l10n.accountSettingsStateLabel(
+                accountStateLabel(l10n, session.state),
+              ),
+              key: const Key('account-settings-state'),
+              style: TextStyle(color: tokens.palette.onSurfaceVariant),
+            ),
+            if (session.lastError case final error?) ...<Widget>[
+              SizedBox(height: tokens.spacing.extraSmall),
+              Text(
+                accountFailureMessage(
+                  l10n,
+                  error,
+                  session.client.origin.toString(),
+                ),
+                key: const Key('account-settings-error'),
+                style: TextStyle(color: tokens.palette.error),
+              ),
+            ],
+            SizedBox(height: tokens.spacing.medium),
+            ElementGroup(
+              spacing: tokens.spacing.small,
+              runSpacing: tokens.spacing.small,
               children: <Widget>[
-                Text(
-                  l10n.accountSettingsTitle,
-                  style: Theme.of(context).textTheme.titleMedium,
+                FilledButton.icon(
+                  key: const Key('account-settings-register'),
+                  onPressed: canRegister
+                      ? () => _openRegistration(context)
+                      : null,
+                  icon: const Icon(Icons.person_add_alt_1),
+                  label: Text(l10n.accountSettingsRegister),
                 ),
-                SizedBox(height: tokens.spacing.extraSmall),
-                Text(
-                  l10n.accountSettingsStateLabel(
-                    accountStateLabel(l10n, session.state),
+                FilledButton.tonalIcon(
+                  key: const Key('account-settings-sign-in'),
+                  onPressed: canSignIn
+                      ? () => unawaited(session.login())
+                      : null,
+                  icon: Icon(
+                    active
+                        ? Icons.check_circle_outline
+                        : Icons.login_outlined,
                   ),
-                  key: const Key('account-settings-state'),
-                  style: TextStyle(color: tokens.palette.onSurfaceVariant),
+                  label: Text(
+                    busy
+                        ? l10n.accountWorking
+                        : active
+                        ? l10n.accountAuthActive
+                        : l10n.accountSettingsSignIn,
+                  ),
                 ),
-                if (session.lastError case final error?) ...<Widget>[
-                  SizedBox(height: tokens.spacing.extraSmall),
-                  Text(
-                    accountFailureMessage(
-                      l10n,
-                      error,
-                      session.client.origin.toString(),
-                    ),
-                    key: const Key('account-settings-error'),
-                    style: TextStyle(color: tokens.palette.error),
-                  ),
-                ],
-                SizedBox(height: tokens.spacing.medium),
-                ElementGroup(
-                  spacing: tokens.spacing.small,
-                  runSpacing: tokens.spacing.small,
-                  children: <Widget>[
-                    FilledButton.icon(
-                      key: const Key('account-settings-register'),
-                      onPressed: canRegister
-                          ? () => _openRegistration(context)
-                          : null,
-                      icon: const Icon(Icons.person_add_alt_1),
-                      label: Text(l10n.accountSettingsRegister),
-                    ),
-                    FilledButton.tonalIcon(
-                      key: const Key('account-settings-sign-in'),
-                      onPressed: canSignIn
-                          ? () => unawaited(session.login())
-                          : null,
-                      icon: Icon(
-                        active
-                            ? Icons.check_circle_outline
-                            : Icons.login_outlined,
-                      ),
-                      label: Text(
-                        busy
-                            ? l10n.accountWorking
-                            : active
-                            ? l10n.accountAuthActive
-                            : l10n.accountSettingsSignIn,
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      key: const Key('account-settings-show-key'),
-                      onPressed: () => _openShowKey(context),
-                      icon: const Icon(Icons.visibility_outlined),
-                      label: Text(l10n.accountSettingsShowKey),
-                    ),
-                    OutlinedButton.icon(
-                      key: const Key('account-settings-enter-key'),
-                      onPressed: () => _openEntry(context),
-                      icon: const Icon(Icons.key_outlined),
-                      label: Text(l10n.accountSettingsEnterKey),
-                    ),
-                  ],
+                OutlinedButton.icon(
+                  key: const Key('account-settings-show-key'),
+                  onPressed: () => _openShowKey(context),
+                  icon: const Icon(Icons.visibility_outlined),
+                  label: Text(l10n.accountSettingsShowKey),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('account-settings-enter-key'),
+                  onPressed: () => _openEntry(context),
+                  icon: const Icon(Icons.key_outlined),
+                  label: Text(l10n.accountSettingsEnterKey),
                 ),
               ],
             ),
-          ),
+          ],
         );
       },
     );

@@ -3,6 +3,8 @@
 // Covers the start-screen gate, the account settings placement and the
 // session-token seam into the server stats panel, with no live server.
 
+import 'dart:convert';
+
 import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/auth/account_session.dart';
 import 'package:aiui/auth/auth_message.dart';
@@ -50,11 +52,13 @@ Future<AiuiRuntime> _bootstrap({
   HttpClientPort? httpClient,
   AppConfigFilePicker? configFilePicker,
   Map<String, String> secrets = const <String, String>{},
+  String? initialConfig,
 }) async {
   final storage = AisetMemoryStorage(
     initialText:
+        initialConfig ??
         '{ schema_version: 1, '
-        'debug: { server_base_url: "$_debugOrigin" } }',
+            'debug: { server_base_url: "$_debugOrigin" } }',
   );
   return bootstrapAiui(
     locale: 'en',
@@ -267,6 +271,45 @@ void main() {
     expect(stats.snapshot, isNotNull);
     await tester.pumpAndSettle();
     expect(find.text('Signed in to the server.'), findsWidgets);
+  });
+
+  testWidgets('a server.endpoint edit re-points the live account services', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(
+      store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+      initialConfig:
+          '{ schema_version: 1, '
+          'server: { endpoint: "https://old.example" } }',
+    );
+    _disposeAfterTest(tester, runtime);
+
+    expect(runtime.serverOrigin, Uri.parse('https://old.example'));
+    expect(
+      runtime.accountSession!.client.origin,
+      Uri.parse('https://old.example'),
+    );
+    expect(runtime.serverStats!.origin, Uri.parse('https://old.example'));
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+
+    final controller = runtime.appConfig.controller!;
+    await controller.editor.stageOperations(<AisetOperation>[
+      AisetOperation(
+        kind: AisetOperationKind.set,
+        path: '/server/endpoint',
+        valueText: jsonEncode('https://new.example'),
+      ),
+    ]);
+    await controller.editor.applyPending();
+    await tester.pumpAndSettle();
+
+    expect(
+      runtime.accountSession!.client.origin,
+      Uri.parse('https://new.example'),
+    );
+    expect(runtime.serverStats!.origin, Uri.parse('https://new.example'));
   });
 
   testWidgets('the debug server token reaches the stats panel (F1)', (
