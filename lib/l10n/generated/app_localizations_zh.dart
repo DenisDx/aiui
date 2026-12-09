@@ -1155,7 +1155,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountStatePending => '等待 e-mail 確認';
 
   @override
-  String get accountStateActive => '使用中';
+  String get accountStateActive => '已註冊';
 
   @override
   String get accountStateSuspended => '已暫停';
@@ -1185,6 +1185,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountSettingsSignIn => '登入伺服器';
+
+  @override
+  String get accountReRegisterLink => '使用其他 e-mail 重新註冊';
+
+  @override
+  String get accountReRegisterTitle => '使用其他 e-mail 重新註冊';
+
+  @override
+  String get accountReRegisterContinue => '我明白，繼續';
+
+  @override
+  String get accountReRegisterWarningPrefix =>
+      '你已經在伺服器上註冊。再次註冊會將你的帳號轉移到新帳號，但需要舊帳號確認轉移。如果你已無法使用舊的 e-mail，就無法轉移。這種情況下，你可以';
+
+  @override
+  String get accountReRegisterWarningNewKey => '建立新的復原金鑰';
+
+  @override
+  String get accountReRegisterWarningSuffix => '，並使用新帳號註冊。';
 
   @override
   String get accountSettingsShowKeyTitle => '你的復原金鑰';
@@ -2416,7 +2435,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get accountStatePending => '等待 e-mail 确认';
 
   @override
-  String get accountStateActive => '活动中';
+  String get accountStateActive => '已注册';
 
   @override
   String get accountStateSuspended => '已暂停';
@@ -2446,6 +2465,25 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get accountSettingsSignIn => '登录服务器';
+
+  @override
+  String get accountReRegisterLink => '使用其他 e-mail 重新注册';
+
+  @override
+  String get accountReRegisterTitle => '使用其他 e-mail 重新注册';
+
+  @override
+  String get accountReRegisterContinue => '我明白，继续';
+
+  @override
+  String get accountReRegisterWarningPrefix =>
+      '你已经在服务器上注册。再次注册会将你的账户转移到新账户，但需要旧账户确认转移。如果你已无法访问旧的 e-mail，就无法转移。在这种情况下，你可以';
+
+  @override
+  String get accountReRegisterWarningNewKey => '创建新的恢复密钥';
+
+  @override
+  String get accountReRegisterWarningSuffix => '，并使用新账户注册。';
 
   @override
   String get accountSettingsShowKeyTitle => '你的恢复密钥';

@@ -2087,7 +2087,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountStateActive.
   ///
   /// In en, this message translates to:
-  /// **'Active'**
+  /// **'Registered'**
   String get accountStateActive;
 
   /// No description provided for @accountStateSuspended.
@@ -2143,6 +2143,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sign in to the server'**
   String get accountSettingsSignIn;
+
+  /// No description provided for @accountReRegisterLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-register with other e-mail'**
+  String get accountReRegisterLink;
+
+  /// No description provided for @accountReRegisterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-register with another e-mail'**
+  String get accountReRegisterTitle;
+
+  /// No description provided for @accountReRegisterContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand, continue'**
+  String get accountReRegisterContinue;
+
+  /// No description provided for @accountReRegisterWarningPrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'You are already registered on the server. Registering again will transfer your account to a new account, but that requires a transfer confirmation from the old account. If you no longer have access to the old e-mail, the transfer will not be possible. In that case you can '**
+  String get accountReRegisterWarningPrefix;
+
+  /// No description provided for @accountReRegisterWarningNewKey.
+  ///
+  /// In en, this message translates to:
+  /// **'create a new recovery key'**
+  String get accountReRegisterWarningNewKey;
+
+  /// No description provided for @accountReRegisterWarningSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **' and register with a new account.'**
+  String get accountReRegisterWarningSuffix;
 
   /// No description provided for @accountSettingsShowKeyTitle.
   ///

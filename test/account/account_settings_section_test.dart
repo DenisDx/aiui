@@ -7,12 +7,31 @@ import 'package:aiui/l10n/generated/app_localizations.dart';
 import 'package:aiui/presentation/account/account_messages.dart';
 import 'package:aiui/presentation/account/account_settings_section.dart';
 import 'package:aiui/tools/http_client.dart';
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../auth/auth_fakes.dart';
 import 'account_test_utils.dart';
+
+/// The tappable span of [key]'s rich sentence, or `null` when it has none.
+TextSpan? _linkSpan(WidgetTester tester, Key key) {
+  final richText = tester.widget<RichText>(
+    find.descendant(of: find.byKey(key), matching: find.byType(RichText)),
+  );
+  TextSpan? findLink(InlineSpan span) {
+    if (span is! TextSpan) return null;
+    if (span.recognizer != null) return span;
+    for (final child in span.children ?? const <InlineSpan>[]) {
+      final match = findLink(child);
+      if (match != null) return match;
+    }
+    return null;
+  }
+
+  return findLink(richText.text);
+}
 
 void main() {
   test('every account state has a localized label', () {
@@ -29,16 +48,14 @@ void main() {
       accountStateLabel(l10n, AccountState.pending),
       'Awaiting e-mail confirmation',
     );
-    expect(accountStateLabel(l10n, AccountState.active), 'Active');
+    expect(accountStateLabel(l10n, AccountState.active), 'Registered');
     expect(accountStateLabel(l10n, AccountState.suspended), 'Suspended');
     expect(accountStateLabel(l10n, AccountState.deleted), 'Deleted');
     expect(accountStateLabel(l10n, AccountState.error), 'Error');
   });
 
   group('AccountSettingsSection', () {
-    testWidgets('reflects the account state and gates registration', (
-      tester,
-    ) async {
+    testWidgets('shows registration only while unregistered', (tester) async {
       final backend = FakeRecoveryKeyBackend();
       final session = sessionWithoutKey();
       addTearDown(session.dispose);
@@ -52,10 +69,10 @@ void main() {
       );
 
       expect(find.text('Account state: No recovery key'), findsOneWidget);
-      final disabled = tester.widget<FilledButton>(
+      expect(
         find.byKey(const Key('account-settings-register')),
+        findsNothing,
       );
-      expect(disabled.onPressed, isNull);
       expect(
         find.byKey(const Key('account-settings-show-key')),
         findsOneWidget,
@@ -76,6 +93,136 @@ void main() {
         find.byKey(const Key('account-settings-register')),
       );
       expect(enabled.onPressed, isNotNull);
+    });
+
+    testWidgets('registered account hides registration and offers the link', (
+      tester,
+    ) async {
+      final backend = FakeRecoveryKeyBackend();
+      final session = AccountSession(
+        client: AuthClient(
+          origin: Uri.parse('https://server.test'),
+          httpClient: FakeAuthHttpClient(
+            (_) async => authError('NOT_FOUND', 'No transport in this test.'),
+          ),
+        ),
+        keys: AuthKeySet.fromMnemonic(referencePhrase),
+        apiToken: 'issued-api-token',
+      );
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        AccountSettingsSection(
+          session: session,
+          store: RecoveryKeyStore(backend),
+        ),
+      );
+
+      expect(find.text('Account state: Registered'), findsOneWidget);
+      expect(
+        find.byKey(const Key('account-settings-register')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('account-settings-re-register')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('re-register warning continues to e-mail registration', (
+      tester,
+    ) async {
+      final session = AccountSession(
+        client: AuthClient(
+          origin: Uri.parse('https://server.test'),
+          httpClient: FakeAuthHttpClient(
+            (_) async => authError('NOT_FOUND', 'No transport in this test.'),
+          ),
+        ),
+        keys: AuthKeySet.fromMnemonic(referencePhrase),
+        apiToken: 'issued-api-token',
+      );
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        AccountSettingsSection(
+          session: session,
+          store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('account-settings-re-register')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('re-register-warning-dialog')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byKey(const Key('re-register-warning-continue')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('re-register-warning-dialog')),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('registration-dialog')), findsOneWidget);
+      final field = tester.widget<TextField>(
+        find.byKey(const Key('registration-dialog-email')),
+      );
+      expect(field.enabled, isTrue);
+    });
+
+    testWidgets('creating a new recovery key drops the token and state', (
+      tester,
+    ) async {
+      final session = AccountSession(
+        client: AuthClient(
+          origin: Uri.parse('https://server.test'),
+          httpClient: FakeAuthHttpClient(
+            (_) async => authError('NOT_FOUND', 'No transport in this test.'),
+          ),
+        ),
+        keys: AuthKeySet.fromMnemonic(referencePhrase),
+        apiToken: 'issued-api-token',
+      );
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        AccountSettingsSection(
+          session: session,
+          store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('account-settings-re-register')));
+      await tester.pumpAndSettle();
+
+      final link = _linkSpan(
+        tester,
+        const Key('re-register-warning-body'),
+      );
+      expect(link, isNotNull);
+      (link!.recognizer! as TapGestureRecognizer).onTap!();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('new-user-flow')), findsOneWidget);
+      expect(session.apiToken, isNull);
+      expect(session.state, AccountState.unregistered);
+
+      await tester.tap(find.byKey(const Key('new-user-close')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Account state: Not registered on the server'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('account-settings-register')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('register opens the registration dialog', (tester) async {

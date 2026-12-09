@@ -32,6 +32,7 @@ class RegistrationDialog extends StatefulWidget {
     this.onSelectLocale,
     this.onEnterRecoveryKey,
     this.onEmailSent,
+    this.allowWhileRegistered = false,
   });
 
   /// Account session that performs the registration.
@@ -52,6 +53,13 @@ class RegistrationDialog extends StatefulWidget {
   ///
   /// When `null`, the inline [accountExchangeMessage] result stays visible.
   final ValueChanged<String>? onEmailSent;
+
+  /// Keeps the form editable while the account is active.
+  ///
+  /// The re-registration flow starts from a registered account, so the active
+  /// state must not lock the e-mail field there. Normal registration leaves
+  /// this `false` and still prevents a second submit once a token is held.
+  final bool allowWhileRegistered;
 
   @override
   State<RegistrationDialog> createState() => _RegistrationDialogState();
@@ -104,7 +112,9 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
       builder: (context, _) {
         final busy = widget.session.busy;
         final serverMessage = accountExchangeMessage(l10n, widget.session);
-        final active = widget.session.state == AccountState.active;
+        final active =
+            widget.session.state == AccountState.active &&
+            !widget.allowWhileRegistered;
         final message =
             serverMessage ?? (active ? l10n.accountAuthActive : null);
         final emailKnown =

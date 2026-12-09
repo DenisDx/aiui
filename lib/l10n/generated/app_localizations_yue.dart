@@ -1155,7 +1155,7 @@ class AppLocalizationsYue extends AppLocalizations {
   String get accountStatePending => '等緊 e-mail 確認';
 
   @override
-  String get accountStateActive => '使用緊';
+  String get accountStateActive => '已登記';
 
   @override
   String get accountStateSuspended => '已暫停';
@@ -1185,6 +1185,25 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get accountSettingsSignIn => '登入伺服器';
+
+  @override
+  String get accountReRegisterLink => '用其他 e-mail 重新登記';
+
+  @override
+  String get accountReRegisterTitle => '用其他 e-mail 重新登記';
+
+  @override
+  String get accountReRegisterContinue => '我明白，繼續';
+
+  @override
+  String get accountReRegisterWarningPrefix =>
+      '你已經喺伺服器登記咗。再登記會將你嘅帳戶轉移去新帳戶，但需要舊帳戶確認轉移。如果你已經用唔到舊 e-mail，就唔可以轉移。咁嘅情況下，你可以';
+
+  @override
+  String get accountReRegisterWarningNewKey => '建立新嘅復原鎖匙';
+
+  @override
+  String get accountReRegisterWarningSuffix => '，再用新帳戶登記。';
 
   @override
   String get accountSettingsShowKeyTitle => '你嘅復原鎖匙';

@@ -1214,7 +1214,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get accountStatePending => 'Ожидает подтверждения по e-mail';
 
   @override
-  String get accountStateActive => 'Активен';
+  String get accountStateActive => 'Зарегистрирован';
 
   @override
   String get accountStateSuspended => 'Приостановлен';
@@ -1244,6 +1244,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get accountSettingsSignIn => 'Войти на сервер';
+
+  @override
+  String get accountReRegisterLink => 'Перерегистрировать с другим e-mail';
+
+  @override
+  String get accountReRegisterTitle => 'Перерегистрация с другим e-mail';
+
+  @override
+  String get accountReRegisterContinue => 'Я понимаю, продолжить';
+
+  @override
+  String get accountReRegisterWarningPrefix =>
+      'Вы уже зарегистрированы на сервере. Повторная регистрация перенесёт ваш аккаунт в новый, но для этого нужно подтверждение переноса со старого аккаунта. Если у вас больше нет доступа к старому e-mail, перенос невозможен. В этом случае вы можете ';
+
+  @override
+  String get accountReRegisterWarningNewKey =>
+      'создать новый ключ восстановления';
+
+  @override
+  String get accountReRegisterWarningSuffix =>
+      ' и зарегистрироваться с новым аккаунтом.';
 
   @override
   String get accountSettingsShowKeyTitle => 'Ваш ключ восстановления';

@@ -239,6 +239,24 @@ void main() {
       expect(session.apiToken, 'issued-api-token');
     });
 
+    test('useKeys clears a held token and returns to unregistered', () async {
+      final server = FakeAuthServer(
+        supportedAlgorithms: <String>[authAlgEcdsaP384],
+      );
+      final session = _session(server);
+      addTearDown(session.dispose);
+      await session.login();
+      expect(session.apiToken, 'issued-api-token');
+      expect(session.state, AccountState.active);
+
+      session.useKeys(AuthKeySet.fromMnemonic(_referenceMnemonic));
+
+      expect(session.apiToken, isNull);
+      expect(session.state, AccountState.unregistered);
+      expect(session.lastOutcomeCode, isNull);
+      expect(session.lastError, isNull);
+    });
+
     test('useMnemonic clears a held token', () async {
       final server = FakeAuthServer(
         supportedAlgorithms: <String>[authAlgEcdsaP384],

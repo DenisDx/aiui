@@ -1212,7 +1212,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountStatePending => 'Awaiting e-mail confirmation';
 
   @override
-  String get accountStateActive => 'Active';
+  String get accountStateActive => 'Registered';
 
   @override
   String get accountStateSuspended => 'Suspended';
@@ -1242,6 +1242,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountSettingsSignIn => 'Sign in to the server';
+
+  @override
+  String get accountReRegisterLink => 'Re-register with other e-mail';
+
+  @override
+  String get accountReRegisterTitle => 'Re-register with another e-mail';
+
+  @override
+  String get accountReRegisterContinue => 'I understand, continue';
+
+  @override
+  String get accountReRegisterWarningPrefix =>
+      'You are already registered on the server. Registering again will transfer your account to a new account, but that requires a transfer confirmation from the old account. If you no longer have access to the old e-mail, the transfer will not be possible. In that case you can ';
+
+  @override
+  String get accountReRegisterWarningNewKey => 'create a new recovery key';
+
+  @override
+  String get accountReRegisterWarningSuffix =>
+      ' and register with a new account.';
 
   @override
   String get accountSettingsShowKeyTitle => 'Your recovery key';
