@@ -1116,6 +1116,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Проверьте почту, чтобы подтвердить регистрацию.';
 
   @override
+  String get accountEmailSentTitle => 'Проверьте почту';
+
+  @override
+  String accountEmailSentBody(String email) {
+    return 'Мы отправили письмо с подтверждением на адрес $email. Проверьте входящие и следуйте инструкциям из письма, чтобы завершить регистрацию.';
+  }
+
+  @override
   String get accountAuthRegistrationRequired =>
       'Для регистрации этого ключа требуется адрес e-mail.';
 

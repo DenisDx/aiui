@@ -785,6 +785,11 @@ Future<AiuiRuntime> bootstrapAiui({
       debugServerOrigin ??
       parseServerEndpoint(settingsValues.serverEndpoint) ??
       defaultWebOrigin;
+  // Auto-login only when a server was explicitly configured (debug URL or
+  // `server.endpoint`), never for the implicit Web load origin.
+  final autoLogin =
+      debugServerOrigin != null ||
+      parseServerEndpoint(settingsValues.serverEndpoint) != null;
   final resolvedRecoveryKeyStore =
       recoveryKeyStore ?? createPlatformRecoveryKeyStore();
   AccountSession? resolvedAccountSession;
@@ -806,6 +811,7 @@ Future<AiuiRuntime> bootstrapAiui({
         resolvedAccountSession,
         resolvedRecoveryKeyStore,
         diagnostics,
+        autoLogin: autoLogin,
       ),
     );
     resolvedServerStats = ServerStatsController(
@@ -1207,13 +1213,24 @@ Future<AiuiRuntime> bootstrapAiui({
 /// is never treated as success. The failure is reported through [diagnostics]
 /// (type only, never the phrase) and the session stays unconfigured so the start
 /// screen can offer the 12-word entry again.
+///
+/// When [autoLogin] is set and a key was restored, [AccountSession.login] is
+/// started in the background: only the server can say whether the key is
+/// registered, so "Not registered" appears on a `REGISTRATION_REQUIRED` answer,
+/// not before the attempt.
 Future<void> _restoreAccountSession(
   AccountSession session,
   RecoveryKeyStore store,
-  RouterDiagnosticSink? diagnostics,
-) async {
+  RouterDiagnosticSink? diagnostics, {
+  required bool autoLogin,
+}) async {
   try {
     await session.restoreFromStore(store);
+    if (autoLogin && session.hasRecoveryKey) {
+      // login() owns busy/state/lastOutcomeCode and never throws; the future
+      // is deliberately not awaited so startup is not blocked by the exchange.
+      unawaited(session.login());
+    }
   } on Object catch (error) {
     diagnostics?.onDiagnostic(
       RouterDiagnostic(

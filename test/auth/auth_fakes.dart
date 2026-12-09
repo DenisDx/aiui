@@ -135,11 +135,8 @@ final class FakeAuthServer {
   int _counter = 0;
 
   /// Mirrors the server's 422 for a forbidden or missing challenge key field.
-  HttpTransportResponse _invalidPublicKey() => authError(
-    'VALIDATION_ERROR',
-    'Invalid public key',
-    status: 422,
-  );
+  HttpTransportResponse _invalidPublicKey() =>
+      authError('VALIDATION_ERROR', 'Invalid public key', status: 422);
 
   /// Handles one HTTP request.
   Future<HttpTransportResponse> handle(HttpTransportRequest request) async {
@@ -211,6 +208,9 @@ final class FakeRecoveryKeyBackend implements RecoveryKeyBackend {
   /// Current document text, or `null` when absent.
   String? text;
 
+  /// Number of reads performed.
+  int reads = 0;
+
   /// Number of writes performed.
   int writes = 0;
 
@@ -218,7 +218,10 @@ final class FakeRecoveryKeyBackend implements RecoveryKeyBackend {
   int clears = 0;
 
   @override
-  Future<String?> read() async => text;
+  Future<String?> read() async {
+    reads++;
+    return text;
+  }
 
   @override
   Future<void> write(String value) async {

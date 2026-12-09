@@ -1066,6 +1066,14 @@ class AppLocalizationsYue extends AppLocalizations {
   String get accountAuthEmailSent => '請檢查你嘅 e-mail 去確認登記。';
 
   @override
+  String get accountEmailSentTitle => '請檢查你嘅 e-mail';
+
+  @override
+  String accountEmailSentBody(String email) {
+    return '我哋已經寄咗確認電郵去 $email。請檢查收件匣，並跟住電郵入面嘅指示完成登記。';
+  }
+
+  @override
   String get accountAuthRegistrationRequired => '登記呢條鎖匙需要 e-mail 地址。';
 
   @override

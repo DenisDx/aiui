@@ -706,6 +706,15 @@
   "accountRegisterSubmit": "Register",
   "accountAuthActive": "Signed in to the server.",
   "accountAuthEmailSent": "Check your e-mail to confirm the registration.",
+  "accountEmailSentTitle": "Check your e-mail",
+  "accountEmailSentBody": "We sent a confirmation e-mail to {email}. Check your inbox and follow the instructions in the e-mail to complete registration.",
+  "@accountEmailSentBody": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "accountAuthRegistrationRequired": "An e-mail address is required to register this key.",
   "accountAuthConfirmRegistration": "This recovery key is already awaiting confirmation. Check your e-mail.",
   "accountAuthConfirmRegistrationWait": "This recovery key is already awaiting confirmation. Try again in {seconds} s.",

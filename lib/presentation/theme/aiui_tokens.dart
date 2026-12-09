@@ -1264,7 +1264,10 @@ final class AiuiTokens extends ThemeExtension<AiuiTokens> {
   /// typography, spacing, radii, density and motion facets are tuned to the
   /// aiui tokens.
   AisetTheme toAisetTheme(ColorScheme scheme) {
-    final colors = AisetTheme.fromColorScheme(scheme).colors;
+    final colors = AisetTheme.fromColorScheme(
+      scheme,
+      revealHighlight: scheme.surfaceContainerHigh,
+    ).colors;
     final typographyFacet = const AisetTypography().copyWith(
       caption: TextStyle(fontSize: typography.captionSize),
       captionEmphasized: TextStyle(

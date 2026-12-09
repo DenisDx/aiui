@@ -1066,6 +1066,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountAuthEmailSent => '請檢查你的 e-mail 以確認註冊。';
 
   @override
+  String get accountEmailSentTitle => '請檢查你的 e-mail';
+
+  @override
+  String accountEmailSentBody(String email) {
+    return '我們已向 $email 發送確認郵件。請檢查收件匣，並依照郵件中的指示完成註冊。';
+  }
+
+  @override
   String get accountAuthRegistrationRequired => '註冊此金鑰需要 e-mail 地址。';
 
   @override
@@ -2317,6 +2325,14 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get accountAuthEmailSent => '请检查你的 e-mail 以确认注册。';
+
+  @override
+  String get accountEmailSentTitle => '请检查你的 e-mail';
+
+  @override
+  String accountEmailSentBody(String email) {
+    return '我们已向 $email 发送确认邮件。请检查收件箱，并按照邮件中的说明完成注册。';
+  }
 
   @override
   String get accountAuthRegistrationRequired => '注册此密钥需要 e-mail 地址。';

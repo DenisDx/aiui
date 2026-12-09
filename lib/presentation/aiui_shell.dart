@@ -28,6 +28,7 @@ import '../settings/app_config_schema.dart';
 import '../settings/debug_config.dart';
 import '../tools/platform_origin.dart';
 import '../tools/secrets.dart';
+import 'account/email_sent_dialog.dart';
 import 'account/new_user_flow.dart';
 import 'account/recovery_key_entry.dart';
 import 'account/registration_dialog.dart';
@@ -399,6 +400,19 @@ class _AiuiShellState extends State<AiuiShell> {
           onEnterRecoveryKey: () => unawaited(
             _openRecoveryKeyEntry(session, runtime.recoveryKeyStore),
           ),
+          onEmailSent: (email) {
+            Navigator.of(dialogContext).pop();
+            unawaited(
+              showDialog<void>(
+                context: context,
+                builder: (emailContext) => EmailSentDialog(
+                  email: email,
+                  onClose: () => Navigator.of(emailContext).pop(),
+                  onSelectLocale: _setLocale,
+                ),
+              ),
+            );
+          },
         ),
       ),
     );

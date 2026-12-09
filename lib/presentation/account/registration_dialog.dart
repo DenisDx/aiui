@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsValidationResult;
 
 import '../../auth/account_session.dart';
-import '../../auth/auth_client.dart' show AuthErrorCodes;
+import '../../auth/auth_client.dart' show AuthErrorCodes, AuthOutcomeCode;
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
@@ -31,6 +31,7 @@ class RegistrationDialog extends StatefulWidget {
     required this.onClose,
     this.onSelectLocale,
     this.onEnterRecoveryKey,
+    this.onEmailSent,
   });
 
   /// Account session that performs the registration.
@@ -45,6 +46,12 @@ class RegistrationDialog extends StatefulWidget {
   /// Opens the recovery-key entry flow from the "enter your recovery key"
   /// link; `null` renders that wording as plain text.
   final VoidCallback? onEnterRecoveryKey;
+
+  /// Receives the registered address after an `EMAIL_SENT` outcome, so the host
+  /// can replace this dialog with a confirmation window.
+  ///
+  /// When `null`, the inline [accountExchangeMessage] result stays visible.
+  final ValueChanged<String>? onEmailSent;
 
   @override
   State<RegistrationDialog> createState() => _RegistrationDialogState();
@@ -73,6 +80,10 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
     }
     setState(() => _localError = null);
     await widget.session.register(email);
+    if (!mounted) return;
+    if (widget.session.lastOutcomeCode == AuthOutcomeCode.emailSent) {
+      widget.onEmailSent?.call(email);
+    }
   }
 
   static bool _looksLikeEmail(String value) {

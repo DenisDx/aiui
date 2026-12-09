@@ -1934,6 +1934,18 @@ abstract class AppLocalizations {
   /// **'Check your e-mail to confirm the registration.'**
   String get accountAuthEmailSent;
 
+  /// No description provided for @accountEmailSentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Check your e-mail'**
+  String get accountEmailSentTitle;
+
+  /// No description provided for @accountEmailSentBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a confirmation e-mail to {email}. Check your inbox and follow the instructions in the e-mail to complete registration.'**
+  String accountEmailSentBody(String email);
+
   /// No description provided for @accountAuthRegistrationRequired.
   ///
   /// In en, this message translates to:

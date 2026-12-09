@@ -706,6 +706,15 @@
   "accountRegisterSubmit": "註冊",
   "accountAuthActive": "已登入伺服器。",
   "accountAuthEmailSent": "請檢查你的 e-mail 以確認註冊。",
+  "accountEmailSentTitle": "請檢查你的 e-mail",
+  "accountEmailSentBody": "我們已向 {email} 發送確認郵件。請檢查收件匣，並依照郵件中的指示完成註冊。",
+  "@accountEmailSentBody": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "accountAuthRegistrationRequired": "註冊此金鑰需要 e-mail 地址。",
   "accountAuthConfirmRegistration": "此復原金鑰已在等待確認。請檢查你的 e-mail。",
   "accountAuthConfirmRegistrationWait": "此復原金鑰已在等待確認。請於 {seconds} 秒後重試。",

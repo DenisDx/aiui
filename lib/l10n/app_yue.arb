@@ -706,6 +706,15 @@
   "accountRegisterSubmit": "登記",
   "accountAuthActive": "已經登入伺服器。",
   "accountAuthEmailSent": "請檢查你嘅 e-mail 去確認登記。",
+  "accountEmailSentTitle": "請檢查你嘅 e-mail",
+  "accountEmailSentBody": "我哋已經寄咗確認電郵去 {email}。請檢查收件匣，並跟住電郵入面嘅指示完成登記。",
+  "@accountEmailSentBody": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "accountAuthRegistrationRequired": "登記呢條鎖匙需要 e-mail 地址。",
   "accountAuthConfirmRegistration": "呢條復原鎖匙已經等緊確認。請檢查你嘅 e-mail。",
   "accountAuthConfirmRegistrationWait": "呢條復原鎖匙已經等緊確認。請喺 {seconds} 秒後再試。",

@@ -2,6 +2,7 @@
 
 import 'package:aiui/auth/account_session.dart';
 import 'package:aiui/auth/auth_message.dart';
+import 'package:aiui/presentation/account/email_sent_dialog.dart';
 import 'package:aiui/presentation/account/registration_dialog.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -48,6 +49,57 @@ void main() {
       );
       expect(session.state, AccountState.pending);
       expect(server.proofBodies.single['email'], 'user@example.com');
+    });
+
+    testWidgets('EMAIL_SENT hands off to the e-mail confirmation dialog', (
+      tester,
+    ) async {
+      final server = bothAlgorithmServer();
+      final session = sessionForServer(server, withReferenceKey: true);
+      addTearDown(session.dispose);
+      await pumpAccountWidget(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            key: const Key('open-registration'),
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (dialogContext) => RegistrationDialog(
+                session: session,
+                onClose: () => Navigator.of(dialogContext).pop(),
+                onEmailSent: (email) {
+                  Navigator.of(dialogContext).pop();
+                  showDialog<void>(
+                    context: context,
+                    builder: (emailContext) => EmailSentDialog(
+                      email: email,
+                      onClose: () => Navigator.of(emailContext).pop(),
+                    ),
+                  );
+                },
+              ),
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('open-registration')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('registration-dialog')), findsOneWidget);
+
+      await _register(tester, 'user@example.com');
+
+      expect(find.byKey(const Key('registration-dialog')), findsNothing);
+      expect(find.byKey(const Key('email-sent-dialog')), findsOneWidget);
+      expect(find.textContaining('user@example.com'), findsOneWidget);
+      expect(find.text('Close'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('email-sent-dialog-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('email-sent-dialog')), findsNothing);
+      expect(find.byKey(const Key('registration-dialog')), findsNothing);
+      expect(find.byKey(const Key('open-registration')), findsOneWidget);
     });
 
     testWidgets('maps REGISTRATION_REQUIRED to an e-mail-required message', (

@@ -19,6 +19,7 @@ import '../element_group.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
+import 'email_sent_dialog.dart';
 import 'recovery_key_display_dialog.dart';
 import 'recovery_key_entry.dart';
 import 'registration_dialog.dart';
@@ -44,6 +45,18 @@ class AccountSettingsSection extends StatelessWidget {
       session: session,
       onClose: () => Navigator.of(dialogContext).pop(),
       onEnterRecoveryKey: () => _openEntry(context),
+      onEmailSent: (email) {
+        Navigator.of(dialogContext).pop();
+        unawaited(
+          showDialog<void>(
+            context: context,
+            builder: (emailContext) => EmailSentDialog(
+              email: email,
+              onClose: () => Navigator.of(emailContext).pop(),
+            ),
+          ),
+        );
+      },
     ),
   );
 

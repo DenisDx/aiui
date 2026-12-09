@@ -29,6 +29,7 @@ import '../settings/app_config_schema.dart';
 import '../settings/settings_file_picker.dart';
 import 'account/account_settings_section.dart';
 import 'account/delete_all_section.dart';
+import 'account/email_sent_dialog.dart';
 import 'account/recovery_key_entry.dart';
 import 'account/registration_dialog.dart';
 import 'l10n/l10n.dart';
@@ -1603,6 +1604,18 @@ class _ServerSettingsPanel extends StatelessWidget {
       session: session,
       onClose: () => Navigator.of(dialogContext).pop(),
       onEnterRecoveryKey: onEnterRecoveryKey,
+      onEmailSent: (email) {
+        Navigator.of(dialogContext).pop();
+        unawaited(
+          showDialog<void>(
+            context: context,
+            builder: (emailContext) => EmailSentDialog(
+              email: email,
+              onClose: () => Navigator.of(emailContext).pop(),
+            ),
+          ),
+        );
+      },
     ),
   );
 

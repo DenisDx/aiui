@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/auth/account_session.dart';
+import 'package:aiui/auth/auth_client.dart';
 import 'package:aiui/auth/auth_message.dart';
 import 'package:aiui/auth/recovery_key_store.dart';
 import 'package:aiui/main.dart';
@@ -124,6 +125,17 @@ HttpClientPort _accountTransport(FakeAuthServer auth, {String? token}) {
         return errorResponse('NOT_FOUND', 'unknown path', status: 404);
     }
   });
+}
+
+/// Polls [condition] under real async until it holds or the budget is spent.
+Future<void> _waitFor(WidgetTester tester, bool Function() condition) async {
+  await tester.runAsync(() async {
+    for (var attempt = 0; attempt < 500; attempt++) {
+      if (condition()) return;
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+    }
+  });
+  expect(condition(), isTrue);
 }
 
 void main() {
@@ -345,5 +357,122 @@ void main() {
     );
     expect(runtime.serverStats!.hasToken, isTrue);
     expect(runtime.serverStats!.configured, isTrue);
+  });
+
+  testWidgets(
+    'a restored key auto-logs in; REGISTRATION_REQUIRED settles unregistered',
+    (tester) async {
+      final backend = FakeRecoveryKeyBackend();
+      final store = RecoveryKeyStore(backend);
+      await store.save(referenceWords);
+      final auth = FakeAuthServer(
+        supportedAlgorithms: const <String>[authAlgEcdsaP384],
+        proofOutcome: const <String, Object?>{
+          'ok': true,
+          'code': 'REGISTRATION_REQUIRED',
+        },
+      );
+      final runtime = await _bootstrap(
+        store: store,
+        httpClient: FakeAuthHttpClient(auth.handle),
+      );
+      _disposeAfterTest(tester, runtime);
+      final session = runtime.accountSession!;
+
+      await _waitFor(
+        tester,
+        () => session.lastOutcomeCode == AuthOutcomeCode.registrationRequired,
+      );
+
+      expect(auth.challengeCount, 1);
+      expect(session.state, AccountState.unregistered);
+      expect(session.apiToken, isNull);
+      expect(session.busy, isFalse);
+    },
+  );
+
+  testWidgets('a restored key auto-logs in and a token settles active', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final store = RecoveryKeyStore(backend);
+    await store.save(referenceWords);
+    final auth = FakeAuthServer(
+      supportedAlgorithms: const <String>[authAlgEcdsaP384],
+    );
+    final runtime = await _bootstrap(
+      store: store,
+      httpClient: FakeAuthHttpClient(auth.handle),
+    );
+    _disposeAfterTest(tester, runtime);
+    final session = runtime.accountSession!;
+
+    await _waitFor(tester, () => session.state == AccountState.active);
+
+    expect(auth.challengeCount, 1);
+    expect(session.apiToken, 'issued-api-token');
+    expect(session.lastOutcomeCode, AuthOutcomeCode.token);
+  });
+
+  testWidgets('an unreachable server settles error, not unregistered', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final store = RecoveryKeyStore(backend);
+    await store.save(referenceWords);
+    final runtime = await _bootstrap(
+      store: store,
+      httpClient: FakeAuthHttpClient(
+        (_) async => throw StateError('offline test server'),
+      ),
+    );
+    _disposeAfterTest(tester, runtime);
+    final session = runtime.accountSession!;
+
+    await _waitFor(tester, () => session.state == AccountState.error);
+
+    expect(session.lastError?.kind, AuthErrorKind.network);
+    expect(session.state, isNot(AccountState.unregistered));
+  });
+
+  testWidgets('a configured server with no stored key never logs in', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final auth = FakeAuthServer(
+      supportedAlgorithms: const <String>[authAlgEcdsaP384],
+    );
+    final runtime = await _bootstrap(
+      store: RecoveryKeyStore(backend),
+      httpClient: FakeAuthHttpClient(auth.handle),
+    );
+    _disposeAfterTest(tester, runtime);
+
+    // Wait until the restore read the (empty) store, then let login run.
+    await _waitFor(tester, () => backend.reads > 0);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+
+    expect(auth.challengeCount, 0);
+    expect(runtime.accountSession!.hasRecoveryKey, isFalse);
+    expect(runtime.accountSession!.state, AccountState.unconfigured);
+  });
+
+  testWidgets('an empty server endpoint means no session and no login', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final store = RecoveryKeyStore(backend);
+    await store.save(referenceWords);
+    final runtime = await _bootstrap(
+      store: store,
+      initialConfig: '{ schema_version: 1, server: { endpoint: "" } }',
+    );
+    _disposeAfterTest(tester, runtime);
+
+    expect(runtime.serverOrigin, isNull);
+    expect(runtime.accountSession, isNull);
+    expect(backend.reads, 0);
   });
 }

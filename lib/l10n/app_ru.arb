@@ -706,6 +706,15 @@
   "accountRegisterSubmit": "Зарегистрировать",
   "accountAuthActive": "Вход на сервер выполнен.",
   "accountAuthEmailSent": "Проверьте почту, чтобы подтвердить регистрацию.",
+  "accountEmailSentTitle": "Проверьте почту",
+  "accountEmailSentBody": "Мы отправили письмо с подтверждением на адрес {email}. Проверьте входящие и следуйте инструкциям из письма, чтобы завершить регистрацию.",
+  "@accountEmailSentBody": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "accountAuthRegistrationRequired": "Для регистрации этого ключа требуется адрес e-mail.",
   "accountAuthConfirmRegistration": "Этот ключ уже ожидает подтверждения. Проверьте почту.",
   "accountAuthConfirmRegistrationWait": "Этот ключ уже ожидает подтверждения. Повторите через {seconds} с.",

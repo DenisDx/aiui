@@ -7,6 +7,8 @@
 /// the server is optional and can be skipped.
 library;
 
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -16,6 +18,7 @@ import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_warning.dart';
+import 'email_sent_dialog.dart';
 import 'help_button.dart';
 import 'language_switcher_button.dart';
 import 'mnemonic_words_view.dart';
@@ -122,6 +125,19 @@ class _NewUserFlowState extends State<NewUserFlow> {
       onClose: () => Navigator.of(dialogContext).pop(),
       onSelectLocale: widget.onSelectLocale,
       onEnterRecoveryKey: widget.onEnterRecoveryKey,
+      onEmailSent: (email) {
+        Navigator.of(dialogContext).pop();
+        unawaited(
+          showDialog<void>(
+            context: context,
+            builder: (emailContext) => EmailSentDialog(
+              email: email,
+              onClose: () => Navigator.of(emailContext).pop(),
+              onSelectLocale: widget.onSelectLocale,
+            ),
+          ),
+        );
+      },
     ),
   );
 

@@ -706,6 +706,15 @@
   "accountRegisterSubmit": "注册",
   "accountAuthActive": "已登录服务器。",
   "accountAuthEmailSent": "请检查你的 e-mail 以确认注册。",
+  "accountEmailSentTitle": "请检查你的 e-mail",
+  "accountEmailSentBody": "我们已向 {email} 发送确认邮件。请检查收件箱，并按照邮件中的说明完成注册。",
+  "@accountEmailSentBody": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "accountAuthRegistrationRequired": "注册此密钥需要 e-mail 地址。",
   "accountAuthConfirmRegistration": "此恢复密钥已在等待确认。请检查你的 e-mail。",
   "accountAuthConfirmRegistrationWait": "此恢复密钥已在等待确认。请在 {seconds} 秒后重试。",

@@ -1112,6 +1112,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check your e-mail to confirm the registration.';
 
   @override
+  String get accountEmailSentTitle => 'Check your e-mail';
+
+  @override
+  String accountEmailSentBody(String email) {
+    return 'We sent a confirmation e-mail to $email. Check your inbox and follow the instructions in the e-mail to complete registration.';
+  }
+
+  @override
   String get accountAuthRegistrationRequired =>
       'An e-mail address is required to register this key.';
 

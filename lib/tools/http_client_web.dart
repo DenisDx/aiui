@@ -78,6 +78,10 @@ extension type _TextDecoder._(JSObject _) implements JSObject {
   external JSString decode(JSUint8Array input, _DecodeOptions options);
 }
 
+// `@JS('Object')` is required: an extension-type factory compiles to
+// `new <JS name>()`, so without it the name resolves to nothing and the
+// construction throws `TypeError: ... is not a constructor`.
+@JS('Object')
 extension type _DecodeOptions._(JSObject _) implements JSObject {
   external factory _DecodeOptions();
   external set stream(bool value);
