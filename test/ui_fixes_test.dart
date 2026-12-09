@@ -121,20 +121,27 @@ void main() {
     ) async {
       final runtime = await _bootstrap();
       _disposeAfterTest(tester, runtime);
+      // Empty endpoint raises the setup prompt, giving a locale-sensitive
+      // visible string in the no-voice workspace.
+      await runtime.appConfig.controller!.editor.stageOperation(
+        const AisetOperation(
+          kind: AisetOperationKind.set,
+          path: '/server/endpoint',
+          valueText: '""',
+        ),
+      );
+      await runtime.appConfig.controller!.editor.applyPending();
 
       await tester.pumpWidget(AiuiApp(runtime: runtime));
       await tester.pumpAndSettle();
       await _dismissPreparedDialog(tester);
+      expect(find.text('Server not configured.'), findsOneWidget);
 
-      await _applyLocalization(
-        runtime,
-        mode: 'manual',
-        locale: 'yue',
-      );
+      await _applyLocalization(runtime, mode: 'manual', locale: 'yue');
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('aiui 對話示範'), findsOneWidget);
+      expect(find.text('伺服器未設定。'), findsOneWidget);
       expect(
         tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
         const Locale('yue'),
@@ -142,7 +149,7 @@ void main() {
 
       await _applyLocalization(runtime, mode: 'manual', locale: 'en');
       await tester.pumpAndSettle();
-      expect(find.text('aiui chat demo'), findsOneWidget);
+      expect(find.text('Server not configured.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
@@ -163,6 +170,10 @@ void main() {
       );
       expect(text.data, contains('廣東話'));
       expect(text.data, contains('简体'));
+      // The default `server.endpoint` gives this runtime an account session, so
+      // the shell schedules the start screen after the first frame; settle it so
+      // no zero-duration timer outlives the test.
+      await tester.pumpAndSettle();
     });
   });
 

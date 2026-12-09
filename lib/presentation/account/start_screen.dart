@@ -17,6 +17,7 @@ import '../../auth/account_session.dart';
 import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
+import 'language_switcher_button.dart';
 
 /// Modal start screen shown when no recovery key is configured.
 class StartScreen extends StatefulWidget {
@@ -30,6 +31,7 @@ class StartScreen extends StatefulWidget {
     this.onEnterRecoveryKey,
     this.onLoadConfig,
     this.onHidden,
+    this.onSelectLocale,
   });
 
   /// Account state used to gate the screen.
@@ -54,6 +56,9 @@ class StartScreen extends StatefulWidget {
   /// recovery key exists (in the session or in the store). A host that mounted
   /// this widget inside a dialog route can use it to pop the route.
   final VoidCallback? onHidden;
+
+  /// Receives a selected UI language tag; `null` hides the switcher.
+  final ValueChanged<String>? onSelectLocale;
 
   @override
   State<StartScreen> createState() => _StartScreenState();
@@ -130,6 +135,11 @@ class _StartScreenState extends State<StartScreen> {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
+                  if (widget.onSelectLocale != null)
+                    LanguageSwitcherButton(
+                      key: const Key('start-screen-language'),
+                      onSelectLocale: widget.onSelectLocale,
+                    ),
                   IconButton(
                     key: const Key('start-screen-close'),
                     tooltip: l10n.actionClose,

@@ -356,7 +356,6 @@
   },
   "demoConfirmationAnswered": "确认已回答",
   "demoSearchedWeb": "已搜索网络",
-  "demoStoreMemory": "存储记忆记录",
   "demoPreparedUser": "请记住我的名字。",
   "demoPreparedAssistant": "当然——我会记住的。",
   "demoPreparedTranscript": "记住我的名字。",
@@ -450,6 +449,8 @@
   "panelTurnTokens": "本轮令牌",
   "panelTotalTokens": "令牌总计",
   "panelServer": "aiui.services",
+  "panelServerSetup": "服务器设置",
+  "panelRecoveryKey": "恢复密钥",
   "panelChat": "对话",
   "panelDebug": "调试",
   "panelHiddenHeader": "隐藏的面板",
@@ -584,6 +585,8 @@
   "serverNoApiKeyHint": "请设置 AIUI_SERVER_API_TOKEN（或调试密钥）以加载服务器账户。",
   "serverNotConfigured": "未连接到 aiui.services",
   "serverNotConfiguredHint": "当应用连接到 aiui.services 服务器时会显示账户数据。",
+  "serverSetupMessage": "服务器未配置。",
+  "serverSetupAction": "设置",
   "serverLoading": "正在加载服务器数据…",
   "serverErrorNetwork": "服务器无法访问",
   "serverErrorUnauthorized": "API 密钥无效或已过期",
@@ -643,6 +646,8 @@
   "accountKeySaved": "恢复密钥已保存在此设备上。",
   "accountKeySaveFailed": "无法保存恢复密钥。",
   "accountRetry": "重试",
+  "accountNoKeyPanel": "创建恢复密钥以保存设置、在服务器上注册并迁移你的数据。",
+  "accountCreateKeyNow": "创建密钥",
   "accountNewUserTitle": "新的恢复密钥",
   "accountNewUserIntro": "已为此设备创建新的恢复密钥。这是恢复账户和数据的唯一方法。",
   "accountNewUserWarning": "请抄下这 12 个单词并妥善保管。任何拿到这些单词的人都能访问你的账户。之后可在设置中查看。",
@@ -651,6 +656,12 @@
   "accountNewUserNotSavedWarning": "恢复密钥尚未保存。若未抄下就关闭此窗口，密钥将会丢失。",
   "accountNewUserRegisterPrompt": "你现在可以在服务器上注册账户，也可以稍后再注册。注册是可选的。",
   "accountNewUserRegisterButton": "输入 e-mail 以注册…",
+  "accountNewUserSkip": "不注册，继续",
+  "accountNoServerTitle": "未连接到服务器",
+  "accountNoServerMessage": "您已在此设备上创建新的恢复密钥和本地配置，但未连接到任何服务器。没有兼容 aiui 的服务器，应用将无法工作。您可以稍后在设置中连接服务器。",
+  "accountNoServerExternal": "或者，您可以配置自己的外部 AI 模型和 MCP 服务器。",
+  "accountConfigureServerNow": "立即配置服务器",
+  "accountOkClose": "确定，关闭此窗口",
   "accountRecoveryEntryTitle": "输入恢复密钥",
   "accountRecoveryEntryHint": "请按顺序输入 12 个单词。",
   "accountRecoveryEntryInvalidWord": "未知单词",
@@ -755,5 +766,20 @@
   "accountSettingsShowKeyTitle": "你的恢复密钥",
   "accountSettingsShowKeyWarning": "这些单词是恢复账户的唯一方法。请勿向任何人展示。",
   "accountSettingsShowKeyMissing": "此设备未保存恢复密钥。",
-  "accountSettingsShowKeyFailed": "无法读取已保存的恢复密钥。"
+  "accountSettingsShowKeyFailed": "无法读取已保存的恢复密钥。",
+  "settingsDangerZone": "危险区域",
+  "settingsDeleteAll": "删除此设备上的所有设置",
+  "deleteAllTitle": "删除所有数据？",
+  "deleteAllWarning": "此设备上的所有数据都将被删除（设置、密钥以及其他所有内容）。",
+  "deleteAllNote": "你可以先保存配置文件。如果你使用服务器，配置将保存在那里，并在输入恢复密钥时恢复。",
+  "deleteAllViewKey": "查看密钥",
+  "deleteAllConfirm": "是，全部删除",
+  "deleteAllFailed": "部分数据无法删除：{message}",
+  "@deleteAllFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

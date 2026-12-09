@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 
 import '../../auth/account_session.dart';
 import '../../auth/recovery_key_store.dart';
+import '../element_group.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
@@ -101,7 +102,7 @@ class AccountSettingsSection extends StatelessWidget {
                   ),
                 ],
                 SizedBox(height: tokens.spacing.medium),
-                Wrap(
+                ElementGroup(
                   spacing: tokens.spacing.small,
                   runSpacing: tokens.spacing.small,
                   children: <Widget>[

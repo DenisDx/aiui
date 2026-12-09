@@ -1,4 +1,5 @@
 import 'package:aiui/app/bootstrap.dart';
+import 'package:aiui/auth/recovery_key_store.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/settings/app_config_schema.dart';
@@ -10,6 +11,8 @@ import 'package:aiset_flutter/aiset_flutter.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'auth/auth_fakes.dart';
 
 const AppConfigPluginContribution _demoContribution =
     AppConfigPluginContribution(
@@ -468,6 +471,120 @@ void main() {
     );
     addTearDown(runtime.dispose);
     expect(runtime.appConfig.available, isTrue);
+  });
+  test('server.endpoint sets the account server origin', () async {
+    final storage = AisetMemoryStorage(
+      initialText:
+          '{ schema_version: 1, '
+          'server: { endpoint: "https://example.test" } }',
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: storage,
+      ),
+      recoveryKeyStore: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+      mcpClientFactory: (_) => throw StateError('offline test server'),
+    );
+    addTearDown(runtime.dispose);
+
+    expect(runtime.serverOrigin, Uri.parse('https://example.test'));
+    expect(runtime.accountSession, isNotNull);
+    expect(runtime.serverStats, isNotNull);
+  });
+
+  test(
+    'an absent server.endpoint falls back to the aiui.services default',
+    () async {
+      final runtime = await bootstrapAiui(
+        locale: 'en',
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        braveToolsEnabled: false,
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
+        recoveryKeyStore: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+        mcpClientFactory: (_) => throw StateError('offline test server'),
+      );
+      addTearDown(runtime.dispose);
+
+      expect(runtime.serverOrigin, Uri.parse('https://aiui.services'));
+    },
+  );
+
+  test('an empty server.endpoint falls back to the load origin', () async {
+    final storage = AisetMemoryStorage(
+      initialText: '{ schema_version: 1, server: { endpoint: "" } }',
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: storage,
+      ),
+      recoveryKeyStore: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+      mcpClientFactory: (_) => throw StateError('offline test server'),
+    );
+    addTearDown(runtime.dispose);
+
+    // Native has no load origin, so no account server is created.
+    expect(runtime.serverOrigin, isNull);
+    expect(runtime.accountSession, isNull);
+    expect(runtime.serverStats, isNull);
+  });
+
+  test('debug.server_base_url wins over server.endpoint', () async {
+    final storage = AisetMemoryStorage(
+      initialText:
+          '{ schema_version: 1, '
+          'server: { endpoint: "https://example.test" }, '
+          'debug: { server_base_url: "http://localhost:8081" } }',
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: storage,
+      ),
+      recoveryKeyStore: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+      mcpClientFactory: (_) => throw StateError('offline test server'),
+    );
+    addTearDown(runtime.dispose);
+
+    expect(runtime.serverOrigin, Uri.parse('http://localhost:8081'));
+  });
+
+  test('the account origin ignores the Qwen proxy origin', () async {
+    final storage = AisetMemoryStorage(
+      initialText:
+          '{ schema_version: 1, '
+          'server: { endpoint: "https://example.test" } }',
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: storage,
+      ),
+      recoveryKeyStore: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+      qwenConfig: QwenConfig(
+        workspaceId: 'ws-local',
+        proxyOrigin: Uri.parse('https://qwen-proxy.test'),
+      ),
+      mcpClientFactory: (_) => throw StateError('offline test server'),
+    );
+    addTearDown(runtime.dispose);
+
+    expect(runtime.serverOrigin, Uri.parse('https://example.test'));
+    expect(runtime.accountSession, isNotNull);
   });
 }
 

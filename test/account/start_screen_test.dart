@@ -146,5 +146,41 @@ void main() {
       expect(find.text('Новый пользователь'), findsOneWidget);
       expect(find.text('Ввести ключ восстановления'), findsOneWidget);
     });
+
+    testWidgets('header language switcher reports the chosen tag', (
+      tester,
+    ) async {
+      final backend = FakeRecoveryKeyBackend();
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+      String? selected;
+
+      await pumpAccountWidget(
+        tester,
+        StartScreen(
+          session: session,
+          store: RecoveryKeyStore(backend),
+          onClose: () {},
+          onNewUser: () {},
+          onEnterRecoveryKey: () {},
+          onSelectLocale: (tag) => selected = tag,
+        ),
+      );
+
+      final switcher = find.byKey(const Key('start-screen-language'));
+      expect(switcher, findsOneWidget);
+      await tester.tap(switcher);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Русский'),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is PopupMenuItem<String>,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(selected, 'ru');
+    });
   });
 }

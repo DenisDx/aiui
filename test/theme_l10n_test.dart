@@ -564,11 +564,21 @@ void main() {
         await tester.pumpWidget(const SizedBox());
         await tester.runAsync(runtime.dispose);
       });
+      // An empty endpoint registers the setup prompt, a locale-sensitive panel
+      // in the no-voice workspace.
+      await runtime.appConfig.controller!.editor.stageOperation(
+        const AisetOperation(
+          kind: AisetOperationKind.set,
+          path: '/server/endpoint',
+          valueText: '""',
+        ),
+      );
+      await runtime.appConfig.controller!.editor.applyPending();
       await tester.pumpWidget(app(runtime));
       await tester.pumpAndSettle();
       await dismissPreparedDialog(tester);
+      expect(find.text('Server not configured.'), findsOneWidget);
 
-      await tester.enterText(find.byKey(const Key('chat-input')), 'keep me');
       final controller = runtime.appConfig.controller!;
       await controller.editor.stageOperation(
         const AisetOperation(
@@ -582,14 +592,7 @@ void main() {
 
       var material = tester.widget<MaterialApp>(find.byType(MaterialApp));
       expect(material.theme!.colorScheme.primary, const Color(0xFF112233));
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const Key('chat-input')))
-            .controller!
-            .text,
-        'keep me',
-      );
-      expect(find.text('aiui chat demo'), findsOneWidget);
+      expect(find.text('Server not configured.'), findsOneWidget);
 
       await controller.editor.stageOperations(const <AisetOperation>[
         AisetOperation(
@@ -608,14 +611,8 @@ void main() {
 
       material = tester.widget<MaterialApp>(find.byType(MaterialApp));
       expect(material.locale, const Locale('ru'));
-      expect(find.text('демо-чат aiui'), findsOneWidget);
-      expect(
-        tester
-            .widget<TextField>(find.byKey(const Key('chat-input')))
-            .controller!
-            .text,
-        'keep me',
-      );
+      expect(find.text('Сервер не настроен.'), findsOneWidget);
+      expect(find.byKey(const Key('panel-server_config')), findsOneWidget);
 
       // An invalid draft is refused by the common validation/apply pipeline and
       // the last working configuration stays active (SPEC §16.4).
@@ -775,7 +772,10 @@ void main() {
       // The secondary panel exposes the same actions, so the app-bar popup
       // would only duplicate it.
       expect(find.byKey(const Key('aiui-menu')), findsNothing);
-      expect(find.byKey(const Key('chat-secondary-panel')), findsOneWidget);
+      expect(
+        find.byKey(const Key('workspace-secondary-panel')),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('shell-nav-settings')), findsOneWidget);
 
       // Below the expanded breakpoint there is no secondary panel, so the

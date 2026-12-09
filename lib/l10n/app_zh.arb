@@ -356,7 +356,6 @@
   },
   "demoConfirmationAnswered": "确认已回答",
   "demoSearchedWeb": "已搜索网络",
-  "demoStoreMemory": "存储记忆记录",
   "demoPreparedUser": "请记住我的名字。",
   "demoPreparedAssistant": "当然——我会记住的。",
   "demoPreparedTranscript": "记住我的名字。",
@@ -450,6 +449,8 @@
   "panelTurnTokens": "本輪權杖",
   "panelTotalTokens": "權杖總計",
   "panelServer": "aiui.services",
+  "panelServerSetup": "伺服器設定",
+  "panelRecoveryKey": "復原金鑰",
   "panelChat": "對話",
   "panelDebug": "除錯",
   "panelHiddenHeader": "已隱藏的面板",
@@ -584,6 +585,8 @@
   "serverNoApiKeyHint": "請設定 AIUI_SERVER_API_TOKEN（或除錯密鑰）以載入伺服器帳戶。",
   "serverNotConfigured": "未連線至 aiui.services",
   "serverNotConfiguredHint": "當應用程式連線至 aiui.services 伺服器時會顯示帳戶資料。",
+  "serverSetupMessage": "伺服器未設定。",
+  "serverSetupAction": "設定",
   "serverLoading": "正在載入伺服器資料…",
   "serverErrorNetwork": "伺服器無法連線",
   "serverErrorUnauthorized": "API 金鑰無效或已過期",
@@ -643,6 +646,8 @@
   "accountKeySaved": "復原金鑰已儲存在此裝置。",
   "accountKeySaveFailed": "無法儲存復原金鑰。",
   "accountRetry": "重試",
+  "accountNoKeyPanel": "建立復原金鑰以儲存設定、在伺服器上註冊並轉移你的資料。",
+  "accountCreateKeyNow": "建立金鑰",
   "accountNewUserTitle": "新的復原金鑰",
   "accountNewUserIntro": "已為此裝置建立新的復原金鑰。這是還原帳號與資料的唯一方法。",
   "accountNewUserWarning": "請抄下這 12 個單詞並妥善保管。任何取得這些單詞的人都能存取你的帳號。之後可在設定中查看。",
@@ -651,6 +656,12 @@
   "accountNewUserNotSavedWarning": "復原金鑰尚未儲存。若未抄下就關閉此視窗，金鑰將會遺失。",
   "accountNewUserRegisterPrompt": "你現在可以在伺服器上註冊帳號，也可以稍後再註冊。註冊是選擇性的。",
   "accountNewUserRegisterButton": "輸入 e-mail 以註冊…",
+  "accountNewUserSkip": "不註冊，繼續",
+  "accountNoServerTitle": "未連線至伺服器",
+  "accountNoServerMessage": "您已在此裝置建立新的復原金鑰與本機設定，但未連線至任何伺服器。沒有 aiui 相容的伺服器，應用程式無法運作。您之後可以在設定中連線至伺服器。",
+  "accountNoServerExternal": "或者，您可以設定自己的外部 AI 模型與 MCP 伺服器。",
+  "accountConfigureServerNow": "立即設定伺服器",
+  "accountOkClose": "確定，關閉此視窗",
   "accountRecoveryEntryTitle": "輸入復原金鑰",
   "accountRecoveryEntryHint": "請依序輸入 12 個單詞。",
   "accountRecoveryEntryInvalidWord": "未知單詞",
@@ -755,5 +766,20 @@
   "accountSettingsShowKeyTitle": "你的復原金鑰",
   "accountSettingsShowKeyWarning": "這些單詞是還原帳號的唯一方法。請勿向任何人展示。",
   "accountSettingsShowKeyMissing": "此裝置未儲存復原金鑰。",
-  "accountSettingsShowKeyFailed": "無法讀取已儲存的復原金鑰。"
+  "accountSettingsShowKeyFailed": "無法讀取已儲存的復原金鑰。",
+  "settingsDangerZone": "危險區域",
+  "settingsDeleteAll": "刪除此裝置上的所有設定",
+  "deleteAllTitle": "刪除所有資料？",
+  "deleteAllWarning": "此裝置上的所有資料都會被刪除（設定、金鑰以及其他所有內容）。",
+  "deleteAllNote": "你可以先儲存設定檔。如果你使用伺服器，設定會儲存在那裡，並在輸入復原金鑰時還原。",
+  "deleteAllViewKey": "檢視金鑰",
+  "deleteAllConfirm": "是，刪除全部",
+  "deleteAllFailed": "部分資料無法刪除：{message}",
+  "@deleteAllFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

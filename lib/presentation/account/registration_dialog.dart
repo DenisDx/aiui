@@ -17,6 +17,7 @@ import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
 import 'account_warning.dart';
+import 'language_switcher_button.dart';
 
 /// Modal e-mail registration dialog.
 class RegistrationDialog extends StatefulWidget {
@@ -25,6 +26,7 @@ class RegistrationDialog extends StatefulWidget {
     super.key,
     required this.session,
     required this.onClose,
+    this.onSelectLocale,
   });
 
   /// Account session that performs the registration.
@@ -32,6 +34,9 @@ class RegistrationDialog extends StatefulWidget {
 
   /// Closes the dialog.
   final VoidCallback onClose;
+
+  /// Receives a selected UI language tag; `null` hides the switcher.
+  final ValueChanged<String>? onSelectLocale;
 
   @override
   State<RegistrationDialog> createState() => _RegistrationDialogState();
@@ -103,6 +108,11 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                       ),
+                      if (widget.onSelectLocale != null)
+                        LanguageSwitcherButton(
+                          key: const Key('registration-dialog-language'),
+                          onSelectLocale: widget.onSelectLocale,
+                        ),
                       IconButton(
                         key: const Key('registration-dialog-close-icon'),
                         tooltip: l10n.actionClose,

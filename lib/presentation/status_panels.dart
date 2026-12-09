@@ -137,9 +137,16 @@ class ServerPanel extends StatefulWidget {
     super.key,
     this.connectionState = QwenConnectionState.disconnected,
     this.connectionChanges = const Stream<QwenConnectionState>.empty(),
+    this.showConnection = true,
     this.account,
     this.stats,
   });
+
+  /// Whether the Qwen connection badge is shown.
+  ///
+  /// The non-voice workspace has no model connection, so it registers the
+  /// server panel without the badge; the voice page keeps it.
+  final bool showConnection;
 
   /// Current model/session connection state.
   final QwenConnectionState connectionState;
@@ -221,8 +228,10 @@ class _ServerPanelState extends State<ServerPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          QwenConnectionBadge(state: _connection),
-          SizedBox(height: tokens.spacing.extraSmall),
+          if (widget.showConnection) ...<Widget>[
+            QwenConnectionBadge(state: _connection),
+            SizedBox(height: tokens.spacing.extraSmall),
+          ],
           if (status != null)
             ...status
           else if (account == null) ...<Widget>[

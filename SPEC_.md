@@ -371,3 +371,14 @@ Change:
   recovery seed (one identifier = one account). aiui_services serves many applications, all built on aiui
   but with different names; the file name disambiguates them.
 Reference: future triplet identity `email : key : app_name` noted in `ROADMAP.md`.
+
+## Server endpoint is a user setting (default aiui.services)
+
+Affected: SPEC_.md «aiui services v1» (server = the load origin), SPEC.md §18 (endpoint/bootstrap)
+Approval: user instruction 2026-12-07 — the server address must be in settings, default `aiui.services`
+State: implemented (2026-12-07)
+Change:
+- The aiui_services server endpoint is a user-facing setting **`server.endpoint`** (an origin
+  `scheme://host[:port]`, default **`https://aiui.services`**), editable in Settings. The client resolves the
+  account/auth/stats origin as: debug `debug.server_base_url` → `server.endpoint` → the Web load origin
+  (fallback when the endpoint is empty). It is no longer derived from the Qwen proxy origin.

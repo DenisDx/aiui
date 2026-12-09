@@ -27,6 +27,7 @@ import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/settings_file_picker.dart';
 import 'account/account_settings_section.dart';
+import 'account/delete_all_section.dart';
 import 'l10n/l10n.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
@@ -77,6 +78,7 @@ class SettingsScreen extends StatefulWidget {
     required this.filePicker,
     this.accountSession,
     this.recoveryKeyStore,
+    this.onDeleteAll,
   });
 
   /// The main configuration runtime.
@@ -94,6 +96,12 @@ class SettingsScreen extends StatefulWidget {
   /// Recovery-key store used by the account block; `null` hides it.
   final RecoveryKeyStore? recoveryKeyStore;
 
+  /// Host wipe callback for the danger zone; `null` hides the section.
+  ///
+  /// The shell owns the actual deletion (key, session, configuration and
+  /// stores) so the settings screen stays free of destructive persistence.
+  final Future<void> Function()? onDeleteAll;
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
@@ -101,27 +109,6 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
-    final content = buildUiContent(
-      context,
-      () => widget.registry.slots.build(
-        SlotNames.settingsPage,
-        SlotBuildContext(
-          slot: SlotNames.settingsPage,
-          arguments: <String, Object?>{
-            'appConfig': widget.appConfig,
-            'filePicker': widget.filePicker,
-          },
-          locale: Localizations.localeOf(context).toLanguageTag(),
-        ),
-      ),
-      fallback: SettingsEditorView(
-        appConfig: widget.appConfig,
-        filePicker: widget.filePicker,
-        presets: widget.registry.themePresets,
-        localizationBundles: widget.registry.localizationBundles,
-      ),
-      debugLabel: SlotNames.settingsPage,
-    );
     final session = widget.accountSession;
     final store = widget.recoveryKeyStore;
     final accountSection = session == null || store == null
@@ -132,6 +119,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: AccountSettingsSection(session: session, store: store),
             ),
           );
+    final onDeleteAll = widget.onDeleteAll;
+    // The danger zone lives below the tree, not above it: the appearance
+    // header keeps its viewport height, and the destructive action stays at
+    // the end of the settings page where users expect it.
+    final dangerSection = onDeleteAll == null
+        ? null
+        : _formWidth(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: DeleteAllSettingsSection(
+                onDeleteAll: onDeleteAll,
+                session: session,
+                store: store,
+              ),
+            ),
+          );
+    final content = buildUiContent(
+      context,
+      () => widget.registry.slots.build(
+        SlotNames.settingsPage,
+        SlotBuildContext(
+          slot: SlotNames.settingsPage,
+          arguments: <String, Object?>{
+            'appConfig': widget.appConfig,
+            'filePicker': widget.filePicker,
+            'dangerZone': dangerSection,
+          },
+          locale: Localizations.localeOf(context).toLanguageTag(),
+        ),
+      ),
+      fallback: SettingsEditorView(
+        appConfig: widget.appConfig,
+        filePicker: widget.filePicker,
+        presets: widget.registry.themePresets,
+        localizationBundles: widget.registry.localizationBundles,
+        footer: dangerSection,
+      ),
+      debugLabel: SlotNames.settingsPage,
+    );
     // Scope status messages to this route: a snackbar must not outlive a
     // return to the chat and cover its composer.
     return ScaffoldMessenger(
@@ -163,6 +189,7 @@ class SettingsEditorView extends StatefulWidget {
     this.filePicker,
     this.presets = const <ThemePreset>[],
     this.localizationBundles = const <ArbBundle>[],
+    this.footer,
   });
 
   /// The main configuration runtime.
@@ -176,6 +203,12 @@ class SettingsEditorView extends StatefulWidget {
 
   /// Namespaced ARB bundles registered by plugins (SPEC §16.5).
   final List<ArbBundle> localizationBundles;
+
+  /// Optional trailing content (the danger zone) below the tree.
+  ///
+  /// Keeping it inside this view's own layout means the appearance header keeps
+  /// its viewport height; only the tree/editor area gives up the space.
+  final Widget? footer;
 
   @override
   State<SettingsEditorView> createState() => _SettingsEditorViewState();
@@ -573,6 +606,10 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
                   label: Text(l10n.settingsRepairFromFile),
                 ),
               ],
+              if (widget.footer case final footer?) ...<Widget>[
+                SizedBox(height: tokens.spacing.medium),
+                footer,
+              ],
             ],
           ),
         ),
@@ -690,7 +727,8 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
           controller: controller.editor,
         );
         final compact =
-            MediaQuery.sizeOf(context).width < tokens.layout.mediumMinWidth;
+            MediaQuery.sizeOf(context).width < tokens.layout.mediumMinWidth ||
+            constraints.maxHeight < 360;
         if (compact) {
           // On a phone the page itself scrolls. The expanded appearance card
           // therefore grows to its full height and is never clipped; the tree
@@ -708,6 +746,7 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
                   storageStrip,
                   const Divider(height: 1),
                   SizedBox(height: treeHeight, child: editor),
+                  ?widget.footer,
                 ],
               ),
             ),
@@ -732,6 +771,7 @@ class _SettingsEditorViewState extends State<SettingsEditorView> {
             storageStrip,
             const Divider(height: 1),
             Expanded(child: editor),
+            ?widget.footer,
           ],
         );
       },

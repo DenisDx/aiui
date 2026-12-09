@@ -14,6 +14,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:aiui_core/aiui_core.dart' as core show Router;
 
+import '../auth/account_session.dart';
+import '../auth/recovery_key_store.dart';
 import '../nodes/local_chat_node.dart';
 import '../nodes/local_sound_node.dart';
 import '../nodes/qwenaudio_node.dart';
@@ -28,6 +30,7 @@ import 'chat_page.dart';
 import 'chat_presentation_model.dart';
 import 'l10n/l10n.dart';
 import 'model_events_panel.dart';
+import 'non_voice_panels.dart';
 import 'panel_host.dart';
 import 'panel_model.dart';
 import 'panel_usage.dart';
@@ -55,6 +58,11 @@ class VoiceChatPage extends StatefulWidget {
     this.panelRegistry,
     this.onPanelsChanged,
     this.serverStats,
+    this.accountSession,
+    this.recoveryKeyStore,
+    this.serverConfigured = true,
+    this.onSetupServer,
+    this.onCreateKey,
   });
 
   /// The final application-scope router (possibly plugin-wrapped).
@@ -105,6 +113,28 @@ class VoiceChatPage extends StatefulWidget {
   /// leaves the panel in its explicit placeholder state.
   final ServerStatsController? serverStats;
 
+  /// The account session that gates the recovery-key prompt panel.
+  ///
+  /// The non-voice panel set is rebuilt when this notifies, so a key created
+  /// after the page is built removes the prompt without a page reload.
+  final AccountSession? accountSession;
+
+  /// Recovery-key store handed to the create-key flow by the caller.
+  final RecoveryKeyStore? recoveryKeyStore;
+
+  /// Whether `server.endpoint` is configured (non-empty).
+  ///
+  /// When `false`, the shared non-voice set adds the server setup prompt; the
+  /// shell re-reads the setting and rebuilds the page on a configuration
+  /// change.
+  final bool serverConfigured;
+
+  /// Opens the server configuration (the setup prompt action).
+  final VoidCallback? onSetupServer;
+
+  /// Opens the new-user flow (the recovery-key prompt action).
+  final VoidCallback? onCreateKey;
+
   @override
   State<VoiceChatPage> createState() => _VoiceChatPageState();
 }
@@ -124,6 +154,9 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   List<String> _hidden = const <String>[];
   String? _turnKey;
   final AiuiPanelRegistry _panelRegistry = AiuiPanelRegistry();
+
+  /// Placeholder listenable when no account session is injected.
+  final ChangeNotifier _noAccountChanges = ChangeNotifier();
 
   @override
   void initState() {
@@ -204,34 +237,20 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     _usage.dispose();
     _chatInput.dispose();
     _model?.dispose();
+    _noAccountChanges.dispose();
     final backend = _backend;
     if (backend != null) unawaited(backend.dispose());
     super.dispose();
   }
 
-  /// Resolves the persisted order/hidden lists against registered panel ids.
+  /// Seeds the local layout from the persisted values.
+  ///
+  /// The order and hidden lists are resolved against the currently registered
+  /// panel ids at build time (the prompt panels appear and disappear with the
+  /// account/server state), so stale voice or prompt ids are dropped there.
   void _syncPanelState() {
-    final standardIds = <String>[
-      ...AiuiPanelIds.standard,
-      for (final panel
-          in widget.panelRegistry?.descriptors ?? const <AiuiPanelDescriptor>[])
-        if (panel.isStandard) panel.id,
-    ];
-    final knownIds = <String>{
-      ...standardIds,
-      ...AiuiPanelIds.large,
-      for (final panel
-          in widget.panelRegistry?.descriptors ?? const <AiuiPanelDescriptor>[])
-        panel.id,
-    };
-    _order = resolvePanelOrder(
-      storedOrder: widget.panelOrder,
-      standardIds: standardIds,
-    );
-    _hidden = resolveHiddenPanels(
-      storedHidden: widget.hiddenPanels,
-      knownIds: knownIds,
-    );
+    _order = widget.panelOrder;
+    _hidden = widget.hiddenPanels;
   }
 
   /// Starts a new turn when the conversation gains a user utterance.
@@ -303,14 +322,14 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     }
   }
 
-  void _onReorder(List<String> order) {
+  void _onReorder(List<String> order, List<String> hidden) {
     setState(() => _order = order);
-    widget.onPanelsChanged?.call(order, _hidden);
+    widget.onPanelsChanged?.call(order, hidden);
   }
 
-  void _onHiddenChange(List<String> hidden) {
+  void _onHiddenChange(List<String> order, List<String> hidden) {
     setState(() => _hidden = hidden);
-    widget.onPanelsChanged?.call(_order, hidden);
+    widget.onPanelsChanged?.call(order, hidden);
   }
 
   /// Panel descriptors for this page; built-ins override extra registrations.
@@ -361,20 +380,22 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
           icon: Icons.summarize_outlined,
           builder: (_) => TokenUsagePanel(controller: _usage),
         ),
-      )
-      ..register(
-        AiuiPanelDescriptor(
-          id: AiuiPanelIds.server,
-          kind: AiuiPanelKind.standard,
-          title: (l10n) => l10n.panelServer,
-          icon: Icons.cloud_outlined,
-          builder: (_) => ServerPanel(
-            connectionState: backend.connectionState,
-            connectionChanges: backend.connectionChanges,
-            stats: _serverStats,
-          ),
-        ),
       );
+    // The shared non-voice set supplies `server` (with the Qwen badge here via
+    // the connection state) and the setup prompts that currently apply.
+    registry.registerAll(
+      buildNonVoicePanels(
+        serverStats: _serverStats,
+        accountSession: widget.accountSession,
+        recoveryKeyStore: widget.recoveryKeyStore,
+        serverConfigured: widget.serverConfigured,
+        hasRecoveryKey: widget.accountSession?.hasRecoveryKey ?? true,
+        onSetupServer: widget.onSetupServer ?? () {},
+        onCreateKey: widget.onCreateKey ?? () {},
+        connectionState: backend.connectionState,
+        connectionChanges: backend.connectionChanges,
+      ),
+    );
     if (widget.debugModelEvents) {
       registry.register(
         AiuiPanelDescriptor(
@@ -418,51 +439,72 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       modelEvents: backend.modelEvents,
       usageChanges: backend.usageChanges,
     );
-    final panels = _descriptors(chat, debug);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.appTitle), actions: widget.actions),
       body: SafeArea(
-        child: AiuiResponsiveBuilder(
-          builder: (context, data) {
-            final workspace = AiuiContentWidth(
-              maxWidthPx: widget.maxWidthPx,
-              widthPercent: widget.widthPercent,
-              child: PanelHost(
-                panels: panels,
-                order: _order,
-                hidden: _hidden,
-                onReorder: _onReorder,
-                onHiddenChange: _onHiddenChange,
-              ),
+        child: ListenableBuilder(
+          // The non-voice set (recovery-key/server-setup prompts) follows the
+          // account session; `serverConfigured` arrives as a new widget value
+          // when the shell rebuilds on a configuration change.
+          listenable: widget.accountSession ?? _noAccountChanges,
+          builder: (context, _) {
+            final panels = _descriptors(chat, debug);
+            final order = resolvePanelOrder(
+              storedOrder: _order,
+              standardIds: <String>[
+                for (final panel in panels)
+                  if (panel.isStandard) panel.id,
+              ],
             );
-            if (!data.isExpanded) return workspace;
-            final tokens = data.tokens;
-            return Row(
-              // The secondary panel wraps its content height; the panel host
-              // keeps the full height.
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Expanded(child: workspace),
-                Container(
-                  key: const Key('chat-secondary-panel'),
-                  width: tokens.layout.secondaryPanelWidth,
-                  decoration: BoxDecoration(
-                    color: tokens.palette.surfaceVariant.withValues(
-                      alpha: 0.35,
-                    ),
-                    border: BorderDirectional(
-                      start: BorderSide(
-                        color: tokens.palette.outline.withValues(alpha: 0.4),
-                        width: tokens.geometry.borderWidth,
+            final hidden = resolveHiddenPanels(
+              storedHidden: _hidden,
+              knownIds: <String>[for (final panel in panels) panel.id],
+            );
+            return AiuiResponsiveBuilder(
+              builder: (context, data) {
+                final workspace = AiuiContentWidth(
+                  maxWidthPx: widget.maxWidthPx,
+                  widthPercent: widget.widthPercent,
+                  child: PanelHost(
+                    panels: panels,
+                    order: order,
+                    hidden: hidden,
+                    onReorder: (next) => _onReorder(next, hidden),
+                    onHiddenChange: (next) => _onHiddenChange(order, next),
+                  ),
+                );
+                if (!data.isExpanded) return workspace;
+                final tokens = data.tokens;
+                return Row(
+                  // The secondary panel wraps its content height; the panel
+                  // host keeps the full height.
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(child: workspace),
+                    Container(
+                      key: const Key('chat-secondary-panel'),
+                      width: tokens.layout.secondaryPanelWidth,
+                      decoration: BoxDecoration(
+                        color: tokens.palette.surfaceVariant.withValues(
+                          alpha: 0.35,
+                        ),
+                        border: BorderDirectional(
+                          start: BorderSide(
+                            color: tokens.palette.outline.withValues(
+                              alpha: 0.4,
+                            ),
+                            width: tokens.geometry.borderWidth,
+                          ),
+                        ),
+                      ),
+                      child: ChatSecondaryPanel(
+                        model: model,
+                        navigation: widget.secondaryPanel,
                       ),
                     ),
-                  ),
-                  child: ChatSecondaryPanel(
-                    model: model,
-                    navigation: widget.secondaryPanel,
-                  ),
-                ),
-              ],
+                  ],
+                );
+              },
             );
           },
         ),

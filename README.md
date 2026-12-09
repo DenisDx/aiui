@@ -44,8 +44,9 @@ cp .env.example .env
   `BRAVE_API_KEY` (web search/fetch) in `.env` (or the environment; override the
   `.env` path with `AIUI_ENV_FILE`). The Web build holds no secrets — the
   same-origin server/proxy supplies them.
-- **Account (server integration)**: when the app has a server origin (the Web
-  load origin, or `debug.server_base_url` on native/debug builds), a start
+- **Account (server integration)**: when the app has a server origin (the
+  `server.endpoint` setting — default `https://aiui.services` — or the Web load
+  origin, or `debug.server_base_url` on debug builds), a start
   screen appears once if no recovery key is stored: create a new 12-word
   recovery key or enter an existing one. You can optionally register the key on
   the server with your e-mail (start screen → New user, or the Account section

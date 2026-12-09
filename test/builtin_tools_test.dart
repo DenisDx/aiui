@@ -1165,6 +1165,9 @@ final class _SlowMemoryStore implements MemoryStore {
   Future<List<MemoryRecord>> records() => _inner.records();
 
   @override
+  Future<void> clear() => _inner.clear();
+
+  @override
   Future<void> flush() => _inner.flush();
 
   List<MemoryRecord> get saved => _saved;

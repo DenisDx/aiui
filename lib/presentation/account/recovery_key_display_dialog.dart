@@ -12,6 +12,7 @@ import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_warning.dart';
+import 'language_switcher_button.dart';
 import 'mnemonic_words_view.dart';
 
 /// Modal that displays the stored 12-word recovery key.
@@ -21,6 +22,7 @@ class RecoveryKeyDisplayDialog extends StatefulWidget {
     super.key,
     required this.store,
     required this.onClose,
+    this.onSelectLocale,
   });
 
   /// Store that holds the recovery key.
@@ -28,6 +30,9 @@ class RecoveryKeyDisplayDialog extends StatefulWidget {
 
   /// Closes the dialog.
   final VoidCallback onClose;
+
+  /// Receives a selected UI language tag; `null` hides the switcher.
+  final ValueChanged<String>? onSelectLocale;
 
   @override
   State<RecoveryKeyDisplayDialog> createState() =>
@@ -99,6 +104,11 @@ class _RecoveryKeyDisplayDialogState extends State<RecoveryKeyDisplayDialog> {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
+                  if (widget.onSelectLocale != null)
+                    LanguageSwitcherButton(
+                      key: const Key('recovery-key-display-language'),
+                      onSelectLocale: widget.onSelectLocale,
+                    ),
                   IconButton(
                     key: const Key('recovery-key-display-close-icon'),
                     tooltip: l10n.actionClose,

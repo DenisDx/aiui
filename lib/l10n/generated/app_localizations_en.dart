@@ -561,9 +561,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get demoSearchedWeb => 'searched the web';
 
   @override
-  String get demoStoreMemory => 'Store a memory record';
-
-  @override
   String get demoPreparedUser => 'Please remember my name.';
 
   @override
@@ -731,6 +728,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get panelServer => 'aiui.services';
 
   @override
+  String get panelServerSetup => 'Server setup';
+
+  @override
+  String get panelRecoveryKey => 'Recovery key';
+
+  @override
   String get panelChat => 'Conversation';
 
   @override
@@ -842,6 +845,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Server account data appears when the app runs against an aiui.services server.';
 
   @override
+  String get serverSetupMessage => 'Server not configured.';
+
+  @override
+  String get serverSetupAction => 'Setup';
+
+  @override
   String get serverLoading => 'Loading server data…';
 
   @override
@@ -928,6 +937,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountRetry => 'Retry';
 
   @override
+  String get accountNoKeyPanel =>
+      'Create a recovery key to save settings, register on the server and move your data.';
+
+  @override
+  String get accountCreateKeyNow => 'Create key';
+
+  @override
   String get accountNewUserTitle => 'New recovery key';
 
   @override
@@ -954,6 +970,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountNewUserRegisterButton => 'Enter an e-mail to register…';
+
+  @override
+  String get accountNewUserSkip => 'Continue without registration';
+
+  @override
+  String get accountNoServerTitle => 'Not connected to a server';
+
+  @override
+  String get accountNoServerMessage =>
+      'You created a new recovery key and a local configuration on this device, but you are not connected to any server. Without an aiui-compatible server the app cannot work. You can connect to a server later in Settings.';
+
+  @override
+  String get accountNoServerExternal =>
+      'Alternatively, you can configure your own external AI models and MCP servers.';
+
+  @override
+  String get accountConfigureServerNow => 'Configure server now';
+
+  @override
+  String get accountOkClose => 'OK, close this window';
 
   @override
   String get accountRecoveryEntryTitle => 'Enter recovery key';
@@ -1158,4 +1194,32 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get accountSettingsShowKeyFailed =>
       'The stored recovery key could not be read.';
+
+  @override
+  String get settingsDangerZone => 'Danger zone';
+
+  @override
+  String get settingsDeleteAll => 'Delete all settings on this device';
+
+  @override
+  String get deleteAllTitle => 'Delete all data?';
+
+  @override
+  String get deleteAllWarning =>
+      'All data will be deleted from this device (settings, keys and everything else).';
+
+  @override
+  String get deleteAllNote =>
+      'You can save the configuration file first. If you use a server, the configuration is saved there and restored when you enter the recovery key.';
+
+  @override
+  String get deleteAllViewKey => 'View key';
+
+  @override
+  String get deleteAllConfirm => 'Yes, delete everything';
+
+  @override
+  String deleteAllFailed(String message) {
+    return 'Some data could not be deleted: $message';
+  }
 }

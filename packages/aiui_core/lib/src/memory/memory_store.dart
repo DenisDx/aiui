@@ -160,6 +160,13 @@ abstract interface class MemoryStore {
   /// All records in insertion order.
   Future<List<MemoryRecord>> records();
 
+  /// Removes every stored record.
+  ///
+  /// A durable implementation completes only after the persisted records are
+  /// gone, so a reopened store starts empty; a storage failure is propagated to
+  /// the caller. Does not return silently when the backend cannot clear.
+  Future<void> clear();
+
   /// Completes pending writes. Safe to call when nothing is pending.
   Future<void> flush();
 }
@@ -186,6 +193,11 @@ final class InMemoryMemoryStore implements MemoryStore {
       List<MemoryRecord>.unmodifiable(_records.values);
 
   @override
+  Future<void> clear() async {
+    _records.clear();
+  }
+
+  @override
   Future<void> flush() async {}
 }
 
@@ -207,6 +219,9 @@ final class InMemoryMemoryStore implements MemoryStore {
 /// but a backup exists, the backup is used and restored the same way. A failed
 /// restore is propagated: startup does not continue with a primary known to be
 /// corrupt.
+///
+/// **Clearing.** [clear] durably removes every record through the same write
+/// path, so the pre-clear snapshot is also replaced in the backup.
 base class DurableMemoryStore implements MemoryStore {
   /// Creates a durable store over [backend].
   DurableMemoryStore(this._backend);
@@ -368,6 +383,24 @@ base class DurableMemoryStore implements MemoryStore {
   Future<List<MemoryRecord>> records() async {
     await init();
     return List<MemoryRecord>.unmodifiable(_order.map((id) => _records[id]!));
+  }
+
+  @override
+  Future<void> clear() async {
+    await init();
+    await _serialize(() async {
+      final empty = _encodeWith(
+        const <String, MemoryRecord>{},
+        const <String>[],
+      );
+      // The first write rotates the pre-clear snapshot into the last-known-good
+      // backup; the second rotates the empty snapshot over that backup, so a
+      // later corruption fallback cannot resurrect cleared notes.
+      await _backend.writeSnapshot(empty);
+      await _backend.writeSnapshot(empty);
+      _records.clear();
+      _order.clear();
+    });
   }
 
   @override

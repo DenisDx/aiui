@@ -79,7 +79,7 @@ Integrate the aiui client with the aiui_services server:
   No shell wiring yet (T5). Deferred: server-side account-recovery-with-deletion flow.
 - [x] **T5 — integration** (done 2026-12-07): `AiuiRuntime` now exposes `secrets`, `serverOrigin`,
   `httpClient`, `recoveryKeyStore`, `accountSession`, `serverStats`. Bootstrap resolves ONE origin
-  (`debug.server_base_url` → Qwen proxy origin → Web load origin) and constructs the store (always) and
+  (`debug.server_base_url` → `server.endpoint` (default `https://aiui.services`) → Web load origin) and constructs the store (always) and
   the session/stats (when an origin resolves); restores the recovery key fire-and-forget. Shell shows the
   `StartScreen` once when no key exists (New user / Enter key / Load config wired), places
   `AccountSettingsSection` above the settings tree (+ `accountSettingsSignIn` action), listens to

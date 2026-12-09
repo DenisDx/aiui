@@ -561,9 +561,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get demoSearchedWeb => 'поиск в интернете';
 
   @override
-  String get demoStoreMemory => 'Сохранить запись памяти';
-
-  @override
   String get demoPreparedUser => 'Пожалуйста, запомни моё имя.';
 
   @override
@@ -732,6 +729,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get panelServer => 'aiui.services';
 
   @override
+  String get panelServerSetup => 'Настройка сервера';
+
+  @override
+  String get panelRecoveryKey => 'Ключ восстановления';
+
+  @override
   String get panelChat => 'Диалог';
 
   @override
@@ -843,6 +846,12 @@ class AppLocalizationsRu extends AppLocalizations {
       'Данные аккаунта появятся, когда приложение работает с сервером aiui.services.';
 
   @override
+  String get serverSetupMessage => 'Сервер не настроен.';
+
+  @override
+  String get serverSetupAction => 'Настроить';
+
+  @override
   String get serverLoading => 'Загрузка данных сервера…';
 
   @override
@@ -932,6 +941,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get accountRetry => 'Повторить';
 
   @override
+  String get accountNoKeyPanel =>
+      'Создайте ключ, чтобы сохранять настройки, регистрироваться на сервере и переносить данные.';
+
+  @override
+  String get accountCreateKeyNow => 'Создать ключ';
+
+  @override
   String get accountNewUserTitle => 'Новый ключ восстановления';
 
   @override
@@ -958,6 +974,26 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get accountNewUserRegisterButton => 'Ввести e-mail для регистрации…';
+
+  @override
+  String get accountNewUserSkip => 'Продолжить без регистрации';
+
+  @override
+  String get accountNoServerTitle => 'Нет подключения к серверу';
+
+  @override
+  String get accountNoServerMessage =>
+      'Вы создали новый ключ восстановления и локальную конфигурацию на этом устройстве, но не подключены ни к одному серверу. Без aiui-совместимого сервера приложение не сможет работать. Подключить сервер можно позже в настройках.';
+
+  @override
+  String get accountNoServerExternal =>
+      'Либо вы можете настроить собственные внешние нейросети и MCP-серверы.';
+
+  @override
+  String get accountConfigureServerNow => 'Настроить сервер сейчас';
+
+  @override
+  String get accountOkClose => 'ОК, закрыть это окно';
 
   @override
   String get accountRecoveryEntryTitle => 'Ввод ключа восстановления';
@@ -1159,4 +1195,32 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get accountSettingsShowKeyFailed =>
       'Не удалось прочитать сохранённый ключ восстановления.';
+
+  @override
+  String get settingsDangerZone => 'Опасная зона';
+
+  @override
+  String get settingsDeleteAll => 'Удалить все настройки с этого устройства';
+
+  @override
+  String get deleteAllTitle => 'Удалить все данные?';
+
+  @override
+  String get deleteAllWarning =>
+      'Все данные будут удалены с этого устройства (настройки, ключи и всё остальное).';
+
+  @override
+  String get deleteAllNote =>
+      'Вы можете сохранить конфигурационный файл. Если вы используете сервер, конфигурация будет сохранена там и восстановлена при вводе ключа.';
+
+  @override
+  String get deleteAllViewKey => 'Посмотреть ключ';
+
+  @override
+  String get deleteAllConfirm => 'Да, удалить всё';
+
+  @override
+  String deleteAllFailed(String message) {
+    return 'Не удалось удалить часть данных: $message';
+  }
 }

@@ -144,6 +144,55 @@ void main() {
       expect(values.modelEventsLog, isFalse);
     });
 
+    test('the server endpoint is a user-facing setting', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      final node = descriptor.nodeAt('/server/endpoint');
+      expect(node, isNotNull);
+      expect(node!.type, 'string');
+      expect(node.defaultValue, 'https://aiui.services');
+      expect(node.minLength, 0);
+      expect(node.apply, 'restart');
+      expect(node.title!.resolve(language: 'en'), 'Server endpoint');
+      expect(
+        node.description!.resolve(language: 'en'),
+        contains('https://aiui.services'),
+      );
+
+      final defaults = AppConfigSchema.defaults(includeBraveTools: true);
+      expect(
+        (defaults['server']! as Map<String, Object?>)['endpoint'],
+        'https://aiui.services',
+      );
+      expect(
+        AppConfigValues.fromRoot(
+          defaults,
+          includeBraveTools: true,
+        ).serverEndpoint,
+        'https://aiui.services',
+      );
+      expect(
+        AppConfigValues.fromRoot(<String, Object?>{
+          'server': <String, Object?>{'endpoint': ' https://example.test '},
+        }, includeBraveTools: true).serverEndpoint,
+        'https://example.test',
+      );
+      expect(
+        AppConfigValues.fromRoot(<String, Object?>{
+          'server': <String, Object?>{'endpoint': '   '},
+        }, includeBraveTools: true).serverEndpoint,
+        isNull,
+      );
+      expect(
+        AppConfigValues.fromRoot(
+          <String, Object?>{},
+          includeBraveTools: true,
+        ).serverEndpoint,
+        'https://aiui.services',
+      );
+    });
+
     test('registered plugins extend the descriptor and tool declarations', () {
       final descriptor = compileDescriptor(
         AppConfigSchema.descriptorSource(

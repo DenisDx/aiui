@@ -66,8 +66,10 @@ void main() {
         findsNothing,
       );
 
-      await tester.ensureVisible(find.byKey(const Key('new-user-done')));
-      await tester.tap(find.byKey(const Key('new-user-done')));
+      // "Done" was removed; the header close button ends the flow.
+      expect(find.byKey(const Key('new-user-done')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('new-user-close')));
+      await tester.tap(find.byKey(const Key('new-user-close')));
       expect(closed, 1);
     });
 
@@ -120,9 +122,112 @@ void main() {
       );
 
       expect(find.textContaining('Registration is optional'), findsOneWidget);
+      // Registration is the primary action.
+      expect(
+        tester.widget(find.byKey(const Key('new-user-register'))),
+        isA<FilledButton>(),
+      );
+      expect(find.byKey(const Key('new-user-skip')), findsOneWidget);
       await tester.tap(find.byKey(const Key('new-user-register')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('registration-dialog')), findsOneWidget);
+    });
+
+    testWidgets('continue without registration shows the no-server notice', (
+      tester,
+    ) async {
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+      var configured = 0;
+      var external = 0;
+      var closed = 0;
+
+      await pumpAccountWidget(
+        tester,
+        NewUserFlow(
+          session: session,
+          store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+          onClose: () => closed++,
+          generateWords: () => referenceWords,
+          onConfigureServer: () => configured++,
+          onExternalConfig: () => external++,
+        ),
+      );
+
+      final skip = find.byKey(const Key('new-user-skip'));
+      expect(skip, findsOneWidget);
+      expect(tester.widget(skip), isA<TextButton>());
+      await tester.ensureVisible(skip);
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('no-server-notice')), findsOneWidget);
+      expect(find.text('Not connected to a server'), findsOneWidget);
+      expect(
+        find.textContaining('but you are not connected to any server'),
+        findsOneWidget,
+      );
+      // The widget tests run on the VM, where kIsWeb is false, so the
+      // external-configuration link is present.
+      expect(find.byKey(const Key('no-server-external')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('no-server-external')));
+      await tester.pumpAndSettle();
+      expect(external, 1);
+      expect(find.byKey(const Key('no-server-notice')), findsNothing);
+
+      // "Configure server now" reports to the host.
+      await tester.ensureVisible(skip);
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('no-server-configure')));
+      await tester.pumpAndSettle();
+      expect(configured, 1);
+      expect(find.byKey(const Key('no-server-notice')), findsNothing);
+
+      // "OK, close this window" ends the flow; the key is already saved.
+      await tester.ensureVisible(skip);
+      await tester.tap(skip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('no-server-ok')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('no-server-notice')), findsNothing);
+      expect(closed, 1);
+      expect(session.hasRecoveryKey, isTrue);
+    });
+
+    testWidgets('header language switcher reports the chosen tag', (
+      tester,
+    ) async {
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+      String? selected;
+
+      await pumpAccountWidget(
+        tester,
+        NewUserFlow(
+          session: session,
+          store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+          onClose: () {},
+          generateWords: () => referenceWords,
+          onSelectLocale: (tag) => selected = tag,
+        ),
+      );
+
+      final switcher = find.byKey(const Key('new-user-language'));
+      expect(switcher, findsOneWidget);
+      await tester.tap(switcher);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Русский'),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is PopupMenuItem<String>,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(selected, 'ru');
     });
 
     testWidgets('surfaces a clipboard failure instead of ignoring it', (

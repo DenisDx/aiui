@@ -3,10 +3,10 @@
 ///
 /// One `AppConfig` document holds every persistent setting. Its descriptor is
 /// English-only in Stage 1 and describes the branches fixed by SPEC §10.4:
-/// `application`, `execution`, `providers`, `ui`, `audio`, `barge_in`,
-/// `activation` (reserved), `codices`, `dialogue`, `speech_output`, `tools`,
-/// `policies`, `diagnostics` and `plugins`. `schema_version` is the whole-document
-/// version used by the migration hook.
+/// `application`, `execution`, `providers`, `server`, `ui`, `audio`,
+/// `barge_in`, `activation` (reserved), `codices`, `dialogue`, `speech_output`,
+/// `tools`, `policies`, `diagnostics` and `plugins`. `schema_version` is the
+/// whole-document version used by the migration hook.
 ///
 /// The Brave `web_search`/`web_fetch` branches are present on native platforms
 /// only. On Web they are omitted from the descriptor and the defaults, matching
@@ -37,6 +37,7 @@ const List<String> appConfigBranches = <String>[
   'application',
   'execution',
   'providers',
+  'server',
   'ui',
   'audio',
   'barge_in',
@@ -434,6 +435,17 @@ final class AppConfigValues {
   String get serverApiTokenRef =>
       _asString(_asMap(root['debug'])?['server_api_token_ref']) ??
       SecretNames.serverApiToken;
+
+  /// `server.endpoint`, trimmed, or `null` when unset or empty.
+  ///
+  /// The value is the aiui.services origin used for account auth and server
+  /// stats. Empty means "use the origin the app was loaded from";
+  /// [parseServerEndpoint] rejects a malformed value so that fallback stays in
+  /// force.
+  String? get serverEndpoint {
+    final value = _asNonEmptyStringOrNull(_asMap(root['server'])?['endpoint']);
+    return value?.trim();
+  }
 
   /// `diagnostics.model_events_log`, default `false`.
   ///
@@ -1245,6 +1257,22 @@ Map<String, Object?> _descriptorMap({
           }, title: 'Qwen Audio Live'),
         },
         title: 'Providers',
+        apply: 'restart',
+      ),
+      'server': _object(
+        <String, Object?>{
+          'endpoint': _stringNode(
+            defaultValue: 'https://aiui.services',
+            minLength: 0,
+            apply: 'restart',
+            title: 'Server endpoint',
+            description:
+                'Origin (scheme://host[:port]) of the aiui.services server. '
+                'The default is https://aiui.services; leave empty to use the '
+                'origin the app was loaded from.',
+          ),
+        },
+        title: 'Server',
         apply: 'restart',
       ),
       'ui': _object(
@@ -2304,6 +2332,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
         'voice': null,
       },
     },
+    'server': <String, Object?>{'endpoint': 'https://aiui.services'},
     'ui': <String, Object?>{
       'theme_mode': 'system',
       'theme_preset': 'default',

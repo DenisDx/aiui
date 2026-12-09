@@ -94,6 +94,48 @@ void main() {
       expect(records.single.time, 123);
     });
 
+    test('in-memory clear removes every record', () async {
+      final store = InMemoryMemoryStore();
+      await store.init();
+      await store.save(_record('a', text: 'first', time: 10));
+      await store.save(_record('b', text: 'second', time: 20));
+
+      await store.clear();
+
+      expect(await store.records(), isEmpty);
+      expect(await store.find('a'), isNull);
+      await store.flush();
+    });
+
+    test('clear round-trip: a durable store and its backup start empty', () async {
+      final directory = await Directory.systemTemp.createTemp('aiui_memory_');
+      addTearDown(() async {
+        if (await directory.exists()) await directory.delete(recursive: true);
+      });
+
+      final store = FileMemoryStore(directory);
+      await store.init();
+      await store.save(_record('a', text: 'first'));
+      await store.save(_record('b', text: 'second'));
+      await store.flush();
+
+      await store.clear();
+      expect(await store.records(), isEmpty);
+      expect(await store.find('a'), isNull);
+
+      final reopened = FileMemoryStore(directory);
+      await reopened.init();
+      expect(await reopened.records(), isEmpty);
+
+      // Neither the primary nor the last-known-good backup keeps the notes, so
+      // a later corruption fallback cannot resurrect them.
+      for (final file in <File>[store.file, store.backupFile]) {
+        final document = jsonDecode(await file.readAsString()) as Map;
+        expect(document['schema'], 'aiui.memory');
+        expect(document['records'], isEmpty);
+      }
+    });
+
     test('a corrupt primary falls back to the backup and repairs it', () async {
       final directory = await Directory.systemTemp.createTemp('aiui_memory_');
       addTearDown(() async {

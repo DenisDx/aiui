@@ -21,6 +21,7 @@ import '../app/bootstrap.dart';
 import '../auth/account_session.dart';
 import '../auth/recovery_key_store.dart';
 import '../settings/app_config_runtime.dart';
+import '../settings/app_config_schema.dart';
 import '../tools/secrets.dart';
 import 'account/new_user_flow.dart';
 import 'account/recovery_key_entry.dart';
@@ -28,6 +29,7 @@ import 'account/start_screen.dart';
 import 'chat_demo.dart';
 import 'l10n/l10n.dart';
 import 'mcp_servers_page.dart';
+import 'panel_workspace.dart';
 import 'settings_page.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
@@ -166,6 +168,7 @@ class _AiuiShellState extends State<AiuiShell> {
           store: runtime.recoveryKeyStore,
           onClose: dismiss,
           onHidden: dismiss,
+          onSelectLocale: _setLocale,
           onNewUser: () =>
               unawaited(_openNewUserFlow(session, runtime.recoveryKeyStore)),
           onEnterRecoveryKey: () => unawaited(
@@ -187,6 +190,9 @@ class _AiuiShellState extends State<AiuiShell> {
       session: session,
       store: store,
       onClose: () => Navigator.of(dialogContext).pop(),
+      onSelectLocale: _setLocale,
+      onConfigureServer: _openSettingsFromAccount,
+      onExternalConfig: _openSettingsFromAccount,
     ),
   );
 
@@ -200,8 +206,81 @@ class _AiuiShellState extends State<AiuiShell> {
       session: session,
       store: store,
       onClose: () => Navigator.of(dialogContext).pop(),
+      onSelectLocale: _setLocale,
     ),
   );
+
+  /// Persists a manual UI-language choice through the one `AppConfig`.
+  ///
+  /// Mirrors the settings page's locale dropdown: `ui.localization.mode` becomes
+  /// `manual` and `ui.localization.selected_locale` carries the BCP-47 tag. The
+  /// root application re-resolves the locale on the resulting config change, so
+  /// the open account dialogs switch language live.
+  Future<void> _setLocale(String tag) async {
+    final controller = _runtime?.appConfig.controller;
+    if (controller == null) return;
+    try {
+      final storedTree =
+          controller.editor.snapshot?.storedTree ??
+          (await controller.editor.load()).storedTree;
+      final operations = <AisetOperation>[];
+      for (final ancestor in const <String>['/ui', '/ui/localization']) {
+        if (!_pointerExists(storedTree, ancestor)) {
+          operations.add(
+            AisetOperation(
+              kind: AisetOperationKind.set,
+              path: ancestor,
+              valueText: '{}',
+            ),
+          );
+        }
+      }
+      operations
+        ..add(
+          AisetOperation(
+            kind: AisetOperationKind.set,
+            path: '/ui/localization/mode',
+            valueText: jsonEncode('manual'),
+          ),
+        )
+        ..add(
+          AisetOperation(
+            kind: AisetOperationKind.set,
+            path: '/ui/localization/selected_locale',
+            valueText: jsonEncode(tag),
+          ),
+        );
+      await controller.editor.stageOperations(operations);
+      await controller.editor.applyPending();
+    } on Object {
+      // A failed write keeps the last working language; the next selection
+      // retries through the same pipeline.
+    }
+  }
+
+  /// Closes the account dialogs and opens the Settings screen.
+  ///
+  /// The "configure server now" notice action reaches this through the
+  /// no-server dialog; `popUntil(isFirst)` removes the notice, the onboarding
+  /// flow and the start screen before the settings route is pushed.
+  void _openSettingsFromAccount() {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    unawaited(_onMenuSelected('settings'));
+  }
+
+  /// Opens the new-user (recovery-key creation) flow from the workspace prompt.
+  ///
+  /// A runtime without an account session cannot create a key; the prompt is
+  /// not shown then, but the callback falls back to the server settings.
+  void _createRecoveryKey(AiuiRuntime runtime) {
+    final session = runtime.accountSession;
+    if (session == null) {
+      _openSettingsFromAccount();
+      return;
+    }
+    unawaited(_openNewUserFlow(session, runtime.recoveryKeyStore));
+  }
 
   List<Widget> _appBarActions() {
     final runtime = _runtime;
@@ -261,8 +340,7 @@ class _AiuiShellState extends State<AiuiShell> {
 
   Future<void> _onMenuSelected(String value) async {
     final runtime = _runtime;
-    if (runtime == null || !mounted) return;
-    if (value == 'settings') {
+    if (runtime == null || !mounted) return;    if (value == 'settings') {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (context) => SettingsScreen(
@@ -271,6 +349,7 @@ class _AiuiShellState extends State<AiuiShell> {
             filePicker: runtime.configFilePicker,
             accountSession: runtime.accountSession,
             recoveryKeyStore: runtime.recoveryKeyStore,
+            onDeleteAll: () => _deleteAllLocalData(runtime),
           ),
         ),
       );
@@ -296,6 +375,78 @@ class _AiuiShellState extends State<AiuiShell> {
     if (value.startsWith('route:')) {
       await _openPluginScreen(runtime, value.substring('route:'.length));
     }
+  }
+
+  /// Wipes every local device item the settings danger zone promises to remove.
+  ///
+  /// Best-effort and sequential: the recovery key, the account session (key and
+  /// token), the task store, the memory store, then the configuration reset to
+  /// the empty first-run skeleton. Each step is attempted even when an earlier
+  /// one fails; failures are collected and reported, never thrown. The task
+  /// store is cleared record by record (its interface has no clear-all). The
+  /// method never logs or renders the recovery key.
+  Future<void> _deleteAllLocalData(AiuiRuntime runtime) async {
+    final failures = <String>[];
+    try {
+      await runtime.recoveryKeyStore.clear();
+    } on Object catch (error) {
+      failures.add('recovery key (${error.runtimeType})');
+    }
+    try {
+      runtime.accountSession?.clearRecoveryKey();
+    } on Object catch (error) {
+      failures.add('account session (${error.runtimeType})');
+    }
+    try {
+      // No clear-all on [TaskStore]; discard every record instead.
+      for (final record in await runtime.taskStore.records()) {
+        await runtime.taskStore.discard(record.taskId);
+      }
+    } on Object catch (error) {
+      failures.add('tasks (${error.runtimeType})');
+    }
+    try {
+      await runtime.memoryStore.clear();
+    } on Object catch (error) {
+      failures.add('memory (${error.runtimeType})');
+    }
+    final controller = runtime.appConfig.controller;
+    if (controller != null) {
+      try {
+        // The cleanest existing reset path: replace the document with the same
+        // empty skeleton a confirmed first run stores, through the ordinary
+        // review/commit pipeline (no second commit site).
+        final skeleton = AppConfigSchema.skeletonSource(
+          includeBraveTools: runtime.appConfig.options.braveToolsIncluded,
+          pluginIds: <String>[
+            for (final contribution
+                in runtime.appConfig.options.pluginContributions)
+              contribution.pluginId,
+          ],
+          toolNames: runtime.appConfig.options.toolNames,
+        );
+        final result = await controller.loadText(skeleton);
+        if (!result.stored) {
+          failures.add(result.failureMessage ?? 'settings');
+        }
+      } on Object catch (error) {
+        failures.add('settings (${error.runtimeType})');
+      }
+    }
+    if (!mounted) return;
+    // Return to the fresh state: close the settings route and re-offer the
+    // start screen now that the device holds no recovery key.
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    if (failures.isNotEmpty) {
+      final l10n = aiuiL10n(context);
+      await _showMessage(
+        l10n.deleteAllTitle,
+        l10n.deleteAllFailed(failures.join('; ')),
+      );
+      if (!mounted) return;
+    }
+    _startScreenScheduled = false;
+    await _showStartScreenIfNeeded();
   }
 
   Future<void> _saveConfiguration(AiuiRuntime runtime) async {
@@ -643,6 +794,9 @@ class _AiuiShellState extends State<AiuiShell> {
     final layout = runtime.appConfig.values.uiLayout;
     final maxWidthPx = _layoutInt(layout['max_width_px'], 600);
     final widthPercent = _layoutInt(layout['width_percent'], 100);
+    // `server.endpoint` is the user-facing server setting; an empty value
+    // leaves the server unconfigured and raises the setup prompt.
+    final serverConfigured = runtime.appConfig.values.serverEndpoint != null;
     final voice = runtime.voiceGraph;
     if (voice != null) {
       return VoiceChatPage(
@@ -660,17 +814,33 @@ class _AiuiShellState extends State<AiuiShell> {
         hiddenPanels: runtime.appConfig.values.uiHiddenPanels,
         panelRegistry: runtime.panelRegistry,
         serverStats: runtime.serverStats,
+        accountSession: runtime.accountSession,
+        recoveryKeyStore: runtime.recoveryKeyStore,
+        serverConfigured: serverConfigured,
+        onSetupServer: _openSettingsFromAccount,
+        onCreateKey: () => _createRecoveryKey(runtime),
         onPanelsChanged: (order, hidden) =>
             unawaited(_savePanels(runtime, order, hidden)),
       );
     }
-    return ChatPreparedDemoPage(
-      filePicker: runtime.chatFilePicker,
-      usePreparedFilePicker: false,
+    // Without a voice model the workspace keeps the non-voice panels available
+    // (server account data and setup prompts) instead of the prepared demo.
+    return PanelWorkspacePage(
+      serverStats: runtime.serverStats,
+      accountSession: runtime.accountSession,
+      recoveryKeyStore: runtime.recoveryKeyStore,
+      serverConfigured: serverConfigured,
+      onSetupServer: _openSettingsFromAccount,
+      onCreateKey: () => _createRecoveryKey(runtime),
       actions: _appBarActions(),
       secondaryPanel: _shellNavigation(runtime),
       maxWidthPx: maxWidthPx,
       widthPercent: widthPercent,
+      panelOrder: runtime.appConfig.values.uiPanelOrder,
+      hiddenPanels: runtime.appConfig.values.uiHiddenPanels,
+      panelRegistry: runtime.panelRegistry,
+      onPanelsChanged: (order, hidden) =>
+          unawaited(_savePanels(runtime, order, hidden)),
     );
   }
 }

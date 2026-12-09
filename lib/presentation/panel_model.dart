@@ -54,6 +54,12 @@ abstract final class AiuiPanelIds {
   /// aiui.services connection state and server-owned account data.
   static const String server = 'server';
 
+  /// Server setup prompt, shown while `server.endpoint` is empty.
+  static const String serverConfig = 'server_config';
+
+  /// Recovery-key prompt, shown while no recovery key is configured.
+  static const String recoveryKey = 'recovery_key';
+
   /// The conversation (large, pinned bottom).
   static const String chat = 'chat';
 
@@ -61,11 +67,17 @@ abstract final class AiuiPanelIds {
   static const String debug = 'debug';
 
   /// Default standard-panel order (spec_panel_view.md §4).
+  ///
+  /// The prompt panels follow `server`; they register only while their
+  /// condition holds (no server endpoint, no recovery key), so the resolved
+  /// order naturally skips them otherwise.
   static const List<String> defaultOrder = <String>[
     record,
     tokensTurn,
     tokensTotal,
     server,
+    serverConfig,
+    recoveryKey,
   ];
 
   /// All Stage 1 panel ids, standard first.

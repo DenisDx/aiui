@@ -758,8 +758,9 @@ Implemented today:
   credential provider), `serverOrigin`, `httpClient` (the shared injectable transport),
   `recoveryKeyStore`, `accountSession` and `serverStats` (the last two `null` without an
   origin). Bootstrap resolves ONE account-server origin — `debug.server_base_url` → the
-  configured Qwen proxy origin → the Web load origin; native without either has no account
-  server (no session/stats exist and no account I/O is attempted) — always constructs the
+  `server.endpoint` setting (default `https://aiui.services`) → the Web load origin; native with an
+  empty endpoint and no load origin has no account server (no session/stats exist and no account I/O is
+  attempted) — always constructs the
   recovery-key store, restores a stored phrase into the session fire-and-forget (a corrupt
   document is a non-fatal diagnostic, never a startup failure), and seeds the stats
   controller with the debug `AIUI_SERVER_API_TOKEN` secret. The shell subscribes to the

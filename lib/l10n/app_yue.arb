@@ -356,7 +356,6 @@
   },
   "demoConfirmationAnswered": "確認已回答",
   "demoSearchedWeb": "搜尋咗網絡",
-  "demoStoreMemory": "儲存記憶記錄",
   "demoPreparedUser": "請記住我個名。",
   "demoPreparedAssistant": "當然——我會記住。",
   "demoPreparedTranscript": "記住我個名。",
@@ -450,6 +449,8 @@
   "panelTurnTokens": "本輪 token",
   "panelTotalTokens": "Token 總計",
   "panelServer": "aiui.services",
+  "panelServerSetup": "伺服器設定",
+  "panelRecoveryKey": "復原金鑰",
   "panelChat": "對話",
   "panelDebug": "偵錯",
   "panelHiddenHeader": "已隱藏嘅面板",
@@ -584,6 +585,8 @@
   "serverNoApiKeyHint": "請設定 AIUI_SERVER_API_TOKEN（或除錯密鑰）先可以載入伺服器帳戶。",
   "serverNotConfigured": "未連線到 aiui.services",
   "serverNotConfiguredHint": "當應用程式連線到 aiui.services 伺服器時會顯示帳戶資料。",
+  "serverSetupMessage": "伺服器未設定。",
+  "serverSetupAction": "設定",
   "serverLoading": "正在載入伺服器資料…",
   "serverErrorNetwork": "伺服器連唔到",
   "serverErrorUnauthorized": "API 金鑰無效或者過期咗",
@@ -643,6 +646,8 @@
   "accountKeySaved": "復原鎖匙已經儲存喺呢部裝置。",
   "accountKeySaveFailed": "儲存唔到復原鎖匙。",
   "accountRetry": "再試",
+  "accountNoKeyPanel": "建立復原金鑰以儲存設定、喺伺服器度註冊同搬移你嘅資料。",
+  "accountCreateKeyNow": "建立金鑰",
   "accountNewUserTitle": "新復原鎖匙",
   "accountNewUserIntro": "已經為呢部裝置建立新復原鎖匙。呢個係還原帳戶同資料嘅唯一方法。",
   "accountNewUserWarning": "請抄低呢 12 個字詞，好好保管。任何人攞到呢啲字詞都可以進入你嘅帳戶。之後可以喺設定度睇返。",
@@ -651,6 +656,12 @@
   "accountNewUserNotSavedWarning": "復原鎖匙未儲存。如果未抄低就閂咗呢個窗，鎖匙就會唔見。",
   "accountNewUserRegisterPrompt": "你可以而家喺伺服器登記帳戶，或者遲啲先做。登記係自由嘅。",
   "accountNewUserRegisterButton": "輸入 e-mail 去登記…",
+  "accountNewUserSkip": "唔登記，繼續",
+  "accountNoServerTitle": "未連接到伺服器",
+  "accountNoServerMessage": "你已經喺呢部裝置建立咗新復原鎖匙同本機設定，但未連接到任何伺服器。冇 aiui 相容嘅伺服器，個 app 就運作唔到。你可以之後喺設定度連接伺服器。",
+  "accountNoServerExternal": "或者，你可以設定自己嘅外部 AI 模型同 MCP 伺服器。",
+  "accountConfigureServerNow": "而家設定伺服器",
+  "accountOkClose": "好，閂咗呢個窗",
   "accountRecoveryEntryTitle": "輸入復原鎖匙",
   "accountRecoveryEntryHint": "請順序輸入 12 個字詞。",
   "accountRecoveryEntryInvalidWord": "唔識呢個字詞",
@@ -755,5 +766,20 @@
   "accountSettingsShowKeyTitle": "你嘅復原鎖匙",
   "accountSettingsShowKeyWarning": "呢啲字詞係還原帳戶嘅唯一方法。唔好俾任何人睇。",
   "accountSettingsShowKeyMissing": "呢部裝置冇儲存復原鎖匙。",
-  "accountSettingsShowKeyFailed": "讀取唔到已儲存嘅復原鎖匙。"
+  "accountSettingsShowKeyFailed": "讀取唔到已儲存嘅復原鎖匙。",
+  "settingsDangerZone": "危險地帶",
+  "settingsDeleteAll": "刪除呢部裝置上所有設定",
+  "deleteAllTitle": "刪除所有資料？",
+  "deleteAllWarning": "呢部裝置上所有資料都會被刪除（設定、鎖匙同其他所有嘢）。",
+  "deleteAllNote": "你可以先儲存設定檔。如果你用伺服器，設定會儲存在嗰度，並喺輸入復原鎖匙時還原。",
+  "deleteAllViewKey": "睇鎖匙",
+  "deleteAllConfirm": "係，全部刪除",
+  "deleteAllFailed": "有部分資料刪除唔到：{message}",
+  "@deleteAllFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

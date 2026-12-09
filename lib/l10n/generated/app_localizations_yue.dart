@@ -538,9 +538,6 @@ class AppLocalizationsYue extends AppLocalizations {
   String get demoSearchedWeb => '搜尋咗網絡';
 
   @override
-  String get demoStoreMemory => '儲存記憶記錄';
-
-  @override
   String get demoPreparedUser => '請記住我個名。';
 
   @override
@@ -700,6 +697,12 @@ class AppLocalizationsYue extends AppLocalizations {
   String get panelServer => 'aiui.services';
 
   @override
+  String get panelServerSetup => '伺服器設定';
+
+  @override
+  String get panelRecoveryKey => '復原金鑰';
+
+  @override
   String get panelChat => '對話';
 
   @override
@@ -809,6 +812,12 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverNotConfiguredHint => '當應用程式連線到 aiui.services 伺服器時會顯示帳戶資料。';
 
   @override
+  String get serverSetupMessage => '伺服器未設定。';
+
+  @override
+  String get serverSetupAction => '設定';
+
+  @override
   String get serverLoading => '正在載入伺服器資料…';
 
   @override
@@ -893,6 +902,12 @@ class AppLocalizationsYue extends AppLocalizations {
   String get accountRetry => '再試';
 
   @override
+  String get accountNoKeyPanel => '建立復原金鑰以儲存設定、喺伺服器度註冊同搬移你嘅資料。';
+
+  @override
+  String get accountCreateKeyNow => '建立金鑰';
+
+  @override
   String get accountNewUserTitle => '新復原鎖匙';
 
   @override
@@ -916,6 +931,25 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get accountNewUserRegisterButton => '輸入 e-mail 去登記…';
+
+  @override
+  String get accountNewUserSkip => '唔登記，繼續';
+
+  @override
+  String get accountNoServerTitle => '未連接到伺服器';
+
+  @override
+  String get accountNoServerMessage =>
+      '你已經喺呢部裝置建立咗新復原鎖匙同本機設定，但未連接到任何伺服器。冇 aiui 相容嘅伺服器，個 app 就運作唔到。你可以之後喺設定度連接伺服器。';
+
+  @override
+  String get accountNoServerExternal => '或者，你可以設定自己嘅外部 AI 模型同 MCP 伺服器。';
+
+  @override
+  String get accountConfigureServerNow => '而家設定伺服器';
+
+  @override
+  String get accountOkClose => '好，閂咗呢個窗';
 
   @override
   String get accountRecoveryEntryTitle => '輸入復原鎖匙';
@@ -1099,4 +1133,30 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get accountSettingsShowKeyFailed => '讀取唔到已儲存嘅復原鎖匙。';
+
+  @override
+  String get settingsDangerZone => '危險地帶';
+
+  @override
+  String get settingsDeleteAll => '刪除呢部裝置上所有設定';
+
+  @override
+  String get deleteAllTitle => '刪除所有資料？';
+
+  @override
+  String get deleteAllWarning => '呢部裝置上所有資料都會被刪除（設定、鎖匙同其他所有嘢）。';
+
+  @override
+  String get deleteAllNote => '你可以先儲存設定檔。如果你用伺服器，設定會儲存在嗰度，並喺輸入復原鎖匙時還原。';
+
+  @override
+  String get deleteAllViewKey => '睇鎖匙';
+
+  @override
+  String get deleteAllConfirm => '係，全部刪除';
+
+  @override
+  String deleteAllFailed(String message) {
+    return '有部分資料刪除唔到：$message';
+  }
 }

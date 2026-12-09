@@ -11,6 +11,7 @@ import 'package:aiset_core/aiset_core.dart'
     show AisetOperation, AisetOperationKind;
 import 'package:aiset_flutter/aiset_flutter.dart' show AisetApplyStatus;
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/widgets.dart' show Widget;
 
 import '../audio/platform_audio_backend.dart';
 import '../audio/platform_audio_backend_factory.dart';
@@ -371,6 +372,15 @@ final class _DisposalFailure {
   final StackTrace stackTrace;
 }
 
+/// Parses `server.endpoint` into an absolute origin URI.
+///
+/// The value is the user-facing aiui.services server address; an empty or
+/// malformed value returns `null` so the caller falls back to the Web load
+/// origin. The accepted syntax and normalization are those of
+/// [parseDebugServerOrigin]: only `http://` or `https://`, no path, query or
+/// fragment.
+Uri? parseServerEndpoint(String? raw) => parseDebugServerOrigin(raw);
+
 /// Registers the build-time plugins, freezes the registry and starts them.
 ///
 /// The generated [registerGeneratedPlugins] supplies the fixed plugin order
@@ -665,12 +675,14 @@ Future<AiuiRuntime> bootstrapAiui({
   registry.registerStandardSlot(SlotNames.settingsPage, (context, base) {
     final runtime = context.arguments['appConfig'];
     final picker = context.arguments['filePicker'];
+    final dangerZone = context.arguments['dangerZone'];
     return runtime is AppConfigRuntime
         ? SettingsEditorView(
             appConfig: runtime,
             filePicker: picker is AppConfigFilePicker ? picker : null,
             presets: registry.themePresets,
             localizationBundles: registry.localizationBundles,
+            footer: dangerZone is Widget ? dangerZone : null,
           )
         : base;
   });
@@ -763,12 +775,16 @@ Future<AiuiRuntime> bootstrapAiui({
       httpClient ??
       LazyHttpClient(httpClientFactory ?? createPlatformHttpClient);
 
-  // ONE account server origin: the debug local server, a configured Qwen proxy
-  // origin, then the Web load origin (the same-origin server Qwen uses). Native
-  // builds without either have no account server; the account session and stats
+  // ONE account server origin: the debug local server, the configured
+  // `server.endpoint` (default `https://aiui.services`), then the Web load
+  // origin. The Qwen proxy origin is deliberately NOT part of this chain:
+  // account auth must not depend on the provider configuration. Native builds
+  // without any of these have no account server; the account session and stats
   // controller stay absent and no account I/O is attempted.
   final resolvedServerOrigin =
-      debugServerOrigin ?? effectiveQwenConfig?.proxyOrigin ?? defaultWebOrigin;
+      debugServerOrigin ??
+      parseServerEndpoint(settingsValues.serverEndpoint) ??
+      defaultWebOrigin;
   final resolvedRecoveryKeyStore =
       recoveryKeyStore ?? createPlatformRecoveryKeyStore();
   AccountSession? resolvedAccountSession;

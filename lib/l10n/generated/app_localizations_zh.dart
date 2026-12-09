@@ -539,9 +539,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get demoSearchedWeb => '已搜索网络';
 
   @override
-  String get demoStoreMemory => '存储记忆记录';
-
-  @override
   String get demoPreparedUser => '请记住我的名字。';
 
   @override
@@ -701,6 +698,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get panelServer => 'aiui.services';
 
   @override
+  String get panelServerSetup => '伺服器設定';
+
+  @override
+  String get panelRecoveryKey => '復原金鑰';
+
+  @override
   String get panelChat => '對話';
 
   @override
@@ -809,6 +812,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverNotConfiguredHint => '當應用程式連線至 aiui.services 伺服器時會顯示帳戶資料。';
 
   @override
+  String get serverSetupMessage => '伺服器未設定。';
+
+  @override
+  String get serverSetupAction => '設定';
+
+  @override
   String get serverLoading => '正在載入伺服器資料…';
 
   @override
@@ -893,6 +902,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountRetry => '重試';
 
   @override
+  String get accountNoKeyPanel => '建立復原金鑰以儲存設定、在伺服器上註冊並轉移你的資料。';
+
+  @override
+  String get accountCreateKeyNow => '建立金鑰';
+
+  @override
   String get accountNewUserTitle => '新的復原金鑰';
 
   @override
@@ -916,6 +931,25 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountNewUserRegisterButton => '輸入 e-mail 以註冊…';
+
+  @override
+  String get accountNewUserSkip => '不註冊，繼續';
+
+  @override
+  String get accountNoServerTitle => '未連線至伺服器';
+
+  @override
+  String get accountNoServerMessage =>
+      '您已在此裝置建立新的復原金鑰與本機設定，但未連線至任何伺服器。沒有 aiui 相容的伺服器，應用程式無法運作。您之後可以在設定中連線至伺服器。';
+
+  @override
+  String get accountNoServerExternal => '或者，您可以設定自己的外部 AI 模型與 MCP 伺服器。';
+
+  @override
+  String get accountConfigureServerNow => '立即設定伺服器';
+
+  @override
+  String get accountOkClose => '確定，關閉此視窗';
 
   @override
   String get accountRecoveryEntryTitle => '輸入復原金鑰';
@@ -1099,6 +1133,32 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountSettingsShowKeyFailed => '無法讀取已儲存的復原金鑰。';
+
+  @override
+  String get settingsDangerZone => '危險區域';
+
+  @override
+  String get settingsDeleteAll => '刪除此裝置上的所有設定';
+
+  @override
+  String get deleteAllTitle => '刪除所有資料？';
+
+  @override
+  String get deleteAllWarning => '此裝置上的所有資料都會被刪除（設定、金鑰以及其他所有內容）。';
+
+  @override
+  String get deleteAllNote => '你可以先儲存設定檔。如果你使用伺服器，設定會儲存在那裡，並在輸入復原金鑰時還原。';
+
+  @override
+  String get deleteAllViewKey => '檢視金鑰';
+
+  @override
+  String get deleteAllConfirm => '是，刪除全部';
+
+  @override
+  String deleteAllFailed(String message) {
+    return '部分資料無法刪除：$message';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -1633,9 +1693,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get demoSearchedWeb => '已搜索网络';
 
   @override
-  String get demoStoreMemory => '存储记忆记录';
-
-  @override
   String get demoPreparedUser => '请记住我的名字。';
 
   @override
@@ -1795,6 +1852,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get panelServer => 'aiui.services';
 
   @override
+  String get panelServerSetup => '服务器设置';
+
+  @override
+  String get panelRecoveryKey => '恢复密钥';
+
+  @override
   String get panelChat => '对话';
 
   @override
@@ -1903,6 +1966,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get serverNotConfiguredHint => '当应用连接到 aiui.services 服务器时会显示账户数据。';
 
   @override
+  String get serverSetupMessage => '服务器未配置。';
+
+  @override
+  String get serverSetupAction => '设置';
+
+  @override
   String get serverLoading => '正在加载服务器数据…';
 
   @override
@@ -1987,6 +2056,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get accountRetry => '重试';
 
   @override
+  String get accountNoKeyPanel => '创建恢复密钥以保存设置、在服务器上注册并迁移你的数据。';
+
+  @override
+  String get accountCreateKeyNow => '创建密钥';
+
+  @override
   String get accountNewUserTitle => '新的恢复密钥';
 
   @override
@@ -2010,6 +2085,25 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get accountNewUserRegisterButton => '输入 e-mail 以注册…';
+
+  @override
+  String get accountNewUserSkip => '不注册，继续';
+
+  @override
+  String get accountNoServerTitle => '未连接到服务器';
+
+  @override
+  String get accountNoServerMessage =>
+      '您已在此设备上创建新的恢复密钥和本地配置，但未连接到任何服务器。没有兼容 aiui 的服务器，应用将无法工作。您可以稍后在设置中连接服务器。';
+
+  @override
+  String get accountNoServerExternal => '或者，您可以配置自己的外部 AI 模型和 MCP 服务器。';
+
+  @override
+  String get accountConfigureServerNow => '立即配置服务器';
+
+  @override
+  String get accountOkClose => '确定，关闭此窗口';
 
   @override
   String get accountRecoveryEntryTitle => '输入恢复密钥';
@@ -2193,4 +2287,30 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get accountSettingsShowKeyFailed => '无法读取已保存的恢复密钥。';
+
+  @override
+  String get settingsDangerZone => '危险区域';
+
+  @override
+  String get settingsDeleteAll => '删除此设备上的所有设置';
+
+  @override
+  String get deleteAllTitle => '删除所有数据？';
+
+  @override
+  String get deleteAllWarning => '此设备上的所有数据都将被删除（设置、密钥以及其他所有内容）。';
+
+  @override
+  String get deleteAllNote => '你可以先保存配置文件。如果你使用服务器，配置将保存在那里，并在输入恢复密钥时恢复。';
+
+  @override
+  String get deleteAllViewKey => '查看密钥';
+
+  @override
+  String get deleteAllConfirm => '是，全部删除';
+
+  @override
+  String deleteAllFailed(String message) {
+    return '部分数据无法删除：$message';
+  }
 }

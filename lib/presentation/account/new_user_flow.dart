@@ -16,7 +16,9 @@ import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_warning.dart';
+import 'language_switcher_button.dart';
 import 'mnemonic_words_view.dart';
+import 'no_server_notice_dialog.dart';
 import 'registration_dialog.dart';
 
 /// Modal flow that creates and saves a new recovery key.
@@ -24,13 +26,18 @@ class NewUserFlow extends StatefulWidget {
   /// Creates the flow.
   ///
   /// [generateWords] overrides the secure generator in tests; production uses
-  /// [generateMnemonic].
+  /// [generateMnemonic]. [onSelectLocale] adds the header language switcher;
+  /// [onConfigureServer] and [onExternalConfig] open Settings from the
+  /// "continue without registration" notice when the host wires them.
   const NewUserFlow({
     super.key,
     required this.session,
     required this.store,
     required this.onClose,
     this.generateWords,
+    this.onSelectLocale,
+    this.onConfigureServer,
+    this.onExternalConfig,
   });
 
   /// Account session that receives the new key.
@@ -44,6 +51,15 @@ class NewUserFlow extends StatefulWidget {
 
   /// Optional deterministic phrase source for tests.
   final List<String> Function()? generateWords;
+
+  /// Receives a selected UI language tag; `null` hides the switcher.
+  final ValueChanged<String>? onSelectLocale;
+
+  /// Closes the flow and opens Settings from the no-server notice.
+  final VoidCallback? onConfigureServer;
+
+  /// Opens Settings from the no-server notice's external-configuration link.
+  final VoidCallback? onExternalConfig;
 
   @override
   State<NewUserFlow> createState() => _NewUserFlowState();
@@ -97,6 +113,22 @@ class _NewUserFlowState extends State<NewUserFlow> {
     builder: (dialogContext) => RegistrationDialog(
       session: widget.session,
       onClose: () => Navigator.of(dialogContext).pop(),
+      onSelectLocale: widget.onSelectLocale,
+    ),
+  );
+
+  /// Shows the "no server" notice for the continue-without-registration path.
+  ///
+  /// The notice removes itself, then the flow-level callback either closes the
+  /// flow (OK), or closes every account dialog and opens Settings (configure).
+  Future<void> _openNoServerNotice() => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => NoServerNoticeDialog(
+      onSelectLocale: widget.onSelectLocale,
+      onConfigureServer: () =>
+          (widget.onConfigureServer ?? widget.onClose).call(),
+      onExternalConfig: widget.onExternalConfig,
+      onOk: widget.onClose,
     ),
   );
 
@@ -123,6 +155,11 @@ class _NewUserFlowState extends State<NewUserFlow> {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
+                  if (widget.onSelectLocale != null)
+                    LanguageSwitcherButton(
+                      key: const Key('new-user-language'),
+                      onSelectLocale: widget.onSelectLocale,
+                    ),
                   IconButton(
                     key: const Key('new-user-close'),
                     tooltip: l10n.actionClose,
@@ -199,19 +236,22 @@ class _NewUserFlowState extends State<NewUserFlow> {
               if (_saved) ...<Widget>[
                 Text(l10n.accountNewUserRegisterPrompt),
                 SizedBox(height: tokens.spacing.small),
-                OutlinedButton.icon(
+                FilledButton.icon(
                   key: const Key('new-user-register'),
                   onPressed: _openRegistration,
                   icon: const Icon(Icons.alternate_email),
                   label: Text(l10n.accountNewUserRegisterButton),
                 ),
-                SizedBox(height: tokens.spacing.small),
+                SizedBox(height: tokens.spacing.extraSmall),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    key: const Key('new-user-skip'),
+                    onPressed: _openNoServerNotice,
+                    child: Text(l10n.accountNewUserSkip),
+                  ),
+                ),
               ],
-              FilledButton(
-                key: const Key('new-user-done'),
-                onPressed: widget.onClose,
-                child: Text(l10n.accountDone),
-              ),
             ],
           ),
         ),

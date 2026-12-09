@@ -326,16 +326,6 @@ List<EventPacket> _preparedEvents(AppLocalizations l10n) {
         'tool': 'web_fetch',
       },
     ),
-    event(
-      EventKinds.confirmationRequired,
-      payload: <String, Object?>{
-        'call_id': 'prepared-confirmation',
-        'tool': 'memory_write',
-        'target': 'memory_write: key=name',
-        'mode': 'execute',
-        'description': l10n.demoStoreMemory,
-      },
-    ),
   ];
 }
 

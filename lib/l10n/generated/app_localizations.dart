@@ -1022,12 +1022,6 @@ abstract class AppLocalizations {
   /// **'searched the web'**
   String get demoSearchedWeb;
 
-  /// No description provided for @demoStoreMemory.
-  ///
-  /// In en, this message translates to:
-  /// **'Store a memory record'**
-  String get demoStoreMemory;
-
   /// No description provided for @demoPreparedUser.
   ///
   /// In en, this message translates to:
@@ -1292,6 +1286,18 @@ abstract class AppLocalizations {
   /// **'aiui.services'**
   String get panelServer;
 
+  /// No description provided for @panelServerSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Server setup'**
+  String get panelServerSetup;
+
+  /// No description provided for @panelRecoveryKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery key'**
+  String get panelRecoveryKey;
+
   /// No description provided for @panelChat.
   ///
   /// In en, this message translates to:
@@ -1448,6 +1454,18 @@ abstract class AppLocalizations {
   /// **'Server account data appears when the app runs against an aiui.services server.'**
   String get serverNotConfiguredHint;
 
+  /// No description provided for @serverSetupMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Server not configured.'**
+  String get serverSetupMessage;
+
+  /// No description provided for @serverSetupAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup'**
+  String get serverSetupAction;
+
   /// No description provided for @serverLoading.
   ///
   /// In en, this message translates to:
@@ -1598,6 +1616,18 @@ abstract class AppLocalizations {
   /// **'Retry'**
   String get accountRetry;
 
+  /// No description provided for @accountNoKeyPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a recovery key to save settings, register on the server and move your data.'**
+  String get accountNoKeyPanel;
+
+  /// No description provided for @accountCreateKeyNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Create key'**
+  String get accountCreateKeyNow;
+
   /// No description provided for @accountNewUserTitle.
   ///
   /// In en, this message translates to:
@@ -1645,6 +1675,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter an e-mail to register…'**
   String get accountNewUserRegisterButton;
+
+  /// No description provided for @accountNewUserSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue without registration'**
+  String get accountNewUserSkip;
+
+  /// No description provided for @accountNoServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected to a server'**
+  String get accountNoServerTitle;
+
+  /// No description provided for @accountNoServerMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You created a new recovery key and a local configuration on this device, but you are not connected to any server. Without an aiui-compatible server the app cannot work. You can connect to a server later in Settings.'**
+  String get accountNoServerMessage;
+
+  /// No description provided for @accountNoServerExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'Alternatively, you can configure your own external AI models and MCP servers.'**
+  String get accountNoServerExternal;
+
+  /// No description provided for @accountConfigureServerNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure server now'**
+  String get accountConfigureServerNow;
+
+  /// No description provided for @accountOkClose.
+  ///
+  /// In en, this message translates to:
+  /// **'OK, close this window'**
+  String get accountOkClose;
 
   /// No description provided for @accountRecoveryEntryTitle.
   ///
@@ -1981,6 +2047,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The stored recovery key could not be read.'**
   String get accountSettingsShowKeyFailed;
+
+  /// No description provided for @settingsDangerZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Danger zone'**
+  String get settingsDangerZone;
+
+  /// No description provided for @settingsDeleteAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all settings on this device'**
+  String get settingsDeleteAll;
+
+  /// No description provided for @deleteAllTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all data?'**
+  String get deleteAllTitle;
+
+  /// No description provided for @deleteAllWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'All data will be deleted from this device (settings, keys and everything else).'**
+  String get deleteAllWarning;
+
+  /// No description provided for @deleteAllNote.
+  ///
+  /// In en, this message translates to:
+  /// **'You can save the configuration file first. If you use a server, the configuration is saved there and restored when you enter the recovery key.'**
+  String get deleteAllNote;
+
+  /// No description provided for @deleteAllViewKey.
+  ///
+  /// In en, this message translates to:
+  /// **'View key'**
+  String get deleteAllViewKey;
+
+  /// No description provided for @deleteAllConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, delete everything'**
+  String get deleteAllConfirm;
+
+  /// No description provided for @deleteAllFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Some data could not be deleted: {message}'**
+  String deleteAllFailed(String message);
 }
 
 class _AppLocalizationsDelegate

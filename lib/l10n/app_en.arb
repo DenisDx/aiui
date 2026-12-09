@@ -356,7 +356,6 @@
   },
   "demoConfirmationAnswered": "confirmation answered",
   "demoSearchedWeb": "searched the web",
-  "demoStoreMemory": "Store a memory record",
   "demoPreparedUser": "Please remember my name.",
   "demoPreparedAssistant": "Of course — I will remember it.",
   "demoPreparedTranscript": "Remember my name.",
@@ -450,6 +449,8 @@
   "panelTurnTokens": "Turn tokens",
   "panelTotalTokens": "Total tokens",
   "panelServer": "aiui.services",
+  "panelServerSetup": "Server setup",
+  "panelRecoveryKey": "Recovery key",
   "panelChat": "Conversation",
   "panelDebug": "Debug",
   "panelHiddenHeader": "Hidden panels",
@@ -584,6 +585,8 @@
   "serverNoApiKeyHint": "Set AIUI_SERVER_API_TOKEN (or a debug secret) to load the server account.",
   "serverNotConfigured": "Not connected to aiui.services",
   "serverNotConfiguredHint": "Server account data appears when the app runs against an aiui.services server.",
+  "serverSetupMessage": "Server not configured.",
+  "serverSetupAction": "Setup",
   "serverLoading": "Loading server data…",
   "serverErrorNetwork": "Server unreachable",
   "serverErrorUnauthorized": "Invalid or expired API key",
@@ -643,6 +646,8 @@
   "accountKeySaved": "The recovery key was saved on this device.",
   "accountKeySaveFailed": "The recovery key could not be saved.",
   "accountRetry": "Retry",
+  "accountNoKeyPanel": "Create a recovery key to save settings, register on the server and move your data.",
+  "accountCreateKeyNow": "Create key",
   "accountNewUserTitle": "New recovery key",
   "accountNewUserIntro": "A new recovery key was created for this device. It is the only way to restore your account and data.",
   "accountNewUserWarning": "Write down these 12 words and keep them in a safe place. Anyone who has them can access your account. You can view them later in Settings.",
@@ -651,6 +656,12 @@
   "accountNewUserNotSavedWarning": "The recovery key is not saved. If you close this window without writing it down, it will be lost.",
   "accountNewUserRegisterPrompt": "You can register an account on the server now, or do it later. Registration is optional.",
   "accountNewUserRegisterButton": "Enter an e-mail to register…",
+  "accountNewUserSkip": "Continue without registration",
+  "accountNoServerTitle": "Not connected to a server",
+  "accountNoServerMessage": "You created a new recovery key and a local configuration on this device, but you are not connected to any server. Without an aiui-compatible server the app cannot work. You can connect to a server later in Settings.",
+  "accountNoServerExternal": "Alternatively, you can configure your own external AI models and MCP servers.",
+  "accountConfigureServerNow": "Configure server now",
+  "accountOkClose": "OK, close this window",
   "accountRecoveryEntryTitle": "Enter recovery key",
   "accountRecoveryEntryHint": "Enter your 12 words in order.",
   "accountRecoveryEntryInvalidWord": "Unknown word",
@@ -755,5 +766,20 @@
   "accountSettingsShowKeyTitle": "Your recovery key",
   "accountSettingsShowKeyWarning": "These words are the only way to restore your account. Do not show them to anyone.",
   "accountSettingsShowKeyMissing": "No recovery key is stored on this device.",
-  "accountSettingsShowKeyFailed": "The stored recovery key could not be read."
+  "accountSettingsShowKeyFailed": "The stored recovery key could not be read.",
+  "settingsDangerZone": "Danger zone",
+  "settingsDeleteAll": "Delete all settings on this device",
+  "deleteAllTitle": "Delete all data?",
+  "deleteAllWarning": "All data will be deleted from this device (settings, keys and everything else).",
+  "deleteAllNote": "You can save the configuration file first. If you use a server, the configuration is saved there and restored when you enter the recovery key.",
+  "deleteAllViewKey": "View key",
+  "deleteAllConfirm": "Yes, delete everything",
+  "deleteAllFailed": "Some data could not be deleted: {message}",
+  "@deleteAllFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

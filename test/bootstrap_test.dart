@@ -538,6 +538,9 @@ final class _HangingMemoryStore implements MemoryStore {
   }
 
   @override
+  Future<void> clear() => _inner.clear();
+
+  @override
   Future<void> flush() => _inner.flush();
 }
 

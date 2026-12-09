@@ -87,12 +87,15 @@ void main() {
       expect(find.byKey(const Key('panel-tokens_turn')), findsNothing);
       expect(find.byKey(const Key('panel-show-tokens_turn')), findsOneWidget);
       expect(runtime.appConfig.values.uiHiddenPanels, contains('tokens_turn'));
-      expect(runtime.appConfig.values.uiPanelOrder, <String>[
+      final order = runtime.appConfig.values.uiPanelOrder;
+      expect(order.take(4), <String>[
         'record',
         'tokens_turn',
         'tokens_total',
         'server',
       ]);
+      // The default endpoint is configured, so no setup prompt is registered.
+      expect(order, isNot(contains('server_config')));
 
       await tester.tap(find.byKey(const Key('panel-show-tokens_turn')));
       await tester.pumpAndSettle();
@@ -101,7 +104,7 @@ void main() {
     },
   );
 
-  testWidgets('the shell keeps the prepared demo without a voice graph', (
+  testWidgets('the shell shows the panel workspace without a voice graph', (
     tester,
   ) async {
     final runtime = await bootstrapAiui(
@@ -115,7 +118,10 @@ void main() {
     expect(runtime.voiceGraph, isNull);
     await tester.pumpWidget(AiuiApp(runtime: runtime));
     await tester.pumpAndSettle();
-    expect(find.byType(ChatPreparedDemoPage), findsOneWidget);
+    expect(find.byType(ChatPreparedDemoPage), findsNothing);
+    expect(find.byKey(const Key('panel-server')), findsOneWidget);
+    // The non-voice workspace never registers the conversation panel.
+    expect(find.byKey(const Key('panel-chat')), findsNothing);
     expect(find.byKey(const Key('chat-start-voice')), findsNothing);
   });
 

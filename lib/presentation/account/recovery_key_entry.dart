@@ -19,6 +19,7 @@ import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
+import 'language_switcher_button.dart';
 
 /// Modal word-by-word recovery-key entry.
 class RecoveryKeyEntry extends StatefulWidget {
@@ -29,6 +30,7 @@ class RecoveryKeyEntry extends StatefulWidget {
     required this.store,
     required this.onClose,
     this.onCompleted,
+    this.onSelectLocale,
   });
 
   /// Account session that receives the entered key.
@@ -42,6 +44,9 @@ class RecoveryKeyEntry extends StatefulWidget {
 
   /// Called after a successful save (and optional login check).
   final VoidCallback? onCompleted;
+
+  /// Receives a selected UI language tag; `null` hides the switcher.
+  final ValueChanged<String>? onSelectLocale;
 
   @override
   State<RecoveryKeyEntry> createState() => _RecoveryKeyEntryState();
@@ -185,6 +190,11 @@ class _RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
                             style: Theme.of(context).textTheme.titleLarge,
                           ),
                         ),
+                        if (widget.onSelectLocale != null)
+                          LanguageSwitcherButton(
+                            key: const Key('recovery-key-entry-language'),
+                            onSelectLocale: widget.onSelectLocale,
+                          ),
                         IconButton(
                           key: const Key('recovery-key-entry-close-icon'),
                           tooltip: l10n.actionClose,
