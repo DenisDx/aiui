@@ -157,6 +157,17 @@ final class NodeAIUILiveSoundLLM implements NodeLLM, HostedNode {
   @override
   bool accepts(NodeLLMMedia kind) => acceptedMedia.contains(kind);
 
+  /// Returns the base codex unchanged.
+  ///
+  /// The server owns the codex for this node (SPEC §9.4), so client-side
+  /// shaping has nothing to add; the method keeps the wrapper self-describing.
+  @override
+  CodexSpec buildCodex(NodeLLMContext context) => context.baseCodex;
+
+  /// Offers no client-side tools: tools live on the server (SPEC §9.4).
+  @override
+  List<ToolSpec> buildTools(NodeLLMContext context) => const <ToolSpec>[];
+
   @override
   final SettingsRef settings = SettingsRef('nodes.aiui_live_sound_llm');
 

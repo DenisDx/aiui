@@ -109,9 +109,9 @@ every node is optional.
 
 ### 4.0. Class hierarchy
 
-All nodes inherit from one ancestor **`Node`** (the common base of `SPEC.md`
-§6.1). `NodeLLM` is itself a subclass of `Node` that every **model wrapper**
-extends; every other node extends `Node` directly.
+All nodes derive from one ancestor **`Node`** (the common base of `SPEC.md`
+§6.1). `NodeLLM` itself implements `Node`, and every **model wrapper**
+implements `NodeLLM`; every other node implements `Node` directly.
 
 ```
 Node
@@ -185,7 +185,8 @@ Executes tool calls. It receives the model nodes' output and, when it sees a
 ### 4.5. `aiui_live_sound_llm` — NodeAIUILiveSoundLLM
 
 Wraps a Qwen-live-compatible sound+text→sound+text model **called through the
-aiui services server**. This is the default model node. A `NodeLLM` subclass.
+aiui services server**. This is the default model node. A `NodeLLM`
+implementation.
 
 - It receives microphone audio (from `sound_device`) and context (from
   `context_builder`); its `outputs` are the sound device (audio), the chat
@@ -196,7 +197,7 @@ aiui services server**. This is the default model node. A `NodeLLM` subclass.
 Wraps a Qwen-live-compatible model **called directly** (the client's own
 provider credentials). Functionally identical to `NodeAIUILiveSoundLLM`; the only
 difference is that one calls the local model and the other goes through aiui
-services. A `NodeLLM` subclass.
+services. A `NodeLLM` implementation.
 
 - `provider` — a provider from the **Providers** section (e.g. `Qwen Audio
   Live`).
@@ -205,58 +206,73 @@ services. A `NodeLLM` subclass.
   their own model by just enabling it (and entering region / API key / workspace
   id in the provider), then disabling `aiui_live_sound_llm`.
 
-### 4.7. `NodeLLM` — the model-wrapper base class
+### 4.7. `NodeLLM` — the model-wrapper interface
 
 All model wrappers (`NodeAIUILiveSoundLLM`, `NodeQwenLiveSoundLLM`, and future wrappers
-such as a text-only `AIUITextModelLLM`) inherit from one ancestor **`NodeLLM`**.
+such as a text-only `AIUITextModelLLM`) implement one interface **`NodeLLM`**.
 Its purpose is to **unify the graph's communication with the wrapped model**: the
 rest of the graph — especially `context_builder` — talks to a model through the
 `NodeLLM` interface and never through model-specific knowledge.
 
 - **No switch-case over model types.** `context_builder` does not enumerate
-  models. It calls `NodeLLM` methods, and polymorphism (subclassing) dispatches
-  to the right wrapper. A new model type only adds a new wrapper subclass; the
-  builder and the router stay unchanged.
+  models. It calls `NodeLLM` methods, and polymorphism (interface
+  implementation) dispatches to the right wrapper. A new model type only adds a
+  new wrapper implementation; the builder and the router stay unchanged.
 - The wrapper **describes itself**. It answers, at minimum:
   - *capability queries* — "can you accept an image?", "do you stream?",
     "which media do you accept?", and so on;
   - *self-description* — "build your own codex and tool list; here is a
     reference to me" (the wrapper returns its codex and the tools it wants,
     model-specifically).
-- All model-specific details live inside the wrapper subclass: media kinds,
+- All model-specific details live inside the wrapper implementation: media kinds,
   prompt/codex shape, tool sets, streaming and cancellation behaviour. The
   builder only asks, never hard-codes.
 - The wrapper also owns its **outputs** (where it fans out), so one object is
   the complete truth about a model: what it can do, what it needs, and where it
   sends.
 
-#### Interface (draft proposal, for review)
+#### Interface
 
-The names below are a first pass; the concrete types (`CodexSpec`,
-`ToolSpec`, `ConversationTurn`, `MemoryNote`) are placeholders from the existing
-SPEC §7/§8 vocabulary. Streaming, cancellation, sample rates and execution
-location stay on `Node.capabilities` (`SPEC.md` §6.1) and are **not** duplicated
-here.
+The wrapper receives a read-only [NodeLLMContext] and returns its codex and
+tool list. Streaming, cancellation, sample rates and execution location stay on
+`Node.capabilities` (`SPEC.md` §6.1) and are **not** duplicated here.
 
 ```dart
 /// Media kinds a model wrapper can consume as input.
 enum NodeLLMMedia { text, audio, image }
 
-/// The read-only view NodeContextBuilder hands to a wrapper while the wrapper
-/// describes itself ("here is a reference to me"). The wrapper uses it to build
-/// its codex and tool list without knowing the builder's internals.
-abstract interface class NodeLLMContext {
-  /// Conversation turns collected so far.
-  List<ConversationTurn> get history;
-
-  /// User memory notes, when memory is enabled.
-  List<MemoryNote> get memory;
-
-  /// Tools already registered in the registry, for the wrapper to pick from.
-  List<ToolSpec> get availableTools;
+/// One initial session-log entry projected for a model wrapper.
+final class NodeLLMContextEntry {
+  const NodeLLMContextEntry({
+    required String kind,
+    String? taskId,
+    String? callId,
+    String? tool,
+    Object? data,
+    bool isError = false,
+    bool stale = false,
+  });
 }
 
-/// Base class of every model wrapper. Extends [Node] (§4.0).
+/// The read-only view a wrapper receives while it describes itself.
+final class NodeLLMContext {
+  /// The base (global) codex selected for the session.
+  final CodexSpec baseCodex;
+
+  /// Memory notes rendered by the application layer.
+  final List<String> memory;
+
+  /// Tools registered in the registry, for the wrapper to choose from.
+  final List<ToolSpec> availableTools;
+
+  /// Pending task notifications from `ContextResult`.
+  final List<ContextTaskNotification> notifications;
+
+  /// Initial session-log entries from the router session.
+  final List<NodeLLMContextEntry> sessionLog;
+}
+
+/// Interface of every model wrapper. Implements [Node] (§4.0).
 abstract interface class NodeLLM implements Node {
   /// Media kinds the wrapped model accepts as input.
   Set<NodeLLMMedia> get acceptedMedia;
@@ -265,15 +281,23 @@ abstract interface class NodeLLM implements Node {
   bool accepts(NodeLLMMedia kind);
 
   /// Builds the model-specific codex (system instructions, response style,
-  /// language policy) from the session state. Model-specific prompt shaping
-  /// lives here, in the wrapper subclass — never in NodeContextBuilder.
+  /// language policy) from [context].
   CodexSpec buildCodex(NodeLLMContext context);
 
-  /// Returns the tools this model wants offered; the wrapper may filter or
-  /// annotate the registry's tools model-specifically.
+  /// Returns the tools this model wants offered, chosen from
+  /// [NodeLLMContext.availableTools].
   List<ToolSpec> buildTools(NodeLLMContext context);
 }
 ```
+
+The default graph uses the minimal "wrapper self-describes at connect time"
+form: the wrapper receives the base context, builds its own codex and tool
+list, and a model-agnostic assembly step merges the memory, task-notification
+and tool-result sections into the final instructions. Conversation history is
+not part of the context because the model keeps its own running session in
+Stage 1. The fuller form in which `context_builder` asks each connected wrapper
+for its description is deferred: the default graph has one active sound model,
+so the per-model ask has no benefit yet.
 
 ### 4.8. `aiui_graph` — NodeAIUIGraph
 
@@ -398,7 +422,7 @@ nodes: {
 
 Illustrates two points that are not in the default graph: **multiple instances
 of one type** (two `tool_caller`s, whose ids get the index) and **a new
-`NodeLLM` subclass** (a future text-only model wrapper). The router and
+`NodeLLM` implementation** (a future text-only model wrapper). The router and
 `context_builder` treat the new wrapper through `NodeLLM` exactly like the sound
 ones, so nothing else changes.
 
@@ -410,7 +434,7 @@ nodes: {
   aiui_live_sound_llm: {
     outputs: ["sound_device", "screen_chat", "tool_caller1"],
   },
-  // A future text-only model wrapper — another NodeLLM subclass. It plugs into
+  // A future text-only model wrapper — another NodeLLM implementation. It plugs into
   // the same graph with the same kinds of outputs.
   aiui_text_model_llm: {
     type: "aiui_text_model_llm",
@@ -489,10 +513,11 @@ These are the changes this document makes relative to `SPEC.md` §6–§9:
    the router") move: they are ordinary nodes (`context_builder`,
    `tool_caller`) with explicit `outputs`. The router's tool interception
    (`SPEC.md` §7.1) is re-described as the `tool_caller` node's behaviour.
-3. **Model wrappers share a `NodeLLM` base class** (a subclass of `Node`, §4.0).
-   Model-specific knowledge is moved into the wrapper subclass; `context_builder`
-   talks to a model only through the `NodeLLM` interface (capability queries and
-   self-description), never through a switch over model types.
+3. **Model wrappers share the `NodeLLM` interface** (which itself implements `Node`,
+   §4.0). Model-specific knowledge is moved into the wrapper implementation;
+   `context_builder` talks to a model only through the `NodeLLM` interface
+   (capability queries and self-description), never through a switch over model
+   types.
 4. **Node `enabled` flag and `tags` list.** Added as common properties
    (`enabled` default `true`; `tags` reserved for future identification); a
    node may be switched off without deleting its settings.
@@ -508,4 +533,3 @@ These are the changes this document makes relative to `SPEC.md` §6–§9:
 Open questions to resolve during implementation:
 
 - The exact fields of a universal `outputs` entry.
-- The `NodeLLM` interface (§4.7) is a **draft proposal** — to review and extend.

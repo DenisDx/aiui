@@ -56,4 +56,17 @@ void main() {
     expect(node, isA<Node>());
     expect(node, isNot(isA<NodeLLM>()));
   });
+
+  test('the aiui wrapper returns the base codex and no client tools', () {
+    final node = NodeAIUILiveSoundLLM(id: 'aiui_live_sound_llm');
+    const codex = CodexSpec(id: 'base', systemInstructions: 'Base');
+    final context = NodeLLMContext(
+      baseCodex: codex,
+      availableTools: const <ToolSpec>[
+        ToolSpec(name: 'web_search', description: 'Search'),
+      ],
+    );
+    expect(node.buildCodex(context), same(codex));
+    expect(node.buildTools(context), isEmpty);
+  });
 }

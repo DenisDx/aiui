@@ -8,6 +8,7 @@ import 'package:aiui/nodes/qwen/qwen_adapter.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
 import 'package:aiui/nodes/qwen/qwen_ws_transport.dart';
+import 'package:aiui/nodes/node_llm.dart';
 import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
 import 'package:aiui/tools/secrets.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
@@ -16,6 +17,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'qwen_fakes.dart';
 
 const String _key = 'node-test-key';
+
+/// A test double for the `NodeLLM` self-description interface.
+///
+/// It returns sentinel values so a wiring test can prove that the values a
+/// wrapper builds are the values that reach the produced wire config, not merely
+/// that the methods were called.
+final class _SentinelNodeLLM implements NodeLLM {
+  const _SentinelNodeLLM({required this.codex, required this.tools});
+
+  final CodexSpec codex;
+  final List<ToolSpec> tools;
+
+  @override
+  String get id => 'sentinel';
+
+  @override
+  String get type => 'sentinel';
+
+  @override
+  List<PortSpec> get inputs => const <PortSpec>[];
+
+  @override
+  List<PortSpec> get outputs => const <PortSpec>[];
+
+  @override
+  Set<String> get supportedEvents => const <String>{};
+
+  @override
+  SettingsRef get settings => SettingsRef('nodes.sentinel');
+
+  @override
+  NodeCapabilities get capabilities => const NodeCapabilities();
+
+  @override
+  NodeExecution get execution => NodeExecution();
+
+  @override
+  Set<NodeLLMMedia> get acceptedMedia => const <NodeLLMMedia>{
+    NodeLLMMedia.text,
+  };
+
+  @override
+  bool accepts(NodeLLMMedia kind) => acceptedMedia.contains(kind);
+
+  @override
+  CodexSpec buildCodex(NodeLLMContext context) => codex;
+
+  @override
+  List<ToolSpec> buildTools(NodeLLMContext context) => tools;
+
+  @override
+  Future<void> onPacket(Packet packet, SessionHandle session) async {}
+}
 
 QwenConfig _config() => QwenConfig(workspaceId: 'ws-123', model: qwenLiveModel);
 
@@ -165,13 +219,157 @@ List<Map<String, Object?>> _appends(FakeQwenTransport transport) => transport
     .where((event) => event['type'] == 'session.input_audio.append')
     .toList();
 
+/// Returns the instructions, tools and warnings of the single sent session
+/// update of [fixture].
+({String instructions, List<Object?> tools, List<String> warnings})
+_sentInitial(_Fixture fixture) {
+  final update = fixture.transport.sentJson.single;
+  final session = update['session']! as Map<String, Object?>;
+  return (
+    instructions: session['instructions'] as String? ?? '',
+    tools: session['tools']! as List<Object?>,
+    warnings: <String>[
+      for (final event in fixture.host.ofKind(EventKinds.sessionError))
+        if (event.payload?['code'] == 'invalid_tool_declaration')
+          event.payload!['message']! as String,
+    ],
+  );
+}
+
+QwenInitialContextSnapshot _goldenEmptySnapshot() =>
+    const QwenInitialContextSnapshot(
+      baseCodex: CodexSpec(id: 'c', systemInstructions: ''),
+    );
+
+QwenInitialContextSnapshot _goldenNotificationsSnapshot() =>
+    const QwenInitialContextSnapshot(
+      notifications: <ContextTaskNotification>[
+        ContextTaskNotification(
+          taskId: 't1',
+          tool: 'web_search',
+          state: 'complete',
+          epoch: 0,
+          createdAt: 1,
+          updatedAt: 2,
+          result: <String, Object?>{'answer': 42},
+        ),
+        ContextTaskNotification(
+          taskId: 't2',
+          tool: 'tts',
+          state: 'error',
+          epoch: 0,
+          createdAt: 3,
+          updatedAt: 4,
+          error: 'boom',
+        ),
+      ],
+    );
+
+QwenInitialContextSnapshot _goldenToolResultsSnapshot() =>
+    const QwenInitialContextSnapshot(
+      sessionLog: <NodeLLMContextEntry>[
+        NodeLLMContextEntry(
+          kind: EventKinds.toolResult,
+          callId: 'call_0',
+          tool: 'memory_read',
+          data: <String, Object?>{'note': 'tea'},
+        ),
+        NodeLLMContextEntry(kind: EventKinds.toolResult, data: 'plain'),
+      ],
+    );
+
+QwenInitialContextSnapshot _goldenCombinedSnapshot() =>
+    const QwenInitialContextSnapshot(
+      baseCodex: CodexSpec(id: 'c', systemInstructions: ' You are aiui. '),
+      memoryNotes: <String>['  tea  ', '', 'coffee'],
+      notifications: <ContextTaskNotification>[
+        ContextTaskNotification(
+          taskId: 't1',
+          tool: 'web_search',
+          state: 'complete',
+          epoch: 0,
+          createdAt: 1,
+          updatedAt: 2,
+          result: <String, Object?>{'answer': 42},
+        ),
+      ],
+      sessionLog: <NodeLLMContextEntry>[
+        NodeLLMContextEntry(
+          kind: EventKinds.taskCompleted,
+          taskId: 't1',
+          tool: 'web_search',
+          data: <String, Object?>{'answer': 42},
+        ),
+        NodeLLMContextEntry(
+          kind: EventKinds.taskFailed,
+          taskId: 't2',
+          tool: 'tts',
+          isError: true,
+          data: 'boom',
+        ),
+        NodeLLMContextEntry(
+          kind: EventKinds.toolResult,
+          callId: 'call_0',
+          tool: 'memory_read',
+          data: <String, Object?>{'note': 'tea'},
+        ),
+      ],
+    );
+
+QwenInitialContextSnapshot _goldenToolsSnapshot() => QwenInitialContextSnapshot(
+  baseCodex: const CodexSpec(id: 'c', systemInstructions: 'Base codex.'),
+  tools: <ToolSpec>[
+    const ToolSpec(
+      name: 'web_search',
+      description: 'first',
+      parameters: <String, Object?>{
+        'type': 'object',
+        'properties': <String, Object?>{
+          'query': <String, Object?>{'type': 'string'},
+        },
+      },
+    ),
+    const ToolSpec(name: 'web_search', description: 'duplicate name'),
+    const ToolSpec(name: 'disabled', description: 'off', enabled: false),
+    ToolSpec(
+      name: 'bad_schema',
+      description: 'unserializable',
+      parameters: <String, Object?>{'type': 'object', 'value': Object()},
+    ),
+    const ToolSpec(name: 'no_params', description: 'no parameters'),
+  ],
+);
+
+QwenInitialContextSnapshot _goldenStaleSnapshot() =>
+    const QwenInitialContextSnapshot(
+      sessionLog: <NodeLLMContextEntry>[
+        NodeLLMContextEntry(
+          kind: EventKinds.toolResult,
+          callId: 'call_1',
+          tool: 'memory_read',
+          data: 'old',
+          stale: true,
+        ),
+      ],
+    );
+
+List<QwenInitialContextSnapshot> _goldenSnapshots() =>
+    <QwenInitialContextSnapshot>[
+      _goldenEmptySnapshot(),
+      _goldenNotificationsSnapshot(),
+      _goldenToolResultsSnapshot(),
+      _goldenCombinedSnapshot(),
+      _goldenToolsSnapshot(),
+      _goldenStaleSnapshot(),
+    ];
+
 void main() {
   test(
     'initial session.update merges context once and flattens tools',
     () async {
       final fixture = await _start(
         snapshot: const QwenInitialContextSnapshot(
-          systemInstructions: 'You are aiui.',
+          baseCodex: CodexSpec(id: 'test', systemInstructions: 'You are aiui.'),
           memoryNotes: <String>['The user likes tea.'],
           tools: <ToolSpec>[
             ToolSpec(
@@ -1536,4 +1734,312 @@ void main() {
       );
     });
   });
+
+  // The golden literals below were captured from the pre-refactor builder at
+  // HEAD e248d7b (`buildQwenInitialPrompt`), so they do not depend on any
+  // production serializer or on the legacy replica further down.
+  group('initial session.update golden', () {
+    test('empty codex', () async {
+      final fixture = await _start(snapshot: _goldenEmptySnapshot());
+      final sent = _sentInitial(fixture);
+      expect(sent.instructions, '');
+      expect(sent.tools, isEmpty);
+      expect(sent.warnings, isEmpty);
+      await fixture.dispose();
+    });
+
+    test('notifications only', () async {
+      final fixture = await _start(snapshot: _goldenNotificationsSnapshot());
+      final sent = _sentInitial(fixture);
+      expect(
+        sent.instructions,
+        'Task notifications:\n'
+        '- Task "t1" (web_search) completed: {"answer":42}\n'
+        '- Task "t2" (tts) failed: boom',
+      );
+      expect(sent.tools, isEmpty);
+      expect(sent.warnings, isEmpty);
+      await fixture.dispose();
+    });
+
+    test('tool results only', () async {
+      final fixture = await _start(snapshot: _goldenToolResultsSnapshot());
+      final sent = _sentInitial(fixture);
+      expect(
+        sent.instructions,
+        'Tool results:\n'
+        '- tool "memory_read" result (call call_0): {"note":"tea"}\n'
+        '- tool result: plain',
+      );
+      expect(sent.tools, isEmpty);
+      expect(sent.warnings, isEmpty);
+      await fixture.dispose();
+    });
+
+    test('combined codex, memory, notifications and tool results', () async {
+      final fixture = await _start(snapshot: _goldenCombinedSnapshot());
+      final sent = _sentInitial(fixture);
+      expect(
+        sent.instructions,
+        'You are aiui.\n'
+        'Memory notes:\n'
+        '- tea\n'
+        '- coffee\n'
+        '\n'
+        'Task notifications:\n'
+        '- Task "t1" (web_search) completed: {"answer":42}\n'
+        '- Task "t2" (tts) failed: boom\n'
+        '\n'
+        'Tool results:\n'
+        '- tool "memory_read" result (call call_0): {"note":"tea"}',
+      );
+      expect(sent.tools, isEmpty);
+      expect(sent.warnings, isEmpty);
+      await fixture.dispose();
+    });
+
+    test('disabled, duplicate and unserializable tools', () async {
+      final fixture = await _start(snapshot: _goldenToolsSnapshot());
+      final sent = _sentInitial(fixture);
+      expect(sent.instructions, 'Base codex.');
+      expect(sent.tools, <Object?>[
+        <String, Object?>{
+          'type': 'function',
+          'name': 'web_search',
+          'description': 'first',
+          'parameters': <String, Object?>{
+            'type': 'object',
+            'properties': <String, Object?>{
+              'query': <String, Object?>{'type': 'string'},
+            },
+          },
+        },
+        <String, Object?>{
+          'type': 'function',
+          'name': 'no_params',
+          'description': 'no parameters',
+          'parameters': <String, Object?>{
+            'type': 'object',
+            'properties': <String, Object?>{},
+          },
+        },
+      ]);
+      expect(sent.warnings, <String>[
+        'tool "bad_schema" was omitted: its parameter schema is not '
+            'JSON-serializable',
+      ]);
+      await fixture.dispose();
+    });
+
+    test('stale tool result entry', () async {
+      final fixture = await _start(snapshot: _goldenStaleSnapshot());
+      final sent = _sentInitial(fixture);
+      expect(
+        sent.instructions,
+        'Tool results:\n'
+        '- tool "memory_read" result (call call_1) [stale]: old',
+      );
+      expect(sent.tools, isEmpty);
+      expect(sent.warnings, isEmpty);
+      await fixture.dispose();
+    });
+  });
+
+  test('the legacy builder stays differential with the wrapper', () async {
+    for (final snapshot in _goldenSnapshots()) {
+      final expected = _legacyInitialPrompt(snapshot);
+      final fixture = await _start(snapshot: snapshot);
+      final sent = _sentInitial(fixture);
+      expect(sent.instructions, expected.instructions);
+      expect(sent.tools, expected.tools);
+      expect(sent.warnings, expected.warnings);
+      await fixture.dispose();
+    }
+  });
+
+  test('the produced session config consumes the wrapper self-description', () {
+    const sentinelCodex = CodexSpec(
+      id: 'sentinel-codex',
+      systemInstructions: 'SENTINEL-CODEX',
+    );
+    const sentinelTool = ToolSpec(
+      name: 'sentinel_tool',
+      description: 'SENTINEL-TOOL',
+      parameters: <String, Object?>{
+        'type': 'object',
+        'properties': <String, Object?>{
+          'x': <String, Object?>{'type': 'string'},
+        },
+      },
+    );
+    const wrapper = _SentinelNodeLLM(
+      codex: sentinelCodex,
+      tools: <ToolSpec>[sentinelTool],
+    );
+    final assembly = buildQwenInitialSession(
+      wrapper,
+      NodeLLMContext(
+        baseCodex: const CodexSpec(
+          id: 'base',
+          systemInstructions: 'BASE-CODEX',
+        ),
+      ),
+      model: 'sentinel-model',
+      voice: 'sentinel-voice',
+    );
+
+    expect(assembly.config.model, 'sentinel-model');
+    expect(assembly.config.voice, 'sentinel-voice');
+    expect(assembly.config.instructions, 'SENTINEL-CODEX');
+    expect(assembly.config.tools, hasLength(1));
+    expect(assembly.config.tools.single.toJson(), <String, Object?>{
+      'type': 'function',
+      'name': 'sentinel_tool',
+      'description': 'SENTINEL-TOOL',
+      'parameters': <String, Object?>{
+        'type': 'object',
+        'properties': <String, Object?>{
+          'x': <String, Object?>{'type': 'string'},
+        },
+      },
+    });
+  });
+}
+
+/// The pre-self-description `buildQwenInitialPrompt`, kept only as the parity
+/// reference for the refactored wrapper.
+({String instructions, List<Map<String, Object?>> tools, List<String> warnings})
+_legacyInitialPrompt(QwenInitialContextSnapshot snapshot) {
+  final buffer = StringBuffer();
+  final system = snapshot.baseCodex.systemInstructions.trim();
+  if (system.isNotEmpty) buffer.write(system);
+
+  if (snapshot.memoryNotes.isNotEmpty) {
+    _legacySection(buffer, 'Memory notes');
+    for (final note in snapshot.memoryNotes) {
+      final text = note.trim();
+      if (text.isNotEmpty) buffer.writeln('- $text');
+    }
+  }
+
+  final taskLines = <String>[];
+  final seenTasks = <String>{};
+  for (final notification in snapshot.notifications) {
+    if (!seenTasks.add(notification.taskId)) continue;
+    taskLines.add(
+      _legacyNotificationLine(
+        taskId: notification.taskId,
+        tool: notification.tool,
+        isError: notification.isError,
+        data: notification.isError ? notification.error : notification.result,
+      ),
+    );
+  }
+  for (final entry in snapshot.sessionLog) {
+    if (entry.kind != EventKinds.taskCompleted &&
+        entry.kind != EventKinds.taskFailed) {
+      continue;
+    }
+    final taskId = entry.taskId;
+    if (taskId == null || taskId.isEmpty || !seenTasks.add(taskId)) continue;
+    taskLines.add(
+      _legacyNotificationLine(
+        taskId: taskId,
+        tool: entry.tool,
+        isError: entry.isError || entry.kind == EventKinds.taskFailed,
+        data: entry.data,
+      ),
+    );
+  }
+  if (taskLines.isNotEmpty) {
+    _legacySection(buffer, 'Task notifications');
+    for (final line in taskLines) {
+      buffer.writeln(line);
+    }
+  }
+
+  final toolResultLines = <String>[];
+  for (final entry in snapshot.sessionLog) {
+    if (entry.kind != EventKinds.toolResult) continue;
+    final call = entry.callId == null ? '' : ' (call ${entry.callId})';
+    final tool = entry.tool == null ? 'tool' : 'tool "${entry.tool}"';
+    final stale = entry.stale ? ' [stale]' : '';
+    toolResultLines.add(
+      '- $tool result$call$stale: ${_legacyValueText(entry.data)}',
+    );
+  }
+  if (toolResultLines.isNotEmpty) {
+    _legacySection(buffer, 'Tool results');
+    for (final line in toolResultLines) {
+      buffer.writeln(line);
+    }
+  }
+
+  final tools = <Map<String, Object?>>[];
+  final warnings = <String>[];
+  final seenNames = <String>{};
+  for (final spec in snapshot.tools) {
+    if (!spec.enabled) continue;
+    if (!seenNames.add(spec.name)) continue;
+    final parameters = _legacyJsonCompatibleMap(spec.parameters);
+    if (parameters == null) {
+      warnings.add(
+        'tool "${spec.name}" was omitted: its parameter schema is not '
+        'JSON-serializable',
+      );
+      continue;
+    }
+    tools.add(
+      QwenToolDefinition(
+        name: spec.name,
+        description: spec.description,
+        parameters: parameters,
+      ).toJson(),
+    );
+  }
+
+  return (
+    instructions: buffer.toString().trim(),
+    tools: tools,
+    warnings: warnings,
+  );
+}
+
+void _legacySection(StringBuffer buffer, String title) {
+  if (buffer.isNotEmpty) buffer.writeln();
+  buffer.writeln('$title:');
+}
+
+String _legacyNotificationLine({
+  required String taskId,
+  required String? tool,
+  required bool isError,
+  required Object? data,
+}) {
+  final owner = tool == null ? '' : ' ($tool)';
+  final status = isError ? 'failed' : 'completed';
+  return '- Task "$taskId"$owner $status: ${_legacyValueText(data)}';
+}
+
+String _legacyValueText(Object? value) {
+  if (value == null) return '';
+  if (value is String) return value;
+  try {
+    return jsonEncode(value);
+  } on Object {
+    return value.toString();
+  }
+}
+
+Map<String, Object?>? _legacyJsonCompatibleMap(Map<String, Object?> value) {
+  try {
+    final encoded = jsonEncode(value);
+    final decoded = jsonDecode(encoded);
+    if (decoded is Map) {
+      return Map<String, Object?>.from(decoded);
+    }
+    return null;
+  } on Object {
+    return null;
+  }
 }

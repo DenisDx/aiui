@@ -1401,16 +1401,8 @@ Future<QwenInitialContextSnapshot> _loadQwenSessionContext(
     );
   }
   final entries = session.contextEntries;
-  final codexInstructions = context?.selectedCodex?.systemInstructions;
-  final systemInstructions =
-      codexInstructions != null && codexInstructions.trim().isNotEmpty
-      ? codexInstructions
-      : (context?.systemInstructions != null &&
-                context!.systemInstructions.trim().isNotEmpty
-            ? context.systemInstructions
-            : context?.system);
   return QwenInitialContextSnapshot(
-    systemInstructions: systemInstructions,
+    baseCodex: resolveQwenBaseCodex(context),
     tools: context?.tools ?? const <ToolSpec>[],
     memoryNotes: <String>[
       for (final item in context?.memory ?? const <Object?>[])
@@ -1430,6 +1422,27 @@ Future<QwenInitialContextSnapshot> _loadQwenSessionContext(
         ),
     ],
   );
+}
+
+/// Selects the codex handed to the Qwen node from a built [context].
+///
+/// Precedence: a nonblank [ContextResult.selectedCodex] instruction set, then a
+/// nonblank [ContextResult.systemInstructions], then [ContextResult.system]. The
+/// result keeps the selected codex metadata when one exists, and otherwise uses
+/// the neutral `base` codex.
+CodexSpec resolveQwenBaseCodex(ContextResult? context) {
+  final selectedCodex = context?.selectedCodex;
+  final codexInstructions = selectedCodex?.systemInstructions;
+  final systemInstructions =
+      codexInstructions != null && codexInstructions.trim().isNotEmpty
+      ? codexInstructions
+      : (context?.systemInstructions != null &&
+                context!.systemInstructions.trim().isNotEmpty
+            ? context.systemInstructions
+            : context?.system);
+  return selectedCodex != null
+      ? selectedCodex.copyWith(systemInstructions: systemInstructions ?? '')
+      : CodexSpec(id: 'base', systemInstructions: systemInstructions ?? '');
 }
 
 String? _memoryNote(Object? value) {

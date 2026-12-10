@@ -712,10 +712,7 @@ void main() {
 
       expect(factoryCalls, 0);
       final tools = runtime.registry.services.get<ToolRegistry>();
-      expect(_namesOfBuiltins(tools), <String>[
-        'memory_read',
-        'memory_write',
-      ]);
+      expect(_namesOfBuiltins(tools), <String>['memory_read', 'memory_write']);
 
       await runtime.dispose();
     },
@@ -873,10 +870,7 @@ void main() {
     );
 
     final tools = runtime.registry.services.get<ToolRegistry>();
-    expect(_namesOfBuiltins(tools), <String>[
-      'memory_read',
-      'memory_write',
-    ]);
+    expect(_namesOfBuiltins(tools), <String>['memory_read', 'memory_write']);
     expect(tools.find('web_search'), isNull);
     expect(tools.find('web_fetch'), isNull);
     expect(tools.isKnown('web_search'), isFalse);
@@ -1435,6 +1429,63 @@ void main() {
       'audio_out',
       'event_out',
     ]);
+  });
+
+  group('resolveQwenBaseCodex', () {
+    test('a nonblank selected codex wins', () {
+      final context = ContextResult(
+        system: 'CONTEXT-SYSTEM',
+        systemInstructions: 'CONTEXT-INSTRUCTIONS',
+        selectedCodex: const CodexSpec(
+          id: 'selected',
+          systemInstructions: ' SELECTED ',
+        ),
+      );
+      final codex = resolveQwenBaseCodex(context);
+      expect(codex.id, 'selected');
+      expect(codex.systemInstructions, ' SELECTED ');
+    });
+
+    test('blank selected codex falls back to the context instructions', () {
+      final context = ContextResult(
+        system: 'CONTEXT-SYSTEM',
+        systemInstructions: 'CONTEXT-INSTRUCTIONS',
+        selectedCodex: const CodexSpec(
+          id: 'selected',
+          systemInstructions: '   ',
+        ),
+      );
+      final codex = resolveQwenBaseCodex(context);
+      expect(codex.id, 'selected');
+      expect(codex.systemInstructions, 'CONTEXT-INSTRUCTIONS');
+    });
+
+    test('blank context instructions fall back to the context system', () {
+      final context = ContextResult(
+        system: 'CONTEXT-SYSTEM',
+        systemInstructions: '  ',
+        selectedCodex: const CodexSpec(id: 'selected', systemInstructions: ''),
+      );
+      final codex = resolveQwenBaseCodex(context);
+      expect(codex.id, 'selected');
+      expect(codex.systemInstructions, 'CONTEXT-SYSTEM');
+    });
+
+    test('no selected codex uses the base id and the context text', () {
+      final context = ContextResult(
+        system: 'CONTEXT-SYSTEM',
+        systemInstructions: 'CONTEXT-INSTRUCTIONS',
+      );
+      final codex = resolveQwenBaseCodex(context);
+      expect(codex.id, 'base');
+      expect(codex.systemInstructions, 'CONTEXT-INSTRUCTIONS');
+    });
+
+    test('a null context yields an empty base codex', () {
+      final codex = resolveQwenBaseCodex(null);
+      expect(codex.id, 'base');
+      expect(codex.systemInstructions, '');
+    });
   });
 }
 

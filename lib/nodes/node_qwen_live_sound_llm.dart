@@ -201,6 +201,29 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
   @override
   bool accepts(NodeLLMMedia kind) => acceptedMedia.contains(kind);
 
+  /// Returns the Qwen codex.
+  ///
+  /// The base codex is passed through unchanged today; future Qwen-specific
+  /// shaping (response style, language policy) belongs here.
+  @override
+  CodexSpec buildCodex(NodeLLMContext context) => context.baseCodex;
+
+  /// Selects the tools this model offers: enabled tools, deduplicated by name.
+  ///
+  /// The Qwen wire conversion (flat JSON parameters and its validation) stays
+  /// inside this node.
+  @override
+  List<ToolSpec> buildTools(NodeLLMContext context) {
+    final tools = <ToolSpec>[];
+    final seenNames = <String>{};
+    for (final spec in context.availableTools) {
+      if (!spec.enabled) continue;
+      if (!seenNames.add(spec.name)) continue;
+      tools.add(spec);
+    }
+    return tools;
+  }
+
   @override
   final SettingsRef settings = SettingsRef('nodes.qwen_live_sound_llm');
 
@@ -555,16 +578,17 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
       );
       return;
     }
-    final prompt = buildQwenInitialPrompt(snapshot);
-    for (final warning in prompt.warnings) {
-      _emitError('invalid_tool_declaration', warning);
-    }
-    final sessionConfig = QwenSessionConfig(
+    final context = snapshot.toContext();
+    final initialSession = buildQwenInitialSession(
+      this,
+      context,
       model: config.model,
-      instructions: prompt.instructions,
-      tools: prompt.tools,
       voice: config.voice,
     );
+    for (final warning in initialSession.warnings) {
+      _emitError('invalid_tool_declaration', warning);
+    }
+    final sessionConfig = initialSession.config;
     QwenRealtimeSession? qwen;
     try {
       qwen = await _connectWithRetry(sessionConfig);

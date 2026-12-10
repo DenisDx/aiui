@@ -2,51 +2,26 @@
 ///
 /// Stage 1 builds the context once at session start. The router stores pending
 /// task notifications in both `ContextResult.notifications` and the initial
-/// session-log entries; feeding both to the model would duplicate them. This
-/// builder merges the two sources into ONE instructions text, deduplicated by
-/// task id (reviewer finding on step 6c).
+/// session-log entries; feeding both to the model would duplicate them. The
+/// shared instruction assembly [buildNodeLLMInstructions] merges the two sources
+/// into ONE instructions text, deduplicated by task id.
+///
+/// The memory / task-notification / tool-result sections are model-agnostic and
+/// live in `node_llm.dart`. The Qwen-specific codex and tool shaping comes from
+/// `NodeQwenLiveSoundLLM.buildCodex` / `buildTools` through the [NodeLLM]
+/// interface; [buildQwenInitialSession] turns that description into the Qwen
+/// wire config.
 library;
 
 import 'dart:convert';
 
 import 'package:aiui_sdk/aiui_sdk.dart';
 
+import '../node_llm.dart';
 import 'qwen_adapter.dart';
 
-/// One initial session-log entry, projected to the fields the model needs.
-final class QwenSessionLogEntry {
-  /// Creates a projected log entry.
-  const QwenSessionLogEntry({
-    required this.kind,
-    this.taskId,
-    this.callId,
-    this.tool,
-    this.data,
-    this.isError = false,
-    this.stale = false,
-  });
-
-  /// Entry kind (`task.completed`, `task.failed`, `tool.result`, ...).
-  final String kind;
-
-  /// Task id for task entries.
-  final String? taskId;
-
-  /// Tool call id for tool results.
-  final String? callId;
-
-  /// Tool name, when known.
-  final String? tool;
-
-  /// Result or error data.
-  final Object? data;
-
-  /// Whether the entry reports an error.
-  final bool isError;
-
-  /// Whether the producing call belonged to an older epoch.
-  final bool stale;
-}
+/// Historical Qwen-facing name for the shared session-log entry type.
+typedef QwenSessionLogEntry = NodeLLMContextEntry;
 
 /// Loads the session context used for the initial `session.update`.
 ///
@@ -60,16 +35,16 @@ typedef QwenSessionContextProvider =
 final class QwenInitialContextSnapshot {
   /// Creates a snapshot.
   const QwenInitialContextSnapshot({
-    this.systemInstructions,
+    this.baseCodex = const CodexSpec(id: 'base', systemInstructions: ''),
     this.memoryNotes = const <String>[],
     this.tools = const <ToolSpec>[],
     this.notifications = const <ContextTaskNotification>[],
-    this.sessionLog = const <QwenSessionLogEntry>[],
+    this.sessionLog = const <NodeLLMContextEntry>[],
     this.contextError,
   });
 
-  /// Selected codex instructions (SPEC §8).
-  final String? systemInstructions;
+  /// The base codex selected for the session (SPEC §8).
+  final CodexSpec baseCodex;
 
   /// Memory notes rendered by the application layer.
   final List<String> memoryNotes;
@@ -81,104 +56,54 @@ final class QwenInitialContextSnapshot {
   final List<ContextTaskNotification> notifications;
 
   /// Initial session-log entries from the router session.
-  final List<QwenSessionLogEntry> sessionLog;
+  final List<NodeLLMContextEntry> sessionLog;
 
   /// The context build failed; the node must not connect with an empty codex.
   final String? contextError;
+
+  /// Returns the read-only view handed to the model wrapper.
+  NodeLLMContext toContext() => NodeLLMContext(
+    baseCodex: baseCodex,
+    memory: memoryNotes,
+    availableTools: tools,
+    notifications: notifications,
+    sessionLog: sessionLog,
+  );
 }
 
-/// The merged initial prompt.
-final class QwenInitialPrompt {
-  /// Creates a merged prompt.
-  const QwenInitialPrompt({
-    required this.instructions,
-    required this.tools,
+/// The Qwen wire config assembled from a wrapper's self-description.
+final class QwenInitialSession {
+  /// Creates an assembled initial session config.
+  const QwenInitialSession({
+    required this.config,
     this.warnings = const <String>[],
   });
 
-  /// One instructions text containing the codex, memory and initial task
-  /// notifications.
-  final String instructions;
-
-  /// Flat, application-validated tool declarations.
-  final List<QwenToolDefinition> tools;
+  /// The `session.update` configuration passed to the adapter.
+  final QwenSessionConfig config;
 
   /// Non-fatal declaration problems (a tool with an unserializable schema is
   /// omitted and reported, never sent incorrectly).
   final List<String> warnings;
 }
 
-/// Builds the canonical initial prompt from a context snapshot.
-QwenInitialPrompt buildQwenInitialPrompt(QwenInitialContextSnapshot snapshot) {
-  final buffer = StringBuffer();
-  final system = snapshot.systemInstructions?.trim() ?? '';
-  if (system.isNotEmpty) buffer.write(system);
-
-  if (snapshot.memoryNotes.isNotEmpty) {
-    _appendSection(buffer, 'Memory notes');
-    for (final note in snapshot.memoryNotes) {
-      final text = note.trim();
-      if (text.isNotEmpty) buffer.writeln('- $text');
-    }
-  }
-
-  final taskLines = <String>[];
-  final seenTasks = <String>{};
-  for (final notification in snapshot.notifications) {
-    if (!seenTasks.add(notification.taskId)) continue;
-    taskLines.add(
-      _notificationLine(
-        taskId: notification.taskId,
-        tool: notification.tool,
-        isError: notification.isError,
-        data: notification.isError ? notification.error : notification.result,
-      ),
-    );
-  }
-  for (final entry in snapshot.sessionLog) {
-    if (entry.kind != EventKinds.taskCompleted &&
-        entry.kind != EventKinds.taskFailed) {
-      continue;
-    }
-    final taskId = entry.taskId;
-    if (taskId == null || taskId.isEmpty || !seenTasks.add(taskId)) continue;
-    taskLines.add(
-      _notificationLine(
-        taskId: taskId,
-        tool: entry.tool,
-        isError: entry.isError || entry.kind == EventKinds.taskFailed,
-        data: entry.data,
-      ),
-    );
-  }
-  if (taskLines.isNotEmpty) {
-    _appendSection(buffer, 'Task notifications');
-    for (final line in taskLines) {
-      buffer.writeln(line);
-    }
-  }
-
-  final toolResultLines = <String>[];
-  for (final entry in snapshot.sessionLog) {
-    if (entry.kind != EventKinds.toolResult) continue;
-    final call = entry.callId == null ? '' : ' (call ${entry.callId})';
-    final tool = entry.tool == null ? 'tool' : 'tool "${entry.tool}"';
-    final stale = entry.stale ? ' [stale]' : '';
-    toolResultLines.add('- $tool result$call$stale: ${_valueText(entry.data)}');
-  }
-  if (toolResultLines.isNotEmpty) {
-    _appendSection(buffer, 'Tool results');
-    for (final line in toolResultLines) {
-      buffer.writeln(line);
-    }
-  }
-
+/// Builds the initial Qwen `session.update` config from [wrapper]'s
+/// self-description of [context].
+///
+/// [wrapper] supplies the model-specific codex and tool list; the instructions
+/// assembly is model-agnostic. Each selected tool is converted to the flat Live
+/// wire shape, and an unserializable parameter schema is omitted with a warning.
+QwenInitialSession buildQwenInitialSession(
+  NodeLLM wrapper,
+  NodeLLMContext context, {
+  required String model,
+  String? voice,
+}) {
+  final codex = wrapper.buildCodex(context);
+  final instructions = buildNodeLLMInstructions(context, codex);
   final tools = <QwenToolDefinition>[];
   final warnings = <String>[];
-  final seenNames = <String>{};
-  for (final spec in snapshot.tools) {
-    if (!spec.enabled) continue;
-    if (!seenNames.add(spec.name)) continue;
+  for (final spec in wrapper.buildTools(context)) {
     final parameters = _jsonCompatibleMap(spec.parameters);
     if (parameters == null) {
       warnings.add(
@@ -195,40 +120,19 @@ QwenInitialPrompt buildQwenInitialPrompt(QwenInitialContextSnapshot snapshot) {
       ),
     );
   }
-
-  return QwenInitialPrompt(
-    instructions: buffer.toString().trim(),
-    tools: tools,
+  return QwenInitialSession(
+    config: QwenSessionConfig(
+      model: model,
+      instructions: instructions,
+      tools: tools,
+      voice: voice,
+    ),
     warnings: warnings,
   );
 }
 
-void _appendSection(StringBuffer buffer, String title) {
-  if (buffer.isNotEmpty) buffer.writeln();
-  buffer.writeln('$title:');
-}
-
-String _notificationLine({
-  required String taskId,
-  required String? tool,
-  required bool isError,
-  required Object? data,
-}) {
-  final owner = tool == null ? '' : ' ($tool)';
-  final status = isError ? 'failed' : 'completed';
-  return '- Task "$taskId"$owner $status: ${_valueText(data)}';
-}
-
-String _valueText(Object? value) {
-  if (value == null) return '';
-  if (value is String) return value;
-  try {
-    return jsonEncode(value);
-  } on Object {
-    return value.toString();
-  }
-}
-
+/// Returns a JSON-round-tripped copy of [value], or `null` when it cannot be
+/// serialized to JSON (the Qwen wire format requires flat JSON parameters).
 Map<String, Object?>? _jsonCompatibleMap(Map<String, Object?> value) {
   try {
     final encoded = jsonEncode(value);
