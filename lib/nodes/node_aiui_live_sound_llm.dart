@@ -18,6 +18,8 @@ import 'dart:async';
 
 import 'package:aiui_sdk/aiui_sdk.dart';
 
+import 'node_llm.dart';
+
 /// The fixed aiuisrv endpoint of the Stage-1 node.
 ///
 /// SPEC §9.4 fixes one aiuisrv target per node: the node has no per-instance
@@ -101,7 +103,7 @@ final class UnavailableAiuisrvTransport implements AiuisrvTransport {
 }
 
 /// The `aiui_live_sound_llm` node.
-final class NodeAIUILiveSoundLLM implements Node, HostedNode {
+final class NodeAIUILiveSoundLLM implements NodeLLM, HostedNode {
   /// Creates the node.
   ///
   /// [transport] is injectable for tests and for a future real aiuisrv
@@ -143,6 +145,17 @@ final class NodeAIUILiveSoundLLM implements Node, HostedNode {
     EventKinds.responseCancelled,
     EventKinds.sessionError,
   };
+
+  /// The server-side Qwen-live-compatible model consumes text and microphone
+  /// audio; it has no image input.
+  @override
+  final Set<NodeLLMMedia> acceptedMedia = const <NodeLLMMedia>{
+    NodeLLMMedia.text,
+    NodeLLMMedia.audio,
+  };
+
+  @override
+  bool accepts(NodeLLMMedia kind) => acceptedMedia.contains(kind);
 
   @override
   final SettingsRef settings = SettingsRef('nodes.aiui_live_sound_llm');

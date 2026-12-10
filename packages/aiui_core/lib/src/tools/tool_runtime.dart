@@ -498,6 +498,7 @@ final class ToolRuntime implements AiuiDisposable {
   ToolBudgetLimiter? _budgetLimiter;
 
   ToolEventSink? _eventSink;
+  final List<ToolEventSink> _extraEventSinks = <ToolEventSink>[];
   ToolClock _clock;
 
   final Map<RouterSession, Set<_ActiveCall>> _pendingRequestCalls =
@@ -557,8 +558,32 @@ final class ToolRuntime implements AiuiDisposable {
       _budgetLimiter ??= ToolBudgetLimiter(clock: () => _clock());
 
   /// Attaches the router dispatch callback.
+  ///
+  /// This is the primary sink. Additional sinks may be registered with
+  /// [addEventSink]; for example the graph `tool_caller` node forwards runtime
+  /// events to its declared graph outputs while the router keeps broadcasting
+  /// them to every node that declares the kind.
   void attachEventSink(ToolEventSink sink) {
     _eventSink = sink;
+  }
+
+  /// Adds a secondary runtime-event sink.
+  ///
+  /// Sinks run in registration order after the primary [attachEventSink] sink.
+  /// A sink is never added twice.
+  void addEventSink(ToolEventSink sink) {
+    if (_extraEventSinks.contains(sink)) return;
+    _extraEventSinks.add(sink);
+  }
+
+  /// Removes a sink previously registered with [addEventSink].
+  bool removeEventSink(ToolEventSink sink) => _extraEventSinks.remove(sink);
+
+  void _emitRuntimeEvent(RouterSession session, EventPacket event) {
+    _eventSink?.call(session, event);
+    for (final sink in List<ToolEventSink>.of(_extraEventSinks)) {
+      sink(session, event);
+    }
   }
 
   /// Attaches the graph node-kind resolver used to authorize confirmations.
@@ -2235,7 +2260,7 @@ final class ToolRuntime implements AiuiDisposable {
         !_disposed && session.isOpen && (allowAfterFence || !_fenced);
 
     if (canWrite) {
-      _eventSink?.call(
+      _emitRuntimeEvent(
         session,
         EventPacket(
           sid: session.sid,
@@ -2276,7 +2301,7 @@ final class ToolRuntime implements AiuiDisposable {
       );
     }
     if (canWrite) {
-      _eventSink?.call(
+      _emitRuntimeEvent(
         session,
         EventPacket(
           sid: session.sid,
@@ -2328,7 +2353,7 @@ final class ToolRuntime implements AiuiDisposable {
     int? epoch,
   }) {
     if (_fenced || _disposed || !session.isOpen) return;
-    _eventSink?.call(
+    _emitRuntimeEvent(
       session,
       EventPacket(
         sid: session.sid,

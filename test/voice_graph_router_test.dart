@@ -7,8 +7,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:aiui/audio/pcm_converter.dart';
+import 'package:aiui/nodes/node_context_builder.dart';
 import 'package:aiui/nodes/node_screen_chat.dart';
 import 'package:aiui/nodes/node_sound_device.dart';
+import 'package:aiui/nodes/node_tool_caller.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
 import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
@@ -56,10 +58,29 @@ void main() {
       readyTimeout: const Duration(seconds: 1),
     );
     final chat = NodeScreenChat(id: 'screen_chat', clock: () => 1000);
+    final toolRegistry = AiuiRegistryImpl(logChains: false)..freeze();
+    final toolRuntime = ToolRuntime(
+      registry: ToolRegistryImpl(catalog: toolRegistry),
+      taskStore: InMemoryTaskStore(),
+      hooks: toolRegistry,
+      diagnostics: const NullRouterDiagnosticSink(),
+    );
+    final tools = NodeToolCaller(id: 'tool_caller1', runtime: toolRuntime);
+    final context = NodeContextBuilder(
+      id: 'context_builder',
+      source: (_, _) async => null,
+      sourceType: (nodeId) => switch (nodeId) {
+        'screen_chat' => 'screen_chat',
+        'tool_caller1' => 'tool_caller',
+        _ => null,
+      },
+    );
     final kinds = <String, NodeKindDescriptor>{
       'sound_device': _descriptor(sound),
       'qwen_live_sound_llm': _descriptor(qwen),
       'screen_chat': _descriptor(chat),
+      'context_builder': _descriptor(context),
+      'tool_caller': _descriptor(tools),
     };
     final source = File('assets/voice_graph.json5').readAsStringSync();
     final loaded = loadGraphFromJson5(
@@ -76,6 +97,8 @@ void main() {
         'sound_device' => sound,
         'qwen_live_sound_llm' => qwen,
         'screen_chat' => chat,
+        'context_builder' => context,
+        'tool_caller1' => tools,
         _ => throw StateError('unexpected graph node "$id"'),
       },
     );
@@ -84,6 +107,8 @@ void main() {
     addTearDown(() async {
       await subscription.cancel();
       chat.dispose();
+      tools.dispose();
+      toolRuntime.dispose();
       await sound.dispose();
       await qwen.dispose();
       router.closeSession('s1');

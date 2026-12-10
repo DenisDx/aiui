@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/auth/recovery_key_store.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
+import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/settings/app_config_schema.dart';
 import 'package:aiui/tools/http_client.dart';
@@ -13,6 +16,7 @@ import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'auth/auth_fakes.dart';
+import 'sound_device_fakes.dart';
 
 const AppConfigPluginContribution _demoContribution =
     AppConfigPluginContribution(
@@ -586,6 +590,115 @@ void main() {
     expect(runtime.serverOrigin, Uri.parse('https://example.test'));
     expect(runtime.accountSession, isNotNull);
   });
+
+  test('a config nodes graph drives the production voice graph', () async {
+    final audio = FakePlatformAudioBackend();
+    final storage = AisetMemoryStorage(
+      initialText: '''
+{ schema_version: 1,
+  nodes: {
+    mic1: { type: 'sound_device', outputs: ['chat1'] },
+    chat1: { type: 'screen_chat' },
+  } }
+''',
+    );
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      qwenConfig: QwenConfig(workspaceId: 'ws-test'),
+      qwenContextProvider: (_) async => const QwenInitialContextSnapshot(),
+      secrets: MapSecretsProvider(<String, String>{
+        SecretNames.dashscopeApiKey: 'test-key',
+      }),
+      platformAudioBackend: audio,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: storage,
+      ),
+      // A different (asset) fallback proves the config branch wins.
+      voiceGraphJson5: File('assets/voice_graph.json5').readAsStringSync(),
+    );
+    addTearDown(runtime.dispose);
+
+    expect(runtime.appConfig.nodes.keys, <String>['mic1', 'chat1']);
+    expect(runtime.voiceGraph, isNotNull);
+    expect(runtime.voiceGraph!.sound.id, 'mic1');
+    expect(runtime.voiceGraph!.chat.id, 'chat1');
+  });
+
+  for (final label in const <String>['absent', 'empty']) {
+    test('$label config nodes falls back to the bundled graph asset', () async {
+      final storage = label == 'empty'
+          ? AisetMemoryStorage(initialText: '{ schema_version: 1, nodes: {} }')
+          : null;
+      final runtime = await bootstrapAiui(
+        locale: 'en',
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        qwenConfig: QwenConfig(workspaceId: 'ws-test'),
+        qwenContextProvider: (_) async => const QwenInitialContextSnapshot(),
+        secrets: MapSecretsProvider(<String, String>{
+          SecretNames.dashscopeApiKey: 'test-key',
+        }),
+        platformAudioBackend: FakePlatformAudioBackend(),
+        appConfigOptions: storage == null
+            ? const AppConfigBootstrapOptions.memory()
+            : AppConfigBootstrapOptions.memory(memoryStorage: storage),
+        // The established deterministic stand-in for the bundled asset.
+        voiceGraphJson5: File('assets/voice_graph.json5').readAsStringSync(),
+      );
+      addTearDown(runtime.dispose);
+
+      expect(runtime.appConfig.nodes, isEmpty);
+      expect(runtime.voiceGraph, isNotNull);
+      expect(runtime.voiceGraph!.sound.id, 'sound_device');
+      expect(runtime.voiceGraph!.chat.id, 'screen_chat');
+    });
+  }
+
+  test(
+    'a malformed config nodes graph fails without building a graph',
+    () async {
+      final sink = _DiagnosticSink();
+      final storage = AisetMemoryStorage(
+        initialText: '''
+{ schema_version: 1,
+  nodes: { sound_device: { outputs: ['missing_model'] } } }
+''',
+      );
+      final runtime = await bootstrapAiui(
+        locale: 'en',
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        qwenConfig: QwenConfig(workspaceId: 'ws-test'),
+        qwenContextProvider: (_) async => const QwenInitialContextSnapshot(),
+        secrets: MapSecretsProvider(<String, String>{
+          SecretNames.dashscopeApiKey: 'test-key',
+        }),
+        platformAudioBackend: FakePlatformAudioBackend(),
+        appConfigOptions: AppConfigBootstrapOptions.memory(
+          memoryStorage: storage,
+        ),
+        voiceGraphJson5: File('assets/voice_graph.json5').readAsStringSync(),
+        diagnostics: sink,
+      );
+      addTearDown(runtime.dispose);
+
+      expect(runtime.appConfig.nodes, isNotEmpty);
+      expect(runtime.voiceGraph, isNull);
+      expect(
+        sink.diagnostics.map((diagnostic) => diagnostic.code),
+        contains('voice_graph_invalid'),
+      );
+    },
+  );
+}
+
+final class _DiagnosticSink implements RouterDiagnosticSink {
+  final List<RouterDiagnostic> diagnostics = <RouterDiagnostic>[];
+
+  @override
+  void onDiagnostic(RouterDiagnostic diagnostic) => diagnostics.add(diagnostic);
 }
 
 /// A fake HTTP client that records requests and returns an empty Brave result.

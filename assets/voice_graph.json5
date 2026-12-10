@@ -10,16 +10,21 @@
 //                                                  benign supported_events
 //                                                  warning, cleaned up in a
 //                                                  later node-restructure phase)
-//   qwen_live_sound_llm.outputs -> sound_device, screen_chat
+//   qwen_live_sound_llm.outputs -> sound_device, screen_chat, tool_caller1
 //     audio_out -> sound_device.audio_in          (model voice)
 //     event_out -> screen_chat.event_in           (transcript/text/status display)
-//   screen_chat.outputs       -> qwen_live_sound_llm
+//     event_out -> tool_caller1.event_in          (tool calls)
+//   screen_chat.outputs       -> qwen_live_sound_llm, context_builder
 //     event_out -> qwen_live_sound_llm.event_in   (typed text/cancel/confirmation)
+//     event_out -> context_builder.event_in       (chat history)
+//   context_builder.outputs   -> qwen_live_sound_llm
+//     event_out -> qwen_live_sound_llm.event_in   (built/updated context)
+//   tool_caller1.outputs      -> context_builder
+//     event_out -> context_builder.event_in       (tool results / task updates)
 //
-// `sound_device` declares no `event_in` port, so qwen_live_sound_llm's
-// `event_out` does not reach it; `cancel` is a router command, not graph
-// traffic. The confirmation response from `screen_chat` is intercepted by the
-// router's ToolRuntime before graph delivery.
+// `confirmation.response` has no model producer, so the router delivers that
+// internal command to the `tool_caller` node that declares it (spec_graph §4.4)
+// instead of requiring an explicit graph edge.
 //
 // `type` is omitted wherever it equals the node id.
 {
@@ -28,10 +33,21 @@
       outputs: ["qwen_live_sound_llm"],
     },
     qwen_live_sound_llm: {
-      outputs: ["sound_device", "screen_chat"],
+      outputs: ["sound_device", "screen_chat", "tool_caller1"],
     },
     screen_chat: {
+      outputs: ["qwen_live_sound_llm", "context_builder"],
+    },
+    // Builds the first-message context (codex + tools + memory + notifications)
+    // and feeds it to the model wrapper.
+    context_builder: {
       outputs: ["qwen_live_sound_llm"],
+    },
+    // Executes tool calls. The id is `tool_caller1`; the type (the class) is
+    // `tool_caller`, so a second instance could be `tool_caller2`.
+    tool_caller1: {
+      type: "tool_caller",
+      outputs: ["context_builder"],
     },
   },
 }

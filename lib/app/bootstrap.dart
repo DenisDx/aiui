@@ -22,9 +22,11 @@ import '../auth/auth_client.dart';
 import '../auth/recovery_key_store.dart';
 import '../generated/plugins.g.dart';
 import '../nodes/node_aiui_live_sound_llm.dart';
+import '../nodes/node_context_builder.dart';
 import '../nodes/node_screen_chat.dart';
 import '../nodes/node_sound_device.dart';
 import '../nodes/node_aiui_graph.dart';
+import '../nodes/node_tool_caller.dart';
 import '../nodes/qwen/qwen_adapter.dart';
 import '../nodes/qwen/qwen_config.dart';
 import '../nodes/qwen/qwen_initial_context.dart';
@@ -65,6 +67,8 @@ final class AiuiVoiceGraph {
     required this.sound,
     required this.chat,
     this.model,
+    this.contextBuilder,
+    this.toolCaller,
   });
 
   /// The final application-scope router (possibly plugin-wrapped).
@@ -78,6 +82,12 @@ final class AiuiVoiceGraph {
 
   /// The `qwen_live_sound_llm` node, when the registered factory created the standard one.
   final NodeQwenLiveSoundLLM? model;
+
+  /// The `context_builder` node, when the registered factory created it.
+  final NodeContextBuilder? contextBuilder;
+
+  /// The `tool_caller` node, when the registered factory created it.
+  final NodeToolCaller? toolCaller;
 }
 
 /// Node instances captured while the standard router builds the voice graph.
@@ -86,11 +96,15 @@ final class _BuiltVoiceNodes {
     required this.sound,
     required this.chat,
     required this.model,
+    required this.contextBuilder,
+    required this.toolCaller,
   });
 
   final NodeSoundDevice sound;
   final NodeScreenChat chat;
   final NodeQwenLiveSoundLLM? model;
+  final NodeContextBuilder? contextBuilder;
+  final NodeToolCaller? toolCaller;
 }
 
 /// The assembled application runtime.
@@ -287,6 +301,11 @@ final class AiuiRuntime {
         errors.add(_DisposalFailure(error, stackTrace));
       }
       try {
+        voice.toolCaller?.dispose();
+      } catch (error, stackTrace) {
+        errors.add(_DisposalFailure(error, stackTrace));
+      }
+      try {
         voice.chat.dispose();
       } catch (error, stackTrace) {
         errors.add(_DisposalFailure(error, stackTrace));
@@ -388,18 +407,21 @@ Uri? parseServerEndpoint(String? raw) => parseDebugServerOrigin(raw);
 /// (SPEC 11.3); [plugins] adds embedding/test plugins in registration order
 /// before the generated set. The router is registered as the standard
 /// application-scope [Router] service so plugins may replace it during
-/// registration. When a Qwen configuration is available, the shipped
-/// [voiceGraphAssetPath] graph is loaded with [loadGraphFromJson5] against the
-/// node kinds' declared ports, and a standard [RouterImpl] over that graph is
-/// the base service implementation. A caller-injected [router] still wins; a
-/// plugin override still wraps or replaces the standard service. Resolving
-/// `Router` without a graph or an injected instance fails with a clear
-/// [StateError]. An invalid or unreadable shipped graph is reported as an
-/// error diagnostic and leaves [AiuiRuntime.voiceGraph] `null`, so the shell
-/// keeps the prepared demo instead of pretending to have a voice route.
+/// registration. When a Qwen configuration is available, the graph is loaded
+/// with [loadGraphFromJson5] against the node kinds' declared ports, and a
+/// standard [RouterImpl] over that graph is the base service implementation.
+/// The source is the configuration's `nodes` branch ([AppConfigRuntime.nodes])
+/// when it declares one (spec_graph §7); an empty or absent branch falls back to
+/// the shipped [voiceGraphAssetPath] asset. A caller-injected [router] still
+/// wins; a plugin override still wraps or replaces the standard service.
+/// Resolving `Router` without a graph or an injected instance fails with a
+/// clear [StateError]. An invalid or unreadable graph is reported as an error
+/// diagnostic and leaves [AiuiRuntime.voiceGraph] `null`, so the shell keeps
+/// the prepared demo instead of pretending to have a voice route.
 ///
-/// [voiceGraphJson5] is a test/embedding seam: it replaces the bundled asset as
-/// the graph source. Production always uses the tracked asset.
+/// [voiceGraphJson5] is a test/embedding seam: when the configuration declares
+/// no `nodes`, it replaces the bundled asset as the fallback graph source.
+/// Production always uses the configuration or the tracked asset.
 ///
 /// [ToolRegistry] and [TaskStore] are registered as standard app-scope
 /// services. The registry resolves plugin/core tool registrations and applies
@@ -715,43 +737,64 @@ Future<AiuiRuntime> bootstrapAiui({
       ),
     );
   }
-  // The shipped voice graph is loaded and validated BEFORE the registry
-  // freezes, so the standard Router service can be built from it after freeze
-  // (node factories resolve frozen services). When Qwen is not configured the
-  // graph is not loaded: the shell keeps the prepared demo instead of showing
-  // a dead voice route.
+  // The voice graph is loaded and validated BEFORE the registry freezes, so the
+  // standard Router service can be built from it after freeze (node factories
+  // resolve frozen services). The source is the config's `nodes` branch when it
+  // declares one (spec_graph §7); an empty or absent branch falls back to the
+  // shipped asset. When Qwen is not configured the graph is not loaded: the
+  // shell keeps the prepared demo instead of showing a dead voice route.
   Graph? productionVoiceGraph;
   if (effectiveQwenConfig != null) {
     final kinds = _voiceGraphKindDescriptors(
       qwenConfig: effectiveQwenConfig,
       secrets: resolvedSecrets,
     );
+    final configNodes = resolvedAppConfig.nodes;
     String? source;
-    try {
-      source = await _readVoiceGraphSource(voiceGraphJson5);
-    } on Object catch (error) {
-      // No application asset bundle is available (for example a headless unit
-      // test without a Flutter binding). The shell keeps the prepared demo; the
-      // failure stays visible as a diagnostic instead of pretending the voice
-      // route exists.
-      diagnostics?.onDiagnostic(
-        RouterDiagnostic(
-          level: RouterDiagnosticLevel.error,
-          code: 'voice_graph_unavailable',
-          message:
-              'the voice graph could not be read (${error.runtimeType}); the '
-              'production voice router was not built',
-        ),
-      );
+    var origin = '<config nodes>';
+    if (configNodes.isNotEmpty) {
+      // The graph document is the same `{nodes: {...}}` shape the loader
+      // expects; type-specific node fields are ignored by the loader. A
+      // malformed branch (bad node entry, unknown type/output) is reported by
+      // the loader below and leaves the graph unbuilt.
+      try {
+        source = _configNodesSource(configNodes);
+      } on Object catch (error) {
+        diagnostics?.onDiagnostic(
+          RouterDiagnostic(
+            level: RouterDiagnosticLevel.error,
+            code: 'voice_graph_invalid',
+            message:
+                'the configured nodes graph could not be encoded '
+                '(${error.runtimeType}); the production voice router was not '
+                'built',
+          ),
+        );
+      }
+    } else {
+      try {
+        source = await _readVoiceGraphSource(voiceGraphJson5);
+        origin = voiceGraphJson5 == null
+            ? voiceGraphAssetPath
+            : '<injected voice graph>';
+      } on Object catch (error) {
+        // No application asset bundle is available (for example a headless unit
+        // test without a Flutter binding). The shell keeps the prepared demo;
+        // the failure stays visible as a diagnostic instead of pretending the
+        // voice route exists.
+        diagnostics?.onDiagnostic(
+          RouterDiagnostic(
+            level: RouterDiagnosticLevel.error,
+            code: 'voice_graph_unavailable',
+            message:
+                'the voice graph could not be read (${error.runtimeType}); the '
+                'production voice router was not built',
+          ),
+        );
+      }
     }
     if (source != null) {
-      final loaded = loadGraphFromJson5(
-        source,
-        kinds: kinds,
-        origin: voiceGraphJson5 == null
-            ? voiceGraphAssetPath
-            : '<injected voice graph>',
-      );
+      final loaded = loadGraphFromJson5(source, kinds: kinds, origin: origin);
       _reportVoiceGraphIssues(loaded.report, diagnostics);
       if (loaded.graph != null && loaded.report.isValid) {
         productionVoiceGraph = loaded.graph;
@@ -761,8 +804,8 @@ Future<AiuiRuntime> bootstrapAiui({
             level: RouterDiagnosticLevel.error,
             code: 'voice_graph_invalid',
             message:
-                'the shipped voice graph is invalid; the production voice '
-                'router was not built and the shell keeps the prepared demo',
+                'the voice graph is invalid; the production voice router was '
+                'not built and the shell keeps the prepared demo',
           ),
         );
       }
@@ -928,6 +971,7 @@ Future<AiuiRuntime> bootstrapAiui({
   // Node instances captured while the standard router builds the shipped
   // graph. The shell receives them only when the expected standard nodes were
   // actually created (a plugin may replace a node factory/kind).
+  final nodesByKind = <String, Node>{};
   _BuiltVoiceNodes? builtVoiceNodes;
   registry.registerStandardService<Router>(() {
     final injected = router;
@@ -939,7 +983,7 @@ Future<AiuiRuntime> bootstrapAiui({
         'the Qwen provider so the shipped voice graph can be built',
       );
     }
-    final nodesByKind = <String, Node>{};
+    nodesByKind.clear();
     final built = RouterImpl(
       graph: loadedGraph,
       nodeProvider: (nodeId) {
@@ -961,11 +1005,17 @@ Future<AiuiRuntime> bootstrapAiui({
     final sound = nodesByKind['sound_device'];
     final chat = nodesByKind['screen_chat'];
     final model = nodesByKind['qwen_live_sound_llm'];
+    final contextBuilder = nodesByKind['context_builder'];
+    final toolCaller = nodesByKind['tool_caller'];
     if (sound is NodeSoundDevice && chat is NodeScreenChat) {
       builtVoiceNodes = _BuiltVoiceNodes(
         sound: sound,
         chat: chat,
         model: model is NodeQwenLiveSoundLLM ? model : null,
+        contextBuilder: contextBuilder is NodeContextBuilder
+            ? contextBuilder
+            : null,
+        toolCaller: toolCaller is NodeToolCaller ? toolCaller : null,
       );
     }
     return built;
@@ -999,7 +1049,14 @@ Future<AiuiRuntime> bootstrapAiui({
           );
     final provider =
         qwenContextProvider ??
-        ((sid) => _loadQwenSessionContext(registry, router, sid));
+        ((sid) => _loadQwenSessionContext(
+          registry,
+          router,
+          sid,
+          contextBuilder: nodesByKind['context_builder'] is NodeContextBuilder
+              ? nodesByKind['context_builder'] as NodeContextBuilder
+              : null,
+        ));
     registry.registerNode(
       'qwen_live_sound_llm',
       (id) => NodeQwenLiveSoundLLM(
@@ -1025,6 +1082,25 @@ Future<AiuiRuntime> bootstrapAiui({
     ),
   );
   registry.registerNode('screen_chat', (id) => NodeScreenChat(id: id));
+  // spec_graph §4.3: the context builder node owns the model-facing context.
+  // Its build delegates to the session `ContextBuilder` created by the router
+  // (the same codex + tools + memory logic), and it keeps per-session history
+  // and tool results as they arrive on the graph.
+  registry.registerNode(
+    'context_builder',
+    (id) => NodeContextBuilder(
+      id: id,
+      source: (sid, epoch) => _loadSessionContextResult(registry, router, sid),
+      sourceType: (nodeId) => productionVoiceGraph?.descriptorOf(nodeId)?.type,
+    ),
+  );
+  // spec_graph §4.4: the tool caller node owns the graph ingress of tool calls
+  // and confirmation responses; it delegates execution to the shared runtime.
+  registry.registerNode(
+    'tool_caller',
+    (id) =>
+        NodeToolCaller(id: id, runtime: registry.services.get<ToolRuntime>()),
+  );
   // SPEC §9.4: the `aiui_live_sound_llm` thin pipe is always available to the graph. Its
   // Stage-1 default transport has no server and reports an explicit
   // `aiuisrv_unavailable` error on first use, never a fake response.
@@ -1189,6 +1265,8 @@ Future<AiuiRuntime> bootstrapAiui({
           sound: voiceNodes.sound,
           chat: voiceNodes.chat,
           model: voiceNodes.model,
+          contextBuilder: voiceNodes.contextBuilder,
+          toolCaller: voiceNodes.toolCaller,
         )
       : null;
 
@@ -1254,32 +1332,68 @@ Future<void> _restoreAccountSession(
   }
 }
 
+/// Resolves the final registry Router service, falling back to [fallback].
+///
+/// The final service is resolved at call time so a plugin replacement is
+/// honoured.
+Router? _resolveRouter(AiuiRegistryImpl registry, Router? fallback) {
+  if (!registry.isFrozen) return fallback;
+  try {
+    return registry.services.get<Router>();
+  } on StateError {
+    return fallback;
+  }
+}
+
+/// Builds the context of [sid] through the router session.
+///
+/// Used by the `context_builder` node as its [NodeContextSource]: the node owns
+/// the per-session result and history, while the router's session-scoped
+/// ContextBuilder keeps producing the codex + tools + memory + notifications.
+Future<ContextResult?> _loadSessionContextResult(
+  AiuiRegistryImpl registry,
+  Router? fallback,
+  String sid,
+) async {
+  final session = _resolveRouter(registry, fallback)?.session(sid);
+  if (session == null) return null;
+  return session.contextReady;
+}
+
 /// Loads the context of [sid] for the Qwen node.
 ///
 /// The final registry Router is resolved at call time so a plugin replacement
 /// is honoured. The mapping is deliberately done here, at the application
 /// boundary: the node receives a neutral snapshot and never imports the core
-/// session type.
+/// session type. When [contextBuilder] is present, the initial context is
+/// obtained through the `context_builder` node so the graph owns the
+/// model-facing context path.
 Future<QwenInitialContextSnapshot> _loadQwenSessionContext(
   AiuiRegistryImpl registry,
   Router? fallback,
-  String sid,
-) async {
-  Router? target = fallback;
-  if (registry.isFrozen) {
-    try {
-      target = registry.services.get<Router>();
-    } on StateError {
-      target = fallback;
-    }
-  }
+  String sid, {
+  NodeContextBuilder? contextBuilder,
+}) async {
+  final target = _resolveRouter(registry, fallback);
   final session = target?.session(sid);
   if (session == null) {
     return const QwenInitialContextSnapshot(
       contextError: 'session_unavailable',
     );
   }
-  final context = await session.contextReady;
+  final ContextResult? context;
+  try {
+    context = contextBuilder != null
+        ? await contextBuilder.contextFor(sid, epoch: session.epoch)
+        : await session.contextReady;
+  } on Object {
+    return QwenInitialContextSnapshot(
+      contextError:
+          contextBuilder?.contextErrorFor(sid)?.runtimeType.toString() ??
+          session.initialContextError?.runtimeType.toString() ??
+          'context_build_failed',
+    );
+  }
   final contextError = session.initialContextError;
   if (contextError != null) {
     return QwenInitialContextSnapshot(
@@ -1475,7 +1589,27 @@ Map<String, NodeKindDescriptor> _voiceGraphKindDescriptors({
     NodeAIUILiveSoundLLM(id: 'probe_aiui_live_sound_llm'),
   ),
   'aiui_graph': _kindDescriptorOf(NodeAIUIGraph(id: 'probe_aiui_graph')),
+  'context_builder': _kindDescriptorOf(
+    NodeContextBuilder(
+      id: 'probe_context_builder',
+      source: (_, _) async => null,
+    ),
+  ),
+  'tool_caller': _kindDescriptorOf(
+    NodeToolCaller(id: 'probe_tool_caller', runtime: _probeToolRuntime()),
+  ),
 };
+
+/// A throwaway runtime used only to build the `tool_caller` kind descriptor.
+ToolRuntime _probeToolRuntime() {
+  final registry = AiuiRegistryImpl(logChains: false)..freeze();
+  return ToolRuntime(
+    registry: ToolRegistryImpl(catalog: registry),
+    taskStore: InMemoryTaskStore(),
+    hooks: registry,
+    diagnostics: const NullRouterDiagnosticSink(),
+  );
+}
 
 NodeKindDescriptor _kindDescriptorOf(Node node) => NodeKindDescriptor(
   type: node.type,
@@ -1486,6 +1620,11 @@ NodeKindDescriptor _kindDescriptorOf(Node node) => NodeKindDescriptor(
 
 Future<QwenInitialContextSnapshot> _probeQwenContext(String sid) async =>
     const QwenInitialContextSnapshot();
+
+/// Encodes the config `nodes` map as a graph document for
+/// [loadGraphFromJson5].
+String _configNodesSource(Map<String, Object?> nodes) =>
+    jsonEncode(<String, Object?>{'nodes': nodes});
 
 /// Reads the voice graph source: an injected text wins, otherwise the tracked
 /// asset is loaded from the application bundle.

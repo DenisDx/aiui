@@ -17,6 +17,9 @@ import 'session.dart';
 
 export 'identifiers.dart' show routerSourceId;
 
+/// Node type of the graph tool executor (spec_graph §4.4).
+const String toolCallerNodeType = 'tool_caller';
+
 /// Returns the current time in milliseconds.
 typedef RouterClock = int Function();
 
@@ -835,6 +838,9 @@ final class RouterImpl implements Router, ComposableRouter {
     toolRuntime?.attachNodeKindResolver(
       (nodeId) => _graph.descriptorOf(nodeId)?.type,
     );
+    _hasToolCallerNode = graph.nodes.any(
+      (spec) => spec.type == toolCallerNodeType,
+    );
     for (final spec in graph.nodes) {
       final descriptor = graph.kinds[spec.type];
       if (descriptor == null) {
@@ -886,6 +892,14 @@ final class RouterImpl implements Router, ComposableRouter {
   ToolRuntime? _toolRuntime;
   AiuiServices? _services;
   TaskStore? _taskStore;
+
+  /// Whether the graph wires a `tool_caller` node.
+  ///
+  /// When it does, `tool.call` and `confirmation.response` are routed to that
+  /// node (spec_graph §4.4) and the runtime's direct interception is disabled.
+  /// A graph without the node keeps the Stage-1 router-side interception as a
+  /// fallback, so existing graphs and tests are unchanged.
+  bool _hasToolCallerNode = false;
   final _BoundedQueue<_QueuedIngress> _queue;
   final Map<String, _NodeRuntime> _nodes = <String, _NodeRuntime>{};
   final Map<String, RouterSession> _sessions = <String, RouterSession>{};
@@ -1391,7 +1405,8 @@ final class RouterImpl implements Router, ComposableRouter {
 
     if (packet is EventPacket &&
         packet.kind == EventKinds.confirmationResponse &&
-        _toolRuntime != null) {
+        _toolRuntime != null &&
+        !_hasToolCallerNode) {
       final confirmationEventId = packet.eventId;
       if (confirmationEventId != null &&
           session.isDuplicateEvent(confirmationEventId)) {
@@ -1776,12 +1791,24 @@ final class RouterImpl implements Router, ComposableRouter {
     final toolRuntime = _toolRuntime;
     if (packet is EventPacket &&
         packet.kind == EventKinds.toolCall &&
-        toolRuntime != null) {
+        toolRuntime != null &&
+        !_hasToolCallerNode) {
       _noteWork();
       _beginWork();
       unawaited(
         toolRuntime.handleToolCall(session, packet).whenComplete(_endWork),
       );
+      return;
+    }
+
+    // The confirmation response is a user command without a model producer, so
+    // the default graph has no explicit edge for it. Deliver it to every
+    // non-origin node that declares the kind (the `tool_caller`), exactly like
+    // an internal command (spec_graph §4.4).
+    if (_hasToolCallerNode &&
+        packet is EventPacket &&
+        packet.kind == EventKinds.confirmationResponse) {
+      _deliverInternalCommand(session, packet);
       return;
     }
 
@@ -1926,6 +1953,39 @@ final class RouterImpl implements Router, ComposableRouter {
           port: channel.port.name,
         );
         return false;
+    }
+  }
+
+  /// Delivers an internal command event to every non-origin node that declares
+  /// its kind, bypassing graph subscriptions.
+  ///
+  /// Used for `confirmation.response`: it is produced by the UI node, has no
+  /// model producer and therefore no explicit producer-declared edge, but must
+  /// reach the `tool_caller` node (spec_graph §4.4). Delivery uses the normal
+  /// bounded input queues, so ordering and overflow behave like graph traffic.
+  void _deliverInternalCommand(RouterSession session, EventPacket event) {
+    final deliveredTo = <String>{};
+    final forwarded = _decrementTtl(event);
+    for (final runtime in _nodes.values) {
+      if (runtime.node.id == event.src) continue;
+      if (!runtime.node.supportedEvents.contains(event.kind)) continue;
+      for (final entry in runtime.inputs.entries) {
+        if (entry.value.port.type != PortType.event) continue;
+        if (_offerToChannel(entry.value, _Delivery(session, forwarded))) {
+          deliveredTo.add(runtime.node.id);
+        }
+      }
+    }
+    if (deliveredTo.isEmpty) {
+      _counters.droppedUnrouted++;
+      _emit(
+        RouterDiagnosticLevel.debug,
+        RouterDiagnosticCodes.unroutedEvent,
+        'internal command "${event.kind}" from "${event.src}" has no '
+        'declaring node; ignored',
+        session: session,
+        packet: event,
+      );
     }
   }
 

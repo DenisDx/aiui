@@ -5,8 +5,10 @@ import 'dart:io';
 
 import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/nodes/node_aiui_live_sound_llm.dart';
+import 'package:aiui/nodes/node_context_builder.dart';
 import 'package:aiui/nodes/node_screen_chat.dart';
 import 'package:aiui/nodes/node_sound_device.dart';
+import 'package:aiui/nodes/node_tool_caller.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
 import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
@@ -17,6 +19,16 @@ import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'sound_device_fakes.dart' show FakePlatformAudioBackend;
+
+ToolRuntime _probeToolRuntime() {
+  final registry = AiuiRegistryImpl(logChains: false)..freeze();
+  return ToolRuntime(
+    registry: ToolRegistryImpl(catalog: registry),
+    taskStore: InMemoryTaskStore(),
+    hooks: registry,
+    diagnostics: const NullRouterDiagnosticSink(),
+  );
+}
 
 Map<String, NodeKindDescriptor> _kindDescriptors() =>
     <String, NodeKindDescriptor>{
@@ -33,6 +45,15 @@ Map<String, NodeKindDescriptor> _kindDescriptors() =>
       ),
       'screen_chat': _descriptor(NodeScreenChat(id: 'probe_chat')),
       'aiui_live_sound_llm': _descriptor(NodeAIUILiveSoundLLM(id: 'probe_server')),
+      'context_builder': _descriptor(
+        NodeContextBuilder(
+          id: 'probe_context',
+          source: (_, _) async => null,
+        ),
+      ),
+      'tool_caller': _descriptor(
+        NodeToolCaller(id: 'probe_tools', runtime: _probeToolRuntime()),
+      ),
     };
 
 NodeKindDescriptor _descriptor(Node node) => NodeKindDescriptor(
@@ -61,6 +82,8 @@ void main() {
         'sound_device:sound_device',
         'qwen_live_sound_llm:qwen_live_sound_llm',
         'screen_chat:screen_chat',
+        'context_builder:context_builder',
+        'tool_caller1:tool_caller',
       ],
     );
 
@@ -77,13 +100,21 @@ void main() {
         'sound_device.event_out -> qwen_live_sound_llm.event_in',
         'qwen_live_sound_llm.audio_out -> sound_device.audio_in',
         'qwen_live_sound_llm.event_out -> screen_chat.event_in',
+        'qwen_live_sound_llm.event_out -> tool_caller1.event_in',
         'screen_chat.event_out -> qwen_live_sound_llm.event_in',
+        'screen_chat.event_out -> context_builder.event_in',
+        'context_builder.event_out -> qwen_live_sound_llm.event_in',
+        'tool_caller1.event_out -> context_builder.event_in',
       ],
     );
     expect(graph.connections.map((link) => link.type), <PortType>[
       PortType.audio,
       PortType.event,
       PortType.audio,
+      PortType.event,
+      PortType.event,
+      PortType.event,
+      PortType.event,
       PortType.event,
       PortType.event,
     ]);
@@ -126,6 +157,18 @@ void main() {
     expect(kinds['screen_chat']!.outputs.map((port) => port.name), <String>[
       'event_out',
     ]);
+    expect(kinds['context_builder']!.inputs.map((port) => port.name), <String>[
+      'event_in',
+    ]);
+    expect(kinds['context_builder']!.outputs.map((port) => port.name), <String>[
+      'event_out',
+    ]);
+    expect(kinds['tool_caller']!.inputs.map((port) => port.name), <String>[
+      'event_in',
+    ]);
+    expect(kinds['tool_caller']!.outputs.map((port) => port.name), <String>[
+      'event_out',
+    ]);
   });
 
   testWidgets('bootstrap loads and builds the tracked voice graph asset', (
@@ -144,5 +187,7 @@ void main() {
     expect(runtime.voiceGraph, isNotNull);
     expect(runtime.router, isNotNull);
     expect(runtime.voiceGraph!.router, same(runtime.router));
+    expect(runtime.voiceGraph!.contextBuilder, isNotNull);
+    expect(runtime.voiceGraph!.toolCaller, isNotNull);
   });
 }

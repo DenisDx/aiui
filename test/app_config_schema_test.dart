@@ -193,6 +193,50 @@ void main() {
       );
     });
 
+    test('the nodes branch is a free-form node settings map', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      final nodes = descriptor.nodeAt('/nodes');
+      expect(nodes, isNotNull);
+      expect(nodes!.type, 'object');
+
+      // Common fields are typed; type-specific extras (recording, provider,
+      // model) are accepted as additional children rather than rejected.
+      final outcome = validateDocument(<String, Object?>{
+        'schema_version': 1,
+        'nodes': <String, Object?>{
+          'mic1': <String, Object?>{
+            'type': 'sound_device',
+            'enabled': false,
+            'tags': <Object?>['input'],
+            'outputs': <Object?>['model1'],
+            'recording': 'Built-in Microphone',
+          },
+          'model1': <String, Object?>{
+            'type': 'qwen_live_sound_llm',
+            'provider': 'Qwen Audio Live',
+            'model': 'qwen-audio-4.0-realtime-preview',
+            'outputs': <Object?>['mic1'],
+          },
+        },
+      }, descriptor.root);
+      expect(outcome.valid, isTrue, reason: outcome.issues.toString());
+
+      final defaults = AppConfigSchema.defaults(includeBraveTools: true);
+      expect(defaults['nodes'], isA<Map<String, Object?>>());
+      expect(
+        (defaults['nodes']! as Map<String, Object?>).keys,
+        containsAll(<String>[
+          'sound_device',
+          'qwen_live_sound_llm',
+          'screen_chat',
+          'context_builder',
+          'tool_caller1',
+        ]),
+      );
+    });
+
     test('registered plugins extend the descriptor and tool declarations', () {
       final descriptor = compileDescriptor(
         AppConfigSchema.descriptorSource(

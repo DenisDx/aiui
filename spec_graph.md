@@ -133,14 +133,18 @@ fallback) of `SPEC.md` §6.1. `NodeLLM` adds the model-specific surface (§4.7).
 
 ### 4.1. `sound_device` — NodeSoundDevice
 
-Wraps the device audio system: a microphone (capture) and a speaker
-(playback). **Singleton** — one per graph.
+Wraps the device audio system: a microphone (capture), a speaker (playback),
+and the local speech/playback bookkeeping (VAD, barge-in, progress). **Singleton**
+— one per graph.
 
 - `enabled` (default `true`).
 - `recording` / `playback` — optional device names; when absent, the current
   system default capture/playback devices are used.
-- `outputs` — the model nodes it sends microphone audio to. Playback audio is
-  *received* from the model nodes' `audio_out`.
+- `outputs` — the model nodes it sends microphone audio to (`audio_out`). It
+  also emits `event_out` (speech detection, `playback.progress`, `cancel` for
+  barge-in, `audio.gap`, `session.error`); the router handles `cancel` and the
+  `playback.progress`/`speech.*` events feed barge-in and the context. Playback
+  audio is *received* from the model nodes' `audio_out`.
 
 This node essentially already exists (`local_sound`); here it only gains its
 settings surface.

@@ -229,8 +229,7 @@ List<MountLayer> appConfigEnvironmentLayers(
       'model': r'${AIUI_QWEN_MODEL:-qwen3.8-omni-flash-realtime}',
     if (env.containsKey('AIUI_QWEN_BASE_URL'))
       'base_url': r'${AIUI_QWEN_BASE_URL}',
-    if (env.containsKey('AIUI_QWEN_VOICE'))
-      'voice': r'${AIUI_QWEN_VOICE:-}',
+    if (env.containsKey('AIUI_QWEN_VOICE')) 'voice': r'${AIUI_QWEN_VOICE:-}',
   };
   final brave = <String, Object?>{
     if (includeBraveTools && env.containsKey('AIUI_BRAVE_COUNTRY'))
@@ -239,14 +238,8 @@ List<MountLayer> appConfigEnvironmentLayers(
       'language': r'${AIUI_BRAVE_LANGUAGE:-}',
   };
   final root = <String, Object?>{
-    if (qwen.isNotEmpty)
-      'providers': <String, Object?>{
-        'qwen': qwen,
-      },
-    if (brave.isNotEmpty)
-      'tools': <String, Object?>{
-        'web_search': brave,
-      },
+    if (qwen.isNotEmpty) 'providers': <String, Object?>{'qwen': qwen},
+    if (brave.isNotEmpty) 'tools': <String, Object?>{'web_search': brave},
   };
   if (root.isEmpty) return const <MountLayer>[];
   return <MountLayer>[
@@ -1139,6 +1132,23 @@ final class AppConfigRuntime {
 
   /// The effective values, or defaults when unavailable.
   AppConfigValues get values => _controller?.values ?? fallbackValues;
+
+  /// The graph `nodes` branch of the STORED document (empty when absent).
+  ///
+  /// It is read from the stored tree rather than the effective tree: descriptor
+  /// defaults carry the bundled default graph, so the effective tree always
+  /// has `nodes`. Bootstrap must distinguish an authored `nodes` branch (build
+  /// the graph from it) from the default (fall back to the bundled asset), so
+  /// this getter exposes only what the document itself declares.
+  Map<String, Object?> get nodes {
+    final stored = _controller?.editor.snapshot?.storedTree;
+    if (stored is! Map) return const <String, Object?>{};
+    final branch = stored['nodes'];
+    if (branch is! Map) return const <String, Object?>{};
+    return <String, Object?>{
+      for (final entry in branch.entries) '${entry.key}': entry.value,
+    };
+  }
 
   static AppConfigValues _fallbackValues(AppConfigBootstrapOptions options) {
     final layers = appConfigPluginLayers(options.pluginContributions);

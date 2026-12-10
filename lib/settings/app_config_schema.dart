@@ -4,9 +4,10 @@
 /// One `AppConfig` document holds every persistent setting. Its descriptor is
 /// English-only in Stage 1 and describes the branches fixed by SPEC §10.4:
 /// `application`, `execution`, `providers`, `server`, `ui`, `audio`,
-/// `barge_in`, `activation` (reserved), `codices`, `dialogue`, `speech_output`,
-/// `tools`, `policies`, `diagnostics` and `plugins`. `schema_version` is the
-/// whole-document version used by the migration hook.
+/// `nodes` (the graph), `barge_in`, `activation` (reserved), `codices`,
+/// `dialogue`, `speech_output`, `tools`, `policies`, `diagnostics` and
+/// `plugins`. `schema_version` is the whole-document version used by the
+/// migration hook.
 ///
 /// The Brave `web_search`/`web_fetch` branches are present on native platforms
 /// only. On Web they are omitted from the descriptor and the defaults, matching
@@ -37,6 +38,7 @@ const List<String> appConfigBranches = <String>[
   'application',
   'execution',
   'providers',
+  'nodes',
   'server',
   'ui',
   'audio',
@@ -672,6 +674,11 @@ final class AppConfigSchema {
     final map = skeleton is Map<String, Object?>
         ? skeleton
         : <String, Object?>{};
+    // The graph branch is NOT seeded: the descriptor default is the bundled
+    // graph, and seeding an empty-output copy on first run would replace the
+    // bundled-asset fallback with a connectionless graph. A document without
+    // `nodes` keeps using the asset; an authored branch is stored when edited.
+    map.remove('nodes');
     final plugins = _asMap(map['plugins']);
     if (plugins != null) {
       for (final id in pluginIds) {
@@ -1259,6 +1266,11 @@ Map<String, Object?> _descriptorMap({
         title: 'Providers',
         apply: 'restart',
       ),
+      // spec_graph §7: the graph is a keyed map of node settings. A node object
+      // carries the common fields and accepts type-specific extras (provider,
+      // model, recording, …) as free-form additional children; the graph loader
+      // ignores those extras and reads only type/enabled/tags/outputs.
+      'nodes': _nodesNode(),
       'server': _object(
         <String, Object?>{
           'endpoint': _stringNode(
@@ -2156,6 +2168,48 @@ Map<String, Object?> _budgetNode() => _object(<String, Object?>{
   ),
 }, title: 'Tool budget');
 
+/// The `nodes` graph branch: node id → node settings (spec_graph §7.1).
+///
+/// The key is the node id (non-empty, dot-free); each value is the settings of
+/// one node. The branch is a map, so an empty or absent `nodes` means "no
+/// authored graph" and bootstrap falls back to the bundled asset.
+Map<String, Object?> _nodesNode() =>
+    _object(<String, Object?>{}, title: 'Nodes')..addAll(<String, Object?>{
+      'key_pattern': '^[A-Za-z_][A-Za-z0-9_]*\$',
+      'additional_children': _nodeSettingsNode(),
+    });
+
+/// One graph node's settings (spec_graph §2.2, §7.2).
+///
+/// The common fields are typed here. Type-specific settings are additional
+/// members of the same object; [additional_children] keeps them as free-form
+/// data so a `provider`, `model`, `recording`, … field is preserved and never
+/// rejected. `type` has no descriptor default: an absent value means the node
+/// id, which the graph loader applies (it cannot depend on the map key here).
+Map<String, Object?> _nodeSettingsNode() =>
+    _object(<String, Object?>{
+      'type': _stringNode(
+        minLength: 1,
+        maxLength: 128,
+        title: 'Type',
+        description:
+            'Node class to instantiate. Absent means the node id (for example '
+            'tool_caller1 has type tool_caller).',
+      ),
+      'enabled': _boolNode(defaultValue: true, apply: 'restart'),
+      'tags': _arrayNode(
+        _stringNode(minLength: 1, maxLength: 128),
+        title: 'Tags',
+      ),
+      'outputs': _arrayNode(
+        _stringNode(minLength: 1, maxLength: 128),
+        title: 'Outputs',
+      ),
+    }, title: 'Node')..addAll(<String, Object?>{
+      'key_pattern': '^[A-Za-z_][A-Za-z0-9_]*\$',
+      'additional_children': <String, Object?>{'type': 'any'},
+    });
+
 // -- node builders -----------------------------------------------------------
 
 Map<String, Object?> _object(
@@ -2333,6 +2387,28 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
       },
     },
     'server': <String, Object?>{'endpoint': 'https://aiui.services'},
+    // The bundled default graph (mirrors assets/voice_graph.json5, spec_graph
+    // §5.1). It is a template/default; bootstrap reads the STORED `nodes`
+    // branch and falls back to the asset when the document declares none, so a
+    // bare document still gets the shipped graph without a second copy of it.
+    'nodes': <String, Object?>{
+      'sound_device': <String, Object?>{
+        'outputs': <Object?>['qwen_live_sound_llm'],
+      },
+      'qwen_live_sound_llm': <String, Object?>{
+        'outputs': <Object?>['sound_device', 'screen_chat', 'tool_caller1'],
+      },
+      'screen_chat': <String, Object?>{
+        'outputs': <Object?>['qwen_live_sound_llm', 'context_builder'],
+      },
+      'context_builder': <String, Object?>{
+        'outputs': <Object?>['qwen_live_sound_llm'],
+      },
+      'tool_caller1': <String, Object?>{
+        'type': 'tool_caller',
+        'outputs': <Object?>['context_builder'],
+      },
+    },
     'ui': <String, Object?>{
       'theme_mode': 'system',
       'theme_preset': 'default',

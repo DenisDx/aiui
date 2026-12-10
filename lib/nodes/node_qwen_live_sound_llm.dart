@@ -30,6 +30,7 @@ import 'package:aiui_sdk/aiui_sdk.dart';
 
 import '../audio/pcm_converter.dart';
 import '../tools/secrets.dart';
+import 'node_llm.dart';
 import 'qwen/qwen_adapter.dart';
 import 'qwen/qwen_audio.dart';
 import 'qwen/qwen_config.dart';
@@ -97,7 +98,7 @@ final class QwenUsageTotals {
 }
 
 /// The `qwen_live_sound_llm` node.
-final class NodeQwenLiveSoundLLM implements Node, HostedNode {
+final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
   /// Creates the node.
   ///
   /// [contextProvider] supplies the session context at connection time.
@@ -188,6 +189,17 @@ final class NodeQwenLiveSoundLLM implements Node, HostedNode {
     EventKinds.taskFailed,
     EventKinds.sessionError,
   };
+
+  /// The Qwen Live/Realtime models consume text and microphone audio; they
+  /// have no image input.
+  @override
+  final Set<NodeLLMMedia> acceptedMedia = const <NodeLLMMedia>{
+    NodeLLMMedia.text,
+    NodeLLMMedia.audio,
+  };
+
+  @override
+  bool accepts(NodeLLMMedia kind) => acceptedMedia.contains(kind);
 
   @override
   final SettingsRef settings = SettingsRef('nodes.qwen_live_sound_llm');
