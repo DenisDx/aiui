@@ -104,6 +104,33 @@ void main() {
     expect(_accountToggle(), findsNothing);
   });
 
+  testWidgets('the Account panel header carries a help button', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = sessionWithReferenceKey();
+    addTearDown(session.dispose);
+    await _pump(
+      tester,
+      runtime,
+      session: session,
+      store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+    );
+
+    final help = find.descendant(
+      of: _accountPanel(),
+      matching: find.byTooltip('Help'),
+    );
+    expect(help, findsOneWidget);
+
+    await tester.tap(help);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('help-dialog')), findsOneWidget);
+    expect(find.text('About the account section'), findsOneWidget);
+  });
+
   testWidgets('advanced mode makes Account a collapsible panel', (
     tester,
   ) async {

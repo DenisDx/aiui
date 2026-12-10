@@ -197,7 +197,12 @@ void main() {
     await _enterAdvanced(tester);
     await _openServer(tester);
 
-    await tester.tap(find.byKey(const Key('settings-server-register')));
+    // The account block above the sections can push the server card's actions
+    // below the viewport; scroll them into view before tapping.
+    final register = find.byKey(const Key('settings-server-register'));
+    await tester.ensureVisible(register);
+    await tester.pumpAndSettle();
+    await tester.tap(register);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('registration-dialog')), findsOneWidget);
 

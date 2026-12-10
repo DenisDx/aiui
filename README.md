@@ -90,18 +90,23 @@ cp .env.example .env
   right edge is draggable to resize it for the session (not persisted). The width share/threshold
   are also editable in the Appearance panel.
 - **Settings screen**: three session-level modes, never persisted. **Basic** —
-  the Account block, two collapsed sections ("Quick model preset": one tap
-  switches the voice model, Omni-Realtime / Live preview; "Appearance and
-  language") and an "Advanced settings" button. **Advanced** — adds the Server
-  settings section, save/load configuration, the danger zone, a "Switch to
-  simple mode" button and an inline "All settings" link. **Full** — the complete
-  settings tree behind the "All settings" link, entered after a risk-confirmation
-  dialog, with the storage id/revision line (selectable/copyable, like the
-  error/palette technical text) and "Collapse all"/"Expand all" buttons;
-  "Return to simple mode" goes straight back to basic. Theme/density/language
-  edits apply even on configs without a top-level `ui` (the host creates absent
-  branches first), and Discard clears the error notice. The appearance controls
-  use a responsive 4/2/1-column grid.
+  the Account block, the collapsed "Appearance and language" section and an
+  "Advanced settings" button. **Advanced** — adds, in order, "Set mode" (three
+  working presets: Offline work, own AI models / Local processing, model on
+  the server / All processing on the server; each confirmed in a help popup
+  and applied by changing the graph `nodes` and/or the `tools.mcp.use_aiui`
+  flag), "AI providers and AI models" (a simplified `providers` editor with
+  add-provider templates), "MCP servers" (a "Use MCP from the AIUI server"
+  toggle plus a placeholder server list), the Server settings section,
+  save/load configuration, the danger zone, a "Switch to simple mode" button
+  and an inline "All settings" link. **Full** — the complete settings tree
+  editor behind the "All settings" link, entered after a risk-confirmation
+  dialog, with the storage id/revision line (selectable/copyable) and
+  "Collapse all"/"Expand all" buttons; "Return to simple mode" goes straight
+  back to basic. Action buttons are equal-width and every panel has a help
+  button; theme/density/language edits apply even on configs without a
+  top-level `ui`, and the appearance controls use a responsive 4/2/1-column
+  grid.
 - **Main screen (panels)**: the workspace is a reorderable/hideable panel grid — standard panels
   (fixed height, adaptive width) for recording, turn/total tokens, the server account and the
   server-setup prompt (only while `server.endpoint` is empty), and large height-resizable panels
@@ -112,9 +117,11 @@ cp .env.example .env
   `qwen3.8-omni-flash-realtime` (Qwen-Omni-Realtime, workspace-less endpoint); `qwen-audio-4.0-realtime-preview`
   (Live) is kept as a temporary instance; other well-formed ids are accepted with a non-fatal warning.
   Realtime reports token usage (`response.done.usage`); Live reports session seconds.
-- **Settings**: the settings sections share an 840 px form column (the quick sections start
-  collapsed and open on demand), theme palette roles are listed (editable), and "Reset theme"
-  clears nested theme overrides instead of pinning defaults.
+- **Settings**: the settings sections share an 840 px form column (they start
+  collapsed and open on demand; Account is open by default, and on wide
+  screens so are Set mode and the Server section), theme palette roles are
+  listed (editable), and "Reset theme" clears nested theme overrides instead
+  of pinning defaults.
 - **Configuration**: one `aiui.config` document — native `settings.json5` in the
   app-private data dir (`AIUI_CONFIG_FILE` override), Web IndexedDB.
 

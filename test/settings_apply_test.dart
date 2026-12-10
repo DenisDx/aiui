@@ -1,6 +1,4 @@
 import 'package:aiui/app/bootstrap.dart';
-import 'package:aiui/nodes/qwen/qwen_config.dart'
-    show qwenDefaultModel, qwenLiveModel;
 import 'package:aiui/presentation/settings_page.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui_core/aiui_core.dart';
@@ -15,33 +13,6 @@ const String _legacyDocument = '''
 {
   schema_version: 1,
   providers: { qwen: {} },
-  debug: {},
-  debug_secrets: {},
-}
-''';
-
-/// A stored document with a customized Qwen branch: a non-default model,
-/// region and voice, and a recognised workspace id that a preset must keep.
-const String _customQwenDocument = '''
-{
-  schema_version: 1,
-  providers: {
-    qwen: {
-      workspace_id: 'ws-abc',
-      region: 'cn-beijing',
-      model: 'custom-model-x',
-      voice: 'Cherry',
-    },
-  },
-  debug: {},
-  debug_secrets: {},
-}
-''';
-
-/// A stored document with no `providers` branch at all.
-const String _noProvidersDocument = '''
-{
-  schema_version: 1,
   debug: {},
   debug_secrets: {},
 }
@@ -102,27 +73,6 @@ Future<void> _openAppearance(WidgetTester tester) async {
     return;
   }
   await tester.tap(find.text('Appearance and language'));
-  await tester.pumpAndSettle();
-}
-
-/// The preset button of the given frontend model id.
-Finder _presetButton(String model) =>
-    find.byKey(ValueKey<String>('settings-model-preset-$model'));
-
-/// Expands the collapsed voice-model section when its buttons are not built.
-Future<void> _openVoiceModel(WidgetTester tester) async {
-  if (_presetButton(qwenDefaultModel).evaluate().isNotEmpty) return;
-  await tester.tap(find.text('Quick model preset'));
-  await tester.pumpAndSettle();
-}
-
-/// Taps a voice-model preset, opening the panel first on a compact screen.
-Future<void> _tapPreset(WidgetTester tester, String model) async {
-  await _openVoiceModel(tester);
-  final button = _presetButton(model);
-  await tester.ensureVisible(button);
-  await tester.pumpAndSettle();
-  await tester.tap(button);
   await tester.pumpAndSettle();
 }
 
@@ -290,91 +240,5 @@ void main() {
     ]) {
       expect(tester.getTopLeft(find.byKey(key)).dx, left);
     }
-  });
-
-  testWidgets('a model preset applies model, region and voice in one tap', (
-    tester,
-  ) async {
-    final runtime = await _bootstrap(stored: _customQwenDocument);
-    _disposeAfterTest(tester, runtime);
-    await _pump(tester, runtime);
-
-    await _tapPreset(tester, qwenDefaultModel);
-
-    expect(tester.takeException(), isNull);
-    final qwen = runtime.appConfig.values.qwen;
-    expect(qwen.model, qwenDefaultModel);
-    expect(qwen.region, 'ap-southeast-1');
-    expect(qwen.voice, isNull, reason: 'the preset clears the voice override');
-    expect(
-      qwen.workspaceId,
-      'ws-abc',
-      reason: 'the user workspace must survive a preset',
-    );
-    expect(
-      runtime.appConfig.controller!.editor.snapshot!.sourceText,
-      contains('model: "qwen3.8-omni-flash-realtime"'),
-    );
-  });
-
-  testWidgets('a model preset creates absent providers containers', (
-    tester,
-  ) async {
-    final runtime = await _bootstrap(stored: _noProvidersDocument);
-    _disposeAfterTest(tester, runtime);
-    await _pump(tester, runtime);
-
-    await _tapPreset(tester, qwenLiveModel);
-
-    expect(tester.takeException(), isNull);
-    final qwen = runtime.appConfig.values.qwen;
-    expect(qwen.model, qwenLiveModel);
-    expect(qwen.region, 'ap-southeast-1');
-    expect(qwen.voice, isNull);
-    expect(
-      runtime.appConfig.controller!.editor.snapshot!.sourceText,
-      contains('qwen'),
-      reason: 'the providers/qwen ancestors are created in the same batch',
-    );
-  });
-
-  testWidgets('the active model preset is highlighted', (tester) async {
-    final runtime = await _bootstrap(stored: _legacyDocument);
-    _disposeAfterTest(tester, runtime);
-    await _pump(tester, runtime);
-
-    await _openVoiceModel(tester);
-    // The effective default (no stored model) marks the primary preset.
-    expect(
-      tester.widget(_presetButton(qwenDefaultModel)),
-      isA<FilledButton>(),
-      reason: 'the effective model is the primary preset',
-    );
-    expect(tester.widget(_presetButton(qwenLiveModel)), isA<OutlinedButton>());
-
-    await _tapPreset(tester, qwenLiveModel);
-
-    expect(
-      tester.widget(_presetButton(qwenDefaultModel)),
-      isA<OutlinedButton>(),
-    );
-    expect(
-      tester.widget(_presetButton(qwenLiveModel)),
-      isA<FilledButton>(),
-      reason: 'the highlight follows the applied model',
-    );
-  });
-
-  testWidgets('the model preset section fits a phone', (tester) async {
-    final runtime = await _bootstrap();
-    _disposeAfterTest(tester, runtime);
-    await _pump(tester, runtime, size: const Size(320, 800));
-
-    await tester.tap(find.text('Quick model preset'));
-    await tester.pumpAndSettle();
-
-    expect(tester.takeException(), isNull);
-    expect(_presetButton(qwenDefaultModel), findsOneWidget);
-    expect(_presetButton(qwenLiveModel), findsOneWidget);
   });
 }

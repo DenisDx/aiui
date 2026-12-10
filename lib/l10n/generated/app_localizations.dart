@@ -644,30 +644,6 @@ abstract class AppLocalizations {
   /// **'Expand all'**
   String get settingsExpandAll;
 
-  /// No description provided for @settingsVoiceModelTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Quick model preset'**
-  String get settingsVoiceModelTitle;
-
-  /// No description provided for @settingsVoiceModelHint.
-  ///
-  /// In en, this message translates to:
-  /// **'One tap sets the model, region and voice for the whole voice stack. The workspace id is kept.'**
-  String get settingsVoiceModelHint;
-
-  /// No description provided for @settingsVoiceModelOmni.
-  ///
-  /// In en, this message translates to:
-  /// **'Qwen Omni-Realtime'**
-  String get settingsVoiceModelOmni;
-
-  /// No description provided for @settingsVoiceModelLive.
-  ///
-  /// In en, this message translates to:
-  /// **'Qwen Audio Live (preview)'**
-  String get settingsVoiceModelLive;
-
   /// No description provided for @settingsAdvancedMode.
   ///
   /// In en, this message translates to:
@@ -701,7 +677,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAdvancedWarningTitle.
   ///
   /// In en, this message translates to:
-  /// **'Advanced settings'**
+  /// **'All settings'**
   String get settingsAdvancedWarningTitle;
 
   /// No description provided for @settingsAdvancedWarningBody.
@@ -721,6 +697,378 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancel'**
   String get settingsAdvancedWarningCancel;
+
+  /// No description provided for @settingsSetModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set mode'**
+  String get settingsSetModeTitle;
+
+  /// No description provided for @settingsModeIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where sound and text are processed. A preset changes the graph and/or the MCP settings; the current mode is highlighted.'**
+  String get settingsModeIntro;
+
+  /// No description provided for @settingsModeOfflineWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline work is a professional mode: you must add your own AI providers and models, otherwise the app cannot process sound or text.'**
+  String get settingsModeOfflineWarning;
+
+  /// No description provided for @settingsModeOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline work, own AI models'**
+  String get settingsModeOffline;
+
+  /// No description provided for @settingsModeLocalServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Local processing, model on the server'**
+  String get settingsModeLocalServer;
+
+  /// No description provided for @settingsModeServerFull.
+  ///
+  /// In en, this message translates to:
+  /// **'All processing on the server'**
+  String get settingsModeServerFull;
+
+  /// No description provided for @settingsModeConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply the \"{mode}\" mode?'**
+  String settingsModeConfirmTitle(String mode);
+
+  /// No description provided for @settingsModeConfirmBodyOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'The graph is kept as it is. The AIUI MCP is disabled and the server model node is switched off if present, so any manual graph edits are preserved.'**
+  String get settingsModeConfirmBodyOffline;
+
+  /// No description provided for @settingsModeConfirmBodyLocalServer.
+  ///
+  /// In en, this message translates to:
+  /// **'The graph is replaced with the basic local graph (one server model node and one tool caller). The AIUI MCP is enabled and your other MCP servers are left unchanged; any manual graph edits may be lost.'**
+  String get settingsModeConfirmBodyLocalServer;
+
+  /// No description provided for @settingsModeConfirmBodyServerFull.
+  ///
+  /// In en, this message translates to:
+  /// **'The whole graph is replaced with the server node, the sound device and the chat. The AIUI MCP and every configured MCP server are disabled, so any manual graph edits may be lost.'**
+  String get settingsModeConfirmBodyServerFull;
+
+  /// No description provided for @settingsModeHelpOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'The app runs entirely on this device with your own AI providers and models. The graph is kept as it is; the server model node is switched off and the AIUI MCP is disabled. Add providers and models, then adjust the graph yourself. This is an advanced, professional mode.'**
+  String get settingsModeHelpOffline;
+
+  /// No description provided for @settingsModeHelpLocalServer.
+  ///
+  /// In en, this message translates to:
+  /// **'The graph runs on this device, but the voice model runs on the AIUI server. The basic graph with one server model node and one tool caller is written, the AIUI MCP is enabled, and your other MCP servers are left unchanged.'**
+  String get settingsModeHelpLocalServer;
+
+  /// No description provided for @settingsModeHelpServerFull.
+  ///
+  /// In en, this message translates to:
+  /// **'All sound and text processing runs on the AIUI server; the app works as a terminal. The graph is reduced to the server node, the sound device and the chat, the AIUI MCP is disabled, and every configured MCP server is switched off.'**
+  String get settingsModeHelpServerFull;
+
+  /// No description provided for @settingsModeApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get settingsModeApply;
+
+  /// No description provided for @settingsModeCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get settingsModeCancel;
+
+  /// No description provided for @settingsModeResultOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline mode applied. Add your own AI providers and models, then adjust the graph.'**
+  String get settingsModeResultOffline;
+
+  /// No description provided for @settingsModeResultLocalServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Local processing applied. The graph runs on this device and the model on the server.'**
+  String get settingsModeResultLocalServer;
+
+  /// No description provided for @settingsModeResultServerFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Server mode applied. All sound and text processing now runs on the server; the app works as a terminal.'**
+  String get settingsModeResultServerFull;
+
+  /// No description provided for @settingsProvidersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AI providers and AI models'**
+  String get settingsProvidersTitle;
+
+  /// No description provided for @settingsProvidersHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A provider is an AI service the app connects to for speech and text models. Add one from a template, then edit its address, the secret entry name that holds its API key and its model. Other settings are a JSON object merged into the provider entry.'**
+  String get settingsProvidersHelp;
+
+  /// No description provided for @settingsProvidersAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add provider'**
+  String get settingsProvidersAdd;
+
+  /// No description provided for @settingsProvidersAddTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add provider'**
+  String get settingsProvidersAddTitle;
+
+  /// No description provided for @settingsProvidersTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Template'**
+  String get settingsProvidersTemplate;
+
+  /// No description provided for @settingsProvidersTemplateQwen.
+  ///
+  /// In en, this message translates to:
+  /// **'Qwen audio'**
+  String get settingsProvidersTemplateQwen;
+
+  /// No description provided for @settingsProvidersTemplateQwenInternational.
+  ///
+  /// In en, this message translates to:
+  /// **'Qwen audio international'**
+  String get settingsProvidersTemplateQwenInternational;
+
+  /// No description provided for @settingsProvidersTemplateOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get settingsProvidersTemplateOther;
+
+  /// No description provided for @settingsProvidersId.
+  ///
+  /// In en, this message translates to:
+  /// **'ID'**
+  String get settingsProvidersId;
+
+  /// No description provided for @settingsProvidersIdRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a provider ID.'**
+  String get settingsProvidersIdRequired;
+
+  /// No description provided for @settingsProvidersIdFixed.
+  ///
+  /// In en, this message translates to:
+  /// **'The provider ID is the key in the configuration and cannot be changed.'**
+  String get settingsProvidersIdFixed;
+
+  /// No description provided for @settingsProvidersUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'URL'**
+  String get settingsProvidersUrl;
+
+  /// No description provided for @settingsProvidersApiKey.
+  ///
+  /// In en, this message translates to:
+  /// **'API key'**
+  String get settingsProvidersApiKey;
+
+  /// No description provided for @settingsProvidersApiKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name of the secret entry that holds the key; the key value is never stored in the configuration.'**
+  String get settingsProvidersApiKeyHint;
+
+  /// No description provided for @settingsProvidersModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Realtime model'**
+  String get settingsProvidersModel;
+
+  /// No description provided for @settingsProvidersRegion.
+  ///
+  /// In en, this message translates to:
+  /// **'Region'**
+  String get settingsProvidersRegion;
+
+  /// No description provided for @settingsProvidersWorkspaceId.
+  ///
+  /// In en, this message translates to:
+  /// **'Workspace ID'**
+  String get settingsProvidersWorkspaceId;
+
+  /// No description provided for @settingsProvidersOtherSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Other settings (JSON)'**
+  String get settingsProvidersOtherSettings;
+
+  /// No description provided for @settingsProvidersOtherHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A JSON object merged into this provider. Invalid JSON is not applied.'**
+  String get settingsProvidersOtherHint;
+
+  /// No description provided for @settingsProvidersOtherInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid JSON: {message}'**
+  String settingsProvidersOtherInvalid(String message);
+
+  /// No description provided for @settingsProvidersOtherNotObject.
+  ///
+  /// In en, this message translates to:
+  /// **'The value must be a JSON object.'**
+  String get settingsProvidersOtherNotObject;
+
+  /// No description provided for @settingsProvidersSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get settingsProvidersSave;
+
+  /// No description provided for @settingsProvidersSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider settings were applied.'**
+  String get settingsProvidersSaved;
+
+  /// No description provided for @settingsProvidersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No providers are configured. Add one.'**
+  String get settingsProvidersEmpty;
+
+  /// No description provided for @settingsProvidersEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get settingsProvidersEnabled;
+
+  /// No description provided for @settingsMcpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP servers'**
+  String get settingsMcpTitle;
+
+  /// No description provided for @settingsMcpHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP servers provide extra tools to the app over the MCP protocol. You can use the tools from the AIUI server, or manage individual servers. Server management will be available in a later version.'**
+  String get settingsMcpHelp;
+
+  /// No description provided for @settingsMcpUseAiui.
+  ///
+  /// In en, this message translates to:
+  /// **'Use MCP from the AIUI server'**
+  String get settingsMcpUseAiui;
+
+  /// No description provided for @settingsMcpNoServerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to an AIUI server to use its MCP tools.'**
+  String get settingsMcpNoServerHint;
+
+  /// No description provided for @settingsMcpEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No MCP servers are configured.'**
+  String get settingsMcpEmpty;
+
+  /// No description provided for @settingsMcpAddServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Add MCP server'**
+  String get settingsMcpAddServer;
+
+  /// No description provided for @settingsMcpComingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Managing individual MCP servers will be available in a later version.'**
+  String get settingsMcpComingSoon;
+
+  /// No description provided for @settingsMcpSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP settings were applied.'**
+  String get settingsMcpSaved;
+
+  /// No description provided for @settingsHelpSetMode.
+  ///
+  /// In en, this message translates to:
+  /// **'About set mode'**
+  String get settingsHelpSetMode;
+
+  /// No description provided for @settingsHelpProviders.
+  ///
+  /// In en, this message translates to:
+  /// **'About AI providers and AI models'**
+  String get settingsHelpProviders;
+
+  /// No description provided for @settingsHelpMcp.
+  ///
+  /// In en, this message translates to:
+  /// **'About MCP servers'**
+  String get settingsHelpMcp;
+
+  /// No description provided for @settingsHelpAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'About the account section'**
+  String get settingsHelpAccount;
+
+  /// No description provided for @settingsHelpAccountBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This section manages your recovery key and your server account: register, sign in, get a server token and show the key saved on this device. The account works from the recovery key alone; without a server the app still runs locally.'**
+  String get settingsHelpAccountBody;
+
+  /// No description provided for @settingsHelpAppearance.
+  ///
+  /// In en, this message translates to:
+  /// **'About appearance and language'**
+  String get settingsHelpAppearance;
+
+  /// No description provided for @settingsHelpAppearanceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the theme preset, light or dark mode, density and language, and set the working-area width and threshold. Changes are applied immediately and shown live; an invalid value keeps the last working configuration.'**
+  String get settingsHelpAppearanceBody;
+
+  /// No description provided for @settingsHelpServer.
+  ///
+  /// In en, this message translates to:
+  /// **'About server settings'**
+  String get settingsHelpServer;
+
+  /// No description provided for @settingsHelpServerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The server address is where your aiui-compatible server runs; when it is empty, the page origin is used. Register links your recovery key to an account on that server, and Get token or Refresh token obtain the account token the server panels use. The token is never stored.'**
+  String get settingsHelpServerBody;
+
+  /// No description provided for @settingsHelpDanger.
+  ///
+  /// In en, this message translates to:
+  /// **'About the danger zone'**
+  String get settingsHelpDanger;
+
+  /// No description provided for @settingsHelpDangerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This action deletes everything stored on this device: the configuration, the recovery key, the server session and all local data. It cannot be undone. Save the configuration or write down the recovery key first if you may need them.'**
+  String get settingsHelpDangerBody;
 
   /// No description provided for @settingsChangesApplied.
   ///

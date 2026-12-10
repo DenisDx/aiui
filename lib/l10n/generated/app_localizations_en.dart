@@ -322,19 +322,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsExpandAll => 'Expand all';
 
   @override
-  String get settingsVoiceModelTitle => 'Quick model preset';
-
-  @override
-  String get settingsVoiceModelHint =>
-      'One tap sets the model, region and voice for the whole voice stack. The workspace id is kept.';
-
-  @override
-  String get settingsVoiceModelOmni => 'Qwen Omni-Realtime';
-
-  @override
-  String get settingsVoiceModelLive => 'Qwen Audio Live (preview)';
-
-  @override
   String get settingsAdvancedMode => 'Advanced settings';
 
   @override
@@ -350,7 +337,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsReturnSimple => 'Return to simple mode';
 
   @override
-  String get settingsAdvancedWarningTitle => 'Advanced settings';
+  String get settingsAdvancedWarningTitle => 'All settings';
 
   @override
   String get settingsAdvancedWarningBody =>
@@ -361,6 +348,220 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsAdvancedWarningCancel => 'Cancel';
+
+  @override
+  String get settingsSetModeTitle => 'Set mode';
+
+  @override
+  String get settingsModeIntro =>
+      'Choose where sound and text are processed. A preset changes the graph and/or the MCP settings; the current mode is highlighted.';
+
+  @override
+  String get settingsModeOfflineWarning =>
+      'Offline work is a professional mode: you must add your own AI providers and models, otherwise the app cannot process sound or text.';
+
+  @override
+  String get settingsModeOffline => 'Offline work, own AI models';
+
+  @override
+  String get settingsModeLocalServer => 'Local processing, model on the server';
+
+  @override
+  String get settingsModeServerFull => 'All processing on the server';
+
+  @override
+  String settingsModeConfirmTitle(String mode) {
+    return 'Apply the \"$mode\" mode?';
+  }
+
+  @override
+  String get settingsModeConfirmBodyOffline =>
+      'The graph is kept as it is. The AIUI MCP is disabled and the server model node is switched off if present, so any manual graph edits are preserved.';
+
+  @override
+  String get settingsModeConfirmBodyLocalServer =>
+      'The graph is replaced with the basic local graph (one server model node and one tool caller). The AIUI MCP is enabled and your other MCP servers are left unchanged; any manual graph edits may be lost.';
+
+  @override
+  String get settingsModeConfirmBodyServerFull =>
+      'The whole graph is replaced with the server node, the sound device and the chat. The AIUI MCP and every configured MCP server are disabled, so any manual graph edits may be lost.';
+
+  @override
+  String get settingsModeHelpOffline =>
+      'The app runs entirely on this device with your own AI providers and models. The graph is kept as it is; the server model node is switched off and the AIUI MCP is disabled. Add providers and models, then adjust the graph yourself. This is an advanced, professional mode.';
+
+  @override
+  String get settingsModeHelpLocalServer =>
+      'The graph runs on this device, but the voice model runs on the AIUI server. The basic graph with one server model node and one tool caller is written, the AIUI MCP is enabled, and your other MCP servers are left unchanged.';
+
+  @override
+  String get settingsModeHelpServerFull =>
+      'All sound and text processing runs on the AIUI server; the app works as a terminal. The graph is reduced to the server node, the sound device and the chat, the AIUI MCP is disabled, and every configured MCP server is switched off.';
+
+  @override
+  String get settingsModeApply => 'Apply';
+
+  @override
+  String get settingsModeCancel => 'Cancel';
+
+  @override
+  String get settingsModeResultOffline =>
+      'Offline mode applied. Add your own AI providers and models, then adjust the graph.';
+
+  @override
+  String get settingsModeResultLocalServer =>
+      'Local processing applied. The graph runs on this device and the model on the server.';
+
+  @override
+  String get settingsModeResultServerFull =>
+      'Server mode applied. All sound and text processing now runs on the server; the app works as a terminal.';
+
+  @override
+  String get settingsProvidersTitle => 'AI providers and AI models';
+
+  @override
+  String get settingsProvidersHelp =>
+      'A provider is an AI service the app connects to for speech and text models. Add one from a template, then edit its address, the secret entry name that holds its API key and its model. Other settings are a JSON object merged into the provider entry.';
+
+  @override
+  String get settingsProvidersAdd => 'Add provider';
+
+  @override
+  String get settingsProvidersAddTitle => 'Add provider';
+
+  @override
+  String get settingsProvidersTemplate => 'Template';
+
+  @override
+  String get settingsProvidersTemplateQwen => 'Qwen audio';
+
+  @override
+  String get settingsProvidersTemplateQwenInternational =>
+      'Qwen audio international';
+
+  @override
+  String get settingsProvidersTemplateOther => 'Other';
+
+  @override
+  String get settingsProvidersId => 'ID';
+
+  @override
+  String get settingsProvidersIdRequired => 'Enter a provider ID.';
+
+  @override
+  String get settingsProvidersIdFixed =>
+      'The provider ID is the key in the configuration and cannot be changed.';
+
+  @override
+  String get settingsProvidersUrl => 'URL';
+
+  @override
+  String get settingsProvidersApiKey => 'API key';
+
+  @override
+  String get settingsProvidersApiKeyHint =>
+      'Name of the secret entry that holds the key; the key value is never stored in the configuration.';
+
+  @override
+  String get settingsProvidersModel => 'Realtime model';
+
+  @override
+  String get settingsProvidersRegion => 'Region';
+
+  @override
+  String get settingsProvidersWorkspaceId => 'Workspace ID';
+
+  @override
+  String get settingsProvidersOtherSettings => 'Other settings (JSON)';
+
+  @override
+  String get settingsProvidersOtherHint =>
+      'A JSON object merged into this provider. Invalid JSON is not applied.';
+
+  @override
+  String settingsProvidersOtherInvalid(String message) {
+    return 'Invalid JSON: $message';
+  }
+
+  @override
+  String get settingsProvidersOtherNotObject =>
+      'The value must be a JSON object.';
+
+  @override
+  String get settingsProvidersSave => 'Save';
+
+  @override
+  String get settingsProvidersSaved => 'Provider settings were applied.';
+
+  @override
+  String get settingsProvidersEmpty => 'No providers are configured. Add one.';
+
+  @override
+  String get settingsProvidersEnabled => 'Enabled';
+
+  @override
+  String get settingsMcpTitle => 'MCP servers';
+
+  @override
+  String get settingsMcpHelp =>
+      'MCP servers provide extra tools to the app over the MCP protocol. You can use the tools from the AIUI server, or manage individual servers. Server management will be available in a later version.';
+
+  @override
+  String get settingsMcpUseAiui => 'Use MCP from the AIUI server';
+
+  @override
+  String get settingsMcpNoServerHint =>
+      'Connect to an AIUI server to use its MCP tools.';
+
+  @override
+  String get settingsMcpEmpty => 'No MCP servers are configured.';
+
+  @override
+  String get settingsMcpAddServer => 'Add MCP server';
+
+  @override
+  String get settingsMcpComingSoon =>
+      'Managing individual MCP servers will be available in a later version.';
+
+  @override
+  String get settingsMcpSaved => 'MCP settings were applied.';
+
+  @override
+  String get settingsHelpSetMode => 'About set mode';
+
+  @override
+  String get settingsHelpProviders => 'About AI providers and AI models';
+
+  @override
+  String get settingsHelpMcp => 'About MCP servers';
+
+  @override
+  String get settingsHelpAccount => 'About the account section';
+
+  @override
+  String get settingsHelpAccountBody =>
+      'This section manages your recovery key and your server account: register, sign in, get a server token and show the key saved on this device. The account works from the recovery key alone; without a server the app still runs locally.';
+
+  @override
+  String get settingsHelpAppearance => 'About appearance and language';
+
+  @override
+  String get settingsHelpAppearanceBody =>
+      'Choose the theme preset, light or dark mode, density and language, and set the working-area width and threshold. Changes are applied immediately and shown live; an invalid value keeps the last working configuration.';
+
+  @override
+  String get settingsHelpServer => 'About server settings';
+
+  @override
+  String get settingsHelpServerBody =>
+      'The server address is where your aiui-compatible server runs; when it is empty, the page origin is used. Register links your recovery key to an account on that server, and Get token or Refresh token obtain the account token the server panels use. The token is never stored.';
+
+  @override
+  String get settingsHelpDanger => 'About the danger zone';
+
+  @override
+  String get settingsHelpDangerBody =>
+      'This action deletes everything stored on this device: the configuration, the recovery key, the server session and all local data. It cannot be undone. Save the configuration or write down the recovery key first if you may need them.';
 
   @override
   String get settingsChangesApplied => 'Appearance changes were applied.';

@@ -36,7 +36,9 @@ confirm the new code is present in the Web build (not tree-shaken away), and
   `sound_device`, `aiui_live_sound_llm`), settings (schema, runtime, storage,
   tools mapping, env; the
   progressive-disclosure modes incl. the full-mode risk warning:
-  `settings_modes_test.dart`) and the
+  `settings_modes_test.dart`; the Set mode / AI providers / MCP servers
+  panels: `settings_mode_panel_test.dart`, `settings_providers_panel_test.dart`,
+  `settings_mcp_panel_test.dart`) and the
   end-to-end settings wipe (`delete_all_flow_test.dart`), tools/MCP, audio,
   theme/l10n (incl. `aiset_theme_extension_test.dart`: the aiset editor theme
   rides the aiui `ThemeData` in both brightnesses), bootstrap. Server-area root

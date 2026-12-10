@@ -322,19 +322,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsExpandAll => 'Развернуть всё';
 
   @override
-  String get settingsVoiceModelTitle => 'Быстрый выбор модели';
-
-  @override
-  String get settingsVoiceModelHint =>
-      'Один тап задаёт модель, регион и голос для всего голосового стека. Workspace не меняется.';
-
-  @override
-  String get settingsVoiceModelOmni => 'Qwen Omni-Realtime';
-
-  @override
-  String get settingsVoiceModelLive => 'Qwen Audio Live (предпросмотр)';
-
-  @override
   String get settingsAdvancedMode => 'Продвинутые настройки';
 
   @override
@@ -350,7 +337,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsReturnSimple => 'Вернуться в простой режим';
 
   @override
-  String get settingsAdvancedWarningTitle => 'Продвинутые настройки';
+  String get settingsAdvancedWarningTitle => 'Все настройки';
 
   @override
   String get settingsAdvancedWarningBody =>
@@ -361,6 +348,222 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsAdvancedWarningCancel => 'Отмена';
+
+  @override
+  String get settingsSetModeTitle => 'Режим работы';
+
+  @override
+  String get settingsModeIntro =>
+      'Выберите, где обрабатываются звук и текст. Пресет меняет граф и/или настройки MCP; текущий режим выделен.';
+
+  @override
+  String get settingsModeOfflineWarning =>
+      'Оффлайн-работа — профессиональный режим: нужно добавить собственные провайдеры и ИИ-модели, иначе приложение не сможет обрабатывать звук и текст.';
+
+  @override
+  String get settingsModeOffline => 'Оффлайн работа, собственные ИИ модели';
+
+  @override
+  String get settingsModeLocalServer =>
+      'Локальная обработка, модель на сервере';
+
+  @override
+  String get settingsModeServerFull => 'Вся обработка на сервере';
+
+  @override
+  String settingsModeConfirmTitle(String mode) {
+    return 'Применить режим «$mode»?';
+  }
+
+  @override
+  String get settingsModeConfirmBodyOffline =>
+      'Граф сохраняется как есть. MCP AIUI отключается, а узел серверной модели, если он есть, выключается; ручные правки графа сохраняются.';
+
+  @override
+  String get settingsModeConfirmBodyLocalServer =>
+      'Граф заменяется базовым локальным графом (один узел серверной модели и один вызывающий инструменты). MCP AIUI включается, остальные MCP-серверы не меняются; ручные правки графа могут быть потеряны.';
+
+  @override
+  String get settingsModeConfirmBodyServerFull =>
+      'Весь граф заменяется серверным узлом, звуковым устройством и чатом. MCP AIUI и все настроенные MCP-серверы отключаются, поэтому ручные правки графа могут быть потеряны.';
+
+  @override
+  String get settingsModeHelpOffline =>
+      'Приложение работает полностью на этом устройстве с вашими провайдерами и моделями. Граф не перезаписывается; серверная модель выключается, а MCP AIUI отключается. Добавьте провайдеров и модели, затем настройте граф самостоятельно. Это продвинутый, профессиональный режим.';
+
+  @override
+  String get settingsModeHelpLocalServer =>
+      'Граф работает на этом устройстве, но голосовая модель — на сервере AIUI. Записывается базовый граф с одной серверной моделью и одним исполнителем инструментов, MCP AIUI включается, остальные MCP-серверы не меняются.';
+
+  @override
+  String get settingsModeHelpServerFull =>
+      'Вся обработка звука и текста выполняется на сервере AIUI; приложение работает как терминал. Граф сокращается до серверного узла, звукового устройства и чата, MCP AIUI отключается, а все настроенные MCP-серверы выключаются.';
+
+  @override
+  String get settingsModeApply => 'Применить';
+
+  @override
+  String get settingsModeCancel => 'Отмена';
+
+  @override
+  String get settingsModeResultOffline =>
+      'Оффлайн-режим применён. Добавьте собственные провайдеры и модели ИИ, затем настройте граф.';
+
+  @override
+  String get settingsModeResultLocalServer =>
+      'Локальная обработка применена. Граф работает на этом устройстве, модель — на сервере.';
+
+  @override
+  String get settingsModeResultServerFull =>
+      'Серверный режим применён. Вся обработка звука и текста теперь на сервере; приложение работает как терминал.';
+
+  @override
+  String get settingsProvidersTitle => 'Провайдеры и ИИ-модели';
+
+  @override
+  String get settingsProvidersHelp =>
+      'Провайдер — это ИИ-сервис, к которому приложение обращается за речевыми и текстовыми моделями. Добавьте провайдера из шаблона, затем укажите адрес, имя секретной записи с ключом API и модель. Прочие настройки — это JSON-объект, объединяемый с записью провайдера.';
+
+  @override
+  String get settingsProvidersAdd => 'Добавить провайдера';
+
+  @override
+  String get settingsProvidersAddTitle => 'Добавить провайдера';
+
+  @override
+  String get settingsProvidersTemplate => 'Шаблон';
+
+  @override
+  String get settingsProvidersTemplateQwen => 'Qwen audio';
+
+  @override
+  String get settingsProvidersTemplateQwenInternational =>
+      'Qwen audio (международный)';
+
+  @override
+  String get settingsProvidersTemplateOther => 'Другой';
+
+  @override
+  String get settingsProvidersId => 'ID';
+
+  @override
+  String get settingsProvidersIdRequired => 'Укажите ID провайдера.';
+
+  @override
+  String get settingsProvidersIdFixed =>
+      'ID провайдера — это ключ в конфигурации, его нельзя изменить.';
+
+  @override
+  String get settingsProvidersUrl => 'URL';
+
+  @override
+  String get settingsProvidersApiKey => 'Ключ API';
+
+  @override
+  String get settingsProvidersApiKeyHint =>
+      'Имя секретной записи, в которой хранится ключ; значение ключа никогда не записывается в конфигурацию.';
+
+  @override
+  String get settingsProvidersModel => 'Realtime-модель';
+
+  @override
+  String get settingsProvidersRegion => 'Регион';
+
+  @override
+  String get settingsProvidersWorkspaceId => 'Workspace ID';
+
+  @override
+  String get settingsProvidersOtherSettings => 'Прочие настройки (JSON)';
+
+  @override
+  String get settingsProvidersOtherHint =>
+      'JSON-объект, объединяемый с этим провайдером. Некорректный JSON не применяется.';
+
+  @override
+  String settingsProvidersOtherInvalid(String message) {
+    return 'Некорректный JSON: $message';
+  }
+
+  @override
+  String get settingsProvidersOtherNotObject =>
+      'Значение должно быть JSON-объектом.';
+
+  @override
+  String get settingsProvidersSave => 'Сохранить';
+
+  @override
+  String get settingsProvidersSaved => 'Настройки провайдера применены.';
+
+  @override
+  String get settingsProvidersEmpty =>
+      'Провайдеры не настроены. Добавьте провайдера.';
+
+  @override
+  String get settingsProvidersEnabled => 'Включён';
+
+  @override
+  String get settingsMcpTitle => 'MCP-серверы';
+
+  @override
+  String get settingsMcpHelp =>
+      'MCP-серверы предоставляют приложению дополнительные инструменты по протоколу MCP. Можно использовать инструменты сервера AIUI или управлять отдельными серверами. Управление серверами появится в следующей версии.';
+
+  @override
+  String get settingsMcpUseAiui => 'Использовать MCP с сервера AIUI';
+
+  @override
+  String get settingsMcpNoServerHint =>
+      'Подключитесь к серверу AIUI, чтобы использовать его инструменты MCP.';
+
+  @override
+  String get settingsMcpEmpty => 'MCP-серверы не настроены.';
+
+  @override
+  String get settingsMcpAddServer => 'Добавить MCP-сервер';
+
+  @override
+  String get settingsMcpComingSoon =>
+      'Управление отдельными MCP-серверами появится в следующей версии.';
+
+  @override
+  String get settingsMcpSaved => 'Настройки MCP применены.';
+
+  @override
+  String get settingsHelpSetMode => 'О режиме работы';
+
+  @override
+  String get settingsHelpProviders => 'О провайдерах и ИИ-моделях';
+
+  @override
+  String get settingsHelpMcp => 'О MCP-серверах';
+
+  @override
+  String get settingsHelpAccount => 'О разделе аккаунта';
+
+  @override
+  String get settingsHelpAccountBody =>
+      'Раздел управляет ключом восстановления и серверным аккаунтом: регистрация, вход, получение серверного токена и показ ключа, сохранённого на этом устройстве. Аккаунт основан только на ключе восстановления; без сервера приложение работает локально.';
+
+  @override
+  String get settingsHelpAppearance => 'Об оформлении и языке';
+
+  @override
+  String get settingsHelpAppearanceBody =>
+      'Выберите набор темы, светлый или тёмный режим, плотность и язык, а также ширину и порог рабочей области. Изменения применяются сразу и видны вживую; недопустимое значение сохраняет последнюю рабочую конфигурацию.';
+
+  @override
+  String get settingsHelpServer => 'О настройках сервера';
+
+  @override
+  String get settingsHelpServerBody =>
+      'Адрес сервера — где запущен ваш совместимый с aiui сервер; если он пуст, используется адрес страницы. «Зарегистрироваться» связывает ключ восстановления с аккаунтом на этом сервере, а «Получить токен» или «Обновить токен» получают токен аккаунта для серверных панелей. Токен не сохраняется.';
+
+  @override
+  String get settingsHelpDanger => 'Об опасной зоне';
+
+  @override
+  String get settingsHelpDangerBody =>
+      'Действие удаляет всё, что сохранено на этом устройстве: конфигурацию, ключ восстановления, серверную сессию и все локальные данные. Отменить это нельзя. Если они могут понадобиться, сначала сохраните конфигурацию или запишите ключ восстановления.';
 
   @override
   String get settingsChangesApplied => 'Изменения оформления применены.';

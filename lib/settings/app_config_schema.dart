@@ -577,6 +577,12 @@ final class AppConfigValues {
   bool get memoryWriteConfirmation =>
       _asBool(_asMap(rawTools['memory_write'])?['confirmation']) ?? true;
 
+  /// `tools.mcp.use_aiui`: whether MCP tools come from the AIUI server.
+  ///
+  /// It is the "use MCP from the AIUI server" flag toggled by the working-mode
+  /// presets in Settings; the detailed MCP servers list is the local fallback.
+  bool get useAiuiMcp => _asBool(_asMap(rawTools['mcp'])?['use_aiui']) ?? false;
+
   /// The `tools.mcp.servers[]` entries (empty on Web).
   List<McpServerSettings> get mcpServers {
     final servers = _asList(_asMap(rawTools['mcp'])?['servers']);
@@ -1084,6 +1090,14 @@ Map<String, Object?> _descriptorMap({
     }, title: 'Memory write'),
     'mcp': _object(<String, Object?>{
       'servers': _arrayNode(_mcpServerNode(), title: 'MCP servers'),
+      'use_aiui': _boolNode(
+        defaultValue: false,
+        apply: 'restart',
+        title: 'Use MCP from the AIUI server',
+        description:
+            'Whether MCP tools are taken from the AIUI server instead of the '
+            'locally configured servers. The working-mode presets set this flag.',
+      ),
       'tool_overrides':
           _object(<String, Object?>{}, title: 'MCP tool overrides')
             ..addAll(<String, Object?>{
@@ -2357,6 +2371,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
     'memory_write': <String, Object?>{'enabled': true, 'confirmation': true},
     'mcp': <String, Object?>{
       'servers': <Object?>[],
+      'use_aiui': false,
       'tool_overrides': <String, Object?>{},
     },
     'budgets': <String, Object?>{

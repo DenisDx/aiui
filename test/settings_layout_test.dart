@@ -18,6 +18,9 @@ Future<void> _pump(
   WidgetTester tester,
   AiuiRuntime runtime, {
   required Size size,
+  Future<void> Function()? onDeleteAll,
+  Future<void> Function()? onSave,
+  Future<void> Function()? onLoad,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -29,6 +32,9 @@ Future<void> _pump(
         appConfig: runtime.appConfig,
         registry: runtime.registry,
         filePicker: runtime.configFilePicker,
+        onDeleteAll: onDeleteAll,
+        onSaveConfiguration: onSave,
+        onLoadConfiguration: onLoad,
       ),
     ),
   );
@@ -59,6 +65,67 @@ Future<void> _openFullMode(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('the danger zone matches the action group width', (tester) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(
+      tester,
+      runtime,
+      size: const Size(1280, 1200),
+      onDeleteAll: () async {},
+      onSave: () async {},
+      onLoad: () async {},
+    );
+
+    await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+    await tester.pumpAndSettle();
+
+    final delete = find.byKey(const Key('settings-delete-all'));
+    await tester.ensureVisible(delete);
+    await tester.pumpAndSettle();
+
+    // Save/load define the shared action-group box; the danger-zone block is a
+    // single full-width action and must span exactly that box (no card margin
+    // or extra outer inset).
+    final save = tester.getRect(find.byKey(const Key('settings-save-config')));
+    final load = tester.getRect(find.byKey(const Key('settings-load-config')));
+    final danger = tester.getRect(delete);
+    expect(danger.left, moreOrLessEquals(save.left, epsilon: 0.5));
+    expect(danger.right, moreOrLessEquals(load.right, epsilon: 0.5));
+  });
+
+  testWidgets('the full-mode exit button uses the action group width', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(
+      tester,
+      runtime,
+      size: const Size(1280, 1200),
+      onDeleteAll: () async {},
+      onSave: () async {},
+      onLoad: () async {},
+    );
+
+    await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-all-settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('settings-advanced-warning-confirm')),
+    );
+    await tester.pumpAndSettle();
+
+    final exit = tester.getRect(
+      find.byKey(const Key('settings-return-simple')),
+    );
+    final save = tester.getRect(find.byKey(const Key('settings-save-config')));
+    final load = tester.getRect(find.byKey(const Key('settings-load-config')));
+    expect(exit.left, moreOrLessEquals(save.left, epsilon: 0.5));
+    expect(exit.right, moreOrLessEquals(load.right, epsilon: 0.5));
+  });
+
   testWidgets('a desktop appearance row keeps its value next to the label', (
     tester,
   ) async {
@@ -261,10 +328,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(runtime.appConfig.values.uiLayout['width_percent'], 80);
-    expect(
-      tester.widget<TextField>(width).controller!.text,
-      '80',
-    );
+    expect(tester.widget<TextField>(width).controller!.text, '80');
   });
 
   testWidgets('the storage id and revision token are selectable', (

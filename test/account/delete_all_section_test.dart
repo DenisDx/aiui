@@ -65,6 +65,62 @@ void main() {
     expect(find.byKey(const Key('delete-all-dialog')), findsNothing);
   });
 
+  testWidgets('the confirmation offers a default-focused cancel', (
+    tester,
+  ) async {
+    final session = sessionWithoutKey();
+    addTearDown(session.dispose);
+    var wiped = 0;
+
+    await pumpAccountWidget(
+      tester,
+      DeleteAllSettingsSection(
+        onDeleteAll: () async => wiped++,
+        session: session,
+        store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('settings-delete-all')));
+    await tester.pumpAndSettle();
+
+    final cancel = find.byKey(const Key('delete-all-cancel'));
+    expect(cancel, findsOneWidget);
+    expect(tester.widget<TextButton>(cancel).autofocus, isTrue);
+
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('delete-all-dialog')), findsNothing);
+    expect(wiped, 0);
+  });
+
+  testWidgets('danger zone header carries a help button', (tester) async {
+    final session = sessionWithoutKey();
+    addTearDown(session.dispose);
+
+    await pumpAccountWidget(
+      tester,
+      DeleteAllSettingsSection(
+        onDeleteAll: () async {},
+        session: session,
+        store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+      ),
+    );
+
+    final help = find.descendant(
+      of: find.byKey(const Key('settings-danger-zone')),
+      matching: find.byTooltip('Help'),
+    );
+    expect(help, findsOneWidget);
+
+    await tester.tap(help);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('help-dialog')), findsOneWidget);
+    expect(find.text('About the danger zone'), findsOneWidget);
+  });
+
   testWidgets('view key is hidden when no recovery key exists', (tester) async {
     final backend = FakeRecoveryKeyBackend();
     final session = sessionWithoutKey();

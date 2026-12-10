@@ -601,11 +601,9 @@ Implemented today:
   document instead shows the `settings.page` slot content (core `SettingsEditorView`: repair
   panel, quick sections and the aiset tree from `runtime.controller.editor`,
   AisetEditorController), so a plugin replacing the slot covers the repair path. **Basic** — the
-  `AccountSettingsSection` block plus two collapsed quick sections ("Quick model preset", with
-  one button per Qwen frontend model (`qwen3.8-omni-flash-realtime` /
-  `qwen-audio-4.0-realtime-preview`): a tap atomically sets `providers.qwen.{model,region,voice}`
-  through the shared `_apply` pipeline, never touching `workspace_id`; and "Appearance and
-  language") and an "Advanced settings" button. **Advanced** — adds the **Server settings
+  `AccountSettingsSection` block plus the collapsed "Appearance and language" section and an
+  "Advanced settings" button (the former "Quick model preset" section is removed; its model
+  selection moved to Set mode + AI providers). **Advanced** — adds, in order, **Set mode** (`_ModePanel`: three always-enabled working presets — "Offline work, own AI models" / "Local processing, model on the server" / "All processing on the server" (default) — each confirmed in a help popup; applying one rewrites the whole `nodes` branch and `tools.mcp.use_aiui` (`server_full` also disables every `tools.mcp.servers` entry; `offline` leaves the graph but disables `aiui_live_sound_llm` if present); the active preset is detected from the graph shape (`aiui_graph` with exactly `[sound_device, screen_chat]` outputs ⇒ server_full, else `aiui_live_sound_llm` reachable from `sound_device` ⇒ local_model_server, else offline) and lightly highlighted but stays clickable), **AI providers and AI models** (`_ProvidersPanel`: a simplified `providers` editor — "Add provider" with `qwen` / `qwen` international / `other` templates (URL/model/region/workspace prefilled, id suffix-collision `_2`/`_3`); per provider an `enabled` toggle, `base_url`, `credential_ref` (a secret name, never a key value), `model`, and a validated free-form JSON field for the remaining settings, written as one atomic `/providers/<id>` object), **MCP servers** (`_McpPanel`: a `tools.mcp.use_aiui` toggle — disabled when no `AccountSession` — plus a placeholder server list with a disabled "Add MCP server" button; the server data model is deferred), the **Server settings
   section** (`_ServerSettingsPanel` over `server.endpoint` + `AccountSession`: a URL field
   applied on Enter/focus loss through the same pipeline, a token line shown only as a fixed mask
   with a copy action, and register (unregistered key) / get-token (stored key, no token) /
@@ -614,9 +612,13 @@ Implemented today:
   complete aiset tree editor in a bounded-height card with the storage/revision strip and the
   tree-wide Collapse/Expand commands, entered from the link behind a risk-confirmation dialog (a
   cancel leaves the mode untouched); "Return to simple mode" goes straight back to basic. The
-  quick sections start collapsed in every mode (the Server section uses the adaptive desktop
-  default unless the host forces it); entering `full` forces the All-settings panel open while
-  they stay collapsed. The shell's server-panel error action opens Settings directly in advanced
+  Account block starts expanded; Set mode and Server settings use the adaptive desktop default
+  (expanded at `>= medium` width, unless the host forces a section); Appearance, AI providers,
+  MCP servers and All-settings start collapsed. Entering `full` forces the All-settings panel
+  open and collapses the remaining quick sections. Action buttons (save/load, "Delete all settings on this device", the
+  mode-switch buttons, and the register/get-token/refresh-token group) share one equal width via
+  `_EqualWidthActions` (a Row of `Expanded` siblings at `>= medium`, stacked full-width below);
+  every panel header carries a `HelpButton` opening a short per-panel help dialog. The shell's server-panel error action opens Settings directly in advanced
   mode with the Server section expanded (`initialMode`/`expandServer`). The screen caps every
   section at a shared 840 px form column (matching the aiset editor) and opts the aiset
   controller into `showAbsent = true` so declared theme palette roles are visible/editable (aiset

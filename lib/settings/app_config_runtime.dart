@@ -1150,6 +1150,12 @@ final class AppConfigRuntime {
     };
   }
 
+  /// `tools.mcp.use_aiui`: whether MCP tools come from the AIUI server.
+  ///
+  /// The working-mode presets in Settings write this flag; the graph
+  /// (`[nodes]`) decides which processing mode is active.
+  bool get useAiuiMcp => values.useAiuiMcp;
+
   static AppConfigValues _fallbackValues(AppConfigBootstrapOptions options) {
     final layers = appConfigPluginLayers(options.pluginContributions);
     final tree = layers.isEmpty

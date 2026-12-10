@@ -11,6 +11,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' show SemanticsRole;
 
 // aiset_flutter uses the same Material library; keep type compatibility.
 // ignore: deprecated_member_use
@@ -23,13 +24,14 @@ import 'package:aiui_sdk/aiui_sdk.dart';
 import '../auth/account_session.dart';
 import '../auth/recovery_key_store.dart';
 import '../nodes/qwen/qwen_config.dart'
-    show qwenDefaultModel, qwenDefaultRegion, qwenLiveModel;
+    show qwenBeijingRegion, qwenDefaultModel, qwenDefaultRegion;
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/settings_file_picker.dart';
 import 'account/account_settings_section.dart';
 import 'account/delete_all_section.dart';
 import 'account/email_sent_dialog.dart';
+import 'account/help_button.dart';
 import 'account/recovery_key_entry.dart';
 import 'account/registration_dialog.dart';
 import 'l10n/l10n.dart';
@@ -62,7 +64,9 @@ enum SettingsMode { basic, advanced, full }
 /// `full` resets it to [_sectionAllSettings] so the tree editor opens while
 /// the quick sections collapse.
 const String _sectionAccount = 'account';
-const String _sectionVoiceModel = 'voice-model';
+const String _sectionMode = 'mode';
+const String _sectionProviders = 'providers';
+const String _sectionMcp = 'mcp';
 const String _sectionAppearance = 'appearance';
 const String _sectionServer = 'server';
 const String _sectionAllSettings = 'all-settings';
@@ -199,10 +203,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // the page where users expect it. It is hidden in the basic mode.
     final dangerSection = onDeleteAll == null
         ? null
-        : _formWidth(
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              child: DeleteAllSettingsSection(
+        : Padding(
+            // No horizontal inset: the danger zone shares the form/action
+            // width with save/load and the mode actions. Its own card supplies
+            // the inner padding for the title, help and delete button.
+            padding: const EdgeInsets.only(top: 12, bottom: 16),
+            child: _formWidth(
+              DeleteAllSettingsSection(
                 onDeleteAll: onDeleteAll,
                 session: session,
                 store: store,
@@ -432,6 +439,13 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     with _ConfigEditing<_CompactSettingsBody> {
   AppConfigController? _controller;
 
+  /// Scroll position of the whole body.
+  ///
+  /// Shared by the [Scrollbar] and the [SingleChildScrollView] so the thumb has
+  /// an attached position and paints instead of logging "no ScrollPosition
+  /// attached".
+  final ScrollController _pageScroll = ScrollController();
+
   /// The editor's dirty state at the previous notification.
   ///
   /// A transition to clean means the draft was discarded, so the refusal
@@ -442,18 +456,31 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
   void initState() {
     super.initState();
     _bindController();
+    widget.accountSession?.addListener(_onSessionChanged);
   }
 
   @override
   void didUpdateWidget(_CompactSettingsBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.appConfig, widget.appConfig)) _bindController();
+    if (!identical(oldWidget.accountSession, widget.accountSession)) {
+      oldWidget.accountSession?.removeListener(_onSessionChanged);
+      widget.accountSession?.addListener(_onSessionChanged);
+    }
   }
 
   @override
   void dispose() {
+    widget.accountSession?.removeListener(_onSessionChanged);
     _controller?.editor.removeListener(_onChanged);
+    _pageScroll.dispose();
     super.dispose();
+  }
+
+  /// Rebuilds when the account session changes, so the AIUI MCP toggle follows
+  /// a sign-in or sign-out while the settings screen stays open.
+  void _onSessionChanged() {
+    if (mounted) setState(() {});
   }
 
   /// Follows the editor so an external apply (import, reset) or a discard
@@ -502,7 +529,9 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     bool? forced(String id) => expanded?.contains(id);
     final controller = settingsController;
     return Scrollbar(
+      controller: _pageScroll,
       child: SingleChildScrollView(
+        controller: _pageScroll,
         padding: EdgeInsets.only(bottom: tokens.spacing.large),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -518,14 +547,17 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                     tokens.spacing.medium,
                     0,
                   ),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton.icon(
-                      key: const Key('settings-return-simple'),
-                      onPressed: widget.onReturnSimple,
-                      icon: const Icon(Icons.arrow_back),
-                      label: Text(l10n.settingsReturnSimple),
-                    ),
+                  // The exit action shares the action width group, like the
+                  // save/load and mode buttons, instead of shrink-wrapping.
+                  child: _EqualWidthActions(
+                    children: <Widget>[
+                      OutlinedButton.icon(
+                        key: const Key('settings-return-simple'),
+                        onPressed: widget.onReturnSimple,
+                        icon: const Icon(Icons.arrow_back),
+                        label: Text(l10n.settingsReturnSimple),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -538,12 +570,31 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       ?widget.accountSection,
-                      _VoiceModelPanel(
-                        appConfig: widget.appConfig,
-                        busy: settingsBusy,
-                        onApply: applySettingsValues,
-                        initiallyExpanded: forced(_sectionVoiceModel) ?? false,
-                      ),
+                      if (isAdvanced)
+                        _ModePanel(
+                          appConfig: widget.appConfig,
+                          onApply: applySettingsValues,
+                          initiallyExpanded: forced(_sectionMode),
+                        ),
+                      if (isAdvanced)
+                        _ProvidersPanel(
+                          appConfig: widget.appConfig,
+                          busy: settingsBusy,
+                          onApply: applySettingsValues,
+                          initiallyExpanded: forced(_sectionProviders),
+                        ),
+                      if (isAdvanced)
+                        _McpPanel(
+                          appConfig: widget.appConfig,
+                          busy: settingsBusy,
+                          // An existing session object is not enough: the
+                          // AIUI MCP tools need an authenticated server
+                          // (a held API token), not merely a recovery key.
+                          serverConnected:
+                              widget.accountSession?.apiToken != null,
+                          onApply: applySettingsValues,
+                          initiallyExpanded: forced(_sectionMcp),
+                        ),
                       _AppearancePanel(
                         appConfig: widget.appConfig,
                         presets: widget.presets,
@@ -552,8 +603,7 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                         onApply: applySettingsValues,
                         onCancel: cancelSettingsChanges,
                         onResetGroup: resetSettingsGroup,
-                        initiallyExpanded:
-                            forced(_sectionAppearance) ?? false,
+                        initiallyExpanded: forced(_sectionAppearance) ?? false,
                       ),
                       if (isAdvanced)
                         _ServerSettingsPanel(
@@ -604,14 +654,15 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
               _formWidth(
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton.icon(
-                      key: const Key('settings-advanced-mode'),
-                      onPressed: widget.onAdvanced,
-                      icon: const Icon(Icons.tune),
-                      label: Text(l10n.settingsAdvancedMode),
-                    ),
+                  child: _EqualWidthActions(
+                    children: <Widget>[
+                      OutlinedButton.icon(
+                        key: const Key('settings-advanced-mode'),
+                        onPressed: widget.onAdvanced,
+                        icon: const Icon(Icons.tune),
+                        label: Text(l10n.settingsAdvancedMode),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -666,9 +717,21 @@ class _AccountPanel extends StatelessWidget {
                     horizontal: tokens.spacing.medium,
                     vertical: tokens.spacing.small,
                   ),
-                  child: Text(
-                    l10n.accountSettingsTitle,
-                    style: Theme.of(context).textTheme.titleMedium,
+                  // The help button sits in the panel header, like every other
+                  // settings panel; the title takes the remaining width.
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: Text(
+                          l10n.accountSettingsTitle,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      HelpButton(
+                        title: l10n.settingsHelpAccount,
+                        body: l10n.settingsHelpAccountBody,
+                      ),
+                    ],
                   ),
                 ),
                 Padding(
@@ -684,7 +747,15 @@ class _AccountPanel extends StatelessWidget {
             )
           : ExpansionTile(
               initiallyExpanded: initiallyExpanded,
-              title: Text(l10n.accountSettingsTitle),
+              title: Row(
+                children: <Widget>[
+                  Expanded(child: Text(l10n.accountSettingsTitle)),
+                  HelpButton(
+                    title: l10n.settingsHelpAccount,
+                    body: l10n.settingsHelpAccountBody,
+                  ),
+                ],
+              ),
               tilePadding: EdgeInsets.symmetric(
                 horizontal: tokens.spacing.medium,
                 vertical: tokens.spacing.small,
@@ -695,8 +766,1359 @@ class _AccountPanel extends StatelessWidget {
                 tokens.spacing.medium,
                 tokens.spacing.medium,
               ),
-              children: <Widget>[content],
+              // Stretch the account content: the ExpansionTile children column
+              // centers a shrink-wrapped child, which indented the panel in the
+              // advanced/full modes versus the basic mode's left edge.
+              children: <Widget>[
+                SizedBox(width: double.infinity, child: content),
+              ],
             ),
+    );
+  }
+}
+
+/// The "Set mode" section: three global working presets over the graph and MCP.
+///
+/// The active preset is detected from the authored `nodes` graph (SPEC_.md
+/// «Settings rework»); every button stays enabled and always asks for
+/// confirmation, including the one that is already active. Applying a preset
+/// rewrites the graph through the shared apply pipeline and shows a short
+/// result message.
+class _ModePanel extends StatelessWidget {
+  const _ModePanel({
+    required this.appConfig,
+    required this.onApply,
+    this.initiallyExpanded,
+  });
+
+  /// The main configuration runtime (graph and MCP settings).
+  final AppConfigRuntime appConfig;
+
+  /// Stages and applies the preset values through the shared pipeline.
+  final Future<void> Function(
+    Map<String, Object?> values, {
+    String? successMessage,
+  })
+  onApply;
+
+  /// Whether the card starts open; `null` uses the adaptive default.
+  final bool? initiallyExpanded;
+
+  /// The preset values for [mode], read at apply time.
+  Map<String, Object?> _valuesFor(_WorkingMode mode) => switch (mode) {
+    _WorkingMode.serverFull => _serverFullValues(),
+    _WorkingMode.localModelServer => <String, Object?>{
+      '/nodes': _localModelServerGraph(),
+      '/tools/mcp/use_aiui': true,
+    },
+    _WorkingMode.offline => _offlineValues(),
+  };
+
+  /// The server-full graph and the MCP flags it requires.
+  ///
+  /// Every configured MCP server is switched off; the entries themselves are
+  /// kept so their settings survive switching the mode back.
+  Map<String, Object?> _serverFullValues() {
+    final values = <String, Object?>{
+      '/nodes': _serverFullGraph(),
+      '/tools/mcp/use_aiui': false,
+    };
+    final servers = _disabledMcpServers(appConfig.values.root);
+    if (servers != null) values['/tools/mcp/servers'] = servers;
+    return values;
+  }
+
+  /// The offline flags: the graph is kept, only the server model is switched
+  /// off.
+  Map<String, Object?> _offlineValues() {
+    final values = <String, Object?>{'/tools/mcp/use_aiui': false};
+    final node = _nodeSettings(appConfig.nodes, 'aiui_live_sound_llm');
+    if (node != null && _nodeEnabled(node)) {
+      values['/nodes/aiui_live_sound_llm/enabled'] = false;
+    }
+    return values;
+  }
+
+  /// Confirms [mode] with its help text, then applies the preset.
+  Future<void> _confirm(BuildContext context, _ModeChoice choice) async {
+    final l10n = aiuiL10n(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('settings-mode-confirm'),
+        title: Row(
+          children: <Widget>[
+            Expanded(child: Text(l10n.settingsModeConfirmTitle(choice.label))),
+            HelpButton(title: choice.label, body: choice.help),
+          ],
+        ),
+        content: SingleChildScrollView(child: Text(choice.confirmBody)),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('settings-mode-confirm-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.settingsModeCancel),
+          ),
+          FilledButton(
+            key: const Key('settings-mode-confirm-apply'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.settingsModeApply),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    await onApply(
+      _valuesFor(choice.mode),
+      successMessage: choice.successMessage,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final theme = Theme.of(context);
+    final active = _detectWorkingMode(appConfig.nodes);
+    final choices = <_ModeChoice>[
+      _ModeChoice(
+        mode: _WorkingMode.offline,
+        buttonKey: const Key('settings-mode-offline'),
+        label: l10n.settingsModeOffline,
+        help: l10n.settingsModeHelpOffline,
+        confirmBody: l10n.settingsModeConfirmBodyOffline,
+        successMessage: l10n.settingsModeResultOffline,
+      ),
+      _ModeChoice(
+        mode: _WorkingMode.localModelServer,
+        buttonKey: const Key('settings-mode-local-server'),
+        label: l10n.settingsModeLocalServer,
+        help: l10n.settingsModeHelpLocalServer,
+        confirmBody: l10n.settingsModeConfirmBodyLocalServer,
+        successMessage: l10n.settingsModeResultLocalServer,
+      ),
+      _ModeChoice(
+        mode: _WorkingMode.serverFull,
+        buttonKey: const Key('settings-mode-server-full'),
+        label: l10n.settingsModeServerFull,
+        help: l10n.settingsModeHelpServerFull,
+        confirmBody: l10n.settingsModeConfirmBodyServerFull,
+        successMessage: l10n.settingsModeResultServerFull,
+      ),
+    ];
+    return ExpansionTile(
+      key: const Key('settings-mode'),
+      initiallyExpanded:
+          initiallyExpanded ??
+          MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
+      title: Row(
+        children: <Widget>[
+          Expanded(child: Text(l10n.settingsSetModeTitle)),
+          // The intro doubles as the panel help; the per-preset help stays in
+          // the confirmation dialog.
+          HelpButton(
+            title: l10n.settingsHelpSetMode,
+            body: l10n.settingsModeIntro,
+          ),
+        ],
+      ),
+      tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
+      childrenPadding: EdgeInsets.fromLTRB(
+        tokens.spacing.medium,
+        tokens.spacing.small,
+        tokens.spacing.medium,
+        tokens.spacing.medium,
+      ),
+      children: <Widget>[
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            l10n.settingsModeIntro,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        SizedBox(height: tokens.spacing.small),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Icon(
+              Icons.info_outline,
+              size: tokens.spacing.large,
+              color: theme.colorScheme.error,
+            ),
+            SizedBox(width: tokens.spacing.small),
+            Expanded(
+              child: Text(
+                l10n.settingsModeOfflineWarning,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+          ],
+        ),
+        SizedBox(height: tokens.spacing.medium),
+        _AppearanceGrid(
+          maxColumns: 3,
+          children: <Widget>[
+            for (final choice in choices)
+              _ModeButton(
+                buttonKey: choice.buttonKey,
+                label: choice.label,
+                active: choice.mode == active,
+                onPressed: () => unawaited(_confirm(context, choice)),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// One working-mode preset and its localized texts.
+class _ModeChoice {
+  const _ModeChoice({
+    required this.mode,
+    required this.buttonKey,
+    required this.label,
+    required this.help,
+    required this.confirmBody,
+    required this.successMessage,
+  });
+
+  final _WorkingMode mode;
+  final Key buttonKey;
+  final String label;
+  final String help;
+
+  /// The mode-specific confirmation text; each preset changes a different set
+  /// of graph nodes and MCP flags, so one generic body was misleading.
+  final String confirmBody;
+  final String successMessage;
+}
+
+/// One always-enabled preset button; the active mode carries a dashed outline
+/// and a check mark but stays clickable.
+class _ModeButton extends StatelessWidget {
+  const _ModeButton({
+    required this.buttonKey,
+    required this.label,
+    required this.active,
+    required this.onPressed,
+  });
+
+  final Key buttonKey;
+  final String label;
+  final bool active;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AiuiTokens.of(context);
+    final color = Theme.of(context).colorScheme.primary;
+    final content = Row(
+      children: <Widget>[
+        Icon(
+          active ? Icons.check_circle : Icons.radio_button_unchecked,
+          size: 18,
+        ),
+        SizedBox(width: tokens.spacing.extraSmall),
+        Expanded(
+          child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
+      ],
+    );
+    return MergeSemantics(
+      child: Semantics(
+        // The active preset is a toggle state on the ONE focusable button;
+        // a wrapper `Semantics(button: true)` node produced a second button in
+        // the accessibility tree with no active state.
+        toggled: active,
+        child: CustomPaint(
+          foregroundPainter: active
+              ? _DashedBorderPainter(
+                  color: color,
+                  radius: tokens.geometry.radiusMedium,
+                )
+              : null,
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton(
+              key: buttonKey,
+              onPressed: onPressed,
+              child: content,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Draws a dashed rounded-rectangle outline over the active preset button.
+class _DashedBorderPainter extends CustomPainter {
+  const _DashedBorderPainter({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+      );
+    final dashed = Path();
+    for (final metric in path.computeMetrics()) {
+      var start = 0.0;
+      while (start < metric.length) {
+        final end = math.min(start + 6, metric.length);
+        dashed.addPath(metric.extractPath(start, end), Offset.zero);
+        start = end + 4;
+      }
+    }
+    canvas.drawPath(dashed, paint);
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorderPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.radius != radius;
+}
+
+/// The detected working mode of the authored graph.
+enum _WorkingMode { offline, localModelServer, serverFull }
+
+/// Detects the active mode from the authored `nodes` graph (SPEC_.md).
+///
+/// `server_full` needs the three-node server loop; otherwise
+/// `local_model_server` needs a live server model that the sound device can
+/// reach; everything else is `offline`.
+_WorkingMode _detectWorkingMode(Map<String, Object?> nodes) {
+  final graph = _nodeSettings(nodes, 'aiui_graph');
+  if (graph != null &&
+      _nodeEnabled(graph) &&
+      _setEquals(_nodeOutputs(graph).toSet(), const <String>{
+        'sound_device',
+        'screen_chat',
+      }) &&
+      _setEquals(_outputTargets(nodes, 'sound_device'), const <String>{
+        'aiui_graph',
+      }) &&
+      _setEquals(_outputTargets(nodes, 'screen_chat'), const <String>{
+        'aiui_graph',
+      })) {
+    return _WorkingMode.serverFull;
+  }
+  final local = _nodeSettings(nodes, 'aiui_live_sound_llm');
+  if (local != null &&
+      _nodeEnabled(local) &&
+      _nodeOutputs(local).isNotEmpty &&
+      _reaches(nodes, from: 'sound_device', to: 'aiui_live_sound_llm')) {
+    return _WorkingMode.localModelServer;
+  }
+  return _WorkingMode.offline;
+}
+
+/// One node's settings, or `null` when absent or not an object.
+Map<String, Object?>? _nodeSettings(Map<String, Object?> nodes, String id) {
+  final value = nodes[id];
+  if (value is! Map) return null;
+  return <String, Object?>{
+    for (final entry in value.entries) '${entry.key}': entry.value,
+  };
+}
+
+/// Whether a node is enabled (`enabled` defaults to `true`).
+bool _nodeEnabled(Map<String, Object?> node) => node['enabled'] != false;
+
+/// The destination ids a node sends to, including the `{to: …}` form.
+List<String> _nodeOutputs(Map<String, Object?> node) {
+  final outputs = node['outputs'];
+  if (outputs is! List) return const <String>[];
+  final result = <String>[];
+  for (final item in outputs) {
+    if (item is String && item.isNotEmpty) {
+      result.add(item);
+    } else if (item is Map) {
+      final to = item['to'];
+      if (to is String && to.isNotEmpty) result.add(to);
+    }
+  }
+  return result;
+}
+
+/// The set of nodes [id] sends to (empty when the node is absent).
+Set<String> _outputTargets(Map<String, Object?> nodes, String id) {
+  final node = _nodeSettings(nodes, id);
+  return node == null ? const <String>{} : _nodeOutputs(node).toSet();
+}
+
+/// Set equality for string ids.
+bool _setEquals(Set<String> a, Set<String> b) =>
+    a.length == b.length && a.containsAll(b);
+
+/// Whether [to] is reachable from [from] over the `outputs` graph.
+///
+/// A direct edge counts; the search only follows declared nodes and
+/// terminates on cycles.
+bool _reaches(
+  Map<String, Object?> nodes, {
+  required String from,
+  required String to,
+}) {
+  if (!nodes.containsKey(from)) return false;
+  final visited = <String>{from};
+  final queue = <String>[from];
+  while (queue.isNotEmpty) {
+    final current = queue.removeAt(0);
+    for (final next in _outputTargets(nodes, current)) {
+      if (next == to) return true;
+      if (nodes.containsKey(next) && visited.add(next)) queue.add(next);
+    }
+  }
+  return false;
+}
+
+/// The `server_full` graph: the server node, the sound device and the chat.
+Map<String, Object?> _serverFullGraph() => <String, Object?>{
+  'aiui_graph': <String, Object?>{
+    'outputs': <String>['sound_device', 'screen_chat'],
+  },
+  'sound_device': <String, Object?>{
+    'outputs': <String>['aiui_graph'],
+  },
+  'screen_chat': <String, Object?>{
+    'outputs': <String>['aiui_graph'],
+  },
+};
+
+/// The documented basic local graph (spec_graph §5.1) with one server model
+/// node and one tool caller.
+Map<String, Object?> _localModelServerGraph() => <String, Object?>{
+  'sound_device': <String, Object?>{
+    'outputs': <String>['aiui_live_sound_llm'],
+  },
+  'aiui_live_sound_llm': <String, Object?>{
+    'outputs': <String>['sound_device', 'screen_chat', 'tool_caller1'],
+  },
+  'screen_chat': <String, Object?>{
+    'outputs': <String>['aiui_live_sound_llm', 'context_builder'],
+  },
+  'context_builder': <String, Object?>{
+    'outputs': <String>['aiui_live_sound_llm'],
+  },
+  'tool_caller1': <String, Object?>{
+    'type': 'tool_caller',
+    'outputs': <String>['context_builder'],
+  },
+};
+
+/// The configured MCP servers with `enabled` set to `false`, or `null` when
+/// there are none to rewrite.
+List<Object?>? _disabledMcpServers(Map<String, Object?> root) {
+  final tools = root['tools'];
+  final mcp = tools is Map ? tools['mcp'] : null;
+  final servers = mcp is Map ? mcp['servers'] : null;
+  if (servers is! List || servers.isEmpty) return null;
+  final result = <Object?>[];
+  for (final server in servers) {
+    if (server is Map) {
+      final copy = <String, Object?>{
+        for (final entry in server.entries) '${entry.key}': entry.value,
+      };
+      copy['enabled'] = false;
+      result.add(copy);
+    } else {
+      result.add(server);
+    }
+  }
+  return result;
+}
+
+/// The "AI providers and AI models" section over the `providers` branch
+/// (SPEC_.md «Settings rework»).
+///
+/// It is a deliberately simplified editor: the effective provider entries are
+/// listed (the descriptor default `qwen` included), a new provider is added
+/// from a template, and each row edits `enabled`, `base_url` (the "URL" field),
+/// `credential_ref` (the "API key" field names the secret entry, never the key
+/// value), `model`, and a free-form JSON object merged into the entry.
+class _ProvidersPanel extends StatefulWidget {
+  const _ProvidersPanel({
+    required this.appConfig,
+    required this.busy,
+    required this.onApply,
+    this.initiallyExpanded,
+  });
+
+  /// The main configuration runtime (the `providers` branch source).
+  final AppConfigRuntime appConfig;
+
+  /// Whether an apply is in flight.
+  final bool busy;
+
+  /// Stages and applies provider values through the shared pipeline.
+  final Future<void> Function(
+    Map<String, Object?> values, {
+    String? successMessage,
+  })
+  onApply;
+
+  /// Whether the card starts open; `null` uses the adaptive default.
+  final bool? initiallyExpanded;
+
+  @override
+  State<_ProvidersPanel> createState() => _ProvidersPanelState();
+}
+
+class _ProvidersPanelState extends State<_ProvidersPanel> {
+  /// Scroll position of the bounded provider list.
+  ///
+  /// Shared by the [Scrollbar] and the [SingleChildScrollView] so the long
+  /// list has an attached position and a visible cue when its rows clip.
+  final ScrollController _listScroll = ScrollController();
+
+  @override
+  void dispose() {
+    _listScroll.dispose();
+    super.dispose();
+  }
+
+  /// Opens the add-provider dialog; the current ids seed the suffix rule.
+  Future<void> _openAddDialog(BuildContext context) async {
+    final l10n = aiuiL10n(context);
+    final providers = _providerEntries(widget.appConfig.values.root);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => _AddProviderDialog(
+        existingIds: providers.keys.toSet(),
+        busy: widget.busy,
+        onAdd: (id, entry) => widget.onApply(<String, Object?>{
+          '/providers/${_escapePointerToken(id)}': entry,
+        }, successMessage: l10n.settingsProvidersSaved),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final providers = _providerEntries(widget.appConfig.values.root);
+    return ExpansionTile(
+      key: const Key('settings-providers'),
+      // The section is a long editor: start collapsed in every mode so the
+      // remaining settings stay within reach; the user opens it on demand.
+      initiallyExpanded: widget.initiallyExpanded ?? false,
+      title: Row(
+        children: <Widget>[
+          Expanded(child: Text(l10n.settingsProvidersTitle)),
+          HelpButton(
+            title: l10n.settingsHelpProviders,
+            body: l10n.settingsProvidersHelp,
+          ),
+        ],
+      ),
+      tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
+      childrenPadding: EdgeInsets.fromLTRB(
+        tokens.spacing.medium,
+        tokens.spacing.small,
+        tokens.spacing.medium,
+        tokens.spacing.medium,
+      ),
+      children: <Widget>[
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
+            key: const Key('settings-providers-add'),
+            onPressed: widget.busy
+                ? null
+                : () => unawaited(_openAddDialog(context)),
+            icon: const Icon(Icons.add),
+            label: Text(l10n.settingsProvidersAdd),
+          ),
+        ),
+        SizedBox(height: tokens.spacing.small),
+        if (providers.isEmpty)
+          Text(
+            l10n.settingsProvidersEmpty,
+            style: Theme.of(context).textTheme.bodySmall,
+          )
+        else
+          // The provider rows live in their own scroll area so a long list
+          // does not push the remaining settings out of reach (SPEC §16.4).
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 420),
+            child: Scrollbar(
+              controller: _listScroll,
+              child: SingleChildScrollView(
+                controller: _listScroll,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    for (final entry in providers.entries)
+                      _ProviderRow(
+                        key: ValueKey<String>(
+                          'settings-providers-${entry.key}',
+                        ),
+                        id: entry.key,
+                        entry: entry.value,
+                        busy: widget.busy,
+                        onApply: widget.onApply,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The effective `providers` map (id → object settings) of [root].
+///
+/// Non-object entries are skipped: the descriptor keeps them, but the compact
+/// editor can only edit provider objects.
+Map<String, Map<String, Object?>> _providerEntries(Object? root) {
+  final providers = root is Map ? root['providers'] : null;
+  if (providers is! Map) return const <String, Map<String, Object?>>{};
+  final result = <String, Map<String, Object?>>{};
+  for (final entry in providers.entries) {
+    final value = entry.value;
+    if (value is! Map) continue;
+    result['${entry.key}'] = <String, Object?>{
+      for (final field in value.entries) '${field.key}': field.value,
+    };
+  }
+  return result;
+}
+
+/// One configured provider: a fixed id header, the common fields and a JSON
+/// field for everything else.
+///
+/// The id is the configuration key and is never edited here. "Save" writes the
+/// whole provider entry in one atomic apply: `enabled`, `base_url`,
+/// `credential_ref`, `model`, plus the decoded "other settings" object. Invalid
+/// JSON or a non-object JSON value keeps the last applied configuration and
+/// shows an inline error instead.
+class _ProviderRow extends StatefulWidget {
+  const _ProviderRow({
+    super.key,
+    required this.id,
+    required this.entry,
+    required this.busy,
+    required this.onApply,
+  });
+
+  /// The provider id (the key in the `providers` branch).
+  final String id;
+
+  /// The effective entry the row starts from.
+  final Map<String, Object?> entry;
+
+  /// Whether an apply is in flight.
+  final bool busy;
+
+  /// Stages and applies the provider entry.
+  final Future<void> Function(
+    Map<String, Object?> values, {
+    String? successMessage,
+  })
+  onApply;
+
+  @override
+  State<_ProviderRow> createState() => _ProviderRowState();
+}
+
+class _ProviderRowState extends State<_ProviderRow> {
+  /// The keys the compact row owns; the "other settings" JSON holds the rest.
+  static const Set<String> _managedFields = <String>{
+    'enabled',
+    'base_url',
+    'credential_ref',
+    'model',
+  };
+
+  late final TextEditingController _url = TextEditingController(
+    text: _field('base_url'),
+  );
+  late final TextEditingController _apiKey = TextEditingController(
+    text: _field('credential_ref'),
+  );
+  late final TextEditingController _model = TextEditingController(
+    text: _field('model'),
+  );
+  late final TextEditingController _other = TextEditingController(
+    text: _otherSettingsText(),
+  );
+
+  /// The inline "other settings" error, or `null` when the field is valid.
+  String? _otherError;
+
+  String _field(String name) {
+    final value = widget.entry[name];
+    return value is String ? value : '';
+  }
+
+  /// The current entry fields not owned by a dedicated control, pretty-printed.
+  String _otherSettingsText() {
+    final others = <String, Object?>{
+      for (final entry in widget.entry.entries)
+        if (!_managedFields.contains(entry.key)) entry.key: entry.value,
+    };
+    if (others.isEmpty) return '{}';
+    return const JsonEncoder.withIndent('  ').convert(others);
+  }
+
+  /// Decodes the "other settings" field, or reports the inline error.
+  ///
+  /// Returns `null` when the text is invalid; the caller then leaves the
+  /// configuration untouched.
+  Map<String, Object?>? _decodeOther(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final text = _other.text.trim();
+    if (text.isEmpty) {
+      setState(() => _otherError = null);
+      return <String, Object?>{};
+    }
+    Object? decoded;
+    try {
+      decoded = jsonDecode(text);
+    } on FormatException catch (error) {
+      setState(
+        () => _otherError = l10n.settingsProvidersOtherInvalid(error.message),
+      );
+      return null;
+    }
+    if (decoded is! Map) {
+      setState(() => _otherError = l10n.settingsProvidersOtherNotObject);
+      return null;
+    }
+    setState(() => _otherError = null);
+    return <String, Object?>{
+      for (final entry in decoded.entries) '${entry.key}': entry.value,
+    };
+  }
+
+  /// Applies the whole provider entry in one atomic batch.
+  Future<void> _save() async {
+    final others = _decodeOther(context);
+    if (others == null) return;
+    final l10n = aiuiL10n(context);
+    final url = _url.text.trim();
+    final apiKey = _apiKey.text.trim();
+    final model = _model.text.trim();
+    final entry = <String, Object?>{
+      ...others,
+      'enabled': widget.entry['enabled'] != false,
+      if (url.isNotEmpty) 'base_url': url,
+      if (apiKey.isNotEmpty) 'credential_ref': apiKey,
+      if (model.isNotEmpty) 'model': model,
+    };
+    await widget.onApply(<String, Object?>{
+      '/providers/${_escapePointerToken(widget.id)}': entry,
+    }, successMessage: l10n.settingsProvidersSaved);
+  }
+
+  Future<void> _setEnabled(bool value) async {
+    final l10n = aiuiL10n(context);
+    // The provider object is governed as one free-form value, so the switch
+    // writes the whole entry instead of a nested pointer.
+    await widget.onApply(<String, Object?>{
+      '/providers/${_escapePointerToken(widget.id)}': <String, Object?>{
+        ...widget.entry,
+        'enabled': value,
+      },
+    }, successMessage: l10n.settingsProvidersSaved);
+  }
+
+  @override
+  void dispose() {
+    _url.dispose();
+    _apiKey.dispose();
+    _model.dispose();
+    _other.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final theme = Theme.of(context);
+    final enabled = widget.entry['enabled'] != false;
+    final id = widget.id;
+    return Padding(
+      padding: EdgeInsets.only(bottom: tokens.spacing.medium),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                // The id is the configuration key: a fixed, copyable header,
+                // never an editable field.
+                child: SelectionArea(
+                  child: Text(
+                    id,
+                    key: Key('settings-providers-$id-id'),
+                    style: theme.textTheme.titleSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              // Merge the "Enabled" label into the switch's semantics so a
+              // screen reader announces a named switch instead of a bare
+              // "switch, off".
+              MergeSemantics(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(l10n.settingsProvidersEnabled),
+                    SizedBox(width: tokens.spacing.extraSmall),
+                    Switch(
+                      key: Key('settings-providers-$id-enabled'),
+                      value: enabled,
+                      onChanged: widget.busy
+                          ? null
+                          : (value) => unawaited(_setEnabled(value)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          Text(
+            l10n.settingsProvidersIdFixed,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          SizedBox(height: tokens.spacing.small),
+          TextField(
+            key: Key('settings-providers-$id-url'),
+            controller: _url,
+            enabled: !widget.busy,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: l10n.settingsProvidersUrl,
+              isDense: true,
+            ),
+          ),
+          SizedBox(height: tokens.spacing.small),
+          TextField(
+            key: Key('settings-providers-$id-api-key'),
+            controller: _apiKey,
+            enabled: !widget.busy,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: l10n.settingsProvidersApiKey,
+              helperText: l10n.settingsProvidersApiKeyHint,
+              helperMaxLines: 3,
+              isDense: true,
+            ),
+          ),
+          SizedBox(height: tokens.spacing.small),
+          TextField(
+            key: Key('settings-providers-$id-model'),
+            controller: _model,
+            enabled: !widget.busy,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: l10n.settingsProvidersModel,
+              isDense: true,
+            ),
+          ),
+          SizedBox(height: tokens.spacing.small),
+          TextField(
+            key: Key('settings-providers-$id-other'),
+            controller: _other,
+            enabled: !widget.busy,
+            minLines: 3,
+            maxLines: 8,
+            autocorrect: false,
+            enableSuggestions: false,
+            style: theme.textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
+            decoration: InputDecoration(
+              labelText: l10n.settingsProvidersOtherSettings,
+              helperText: l10n.settingsProvidersOtherHint,
+              helperMaxLines: 2,
+              errorText: _otherError,
+              errorMaxLines: 3,
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          SizedBox(height: tokens.spacing.small),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FilledButton(
+              key: Key('settings-providers-$id-save'),
+              onPressed: widget.busy ? null : () => unawaited(_save()),
+              child: Text(l10n.settingsProvidersSave),
+            ),
+          ),
+          const Divider(height: 24),
+        ],
+      ),
+    );
+  }
+}
+
+/// The three provider templates of the add-provider dialog.
+enum _ProviderTemplate { qwen, qwenInternational, other }
+
+/// The add-provider dialog: a short explanation, a template chooser and the
+/// prefilled provider fields.
+///
+/// The template only fills the fields; every value stays editable. On Add the
+/// provider id gets a `_2`, `_3`, … suffix when the id already exists, and the
+/// entry is inserted under `providers.<id>` by the caller.
+class _AddProviderDialog extends StatefulWidget {
+  const _AddProviderDialog({
+    required this.existingIds,
+    required this.busy,
+    required this.onAdd,
+  });
+
+  /// Provider ids already configured (the suffix rule input).
+  final Set<String> existingIds;
+
+  /// Whether an apply is in flight.
+  final bool busy;
+
+  /// Inserts the new provider entry under the unique [id].
+  final Future<void> Function(String id, Map<String, Object?> entry) onAdd;
+
+  @override
+  State<_AddProviderDialog> createState() => _AddProviderDialogState();
+}
+
+class _AddProviderDialogState extends State<_AddProviderDialog> {
+  /// The provider endpoint prefilled for the China (mainland) template.
+  static const String _qwenUrl = 'wss://dashscope.aliyuncs.com';
+
+  /// The provider endpoint prefilled for the international template.
+  static const String _qwenInternationalUrl =
+      'wss://dashscope-intl.aliyuncs.com';
+
+  _ProviderTemplate _template = _ProviderTemplate.qwen;
+
+  final TextEditingController _id = TextEditingController();
+  final TextEditingController _url = TextEditingController();
+  final TextEditingController _model = TextEditingController();
+  final TextEditingController _region = TextEditingController();
+  final TextEditingController _workspace = TextEditingController();
+  final TextEditingController _apiKey = TextEditingController();
+
+  /// The inline id error, or `null` when the id is present.
+  String? _idError;
+
+  /// Whether the add is in flight; guards against a double submit pop.
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _fillTemplate(_template);
+  }
+
+  /// Replaces the fields with the template's prefilled values.
+  void _fillTemplate(_ProviderTemplate template) {
+    switch (template) {
+      case _ProviderTemplate.qwen:
+        _setFields(
+          id: 'qwen',
+          url: _qwenUrl,
+          model: qwenDefaultModel,
+          // The mainland endpoint lives in the Beijing region; only the
+          // international template uses Singapore (the global default).
+          region: qwenBeijingRegion,
+        );
+      case _ProviderTemplate.qwenInternational:
+        _setFields(
+          id: 'qwen_intl',
+          url: _qwenInternationalUrl,
+          model: qwenDefaultModel,
+          region: qwenDefaultRegion,
+        );
+      case _ProviderTemplate.other:
+        _setFields(id: '', url: '', model: '', region: '');
+    }
+  }
+
+  void _setFields({
+    required String id,
+    required String url,
+    required String model,
+    required String region,
+  }) {
+    _id.text = id;
+    _url.text = url;
+    _model.text = model;
+    _region.text = region;
+    _workspace.text = '';
+    _apiKey.text = '';
+    _idError = null;
+  }
+
+  /// The id with the first free numeric suffix (`base`, `base_2`, `base_3`, …).
+  String _uniqueId(String base) {
+    if (!widget.existingIds.contains(base)) return base;
+    var index = 2;
+    while (widget.existingIds.contains('${base}_$index')) {
+      index++;
+    }
+    return '${base}_$index';
+  }
+
+  Future<void> _add() async {
+    if (_submitting) return;
+    final l10n = aiuiL10n(context);
+    final base = _id.text.trim();
+    if (base.isEmpty) {
+      setState(() => _idError = l10n.settingsProvidersIdRequired);
+      return;
+    }
+    final id = _uniqueId(base);
+    final url = _url.text.trim();
+    final model = _model.text.trim();
+    final region = _region.text.trim();
+    final workspace = _workspace.text.trim();
+    final apiKey = _apiKey.text.trim();
+    final entry = <String, Object?>{
+      'enabled': true,
+      if (url.isNotEmpty) 'base_url': url,
+      if (apiKey.isNotEmpty) 'credential_ref': apiKey,
+      if (model.isNotEmpty) 'model': model,
+      if (region.isNotEmpty) 'region': region,
+      if (workspace.isNotEmpty) 'workspace_id': workspace,
+    };
+    setState(() => _submitting = true);
+    try {
+      await widget.onAdd(id, entry);
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _id.dispose();
+    _url.dispose();
+    _model.dispose();
+    _region.dispose();
+    _workspace.dispose();
+    _apiKey.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final theme = Theme.of(context);
+    return AlertDialog(
+      key: const Key('settings-providers-add-dialog'),
+      title: Text(l10n.settingsProvidersAddTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              l10n.settingsProvidersHelp,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            SizedBox(height: tokens.spacing.medium),
+            Text(
+              l10n.settingsProvidersTemplate,
+              style: theme.textTheme.labelMedium,
+            ),
+            SizedBox(height: tokens.spacing.extraSmall),
+            // The three templates are a single-select choice: expose them as a
+            // radio group instead of the checkbox role a ChoiceChip announces.
+            Semantics(
+              role: SemanticsRole.radioGroup,
+              container: true,
+              child: Wrap(
+                spacing: tokens.spacing.small,
+                runSpacing: tokens.spacing.extraSmall,
+                children: <Widget>[
+                  _templateChip(
+                    _ProviderTemplate.qwen,
+                    l10n.settingsProvidersTemplateQwen,
+                    'settings-providers-template-qwen',
+                  ),
+                  _templateChip(
+                    _ProviderTemplate.qwenInternational,
+                    l10n.settingsProvidersTemplateQwenInternational,
+                    'settings-providers-template-qwen-intl',
+                  ),
+                  _templateChip(
+                    _ProviderTemplate.other,
+                    l10n.settingsProvidersTemplateOther,
+                    'settings-providers-template-other',
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: tokens.spacing.medium),
+            TextField(
+              key: const Key('settings-providers-id'),
+              controller: _id,
+              enabled: !widget.busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: l10n.settingsProvidersId,
+                errorText: _idError,
+                isDense: true,
+              ),
+            ),
+            SizedBox(height: tokens.spacing.small),
+            TextField(
+              key: const Key('settings-providers-url'),
+              controller: _url,
+              enabled: !widget.busy,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: l10n.settingsProvidersUrl,
+                isDense: true,
+              ),
+            ),
+            SizedBox(height: tokens.spacing.small),
+            TextField(
+              key: const Key('settings-providers-model'),
+              controller: _model,
+              enabled: !widget.busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: l10n.settingsProvidersModel,
+                isDense: true,
+              ),
+            ),
+            SizedBox(height: tokens.spacing.small),
+            TextField(
+              key: const Key('settings-providers-region'),
+              controller: _region,
+              enabled: !widget.busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: l10n.settingsProvidersRegion,
+                isDense: true,
+              ),
+            ),
+            SizedBox(height: tokens.spacing.small),
+            TextField(
+              key: const Key('settings-providers-workspace'),
+              controller: _workspace,
+              enabled: !widget.busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: l10n.settingsProvidersWorkspaceId,
+                isDense: true,
+              ),
+            ),
+            SizedBox(height: tokens.spacing.small),
+            TextField(
+              key: const Key('settings-providers-api-key'),
+              controller: _apiKey,
+              enabled: !widget.busy,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: InputDecoration(
+                labelText: l10n.settingsProvidersApiKey,
+                helperText: l10n.settingsProvidersApiKeyHint,
+                helperMaxLines: 3,
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: <Widget>[
+        TextButton(
+          key: const Key('settings-providers-add-cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.actionCancel),
+        ),
+        FilledButton(
+          key: const Key('settings-providers-add-confirm'),
+          onPressed: widget.busy || _submitting
+              ? null
+              : () => unawaited(_add()),
+          child: Text(l10n.settingsProvidersAdd),
+        ),
+      ],
+    );
+  }
+
+  /// One template choice chip keyed for the widget tests.
+  ///
+  /// The chip is a radio, not a checkbox: the semantics node carries the
+  /// checked state inside the mutually exclusive group, and the chip's own
+  /// checkbox semantics are excluded.
+  Widget _templateChip(_ProviderTemplate template, String label, String key) {
+    final selected = _template == template;
+    void select() {
+      if (widget.busy) return;
+      setState(() {
+        _template = template;
+        _fillTemplate(template);
+      });
+    }
+
+    return Semantics(
+      key: Key(key),
+      container: true,
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      button: true,
+      enabled: !widget.busy,
+      label: label,
+      onTap: widget.busy ? null : select,
+      child: ExcludeSemantics(
+        child: ChoiceChip(
+          label: Text(label),
+          selected: selected,
+          onSelected: widget.busy ? null : (_) => select(),
+        ),
+      ),
+    );
+  }
+}
+
+/// The "MCP servers" section: the AIUI-server MCP switch and a server list
+/// placeholder (SPEC_.md «Settings rework»).
+///
+/// Only the switch is functional: it writes `tools.mcp.use_aiui`, the same
+/// setting the working-mode presets change. The per-server list is a stub until
+/// the MCP server data model is specified, so the list stays empty and the Add
+/// action is disabled.
+class _McpPanel extends StatelessWidget {
+  const _McpPanel({
+    required this.appConfig,
+    required this.busy,
+    required this.serverConnected,
+    required this.onApply,
+    this.initiallyExpanded,
+  });
+
+  /// The main configuration runtime (the `tools.mcp` branch source).
+  final AppConfigRuntime appConfig;
+
+  /// Whether an apply is in flight.
+  final bool busy;
+
+  /// Whether an AIUI server is connected; the AIUI MCP switch is disabled
+  /// without one.
+  final bool serverConnected;
+
+  /// Stages and applies configuration values through the shared pipeline.
+  final Future<void> Function(
+    Map<String, Object?> values, {
+    String? successMessage,
+  })
+  onApply;
+
+  /// Whether the card starts open; `null` starts it collapsed.
+  final bool? initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final theme = Theme.of(context);
+    final canToggle = !busy && serverConnected;
+    return ExpansionTile(
+      key: const Key('settings-mcp'),
+      initiallyExpanded: initiallyExpanded ?? false,
+      title: Row(
+        children: <Widget>[
+          Expanded(child: Text(l10n.settingsMcpTitle)),
+          HelpButton(title: l10n.settingsHelpMcp, body: l10n.settingsMcpHelp),
+        ],
+      ),
+      tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
+      childrenPadding: EdgeInsets.fromLTRB(
+        tokens.spacing.medium,
+        tokens.spacing.small,
+        tokens.spacing.medium,
+        tokens.spacing.medium,
+      ),
+      children: <Widget>[
+        SwitchListTile(
+          key: const Key('settings-mcp-use-aiui'),
+          contentPadding: EdgeInsets.zero,
+          value: appConfig.values.useAiuiMcp,
+          onChanged: canToggle
+              ? (value) => unawaited(
+                  onApply(<String, Object?>{
+                    '/tools/mcp/use_aiui': value,
+                  }, successMessage: l10n.settingsMcpSaved),
+                )
+              : null,
+          title: Text(l10n.settingsMcpUseAiui),
+          subtitle: serverConnected ? null : Text(l10n.settingsMcpNoServerHint),
+        ),
+        SizedBox(height: tokens.spacing.small),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(l10n.settingsMcpEmpty, style: theme.textTheme.bodySmall),
+        ),
+        SizedBox(height: tokens.spacing.extraSmall),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            l10n.settingsMcpComingSoon,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        SizedBox(height: tokens.spacing.small),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
+            key: const Key('settings-mcp-add'),
+            onPressed: null,
+            icon: const Icon(Icons.add),
+            label: Text(l10n.settingsMcpAddServer),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -732,10 +2154,7 @@ class _AllSettingsPanel extends StatelessWidget {
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
     final textTheme = Theme.of(context).textTheme;
-    final treeHeight = math.max(
-      320.0,
-      MediaQuery.sizeOf(context).height * 0.5,
-    );
+    final treeHeight = math.max(320.0, MediaQuery.sizeOf(context).height * 0.5);
     return ExpansionTile(
       key: const Key('settings-all-settings'),
       initiallyExpanded: initiallyExpanded,
@@ -839,6 +2258,52 @@ ExpansionTileThemeData _settingsTileTheme(BuildContext context) =>
       collapsedShape: const Border(),
     );
 
+/// Lays out a group of action buttons at one shared width.
+///
+/// The settings screen uses it for every action row (save/load, the mode
+/// switches and the server token actions), so the buttons of one group line up
+/// instead of shrinking to their labels. In a wide viewport each child fills an
+/// equal share of the row; on a narrow viewport the group stacks with every
+/// child full width, which keeps the same width inside the group without
+/// squeezing button labels (SPEC_.md «Settings rework»: equal-width buttons).
+class _EqualWidthActions extends StatelessWidget {
+  const _EqualWidthActions({required this.children});
+
+  /// The action buttons; each receives the same width as its siblings.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AiuiTokens.of(context);
+    final gap = tokens.spacing.small;
+    if (children.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < tokens.layout.mediumMinWidth) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (var index = 0; index < children.length; index++) ...<Widget>[
+                if (index > 0) SizedBox(height: gap),
+                children[index],
+              ],
+            ],
+          );
+        }
+        return Row(
+          children: <Widget>[
+            for (var index = 0; index < children.length; index++) ...<Widget>[
+              if (index > 0) SizedBox(width: gap),
+              Expanded(child: children[index]),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// Save/load configuration buttons forwarded to the shell callbacks.
 class _SaveLoadActions extends StatelessWidget {
   const _SaveLoadActions({this.onSave, this.onLoad});
@@ -852,10 +2317,7 @@ class _SaveLoadActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = aiuiL10n(context);
-    final tokens = AiuiTokens.of(context);
-    return Wrap(
-      spacing: tokens.spacing.small,
-      runSpacing: tokens.spacing.extraSmall,
+    return _EqualWidthActions(
       children: <Widget>[
         if (onSave != null)
           OutlinedButton.icon(
@@ -892,12 +2354,7 @@ class _AdvancedModeActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = aiuiL10n(context);
-    final tokens = AiuiTokens.of(context);
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: tokens.spacing.medium,
-      runSpacing: tokens.spacing.extraSmall,
+    return _EqualWidthActions(
       children: <Widget>[
         OutlinedButton.icon(
           key: const Key('settings-switch-simple'),
@@ -905,18 +2362,13 @@ class _AdvancedModeActions extends StatelessWidget {
           icon: const Icon(Icons.arrow_back),
           label: Text(l10n.settingsSwitchSimple),
         ),
-        // A plain inline link, visually secondary to the mode button.
-        TextButton(
+        // The full editor entry carries the same button chrome and width as
+        // the other actions instead of a bare text link.
+        OutlinedButton.icon(
           key: const Key('settings-all-settings'),
-          style: TextButton.styleFrom(
-            minimumSize: const Size(0, 32),
-            padding: EdgeInsets.symmetric(
-              horizontal: tokens.spacing.extraSmall,
-            ),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
           onPressed: onAllSettings,
-          child: Text(l10n.settingsAllSettings),
+          icon: const Icon(Icons.settings_outlined),
+          label: Text(l10n.settingsAllSettings),
         ),
       ],
     );
@@ -946,8 +2398,12 @@ mixin _ConfigEditing<T extends StatefulWidget> on State<T> {
   /// container to exist. A stored document may predate a branch (for example a
   /// configuration written before the `ui` branch existed), so every absent
   /// ancestor is created with an empty object in the same atomic batch before
-  /// the requested key is written.
-  Future<void> applySettingsValues(Map<String, Object?> values) async {
+  /// the requested key is written. [successMessage] replaces the generic
+  /// confirmation text when the caller groups a change under one explanation.
+  Future<void> applySettingsValues(
+    Map<String, Object?> values, {
+    String? successMessage,
+  }) async {
     final controller = settingsController;
     if (controller == null || _busy || values.isEmpty) return;
     final l10n = aiuiL10n(context);
@@ -997,7 +2453,9 @@ mixin _ConfigEditing<T extends StatefulWidget> on State<T> {
         if (!mounted) return;
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(
-            content: Text(aiuiL10n(context).settingsChangesApplied),
+            content: Text(
+              successMessage ?? aiuiL10n(context).settingsChangesApplied,
+            ),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -1109,6 +2567,13 @@ bool _pointerExists(Object? tree, String pointer) {
 /// Decodes one RFC 6901 pointer token.
 String _unescapePointerToken(String token) =>
     token.replaceAll('~1', '/').replaceAll('~0', '~');
+
+/// Encodes one RFC 6901 pointer token.
+///
+/// A provider id is a map key chosen by the user, so `~` and `/` must be
+/// escaped before it becomes a JSON Pointer path segment.
+String _escapePointerToken(String token) =>
+    token.replaceAll('~', '~0').replaceAll('/', '~1');
 
 /// The core `settings.page` content: the appearance panel, the generated tree,
 /// or the repair panel.
@@ -1406,11 +2871,6 @@ class _SettingsEditorViewState extends State<SettingsEditorView>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                _VoiceModelPanel(
-                  appConfig: config,
-                  busy: settingsBusy,
-                  onApply: applySettingsValues,
-                ),
                 _AppearancePanel(
                   appConfig: config,
                   presets: widget.presets,
@@ -1629,7 +3089,15 @@ class _ServerSettingsPanel extends StatelessWidget {
       initiallyExpanded:
           initiallyExpanded ??
           MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
-      title: Text(l10n.serverSettingsTitle),
+      title: Row(
+        children: <Widget>[
+          Expanded(child: Text(l10n.serverSettingsTitle)),
+          HelpButton(
+            title: l10n.settingsHelpServer,
+            body: l10n.settingsHelpServerBody,
+          ),
+        ],
+      ),
       tilePadding: EdgeInsets.symmetric(
         horizontal: tokens.spacing.medium,
         vertical: tokens.spacing.small,
@@ -1725,9 +3193,7 @@ class _ServerAccountActions extends StatelessWidget {
         ),
         if (showRegister || showRefresh || showGetToken) ...<Widget>[
           SizedBox(height: tokens.spacing.small),
-          Wrap(
-            spacing: tokens.spacing.small,
-            runSpacing: tokens.spacing.extraSmall,
+          _EqualWidthActions(
             children: <Widget>[
               if (showRegister)
                 OutlinedButton.icon(
@@ -1926,11 +3392,19 @@ class _AppearancePanel extends StatelessWidget {
         initiallyExpanded:
             initiallyExpanded ??
             MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
-        title: Text(l10n.settingsAppearanceTitle),
+        title: Row(
+          children: <Widget>[
+            Expanded(child: Text(l10n.settingsAppearanceTitle)),
+            HelpButton(
+              title: l10n.settingsHelpAppearance,
+              body: l10n.settingsHelpAppearanceBody,
+            ),
+          ],
+        ),
         tilePadding: EdgeInsets.symmetric(
-        horizontal: tokens.spacing.medium,
-        vertical: tokens.spacing.small,
-      ),
+          horizontal: tokens.spacing.medium,
+          vertical: tokens.spacing.small,
+        ),
         childrenPadding: EdgeInsets.fromLTRB(
           tokens.spacing.medium,
           tokens.spacing.small,
@@ -2077,156 +3551,6 @@ class _AppearancePanel extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// The one-tap voice-model presets over `providers.qwen`.
-///
-/// A preset writes the model, the default region and a cleared voice in one
-/// atomic batch, so the whole voice stack moves to a known configuration
-/// without filling fields by hand. The workspace id is account-specific and is
-/// deliberately not part of a preset.
-class _VoiceModelPanel extends StatelessWidget {
-  const _VoiceModelPanel({
-    required this.appConfig,
-    required this.busy,
-    required this.onApply,
-    this.initiallyExpanded,
-  });
-
-  final AppConfigRuntime appConfig;
-  final bool busy;
-  final Future<void> Function(Map<String, Object?> values) onApply;
-
-  /// Whether the card starts open; `null` uses the adaptive default.
-  final bool? initiallyExpanded;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = aiuiL10n(context);
-    final tokens = AiuiTokens.of(context);
-    final theme = Theme.of(context);
-    // The effective value already contains the descriptor default, so a
-    // document that never set `model` still marks the primary preset.
-    final activeModel = appConfig.values.qwen.model;
-    final presets = <_VoiceModelPreset>[
-      _VoiceModelPreset(
-        model: qwenDefaultModel,
-        label: l10n.settingsVoiceModelOmni,
-      ),
-      _VoiceModelPreset(
-        model: qwenLiveModel,
-        label: l10n.settingsVoiceModelLive,
-      ),
-    ];
-    return ExpansionTile(
-      key: const Key('settings-voice-model'),
-      // Same compact behavior as the appearance panel: collapsed on a phone so
-      // the tree keeps the viewport, open on desktop/tablet.
-      initiallyExpanded:
-          initiallyExpanded ??
-          MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
-      title: Text(l10n.settingsVoiceModelTitle),
-      tilePadding: EdgeInsets.symmetric(
-        horizontal: tokens.spacing.medium,
-        vertical: tokens.spacing.small,
-      ),
-      childrenPadding: EdgeInsets.fromLTRB(
-        tokens.spacing.medium,
-        tokens.spacing.small,
-        tokens.spacing.medium,
-        tokens.spacing.medium,
-      ),
-      children: <Widget>[
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            l10n.settingsVoiceModelHint,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        SizedBox(height: tokens.spacing.small),
-        _AppearanceGrid(
-          maxColumns: 2,
-          children: <Widget>[
-            for (final preset in presets)
-              _ModelPresetButton(
-                presetKey: ValueKey<String>(
-                  'settings-model-preset-${preset.model}',
-                ),
-                label: preset.label,
-                selected: preset.model == activeModel,
-                busy: busy,
-                onPressed: () => onApply(_presetValues(preset.model)),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  /// The atomic batch a preset writes: model, default region and a cleared
-  /// voice.
-  ///
-  /// A cleared `voice` lets the model's own default apply (the Realtime dialect
-  /// uses `Tina`); the workspace id stays untouched.
-  static Map<String, Object?> _presetValues(String model) => <String, Object?>{
-    '/providers/qwen/model': model,
-    '/providers/qwen/region': qwenDefaultRegion,
-    '/providers/qwen/voice': null,
-  };
-}
-
-/// One voice-model preset: a frontend model id and its localized label.
-class _VoiceModelPreset {
-  const _VoiceModelPreset({required this.model, required this.label});
-
-  final String model;
-  final String label;
-}
-
-/// One preset button; the effective model's button is filled and check-marked.
-class _ModelPresetButton extends StatelessWidget {
-  const _ModelPresetButton({
-    required this.presetKey,
-    required this.label,
-    required this.selected,
-    required this.busy,
-    required this.onPressed,
-  });
-
-  final Key presetKey;
-  final String label;
-  final bool selected;
-  final bool busy;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = AiuiTokens.of(context);
-    final content = Row(
-      children: <Widget>[
-        Icon(
-          selected ? Icons.check_circle : Icons.radio_button_unchecked,
-          size: 18,
-        ),
-        SizedBox(width: tokens.spacing.extraSmall),
-        Expanded(
-          child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
-        ),
-      ],
-    );
-    final onTap = busy ? null : onPressed;
-    final button = selected
-        ? FilledButton.tonal(key: presetKey, onPressed: onTap, child: content)
-        : OutlinedButton(key: presetKey, onPressed: onTap, child: content);
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: SizedBox(width: double.infinity, child: button),
     );
   }
 }

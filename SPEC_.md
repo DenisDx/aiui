@@ -426,3 +426,35 @@ Change:
     place, and a node's `provider` field refers to it by name. Providers are not duplicated across
     node entries.
 Reference: `spec_graph.md` §7 (Configuration) and §8 (Related configuration).
+
+## Settings rework: mode presets, providers/AI-models editor, MCP servers
+
+Affected: SPEC.md §16/A.11 (settings UI), SPEC_.md «Settings UI: three modes»; `spec_graph.md` §7
+Approval: user instruction 2026-12-10 (detailed UI spec: remove Quick Model Preset; add Set Mode / AI Providers / MCP servers tabs; equal-width buttons; help on every panel)
+State: implemented (2026-12-10; T37–T40 — Set Mode tab, AI Providers tab, MCP servers tab, cleanup)
+Change:
+- **Remove the "Quick model preset" tab**; its controls fold into the new "Set Mode" and "AI providers and AI models" tabs.
+- **"Set Mode" tab (advanced/full)** — three global working-preset buttons, each confirmed in a help popup:
+  - `offline` — "Offline work, own AI models" (professional mode; needs own providers/models). Leaves the
+    graph untouched, sets `aiui_live_sound_llm.enabled=false` if present, disables the aiui MCP.
+  - `local_model_server` — "Local processing, model on the server": the basic graph (one
+    `aiui_live_sound_llm` model + one `tool_caller`); enables the aiui MCP, leaves other MCP servers.
+  - `server_full` — "All processing on the server" (the recommended target mode): graph
+    `{aiui_graph → [sound_device, screen_chat]; sound_device → [aiui_graph]; screen_chat → [aiui_graph]}`;
+    disables ALL MCP servers. The app works as a terminal.
+  The active preset is detected from the graph and lightly highlighted; all buttons stay clickable and
+  always show the confirmation popup.
+  Note (2026-12-10, user decision): the *shipped* default graph (`assets/voice_graph.json5`) keeps the
+  direct model `qwen_live_sound_llm` (detects as `offline`), because the server graph `aiui_graph` is
+  still a stub (`UnavailableAiuisrvTransport`). "server_full" is therefore the recommended target mode,
+  not the shipped default; the shipped graph becomes `server_full` once the server graph is implemented.
+- **"AI providers and AI models" tab** — a simplified `providers` editor: "Add provider" (template choice:
+  `qwen audio`, `qwen audio international`, `other`); each provider shows `id` (fixed), `enabled`, `url`,
+  `api_key`, `model`, and a free-form JSON field for the remaining settings.
+- **"MCP servers" tab** — a "use MCP from the AIUI server" toggle (disabled when no server) plus a list of
+  MCP servers (address+endpoint, token, imported-function list, "use this server" flag). The list UI is a
+  placeholder for now; the data model is specified and added later.
+- **Equal-width buttons**: save/load configuration, "Delete all settings on this device", the mode-switch
+  and token actions use one consistent width group.
+- **Help on every panel**: each settings panel gets a help button with a short explanation of what it
+  configures and how it works.

@@ -13,6 +13,7 @@ import '../../auth/account_session.dart';
 import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
+import 'help_button.dart';
 import 'recovery_key_display_dialog.dart';
 
 /// Settings card that wipes the local device data after a confirmation.
@@ -91,6 +92,14 @@ class DeleteAllSettingsSection extends StatelessWidget {
               onPressed: () => _openViewKey(dialogContext),
               child: Text(l10n.deleteAllViewKey),
             ),
+          // An explicit, default-focused escape from the destructive dialog;
+          // the barrier/Escape was the only way out before.
+          TextButton(
+            key: const Key('delete-all-cancel'),
+            autofocus: true,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.actionCancel),
+          ),
           FilledButton(
             key: const Key('delete-all-confirm'),
             style: FilledButton.styleFrom(
@@ -113,27 +122,44 @@ class DeleteAllSettingsSection extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Card(
       key: const Key('settings-danger-zone'),
+      // No card margin: the block spans the same form width as the save/load
+      // and mode action groups; the inner padding supplies the content inset.
+      margin: EdgeInsets.zero,
       child: Padding(
         padding: EdgeInsets.all(tokens.spacing.medium),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
-              l10n.settingsDangerZone,
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(color: scheme.error),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    l10n.settingsDangerZone,
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: scheme.error),
+                  ),
+                ),
+                HelpButton(
+                  title: l10n.settingsHelpDanger,
+                  body: l10n.settingsHelpDangerBody,
+                ),
+              ],
             ),
             SizedBox(height: tokens.spacing.small),
-            OutlinedButton.icon(
-              key: const Key('settings-delete-all'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: scheme.error,
-                side: BorderSide(color: scheme.error),
+            // Full width of the card, like the other action buttons of the
+            // settings screen (SPEC_.md «Settings rework»: equal-width buttons).
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const Key('settings-delete-all'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: scheme.error,
+                  side: BorderSide(color: scheme.error),
+                ),
+                onPressed: busy ? null : () => _confirmAndDelete(context),
+                icon: const Icon(Icons.delete_forever_outlined),
+                label: Text(l10n.settingsDeleteAll),
               ),
-              onPressed: busy ? null : () => _confirmAndDelete(context),
-              icon: const Icon(Icons.delete_forever_outlined),
-              label: Text(l10n.settingsDeleteAll),
             ),
           ],
         ),

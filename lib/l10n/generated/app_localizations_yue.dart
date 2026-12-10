@@ -307,18 +307,6 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsExpandAll => '全部展開';
 
   @override
-  String get settingsVoiceModelTitle => '快速模型預設';
-
-  @override
-  String get settingsVoiceModelHint => '一撳就設定成個語音堆疊嘅模型、區域同聲線。工作區維持不變。';
-
-  @override
-  String get settingsVoiceModelOmni => 'Qwen Omni-Realtime';
-
-  @override
-  String get settingsVoiceModelLive => 'Qwen Audio Live（預覽）';
-
-  @override
   String get settingsAdvancedMode => '進階設定';
 
   @override
@@ -334,7 +322,7 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsReturnSimple => '返去簡單模式';
 
   @override
-  String get settingsAdvancedWarningTitle => '進階設定';
+  String get settingsAdvancedWarningTitle => '所有設定';
 
   @override
   String get settingsAdvancedWarningBody =>
@@ -345,6 +333,210 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get settingsAdvancedWarningCancel => '取消';
+
+  @override
+  String get settingsSetModeTitle => '設定模式';
+
+  @override
+  String get settingsModeIntro => '揀邊度處理聲音同文字。預設會改圖同／或 MCP 設定；目前模式會高亮顯示。';
+
+  @override
+  String get settingsModeOfflineWarning =>
+      '離線工作係專業模式：要自己加 AI 供應商同模型，否則應用程式處理唔到聲音同文字。';
+
+  @override
+  String get settingsModeOffline => '離線工作，用自己嘅 AI 模型';
+
+  @override
+  String get settingsModeLocalServer => '本地處理，模型喺伺服器';
+
+  @override
+  String get settingsModeServerFull => '全部喺伺服器處理';
+
+  @override
+  String settingsModeConfirmTitle(String mode) {
+    return '套用「$mode」模式？';
+  }
+
+  @override
+  String get settingsModeConfirmBodyOffline =>
+      '圖會保持原樣。AIUI MCP 會停用，伺服器模型節點（如果有）會關閉，所以手動改嘅圖會保留。';
+
+  @override
+  String get settingsModeConfirmBodyLocalServer =>
+      '圖會換成基本本機圖（一個伺服器模型節點同一個工具呼叫器）。AIUI MCP 會啟用，其他 MCP 伺服器唔變；手動改嘅圖可能會唔見。';
+
+  @override
+  String get settingsModeConfirmBodyServerFull =>
+      '成個圖會換成伺服器節點、音訊裝置同聊天。AIUI MCP 同所有已設定嘅 MCP 伺服器都會停用，所以手動改嘅圖可能會唔見。';
+
+  @override
+  String get settingsModeHelpOffline =>
+      '應用程式完全喺呢部裝置用你自己嘅 AI 供應商同模型運行。圖維持不變；伺服器模型節點會關閉，AIUI MCP 會停用。請加供應商同模型，然後自己調整圖。呢個係進階專業模式。';
+
+  @override
+  String get settingsModeHelpLocalServer =>
+      '圖喺呢部裝置運行，但語音模型喺 AIUI 伺服器運行。會寫入一個有伺服器模型節點同工具呼叫器嘅基本圖，啟用 AIUI MCP，其他 MCP 伺服器維持不變。';
+
+  @override
+  String get settingsModeHelpServerFull =>
+      '所有聲音同文字處理都喺 AIUI 伺服器運行；應用程式當終端使用。圖會縮到得伺服器節點、聲音裝置同聊天，AIUI MCP 會停用，所有已設定嘅 MCP 伺服器都會關閉。';
+
+  @override
+  String get settingsModeApply => '套用';
+
+  @override
+  String get settingsModeCancel => '取消';
+
+  @override
+  String get settingsModeResultOffline => '已套用離線模式。請加自己嘅 AI 供應商同模型，然後調整圖。';
+
+  @override
+  String get settingsModeResultLocalServer => '已套用本地處理。圖喺呢部裝置運行，模型喺伺服器。';
+
+  @override
+  String get settingsModeResultServerFull =>
+      '已套用伺服器模式。所有聲音同文字處理而家都喺伺服器運行；應用程式當終端使用。';
+
+  @override
+  String get settingsProvidersTitle => 'AI 供應商同 AI 模型';
+
+  @override
+  String get settingsProvidersHelp =>
+      '供應商係應用程式連接嚟攞語音同文字模型嘅 AI 服務。可以由範本加入供應商，然後編輯位址、存放 API 金鑰嘅秘密項目名稱同模型。其他設定係會合併到供應商項目嘅 JSON 物件。';
+
+  @override
+  String get settingsProvidersAdd => '加入供應商';
+
+  @override
+  String get settingsProvidersAddTitle => '加入供應商';
+
+  @override
+  String get settingsProvidersTemplate => '範本';
+
+  @override
+  String get settingsProvidersTemplateQwen => 'Qwen 語音';
+
+  @override
+  String get settingsProvidersTemplateQwenInternational => 'Qwen 語音（國際）';
+
+  @override
+  String get settingsProvidersTemplateOther => '其他';
+
+  @override
+  String get settingsProvidersId => 'ID';
+
+  @override
+  String get settingsProvidersIdRequired => '請輸入供應商 ID。';
+
+  @override
+  String get settingsProvidersIdFixed => '供應商 ID 係設定入面嘅鍵，唔可以更改。';
+
+  @override
+  String get settingsProvidersUrl => 'URL';
+
+  @override
+  String get settingsProvidersApiKey => 'API 金鑰';
+
+  @override
+  String get settingsProvidersApiKeyHint => '存放金鑰嘅秘密項目名稱；金鑰值永遠唔會寫入設定。';
+
+  @override
+  String get settingsProvidersModel => '即時模型';
+
+  @override
+  String get settingsProvidersRegion => '區域';
+
+  @override
+  String get settingsProvidersWorkspaceId => 'Workspace ID';
+
+  @override
+  String get settingsProvidersOtherSettings => '其他設定（JSON）';
+
+  @override
+  String get settingsProvidersOtherHint => '會合併到呢個供應商嘅 JSON 物件。無效 JSON 唔會套用。';
+
+  @override
+  String settingsProvidersOtherInvalid(String message) {
+    return '無效 JSON：$message';
+  }
+
+  @override
+  String get settingsProvidersOtherNotObject => '值必須係 JSON 物件。';
+
+  @override
+  String get settingsProvidersSave => '儲存';
+
+  @override
+  String get settingsProvidersSaved => '供應商設定已套用。';
+
+  @override
+  String get settingsProvidersEmpty => '未設定任何供應商。請加入一個。';
+
+  @override
+  String get settingsProvidersEnabled => '已啟用';
+
+  @override
+  String get settingsMcpTitle => 'MCP 伺服器';
+
+  @override
+  String get settingsMcpHelp =>
+      'MCP 伺服器透過 MCP 協定為應用程式提供額外工具。你可以使用 AIUI 伺服器嘅工具，亦可以逐個伺服器管理。伺服器管理會喺之後嘅版本提供。';
+
+  @override
+  String get settingsMcpUseAiui => '使用 AIUI 伺服器嘅 MCP';
+
+  @override
+  String get settingsMcpNoServerHint => '連接到 AIUI 伺服器後就可以用佢嘅 MCP 工具。';
+
+  @override
+  String get settingsMcpEmpty => '未設定任何 MCP 伺服器。';
+
+  @override
+  String get settingsMcpAddServer => '加入 MCP 伺服器';
+
+  @override
+  String get settingsMcpComingSoon => '逐個管理 MCP 伺服器會喺之後嘅版本提供。';
+
+  @override
+  String get settingsMcpSaved => 'MCP 設定已套用。';
+
+  @override
+  String get settingsHelpSetMode => '關於設定模式';
+
+  @override
+  String get settingsHelpProviders => '關於 AI 供應商同 AI 模型';
+
+  @override
+  String get settingsHelpMcp => '關於 MCP 伺服器';
+
+  @override
+  String get settingsHelpAccount => '關於帳戶部分';
+
+  @override
+  String get settingsHelpAccountBody =>
+      '呢部分管理復原金鑰同伺服器帳戶：註冊、登入、攞伺服器權杖，同埋顯示喺呢部裝置儲存嘅金鑰。帳戶淨係靠復原金鑰運作；冇伺服器時，應用程式一樣可以本機用。';
+
+  @override
+  String get settingsHelpAppearance => '關於外觀同語言';
+
+  @override
+  String get settingsHelpAppearanceBody =>
+      '揀主題預設、淺色或者深色模式、密度同語言，再設定工作區闊度同臨界值。改動會即刻套用同即時顯示；無效嘅值會保留最後可用嘅設定。';
+
+  @override
+  String get settingsHelpServer => '關於伺服器設定';
+
+  @override
+  String get settingsHelpServerBody =>
+      '伺服器地址係你嘅 aiui 相容伺服器運行嘅地方；留空就用頁面來源。註冊會將復原金鑰連結到嗰個伺服器上嘅帳戶，攞權杖或者更新權杖會取得伺服器面板所用嘅帳戶權杖。權杖唔會儲存。';
+
+  @override
+  String get settingsHelpDanger => '關於危險地帶';
+
+  @override
+  String get settingsHelpDangerBody =>
+      '呢個動作會刪除喺呢部裝置儲存嘅所有嘢：設定、復原金鑰、伺服器工作階段同所有本機資料。冇得復原。如果之後可能需要，請先儲存設定或者抄低復原金鑰。';
 
   @override
   String get settingsChangesApplied => '外觀改動已套用。';

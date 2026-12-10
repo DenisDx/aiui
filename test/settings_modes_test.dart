@@ -69,15 +69,12 @@ void main() {
     await _pump(tester, runtime);
 
     expect(find.byKey(const Key('settings-advanced-mode')), findsOneWidget);
-    expect(find.text('Quick model preset'), findsOneWidget);
     expect(find.text('Appearance and language'), findsOneWidget);
+    // The removed "Quick model preset" section must not come back.
+    expect(find.text('Quick model preset'), findsNothing);
 
-    // Both sections are collapsed, so their controls are not built yet.
+    // The section is collapsed, so its controls are not built yet.
     expect(find.byKey(const Key('settings-theme-mode')), findsNothing);
-    expect(
-      find.byKey(const Key('settings-model-preset-qwen3.8-omni-flash-realtime')),
-      findsNothing,
-    );
 
     // The full editor, the danger zone and the import/export actions are not
     // part of the basic mode.
@@ -106,6 +103,26 @@ void main() {
     expect(find.byKey(const Key('settings-switch-simple')), findsOneWidget);
     expect(find.byKey(const Key('settings-all-settings')), findsOneWidget);
     expect(find.byKey(const Key('settings-editor')), findsNothing);
+  });
+
+  testWidgets('action buttons share one width inside their group', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(
+      tester,
+      runtime,
+      onSave: () async {},
+      onLoad: () async {},
+    );
+    await _enterAdvanced(tester);
+
+    double widthOf(String key) =>
+        tester.getSize(find.byKey(Key(key))).width;
+
+    expect(widthOf('settings-save-config'), widthOf('settings-load-config'));
+    expect(widthOf('settings-switch-simple'), widthOf('settings-all-settings'));
   });
 
   testWidgets('the all-settings link warns and cancel stays in advanced', (

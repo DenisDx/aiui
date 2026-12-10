@@ -307,18 +307,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsExpandAll => '全部展开';
 
   @override
-  String get settingsVoiceModelTitle => '快速模型预设';
-
-  @override
-  String get settingsVoiceModelHint => '一键设置整个语音栈的模型、区域和音色。工作区保持不变。';
-
-  @override
-  String get settingsVoiceModelOmni => 'Qwen Omni-Realtime';
-
-  @override
-  String get settingsVoiceModelLive => 'Qwen Audio Live（预览）';
-
-  @override
   String get settingsAdvancedMode => '高级设置';
 
   @override
@@ -334,7 +322,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsReturnSimple => '返回简单模式';
 
   @override
-  String get settingsAdvancedWarningTitle => '高级设置';
+  String get settingsAdvancedWarningTitle => '所有设置';
 
   @override
   String get settingsAdvancedWarningBody =>
@@ -345,6 +333,210 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAdvancedWarningCancel => '取消';
+
+  @override
+  String get settingsSetModeTitle => '设置模式';
+
+  @override
+  String get settingsModeIntro => '选择在哪里处理声音和文本。预设会更改图和/或 MCP 设置；当前模式会高亮显示。';
+
+  @override
+  String get settingsModeOfflineWarning =>
+      '离线工作是专业模式：必须添加自己的 AI 服务商和模型，否则应用无法处理声音和文本。';
+
+  @override
+  String get settingsModeOffline => '离线工作，使用自己的 AI 模型';
+
+  @override
+  String get settingsModeLocalServer => '本地处理，模型在服务器上';
+
+  @override
+  String get settingsModeServerFull => '全部在服务器上处理';
+
+  @override
+  String settingsModeConfirmTitle(String mode) {
+    return '应用“$mode”模式？';
+  }
+
+  @override
+  String get settingsModeConfirmBodyOffline =>
+      '圖會保持原樣。AIUI MCP 會被停用，伺服器模型節點（若有）會被關閉，因此手動對圖的修改會保留。';
+
+  @override
+  String get settingsModeConfirmBodyLocalServer =>
+      '圖會替換為基本本機圖（一個伺服器模型節點和一個工具呼叫器）。AIUI MCP 會被啟用，其他 MCP 伺服器維持不變；手動對圖的修改可能會遺失。';
+
+  @override
+  String get settingsModeConfirmBodyServerFull =>
+      '整個圖會替換為伺服器節點、音訊裝置和聊天。AIUI MCP 及所有已設定的 MCP 伺服器都會被停用，因此手動對圖的修改可能會遺失。';
+
+  @override
+  String get settingsModeHelpOffline =>
+      '应用完全在本设备上使用你自己的 AI 服务商和模型运行。图保持不变；服务器模型节点被关闭，AIUI MCP 被禁用。请添加服务商和模型，然后自行调整图。这是高级专业模式。';
+
+  @override
+  String get settingsModeHelpLocalServer =>
+      '图在本设备上运行，但语音模型运行在 AIUI 服务器上。会写入一个包含服务器模型节点和工具调用器的基本图，启用 AIUI MCP，其他 MCP 服务器保持不变。';
+
+  @override
+  String get settingsModeHelpServerFull =>
+      '所有声音和文本处理都在 AIUI 服务器上运行；应用作为终端使用。图会缩减为服务器节点、声音设备和聊天，AIUI MCP 被禁用，所有已配置的 MCP 服务器都被关闭。';
+
+  @override
+  String get settingsModeApply => '应用';
+
+  @override
+  String get settingsModeCancel => '取消';
+
+  @override
+  String get settingsModeResultOffline => '已应用离线模式。请添加自己的 AI 服务商和模型，然后调整图。';
+
+  @override
+  String get settingsModeResultLocalServer => '已应用本地处理。图在本设备上运行，模型在服务器上。';
+
+  @override
+  String get settingsModeResultServerFull =>
+      '已应用服务器模式。所有声音和文本处理现在都在服务器上运行；应用作为终端使用。';
+
+  @override
+  String get settingsProvidersTitle => 'AI 提供商与 AI 模型';
+
+  @override
+  String get settingsProvidersHelp =>
+      '提供商是应用连接以获取语音和文本模型的 AI 服务。可从模板添加提供商，然后编辑地址、保存 API 密钥的密钥条目名称和模型。其他设置是合并到提供商条目的 JSON 对象。';
+
+  @override
+  String get settingsProvidersAdd => '添加提供商';
+
+  @override
+  String get settingsProvidersAddTitle => '添加提供商';
+
+  @override
+  String get settingsProvidersTemplate => '模板';
+
+  @override
+  String get settingsProvidersTemplateQwen => 'Qwen 语音';
+
+  @override
+  String get settingsProvidersTemplateQwenInternational => 'Qwen 语音（国际）';
+
+  @override
+  String get settingsProvidersTemplateOther => '其他';
+
+  @override
+  String get settingsProvidersId => 'ID';
+
+  @override
+  String get settingsProvidersIdRequired => '请输入提供商 ID。';
+
+  @override
+  String get settingsProvidersIdFixed => '提供商 ID 是配置中的键，无法更改。';
+
+  @override
+  String get settingsProvidersUrl => 'URL';
+
+  @override
+  String get settingsProvidersApiKey => 'API 密钥';
+
+  @override
+  String get settingsProvidersApiKeyHint => '保存密钥的机密条目名称；密钥值绝不会写入配置。';
+
+  @override
+  String get settingsProvidersModel => '实时模型';
+
+  @override
+  String get settingsProvidersRegion => '区域';
+
+  @override
+  String get settingsProvidersWorkspaceId => 'Workspace ID';
+
+  @override
+  String get settingsProvidersOtherSettings => '其他设置（JSON）';
+
+  @override
+  String get settingsProvidersOtherHint => '合并到此提供商的 JSON 对象。无效的 JSON 不会被应用。';
+
+  @override
+  String settingsProvidersOtherInvalid(String message) {
+    return '无效的 JSON：$message';
+  }
+
+  @override
+  String get settingsProvidersOtherNotObject => '值必须是 JSON 对象。';
+
+  @override
+  String get settingsProvidersSave => '保存';
+
+  @override
+  String get settingsProvidersSaved => '提供商设置已应用。';
+
+  @override
+  String get settingsProvidersEmpty => '尚未配置提供商。请添加一个。';
+
+  @override
+  String get settingsProvidersEnabled => '启用';
+
+  @override
+  String get settingsMcpTitle => 'MCP 服务器';
+
+  @override
+  String get settingsMcpHelp =>
+      'MCP 服务器通过 MCP 协议为应用提供额外工具。你可以使用 AIUI 服务器的工具，也可以单独管理各个服务器。服务器管理将在后续版本中提供。';
+
+  @override
+  String get settingsMcpUseAiui => '使用 AIUI 服务器的 MCP';
+
+  @override
+  String get settingsMcpNoServerHint => '连接到 AIUI 服务器后即可使用其 MCP 工具。';
+
+  @override
+  String get settingsMcpEmpty => '尚未配置任何 MCP 服务器。';
+
+  @override
+  String get settingsMcpAddServer => '添加 MCP 服务器';
+
+  @override
+  String get settingsMcpComingSoon => '单独管理 MCP 服务器将在后续版本中提供。';
+
+  @override
+  String get settingsMcpSaved => 'MCP 设置已应用。';
+
+  @override
+  String get settingsHelpSetMode => '關於設定模式';
+
+  @override
+  String get settingsHelpProviders => '關於 AI 供應商與 AI 模型';
+
+  @override
+  String get settingsHelpMcp => '關於 MCP 伺服器';
+
+  @override
+  String get settingsHelpAccount => '關於帳號區段';
+
+  @override
+  String get settingsHelpAccountBody =>
+      '此區段管理復原金鑰與伺服器帳號：註冊、登入、取得伺服器權杖，以及顯示儲存在此裝置上的金鑰。帳號只靠復原金鑰運作；沒有伺服器時，應用程式仍可本機使用。';
+
+  @override
+  String get settingsHelpAppearance => '關於外觀和語言';
+
+  @override
+  String get settingsHelpAppearanceBody =>
+      '選擇主題預設、淺色或深色模式、密度與語言，並設定工作區寬度與臨界值。變更會立即套用並即時顯示；無效的值會保留最後可用的設定。';
+
+  @override
+  String get settingsHelpServer => '關於伺服器設定';
+
+  @override
+  String get settingsHelpServerBody =>
+      '伺服器位址是您的 aiui 相容伺服器執行的地方；留空時會使用頁面來源。註冊會把復原金鑰連結到該伺服器上的帳號，取得權杖或重新整理權杖會取得伺服器面板所用的帳號權杖。權杖不會被儲存。';
+
+  @override
+  String get settingsHelpDanger => '關於危險區域';
+
+  @override
+  String get settingsHelpDangerBody =>
+      '此動作會刪除此裝置上儲存的所有內容：設定、復原金鑰、伺服器工作階段與所有本機資料。無法復原。若之後可能需要，請先儲存設定或抄下復原金鑰。';
 
   @override
   String get settingsChangesApplied => '外观更改已应用。';
@@ -1587,18 +1779,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get settingsExpandAll => '全部展开';
 
   @override
-  String get settingsVoiceModelTitle => '快速模型预设';
-
-  @override
-  String get settingsVoiceModelHint => '一键设置整个语音栈的模型、区域和音色。工作区保持不变。';
-
-  @override
-  String get settingsVoiceModelOmni => 'Qwen Omni-Realtime';
-
-  @override
-  String get settingsVoiceModelLive => 'Qwen Audio Live（预览）';
-
-  @override
   String get settingsAdvancedMode => '高级设置';
 
   @override
@@ -1614,7 +1794,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get settingsReturnSimple => '返回简单模式';
 
   @override
-  String get settingsAdvancedWarningTitle => '高级设置';
+  String get settingsAdvancedWarningTitle => '所有设置';
 
   @override
   String get settingsAdvancedWarningBody =>
@@ -1625,6 +1805,210 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsAdvancedWarningCancel => '取消';
+
+  @override
+  String get settingsSetModeTitle => '设置模式';
+
+  @override
+  String get settingsModeIntro => '选择在哪里处理声音和文本。预设会更改图和/或 MCP 设置；当前模式会高亮显示。';
+
+  @override
+  String get settingsModeOfflineWarning =>
+      '离线工作是专业模式：必须添加自己的 AI 服务商和模型，否则应用无法处理声音和文本。';
+
+  @override
+  String get settingsModeOffline => '离线工作，使用自己的 AI 模型';
+
+  @override
+  String get settingsModeLocalServer => '本地处理，模型在服务器上';
+
+  @override
+  String get settingsModeServerFull => '全部在服务器上处理';
+
+  @override
+  String settingsModeConfirmTitle(String mode) {
+    return '应用“$mode”模式？';
+  }
+
+  @override
+  String get settingsModeConfirmBodyOffline =>
+      '图会保持原样。AIUI MCP 会被禁用，服务器模型节点（若存在）会被关闭，因此手动对图的修改会保留。';
+
+  @override
+  String get settingsModeConfirmBodyLocalServer =>
+      '图会替换为基本本地图（一个服务器模型节点和一个工具调用器）。AIUI MCP 会被启用，其他 MCP 服务器保持不变；手动对图的修改可能会丢失。';
+
+  @override
+  String get settingsModeConfirmBodyServerFull =>
+      '整个图会替换为服务器节点、音频设备和聊天。AIUI MCP 及所有已配置的 MCP 服务器都会被禁用，因此手动对图的修改可能会丢失。';
+
+  @override
+  String get settingsModeHelpOffline =>
+      '应用完全在本设备上使用你自己的 AI 服务商和模型运行。图保持不变；服务器模型节点被关闭，AIUI MCP 被禁用。请添加服务商和模型，然后自行调整图。这是高级专业模式。';
+
+  @override
+  String get settingsModeHelpLocalServer =>
+      '图在本设备上运行，但语音模型运行在 AIUI 服务器上。会写入一个包含服务器模型节点和工具调用器的基本图，启用 AIUI MCP，其他 MCP 服务器保持不变。';
+
+  @override
+  String get settingsModeHelpServerFull =>
+      '所有声音和文本处理都在 AIUI 服务器上运行；应用作为终端使用。图会缩减为服务器节点、声音设备和聊天，AIUI MCP 被禁用，所有已配置的 MCP 服务器都被关闭。';
+
+  @override
+  String get settingsModeApply => '应用';
+
+  @override
+  String get settingsModeCancel => '取消';
+
+  @override
+  String get settingsModeResultOffline => '已应用离线模式。请添加自己的 AI 服务商和模型，然后调整图。';
+
+  @override
+  String get settingsModeResultLocalServer => '已应用本地处理。图在本设备上运行，模型在服务器上。';
+
+  @override
+  String get settingsModeResultServerFull =>
+      '已应用服务器模式。所有声音和文本处理现在都在服务器上运行；应用作为终端使用。';
+
+  @override
+  String get settingsProvidersTitle => 'AI 提供商与 AI 模型';
+
+  @override
+  String get settingsProvidersHelp =>
+      '提供商是应用连接以获取语音和文本模型的 AI 服务。可从模板添加提供商，然后编辑地址、保存 API 密钥的密钥条目名称和模型。其他设置是合并到提供商条目的 JSON 对象。';
+
+  @override
+  String get settingsProvidersAdd => '添加提供商';
+
+  @override
+  String get settingsProvidersAddTitle => '添加提供商';
+
+  @override
+  String get settingsProvidersTemplate => '模板';
+
+  @override
+  String get settingsProvidersTemplateQwen => 'Qwen 语音';
+
+  @override
+  String get settingsProvidersTemplateQwenInternational => 'Qwen 语音（国际）';
+
+  @override
+  String get settingsProvidersTemplateOther => '其他';
+
+  @override
+  String get settingsProvidersId => 'ID';
+
+  @override
+  String get settingsProvidersIdRequired => '请输入提供商 ID。';
+
+  @override
+  String get settingsProvidersIdFixed => '提供商 ID 是配置中的键，无法更改。';
+
+  @override
+  String get settingsProvidersUrl => 'URL';
+
+  @override
+  String get settingsProvidersApiKey => 'API 密钥';
+
+  @override
+  String get settingsProvidersApiKeyHint => '保存密钥的机密条目名称；密钥值绝不会写入配置。';
+
+  @override
+  String get settingsProvidersModel => '实时模型';
+
+  @override
+  String get settingsProvidersRegion => '区域';
+
+  @override
+  String get settingsProvidersWorkspaceId => 'Workspace ID';
+
+  @override
+  String get settingsProvidersOtherSettings => '其他设置（JSON）';
+
+  @override
+  String get settingsProvidersOtherHint => '合并到此提供商的 JSON 对象。无效的 JSON 不会被应用。';
+
+  @override
+  String settingsProvidersOtherInvalid(String message) {
+    return '无效的 JSON：$message';
+  }
+
+  @override
+  String get settingsProvidersOtherNotObject => '值必须是 JSON 对象。';
+
+  @override
+  String get settingsProvidersSave => '保存';
+
+  @override
+  String get settingsProvidersSaved => '提供商设置已应用。';
+
+  @override
+  String get settingsProvidersEmpty => '尚未配置提供商。请添加一个。';
+
+  @override
+  String get settingsProvidersEnabled => '启用';
+
+  @override
+  String get settingsMcpTitle => 'MCP 服务器';
+
+  @override
+  String get settingsMcpHelp =>
+      'MCP 服务器通过 MCP 协议为应用提供额外工具。你可以使用 AIUI 服务器的工具，也可以单独管理各个服务器。服务器管理将在后续版本中提供。';
+
+  @override
+  String get settingsMcpUseAiui => '使用 AIUI 服务器的 MCP';
+
+  @override
+  String get settingsMcpNoServerHint => '连接到 AIUI 服务器后即可使用其 MCP 工具。';
+
+  @override
+  String get settingsMcpEmpty => '尚未配置任何 MCP 服务器。';
+
+  @override
+  String get settingsMcpAddServer => '添加 MCP 服务器';
+
+  @override
+  String get settingsMcpComingSoon => '单独管理 MCP 服务器将在后续版本中提供。';
+
+  @override
+  String get settingsMcpSaved => 'MCP 设置已应用。';
+
+  @override
+  String get settingsHelpSetMode => '关于设置模式';
+
+  @override
+  String get settingsHelpProviders => '关于 AI 提供商与 AI 模型';
+
+  @override
+  String get settingsHelpMcp => '关于 MCP 服务器';
+
+  @override
+  String get settingsHelpAccount => '关于账户部分';
+
+  @override
+  String get settingsHelpAccountBody =>
+      '此部分管理恢复密钥和服务器账户：注册、登录、获取服务器令牌，以及显示保存在此设备上的密钥。账户仅依靠恢复密钥运作；没有服务器时，应用仍可在本地使用。';
+
+  @override
+  String get settingsHelpAppearance => '关于外观和语言';
+
+  @override
+  String get settingsHelpAppearanceBody =>
+      '选择主题预设、浅色或深色模式、密度和语言，并设置工作区宽度和阈值。更改会立即应用并实时显示；无效的值会保留最后可用的配置。';
+
+  @override
+  String get settingsHelpServer => '关于服务器设置';
+
+  @override
+  String get settingsHelpServerBody =>
+      '服务器地址是您的 aiui 兼容服务器运行的位置；留空时使用页面来源。注册会把恢复密钥关联到该服务器上的账户，获取令牌或刷新令牌会取得服务器面板所用的账户令牌。令牌不会被保存。';
+
+  @override
+  String get settingsHelpDanger => '关于危险区域';
+
+  @override
+  String get settingsHelpDangerBody =>
+      '此操作会删除此设备上保存的所有内容：配置、恢复密钥、服务器会话和所有本地数据。无法撤销。如果之后可能需要，请先保存配置或抄下恢复密钥。';
 
   @override
   String get settingsChangesApplied => '外观更改已应用。';
