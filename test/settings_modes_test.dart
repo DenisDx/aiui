@@ -56,7 +56,10 @@ Future<void> _enterAdvanced(WidgetTester tester) async {
 
 Future<void> _enterFull(WidgetTester tester) async {
   await _enterAdvanced(tester);
-  await tester.tap(find.byKey(const Key('settings-all-settings')));
+  final allSettings = find.byKey(const Key('settings-all-settings'));
+  await tester.ensureVisible(allSettings);
+  await tester.pumpAndSettle();
+  await tester.tap(allSettings);
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('settings-advanced-warning-confirm')));
   await tester.pumpAndSettle();
@@ -133,7 +136,10 @@ void main() {
     await _pump(tester, runtime);
     await _enterAdvanced(tester);
 
-    await tester.tap(find.byKey(const Key('settings-all-settings')));
+    final allSettings = find.byKey(const Key('settings-all-settings'));
+    await tester.ensureVisible(allSettings);
+    await tester.pumpAndSettle();
+    await tester.tap(allSettings);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('settings-advanced-warning')), findsOneWidget);
@@ -204,7 +210,10 @@ void main() {
     await _pump(tester, runtime);
     await _enterAdvanced(tester);
 
-    await tester.tap(find.byKey(const Key('settings-switch-simple')));
+    final switchSimple = find.byKey(const Key('settings-switch-simple'));
+    await tester.ensureVisible(switchSimple);
+    await tester.pumpAndSettle();
+    await tester.tap(switchSimple);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('settings-advanced-mode')), findsOneWidget);

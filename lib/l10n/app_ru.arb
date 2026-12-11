@@ -248,6 +248,29 @@
   "settingsMcpAddServer": "Добавить MCP-сервер",
   "settingsMcpComingSoon": "Управление отдельными MCP-серверами появится в следующей версии.",
   "settingsMcpSaved": "Настройки MCP применены.",
+  "settingsServerConfigTitle": "Конфигурация сервера",
+  "settingsServerConfigHelpTitle": "О конфигурации сервера",
+  "settingsServerConfigHelpBody": "Здесь показана конфигурация, сохранённая на сервере аккаунта: серверный граф и связанные настройки. Пока это заглушка; редактирование появится в следующей версии. Конфигурация синхронизируется автоматически при запуске и при первом подключении.",
+  "settingsServerConfigPlaceholder": "Редактирование конфигурации сервера появится в следующей версии.",
+  "settingsServerConfigNotConnected": "Подключитесь к серверу, чтобы настроить его.",
+  "settingsServerConfigEdit": "Изменить конфигурацию сервера",
+  "serverConfigConflictTitle": "Настройки изменены в обоих местах",
+  "serverConfigConflictBody": "Настройки на этом устройстве и на сервере были изменены. Какие из них сохранить?",
+  "serverConfigConflictUseDevice": "Использовать настройки этого устройства",
+  "serverConfigConflictUseServer": "Использовать настройки сервера",
+  "serverConfigConflictHelpTitle": "Об этом конфликте",
+  "serverConfigConflictHelpBody": "Устройство последний раз синхронизировалось с ревизией {deviceRevision}; на сервере ревизия {serverRevision}. «Использовать настройки этого устройства» загрузит конфигурацию устройства и заменит серверную. «Использовать настройки сервера» заменит конфигурацию устройства серверной и отбросит локальные изменения.",
+  "@serverConfigConflictHelpBody": {
+    "placeholders": {
+      "deviceRevision": {
+        "type": "String"
+      },
+      "serverRevision": {
+        "type": "String"
+      }
+    }
+  },
+  "serverConfigConflictNoRevision": "ещё не синхронизировано",
   "settingsHelpSetMode": "О режиме работы",
   "settingsHelpProviders": "О провайдерах и ИИ-моделях",
   "settingsHelpMcp": "О MCP-серверах",

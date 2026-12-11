@@ -27,18 +27,16 @@ Requests/contracts to the server team are exchanged via `aiui_services_request.m
 repo) ↔ an answers file in the server source dir; the server is developed separately at
 `/workspace/aiui_services/`.
 
-### TODO — server-side graph execution (`aiui_graph`)
+### Implemented — server-side graph execution (`aiui_graph`)
 
-`NodeAIUIGraph` (node type `aiui_graph`) is registered as a stub for the "smart speaker /
-thin client" mode: the app is only a text+voice interface while STT, the model, tools and TTS
-all run on the server. The node has no client-side tools or context and currently fails
-explicitly with a non-fatal `aiui_graph_unavailable` error.
-
-- **Prerequisite:** the server-side graph-execution function does not exist yet. It must
-  accept microphone audio and typed text over one session and return answer audio plus
-  text/status, running a whole graph on the server.
-- Until it exists, `aiui_graph` must not be presented as usable. See `spec_graph.md`
-  §NodeAIUIGraph and the aiui_services graph-execution roadmap.
+`NodeAIUIGraph` (node type `aiui_graph`) is the "smart speaker / thin client" mode: the app
+is only a text+voice interface while STT, the model, tools and TTS all run on the server. The
+node has no client-side tools or context. When a server origin resolves, bootstrap registers it
+with `AiuisrvWsTransport` (`lib/nodes/aiui/`), which connects to the server's whole graph over
+`/ws/v1/graph` and carries the aiui event envelope plus the binary `AU` audio frames; without a
+server origin the node keeps the explicit non-fatal `aiui_graph_unavailable` error. Live
+interop with a running server is a manual step. See `proposal_aiui_graph_transport.md` and
+`spec_server_graph.md` §4.
 
 ## Stage 2 — ailang plugin (SPEC A.5, A.6 step 2)
 

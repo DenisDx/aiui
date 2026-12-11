@@ -82,7 +82,8 @@ aiui/
 │   │                       #   confirmation responses); qwen_live_sound_llm (Realtime primary +
 │   │                       #   Live dialect) + lib/nodes/qwen/ (adapter/transport/config); sound_device;
 │   │                       #   aiui_live_sound_llm stub (thin pipe, unavailable transport, no
-│   │                       #   tools/context)
+│   │                       #   tools/context); aiui/ (aiui_graph wire codec + WebSocket transport
+│   │                       #   to the server graph `/ws/v1/graph`)
 │   ├── presentation/       # chat: ChatBackend (commands+display stream),
 │   │                       #   ChatPresentationModel (sealed items), ChatPage (thin
 │   │                       #   Material), ChatPreparedDemoPage (runtime-null fallback);
@@ -695,14 +696,46 @@ Implemented today:
   later behind the `AiuisrvTransport` seam (fixed logical endpoint `/ws/v1/session`; never
   contacted in Stage 1 — no server). Server-originated tool/confirmation/task events are rejected
   with `aiuisrv_unsupported_event` (they never reach client tool execution).
+- **`aiui_graph` node + server-graph transport (implemented, `spec_server_graph.md` §4):**
+  `lib/nodes/node_aiui_graph.dart` is the thin pipe to a whole server graph; `lib/nodes/aiui/`
+  holds the wire codec (`aiui_wire.dart`: event JSON, the 24-byte `AU` audio header —
+  magic/version/flags/epoch/stream_id/seq/ts — and a per-session string↔uint32 stream-id map) and
+  `AiuisrvWsTransport`/`AiuisrvWsSession` (Web `dart:js_interop` with `binaryType=arraybuffer` +
+  native `dart:io` backends) that connect to `{origin}/ws/v1/graph` with subprotocols `aiui.v1` +
+  `aiui.auth.<base64url key>`. Client `AudioPacket(start)` maps to an `audio.start` descriptor event,
+  `data` to binary frames, and `end` to a data-bearing `end`-flagged binary frame (an `audio.end`
+  event only for empty tails); inbound `audio.start`/binary frames are re-materialized as
+  `AudioPacket(start/data/end)` with per-stream cumulative `frameTs`, and every inbound `sid` is
+  rewritten to the client session id. The transport surfaces server refusals (`ok:false` → structured
+  `session.error`) and close codes, bounds both directions (drop-oldest + `audio.gap`), and replays a
+  small pre-descriptor backlog until `audio.start` arrives. The node forwards `cancel`/`response.cancelled`
+  to the server, forwards `tool.status` (blocking only `tool.call`/`tool.result`), owns
+  disconnect/reconnect/dispose through `RouterChatBackend`, and exposes a `AiuiGraphConnectionState`
+  (mirroring `QwenConnectionState`) that `RouterChatBackend.connectionState` uses when the graph has no
+  local model (`server_full`). Bootstrap registers the real transport when
+  a server origin resolves (the token is read at connect time from `accountSession.apiToken ??
+  secrets[AIUI_SERVER_API_TOKEN]`); otherwise the node keeps the explicit `aiui_graph_unavailable` error.
+- **`server_config` branch + versioned sync (implemented, `proposal_server_config_sync.md`):** the
+  config sent to the server (graph `nodes`/`codices`/`selection`) lives in a root `server_config`
+  AppConfig branch (free-form `any` content plus reserved metadata `revision`, `saved_at`, `dirty`).
+  `ServerConfigSync` (`lib/server/server_config_sync.dart`) reconciles it with the server over
+  `GET`/`PUT /api/v1/config` using the server's revision CAS (`expected_revision`; 409
+  `REVISION_CONFLICT`). `sync()` adopts the server copy when clean, fast-forward-`PUT`s when dirty,
+  and on a conflict publishes `pendingConflict`; the shell shows `ServerConfigConflictDialog`
+  (use-device / use-server, with a help detail) and resolves via `useDevice`/`useServer`. Bootstrap
+  builds/owns `AiuiRuntime.serverConfigSync` and runs `sync()` at startup and on the first non-null
+  `AccountSession.apiToken`. The settings `_ServerConfigPanel` (advanced mode) is a disabled
+  placeholder for now.
 - **Live voice graph (implemented, SPEC §6.2/§9.1/§9.3):** `assets/voice_graph.json5`
   declares three nodes (`sound_device`, `qwen_live_sound_llm`, `screen_chat`) and four links —
   `sound_device.audio_out → qwen_live_sound_llm.audio_in` (mic), `qwen_live_sound_llm.audio_out →
   sound_device.audio_in` (model voice), `qwen_live_sound_llm.event_out → screen_chat.event_in`
   (transcript/text/status), `screen_chat.event_out → qwen_live_sound_llm.event_in` (typed text/
   confirmations). Bootstrap loads and validates it via `loadGraphFromJson5` and builds the
-  production `RouterImpl` (only when Qwen config is available; an injected/plugin router still
-  wins); the node factories resolve by `kind`, so plugin node overrides apply. Successful standard
+  production `RouterImpl` (the configured `nodes` graph loads regardless of local Qwen config — the
+  Qwen node kind is registered only when Qwen is configured, so a `server_full` graph builds without
+  it; an injected/plugin router still wins); the node factories resolve by `kind`, so plugin node
+  overrides apply. Successful standard
   nodes are exposed as `AiuiRuntime.voiceGraph`. The shell shows ONE of two workspaces:
   `VoiceChatPage` + `RouterChatBackend` when `voiceGraph != null`, otherwise
   `PanelWorkspacePage` (the non-voice panel grid — see the panel-workspace bullet);

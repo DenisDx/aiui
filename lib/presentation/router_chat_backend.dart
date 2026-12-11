@@ -7,7 +7,8 @@
 ///
 /// * opens the router session and binds it to `screen_chat`;
 /// * starts `sound_device` capture only from an explicit user action;
-/// * exposes the model-connection state and a hang-up/reconnect control that
+/// * exposes the session-connection state (the local model, or the server graph
+///   when the graph runs on the server) and a hang-up/reconnect control that
 ///   closes or reopens only the provider session (SPEC §9.3);
 /// * forwards typed text, attachments, cancel and confirmation decisions
 ///   through the `screen_chat` node so its ownership checks are preserved;
@@ -24,6 +25,7 @@ import 'dart:async';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 
+import '../nodes/node_aiui_graph.dart';
 import '../nodes/node_screen_chat.dart';
 import '../nodes/node_sound_device.dart';
 import '../nodes/qwen/qwen_adapter.dart';
@@ -32,6 +34,15 @@ import 'chat_backend.dart';
 
 /// Session id used by the live voice dialog.
 const String voiceChatSessionId = 'aiui.voice';
+
+/// Maps the server-graph connection state onto the panel's enum.
+QwenConnectionState _graphConnectionState(AiuiGraphConnectionState state) =>
+    switch (state) {
+      AiuiGraphConnectionState.disconnected => QwenConnectionState.disconnected,
+      AiuiGraphConnectionState.connecting => QwenConnectionState.connecting,
+      AiuiGraphConnectionState.connected => QwenConnectionState.connected,
+      AiuiGraphConnectionState.error => QwenConnectionState.error,
+    };
 
 /// A [ChatBackend] that drives the standard voice graph through the router.
 final class RouterChatBackend implements ChatBackend {
@@ -44,6 +55,7 @@ final class RouterChatBackend implements ChatBackend {
     required this.chat,
     required this.sound,
     this.model,
+    this.aiuiGraph,
     this.sid = voiceChatSessionId,
   });
 
@@ -61,6 +73,12 @@ final class RouterChatBackend implements ChatBackend {
   /// It exposes the model-connection status and the hang-up/reconnect seam.
   final NodeQwenLiveSoundLLM? model;
 
+  /// The `aiui_graph` node, when the graph runs the whole server graph.
+  ///
+  /// Its `/ws/v1/graph` connection follows the same hang-up/reconnect/dispose
+  /// lifecycle as the local model session.
+  final NodeAIUIGraph? aiuiGraph;
+
   /// Session id opened by this backend.
   final String sid;
 
@@ -76,16 +94,28 @@ final class RouterChatBackend implements ChatBackend {
   @override
   Stream<EventPacket> get displayEvents => chat.displayEvents;
 
-  /// Current model-connection state, or [QwenConnectionState.disconnected]
-  /// when the shipped graph has no `qwen_live_sound_llm` node.
-  QwenConnectionState get connectionState =>
-      model?.connectionState ?? QwenConnectionState.disconnected;
+  /// Current session-connection state for the voice control panel.
+  ///
+  /// The standard local graph reports the Qwen model. A `server_full` graph has
+  /// no local model, so its [aiuiGraph] `/ws/v1/graph` session is reported
+  /// instead and shows "connected" while the server graph is up. When both
+  /// nodes exist, the local model is authoritative.
+  QwenConnectionState get connectionState {
+    final model = this.model;
+    if (model != null) return model.connectionState;
+    return _graphConnectionState(
+      aiuiGraph?.connectionState ?? AiuiGraphConnectionState.disconnected,
+    );
+  }
 
-  /// Model-connection transitions for the voice control panel.
+  /// Connection transitions matching [connectionState].
   Stream<QwenConnectionState> get connectionChanges => _connectionChanges;
 
-  late final Stream<QwenConnectionState> _connectionChanges =
-      model?.connectionChanges ?? const Stream<QwenConnectionState>.empty();
+  late final Stream<QwenConnectionState> _connectionChanges = model != null
+      ? model!.connectionChanges
+      : (aiuiGraph?.connectionChanges ??
+                const Stream<AiuiGraphConnectionState>.empty())
+            .map(_graphConnectionState);
 
   /// Inbound model events, summarized by the adapter (debug log).
   Stream<QwenServerEvent> get modelEvents =>
@@ -130,9 +160,10 @@ final class RouterChatBackend implements ChatBackend {
 
   /// Ends the model session while leaving the microphone state untouched.
   ///
-  /// The provider WebSocket is really closed by the node; local playback is
+  /// The provider WebSocket (and the server graph WebSocket, when the graph
+  /// runs on the server) is really closed by the node; local playback is
   /// stopped first so no stale answer keeps playing. A later [reconnect] opens
-  /// a fresh provider session.
+  /// a fresh session.
   Future<void> hangUp() async {
     if (_disposed) return;
     try {
@@ -141,16 +172,18 @@ final class RouterChatBackend implements ChatBackend {
       // A local playback failure must not prevent closing the model session.
     }
     await model?.disconnect();
+    await aiuiGraph?.disconnect();
   }
 
   /// Opens a fresh provider session after [hangUp].
   ///
   /// The router session is reused, so the chat history and typed commands are
-  /// preserved; only the Qwen WebSocket is new.
+  /// preserved; only the provider (and server graph) WebSocket is new.
   Future<void> reconnect() async {
     if (_disposed) return;
     final session = _openSession();
     await model?.reconnect(session);
+    await aiuiGraph?.reconnect(session);
   }
 
   /// Opens or reopens the router session and binds it to the chat node.
@@ -220,6 +253,11 @@ final class RouterChatBackend implements ChatBackend {
       await sound.stopPlayback(reason: 'dispose');
     } on Object {
       // Disposal must continue even when the platform call fails.
+    }
+    try {
+      await aiuiGraph?.dispose();
+    } on Object {
+      // Disposal must continue even when the server close fails.
     }
     final current = _session;
     _session = null;

@@ -1004,6 +1004,87 @@ abstract class AppLocalizations {
   /// **'MCP settings were applied.'**
   String get settingsMcpSaved;
 
+  /// No description provided for @settingsServerConfigTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Server configuration'**
+  String get settingsServerConfigTitle;
+
+  /// No description provided for @settingsServerConfigHelpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About server configuration'**
+  String get settingsServerConfigHelpTitle;
+
+  /// No description provided for @settingsServerConfigHelpBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This section shows the configuration stored on the account server: the server graph and related settings. The panel is a placeholder for now; editing will be available in a later version. The config is synced automatically at startup and on first connection.'**
+  String get settingsServerConfigHelpBody;
+
+  /// No description provided for @settingsServerConfigPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Editing the server configuration will be available in a later version.'**
+  String get settingsServerConfigPlaceholder;
+
+  /// No description provided for @settingsServerConfigNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to a server to configure it.'**
+  String get settingsServerConfigNotConnected;
+
+  /// No description provided for @settingsServerConfigEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit server configuration'**
+  String get settingsServerConfigEdit;
+
+  /// No description provided for @serverConfigConflictTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings changed in both places'**
+  String get serverConfigConflictTitle;
+
+  /// No description provided for @serverConfigConflictBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The settings on this device and on the server were both changed. Which do you want to keep?'**
+  String get serverConfigConflictBody;
+
+  /// No description provided for @serverConfigConflictUseDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this device\'s settings'**
+  String get serverConfigConflictUseDevice;
+
+  /// No description provided for @serverConfigConflictUseServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the server\'s settings'**
+  String get serverConfigConflictUseServer;
+
+  /// No description provided for @serverConfigConflictHelpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About this conflict'**
+  String get serverConfigConflictHelpTitle;
+
+  /// No description provided for @serverConfigConflictHelpBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The device was last synced at revision {deviceRevision}; the server is at revision {serverRevision}. \"Use this device\'s settings\" uploads this device\'s configuration and replaces the server one. \"Use the server\'s settings\" replaces this device\'s configuration with the server one and discards the local changes.'**
+  String serverConfigConflictHelpBody(
+    String deviceRevision,
+    String serverRevision,
+  );
+
+  /// No description provided for @serverConfigConflictNoRevision.
+  ///
+  /// In en, this message translates to:
+  /// **'not synced yet'**
+  String get serverConfigConflictNoRevision;
+
   /// No description provided for @settingsHelpSetMode.
   ///
   /// In en, this message translates to:

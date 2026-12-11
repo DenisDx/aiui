@@ -445,9 +445,10 @@ Change:
   The active preset is detected from the graph and lightly highlighted; all buttons stay clickable and
   always show the confirmation popup.
   Note (2026-12-10, user decision): the *shipped* default graph (`assets/voice_graph.json5`) keeps the
-  direct model `qwen_live_sound_llm` (detects as `offline`), because the server graph `aiui_graph` is
-  still a stub (`UnavailableAiuisrvTransport`). "server_full" is therefore the recommended target mode,
-  not the shipped default; the shipped graph becomes `server_full` once the server graph is implemented.
+  direct model `qwen_live_sound_llm` (detects as `offline`) as the functional out-of-the-box default.
+  "server_full" is the recommended target mode; its `aiui_graph` boundary now speaks the server's
+  `/ws/v1/graph` protocol (implemented 2026-12-10, T49–T52), so the shipped default can move to
+  `server_full` once that path is live-verified.
 - **"AI providers and AI models" tab** — a simplified `providers` editor: "Add provider" (template choice:
   `qwen audio`, `qwen audio international`, `other`); each provider shows `id` (fixed), `enabled`, `url`,
   `api_key`, `model`, and a free-form JSON field for the remaining settings.
@@ -458,3 +459,21 @@ Change:
   and token actions use one consistent width group.
 - **Help on every panel**: each settings panel gets a help button with a short explanation of what it
   configures and how it works.
+
+## Server config: `server_config` root branch + versioned sync
+
+Affected: SPEC.md §10 (configuration) — a new root configuration branch
+Approval: user instruction 2026-12-10 (server config storage + versioned sync); versioning refined to server `revision` + CAS on 2026-12-11
+State: implemented (2026-12-11; T53 + T54)
+Change:
+- The configuration sent to the server (the server graph `nodes`, and later `codices`/`selection`/
+  provider references) is stored in a dedicated root **`server_config`** branch of the client config —
+  a free-form object whose reserved metadata fields are `revision`, `saved_at` and `dirty` (the rest
+  is content and round-trips).
+- Versioning uses the **server's revision + CAS**: the client reads `GET /api/v1/config` (returns
+  `{config, revision}`), stores the `revision`, and writes `PUT /api/v1/config` with
+  `expected_revision`; a mismatch returns `409 REVISION_CONFLICT`.
+- Sync on start and on first connect: adopt the server copy when the local branch is clean,
+  fast-forward upload when dirty, and on conflict ask the user (keep the device's settings vs keep the
+  server's settings, with a help detail).
+Reference: `proposal_server_config_sync.md`.

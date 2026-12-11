@@ -1,0 +1,440 @@
+/// Versioned sync of the `server_config` branch with `/api/v1/config`.
+///
+/// The server config lives in the root `server_config` branch of the one
+/// `AppConfig`. Its content (`nodes`, `codices`, `selection`, future keys) is
+/// exactly what a sync uploads; three reserved names are client metadata and
+/// are never sent:
+///
+/// - `revision` — the server layer revision (CAS token) from the last
+///   successful read/write;
+/// - `saved_at` — the client's last successful sync time in ms (display only);
+/// - `dirty` — unsynced local edits.
+///
+/// **Dirty flag choice.** The flag is a persisted boolean inside the free-form
+/// `server_config` object rather than a content comparison: the user edits the
+/// branch directly, and comparing content against a baseline would need a
+/// second stored copy (another non-declared field) anyway. A successful adopt
+/// or upload writes `dirty: false`; an edit writes `dirty: true` through
+/// [ServerConfigSync.save] before the same upload helper runs.
+///
+/// **Sync decision** (`sync`):
+/// 1. `GET /api/v1/config` → server config + revision.
+/// 2. Not dirty → adopt the server content, storing its revision.
+/// 3. Dirty → `PUT` with the local revision as `expected_revision`; a success
+///    is a fast-forward, a `REVISION_CONFLICT` (409) means both sides changed
+///    and returns a [ServerConfigSyncConflict] for the user to resolve.
+///
+/// A conflict is never resolved automatically: the result is also published as
+/// [ServerConfigSync.pendingConflict] so a UI can show the conflict dialog and
+/// call [ServerConfigSync.useDevice] or [ServerConfigSync.useServer].
+library;
+
+// The public callback names differ from the private fields they seed; an
+// initializing formal cannot carry the public name.
+// ignore_for_file: prefer_initializing_formals
+
+import 'package:flutter/foundation.dart' show ChangeNotifier;
+
+import '../tools/http_client.dart';
+import 'aiui_server_client.dart';
+import 'server_models.dart';
+
+/// Reserved `server_config` names that carry client metadata, not content.
+const Set<String> serverConfigMetadataKeys = <String>{
+  'revision',
+  'saved_at',
+  'dirty',
+};
+
+/// The local `server_config` state (content plus sync metadata).
+final class ServerConfigLocalState {
+  /// Creates a local state; absent content is an empty object.
+  const ServerConfigLocalState({
+    this.content = const <String, Object?>{},
+    this.revision,
+    this.savedAt,
+    this.dirty = false,
+  });
+
+  /// The server config content, excluding [serverConfigMetadataKeys].
+  final Map<String, Object?> content;
+
+  /// The server layer revision from the last successful sync, or `null`.
+  final String? revision;
+
+  /// Last successful sync wall-clock time in ms, or `null`.
+  final int? savedAt;
+
+  /// Whether the local content has edits that were not uploaded.
+  final bool dirty;
+
+  /// Returns a copy with the given fields replaced.
+  ServerConfigLocalState copyWith({
+    Map<String, Object?>? content,
+    String? revision,
+    int? savedAt,
+    bool? dirty,
+  }) => ServerConfigLocalState(
+    content: content ?? this.content,
+    revision: revision ?? this.revision,
+    savedAt: savedAt ?? this.savedAt,
+    dirty: dirty ?? this.dirty,
+  );
+
+  /// Extracts the content of a raw stored `server_config` map.
+  static Map<String, Object?> contentOf(Object? branch) {
+    if (branch is! Map) return const <String, Object?>{};
+    return <String, Object?>{
+      for (final entry in branch.entries)
+        if (!serverConfigMetadataKeys.contains(entry.key))
+          '${entry.key}': entry.value,
+    };
+  }
+}
+
+/// Persists the local `server_config` branch.
+abstract interface class ServerConfigStore {
+  /// Reads the current local state from the stored document.
+  ServerConfigLocalState read();
+
+  /// Replaces the branch with [state]; `true` means it was applied.
+  Future<bool> write(ServerConfigLocalState state);
+}
+
+/// Outcome of one sync, upload or conflict resolution.
+enum ServerConfigSyncStatus { skipped, adopted, uploaded, conflict, failed }
+
+/// Base result of a sync operation.
+sealed class ServerConfigSyncResult {
+  const ServerConfigSyncResult(this.status);
+
+  /// The outcome category.
+  final ServerConfigSyncStatus status;
+}
+
+/// No server origin/token is available, or a sync is already in flight.
+final class ServerConfigSyncSkipped extends ServerConfigSyncResult {
+  /// Creates a skipped result.
+  const ServerConfigSyncSkipped() : super(ServerConfigSyncStatus.skipped);
+}
+
+/// The server config was adopted (local was clean, or the user chose it).
+final class ServerConfigSyncAdopted extends ServerConfigSyncResult {
+  /// Creates an adopted result.
+  const ServerConfigSyncAdopted({required this.config, required this.revision})
+    : super(ServerConfigSyncStatus.adopted);
+
+  /// The adopted server content.
+  final Map<String, Object?> config;
+
+  /// The adopted server revision.
+  final String revision;
+}
+
+/// The local config was uploaded (fast-forward).
+final class ServerConfigSyncUploaded extends ServerConfigSyncResult {
+  /// Creates an uploaded result.
+  const ServerConfigSyncUploaded({required this.config, required this.revision})
+    : super(ServerConfigSyncStatus.uploaded);
+
+  /// The uploaded local content.
+  final Map<String, Object?> config;
+
+  /// The new server revision returned by the write.
+  final String revision;
+}
+
+/// Both sides changed; the user must choose which settings to keep.
+final class ServerConfigSyncConflict extends ServerConfigSyncResult {
+  /// Creates a conflict result.
+  const ServerConfigSyncConflict({required this.server, required this.local})
+    : super(ServerConfigSyncStatus.conflict);
+
+  /// The server config read for this conflict.
+  final ServerConfigDocument server;
+
+  /// The local state at the time of the conflict.
+  final ServerConfigLocalState local;
+}
+
+/// The operation could not complete; nothing was resolved.
+final class ServerConfigSyncFailed extends ServerConfigSyncResult {
+  /// Creates a failed result.
+  const ServerConfigSyncFailed({
+    this.error,
+    this.message = 'The server configuration could not be synced.',
+    this.localWriteFailed = false,
+  }) : super(ServerConfigSyncStatus.failed);
+
+  /// The typed server failure, or `null` for a local failure.
+  final AiuiServerException? error;
+
+  /// English explanation; never contains a credential.
+  final String message;
+
+  /// Whether the request succeeded but the local branch could not be written.
+  final bool localWriteFailed;
+}
+
+/// Reads/writes the server config and resolves the four sync outcomes.
+final class ServerConfigSync extends ChangeNotifier {
+  /// Creates a syncer over [store].
+  ///
+  /// [resolveOrigin] and [resolveApiToken] are read at call time, so a server
+  /// address or token change applies without recreating the syncer. The token
+  /// may come from the account session or the resolved debug secret; it is
+  /// never logged.
+  ServerConfigSync({
+    required this.store,
+    required Uri? Function() resolveOrigin,
+    required String? Function() resolveApiToken,
+    required HttpClientPort httpClient,
+    this.timeout = aiuiServerRequestTimeout,
+    DateTime Function()? clock,
+  }) : _resolveOrigin = resolveOrigin,
+       _resolveApiToken = resolveApiToken,
+       _httpClient = httpClient,
+       _clock = clock ?? DateTime.now;
+
+  /// The local branch storage.
+  final ServerConfigStore store;
+
+  /// Deadline for one HTTP exchange.
+  final Duration timeout;
+
+  final Uri? Function() _resolveOrigin;
+  final String? Function() _resolveApiToken;
+  final HttpClientPort _httpClient;
+  final DateTime Function() _clock;
+
+  bool _busy = false;
+  bool _disposed = false;
+  ServerConfigSyncConflict? _pendingConflict;
+
+  /// Whether an operation is in flight.
+  bool get busy => _busy;
+
+  /// The unresolved conflict, or `null`.
+  ///
+  /// A UI observes this notifier and shows the conflict dialog; resolving with
+  /// [useDevice] or [useServer] clears it. A failed or skipped operation leaves
+  /// an existing conflict pending.
+  ServerConfigSyncConflict? get pendingConflict => _pendingConflict;
+
+  /// Reads the server config, then adopts or uploads it.
+  ///
+  /// Returns [ServerConfigSyncSkipped] when no origin/token is available or a
+  /// sync is already running; never throws.
+  Future<ServerConfigSyncResult> sync() async {
+    final client = _client();
+    if (client == null || _busy) return const ServerConfigSyncSkipped();
+    _busy = true;
+    try {
+      final server = await client.fetchServerConfig();
+      final local = store.read();
+      final result = !local.dirty
+          ? await _adopt(server)
+          : await _upload(client, local, server: server);
+      return _finish(result);
+    } on AiuiServerException catch (error) {
+      return ServerConfigSyncFailed(error: error, message: error.message);
+    } on Object {
+      return const ServerConfigSyncFailed();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// Uploads the local dirty content through the fast-forward path.
+  ///
+  /// Used by the save hook after [save] marks the branch dirty. A clean branch
+  /// is [ServerConfigSyncSkipped]; a rejected CAS becomes a
+  /// [ServerConfigSyncConflict] (the server config is fetched for the user's
+  /// choice). Never throws.
+  Future<ServerConfigSyncResult> upload() async {
+    final client = _client();
+    if (client == null) return const ServerConfigSyncSkipped();
+    final local = store.read();
+    if (!local.dirty) return const ServerConfigSyncSkipped();
+    if (_busy) return const ServerConfigSyncSkipped();
+    _busy = true;
+    try {
+      return _finish(await _upload(client, local));
+    } on AiuiServerException catch (error) {
+      return ServerConfigSyncFailed(error: error, message: error.message);
+    } on Object {
+      return const ServerConfigSyncFailed();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// Stores edited [content] as dirty and uploads it through [upload].
+  ///
+  /// This is the save path for a `server_config` edit; `null` is not used
+  /// because replacing the content with an empty object is a valid edit.
+  Future<ServerConfigSyncResult> save(Map<String, Object?> content) async {
+    final local = store.read();
+    final written = await store.write(
+      local.copyWith(content: content, dirty: true),
+    );
+    if (!written) {
+      return const ServerConfigSyncFailed(
+        message: 'The local server configuration could not be stored.',
+        localWriteFailed: true,
+      );
+    }
+    return upload();
+  }
+
+  /// Resolves a conflict by keeping the device's settings.
+  ///
+  /// Re-uploads the local content with the server revision from [conflict] as
+  /// the new CAS base. A further conflict is reported as a failure, not
+  /// auto-resolved again.
+  Future<ServerConfigSyncResult> useDevice(
+    ServerConfigSyncConflict conflict,
+  ) async {
+    final client = _client();
+    if (client == null) return const ServerConfigSyncSkipped();
+    try {
+      final revision = await client.writeServerConfig(
+        config: conflict.local.content,
+        expectedRevision: conflict.server.revision,
+      );
+      return _finish(await _storeUploaded(conflict.local.content, revision));
+    } on AiuiServerException catch (error) {
+      return ServerConfigSyncFailed(error: error, message: error.message);
+    } on Object {
+      return const ServerConfigSyncFailed();
+    }
+  }
+
+  /// Resolves a conflict by adopting the server's settings.
+  Future<ServerConfigSyncResult> useServer(
+    ServerConfigSyncConflict conflict,
+  ) async => _finish(await _adopt(conflict.server));
+
+  /// Marks the local branch dirty without changing its content.
+  Future<bool> markDirty() {
+    final local = store.read();
+    return store.write(local.copyWith(dirty: true));
+  }
+
+  ServerConfigSyncResult _finish(ServerConfigSyncResult result) {
+    if (result is ServerConfigSyncConflict) {
+      _setPending(result);
+    } else if (result is ServerConfigSyncAdopted ||
+        result is ServerConfigSyncUploaded) {
+      _setPending(null);
+    }
+    return result;
+  }
+
+  void _setPending(ServerConfigSyncConflict? conflict) {
+    if (_disposed || identical(_pendingConflict, conflict)) return;
+    _pendingConflict = conflict;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  AiuiServerClient? _client() {
+    final origin = _resolveOrigin();
+    final token = _resolveApiToken()?.trim();
+    if (origin == null || token == null || token.isEmpty) return null;
+    try {
+      return AiuiServerClient(
+        origin: origin,
+        apiToken: token,
+        httpClient: _httpClient,
+        timeout: timeout,
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  Future<ServerConfigSyncResult> _adopt(ServerConfigDocument server) async {
+    final saved = await store.write(
+      ServerConfigLocalState(
+        content: server.config,
+        revision: server.revision,
+        savedAt: _nowMs(),
+        dirty: false,
+      ),
+    );
+    if (!saved) {
+      return const ServerConfigSyncFailed(
+        message: 'The server configuration could not be stored locally.',
+        localWriteFailed: true,
+      );
+    }
+    return ServerConfigSyncAdopted(
+      config: server.config,
+      revision: server.revision,
+    );
+  }
+
+  /// Attempts a fast-forward upload of [local].
+  ///
+  /// [server] is the config read by [sync]; [upload] fetches it after a 409 so
+  /// the conflict carries both sides even when the caller only had the local
+  /// branch.
+  Future<ServerConfigSyncResult> _upload(
+    AiuiServerClient client,
+    ServerConfigLocalState local, {
+    ServerConfigDocument? server,
+  }) async {
+    var expected = local.revision;
+    if (expected == null) {
+      final current = server ?? await client.fetchServerConfig();
+      // A brand-new local branch can safely claim an empty server layer.
+      if (current.config.isEmpty) {
+        expected = current.revision;
+      } else {
+        return ServerConfigSyncConflict(server: current, local: local);
+      }
+    }
+    try {
+      final revision = await client.writeServerConfig(
+        config: local.content,
+        expectedRevision: expected,
+      );
+      return await _storeUploaded(local.content, revision);
+    } on AiuiServerException catch (error) {
+      if (error.code == 'REVISION_CONFLICT' || error.statusCode == 409) {
+        final current = server ?? await client.fetchServerConfig();
+        return ServerConfigSyncConflict(server: current, local: local);
+      }
+      rethrow;
+    }
+  }
+
+  Future<ServerConfigSyncResult> _storeUploaded(
+    Map<String, Object?> content,
+    String revision,
+  ) async {
+    final saved = await store.write(
+      ServerConfigLocalState(
+        content: content,
+        revision: revision,
+        savedAt: _nowMs(),
+        dirty: false,
+      ),
+    );
+    if (!saved) {
+      return const ServerConfigSyncFailed(
+        message: 'The server configuration could not be stored locally.',
+        localWriteFailed: true,
+      );
+    }
+    return ServerConfigSyncUploaded(config: content, revision: revision);
+  }
+
+  int _nowMs() => _clock().millisecondsSinceEpoch;
+}

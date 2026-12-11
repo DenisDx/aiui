@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:aiui_core/aiui_core.dart' as core show Router;
 
 import '../auth/account_session.dart';
+import '../nodes/node_aiui_graph.dart';
 import '../nodes/node_screen_chat.dart';
 import '../nodes/node_sound_device.dart';
 import '../nodes/node_qwen_live_sound_llm.dart';
@@ -46,6 +47,7 @@ class VoiceChatPage extends StatefulWidget {
     required this.chat,
     required this.sound,
     this.model,
+    this.aiuiGraph,
     this.filePicker,
     this.actions = const <Widget>[],
     this.secondaryPanel,
@@ -76,6 +78,9 @@ class VoiceChatPage extends StatefulWidget {
 
   /// The `qwen_live_sound_llm` node (model connection and hang-up seam), if present.
   final NodeQwenLiveSoundLLM? model;
+
+  /// The `aiui_graph` node (server graph connection and hang-up seam), if present.
+  final NodeAIUIGraph? aiuiGraph;
 
   /// Platform attachment picker; `null` disables the attach button.
   final ChatFilePicker? filePicker;
@@ -209,6 +214,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       chat: widget.chat,
       sound: widget.sound,
       model: widget.model,
+      aiuiGraph: widget.aiuiGraph,
     );
     _model = ChatPresentationModel(backend: _backend!);
     _model!.addListener(_onConversationChanged);

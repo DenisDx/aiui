@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:aiui/nodes/node_aiui_live_sound_llm.dart';
 import 'package:aiui/nodes/node_aiui_graph.dart';
@@ -182,12 +183,73 @@ void main() {
     await node.dispose();
   });
 
+  test('reports the server graph connection lifecycle', () async {
+    final fake = _FakeSession();
+    final host = _RecordingHost();
+    final node = NodeAIUIGraph(
+      id: 'graph',
+      transport: _FakeTransport(fake),
+      clock: () => 7,
+    )..bindHost(host);
+    final states = <AiuiGraphConnectionState>[];
+    final subscription = node.connectionChanges.listen(states.add);
+    addTearDown(subscription.cancel);
+    final session = _Session('s1');
+
+    expect(node.connectionState, AiuiGraphConnectionState.disconnected);
+
+    await node.onPacket(
+      _event(
+        EventKinds.textInput,
+        payload: const <String, Object?>{'text': 'hello'},
+      ),
+      session,
+    );
+    expect(node.connectionState, AiuiGraphConnectionState.connected);
+    await Future<void>.delayed(Duration.zero);
+    expect(states, <AiuiGraphConnectionState>[
+      AiuiGraphConnectionState.connecting,
+      AiuiGraphConnectionState.connected,
+    ]);
+
+    // The server session ends: the panel must offer reconnect.
+    await fake.close();
+    await Future<void>.delayed(Duration.zero);
+    expect(node.connectionState, AiuiGraphConnectionState.error);
+
+    await node.disconnect();
+    expect(node.connectionState, AiuiGraphConnectionState.disconnected);
+
+    await node.dispose();
+  });
+
+  test('reports an error when the server graph is unavailable', () async {
+    final host = _RecordingHost();
+    final node = NodeAIUIGraph(id: 'graph')..bindHost(host);
+    final session = _Session('s1');
+
+    await node.onPacket(
+      _event(
+        EventKinds.textInput,
+        payload: const <String, Object?>{'text': 'hello'},
+      ),
+      session,
+    );
+
+    expect(node.connectionState, AiuiGraphConnectionState.error);
+
+    await node.dispose();
+  });
+
   test('reuses the aiuisrv transport seam as a thin pipe', () async {
     final fake = _FakeSession();
     final transport = _FakeTransport(fake);
     final host = _RecordingHost();
-    final node = NodeAIUIGraph(id: 'graph', transport: transport, clock: () => 7)
-      ..bindHost(host);
+    final node = NodeAIUIGraph(
+      id: 'graph',
+      transport: transport,
+      clock: () => 7,
+    )..bindHost(host);
     final session = _Session('s1');
 
     final audio = _audioStart();
@@ -209,5 +271,89 @@ void main() {
 
     await node.dispose();
     expect(fake.closed, isTrue);
+  });
+
+  test('forwards server started, TTS audio and text as a thin pipe', () async {
+    final fake = _FakeSession();
+    final host = _RecordingHost();
+    final node = NodeAIUIGraph(
+      id: 'graph',
+      transport: _FakeTransport(fake),
+      clock: () => 7,
+    )..bindHost(host);
+    final session = _Session('s1');
+
+    final mic = _audioStart();
+    await node.onPacket(mic, session);
+    expect(fake.audio.single, same(mic));
+
+    fake.serverSend(
+      _event(
+        EventKinds.sessionStarted,
+        payload: const <String, Object?>{'sid': 'server-sid'},
+      ),
+    );
+    final descriptor = AudioDescriptor(
+      streamId: 'tts',
+      role: 'tts',
+      codec: 'pcm_s16le',
+      sampleRate: 24000,
+      channels: 1,
+      frameMs: 20,
+      framing: 'raw',
+    );
+    fake.serverSend(
+      AudioPacket(
+        sid: 's1',
+        ttl: 8,
+        epoch: 0,
+        seq: 2,
+        ts: 2,
+        src: 'server',
+        kind: 'start',
+        streamId: descriptor.streamId,
+        frameTs: 0,
+        descriptor: descriptor,
+      ),
+    );
+    fake.serverSend(
+      AudioPacket(
+        sid: 's1',
+        ttl: 8,
+        epoch: 0,
+        seq: 3,
+        ts: 3,
+        src: 'server',
+        kind: 'data',
+        streamId: descriptor.streamId,
+        frameTs: 0,
+        data: Uint8List.fromList(<int>[1, 2]),
+      ),
+    );
+    fake.serverSend(
+      _event(
+        EventKinds.textDelta,
+        payload: const <String, Object?>{'text': 'hi'},
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(
+      host.events.where((event) => event.kind == EventKinds.sessionStarted),
+      hasLength(1),
+    );
+    expect(
+      host.events.where((event) => event.kind == EventKinds.textDelta),
+      hasLength(1),
+    );
+    expect(host.audio.map((packet) => packet.kind), <String>['start', 'data']);
+    expect(host.ports, <String?>[
+      'event_out',
+      'audio_out',
+      'audio_out',
+      'event_out',
+    ]);
+
+    await node.dispose();
   });
 }

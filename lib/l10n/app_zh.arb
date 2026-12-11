@@ -248,6 +248,29 @@
   "settingsMcpAddServer": "添加 MCP 服务器",
   "settingsMcpComingSoon": "单独管理 MCP 服务器将在后续版本中提供。",
   "settingsMcpSaved": "MCP 设置已应用。",
+  "settingsServerConfigTitle": "伺服器設定",
+  "settingsServerConfigHelpTitle": "關於伺服器設定",
+  "settingsServerConfigHelpBody": "此區段顯示儲存在帳戶伺服器上的設定：伺服器圖形及相關設定。目前為預留位置；編輯功能將於後續版本提供。設定會在啟動及首次連線時自動同步。",
+  "settingsServerConfigPlaceholder": "編輯伺服器設定將於後續版本提供。",
+  "settingsServerConfigNotConnected": "連線到伺服器即可進行設定。",
+  "settingsServerConfigEdit": "編輯伺服器設定",
+  "serverConfigConflictTitle": "兩邊的設定都已變更",
+  "serverConfigConflictBody": "此裝置與伺服器上的設定都已變更。要保留哪一份？",
+  "serverConfigConflictUseDevice": "使用此裝置的設定",
+  "serverConfigConflictUseServer": "使用伺服器的設定",
+  "serverConfigConflictHelpTitle": "關於此衝突",
+  "serverConfigConflictHelpBody": "裝置上次同步的修訂為 {deviceRevision}；伺服器目前的修訂為 {serverRevision}。「使用此裝置的設定」會上傳此裝置的設定並取代伺服器的設定。「使用伺服器的設定」會以伺服器設定取代此裝置的設定，並捨棄本機變更。",
+  "@serverConfigConflictHelpBody": {
+    "placeholders": {
+      "deviceRevision": {
+        "type": "String"
+      },
+      "serverRevision": {
+        "type": "String"
+      }
+    }
+  },
+  "serverConfigConflictNoRevision": "尚未同步",
   "settingsHelpSetMode": "關於設定模式",
   "settingsHelpProviders": "關於 AI 供應商與 AI 模型",
   "settingsHelpMcp": "關於 MCP 伺服器",

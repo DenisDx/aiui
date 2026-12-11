@@ -5,9 +5,9 @@
 /// English-only in Stage 1 and describes the branches fixed by SPEC §10.4:
 /// `application`, `execution`, `providers`, `server`, `ui`, `audio`,
 /// `nodes` (the graph), `barge_in`, `activation` (reserved), `codices`,
-/// `dialogue`, `speech_output`, `tools`, `policies`, `diagnostics` and
-/// `plugins`. `schema_version` is the whole-document version used by the
-/// migration hook.
+/// `dialogue`, `speech_output`, `tools`, `policies`, `diagnostics`,
+/// `plugins` and `server_config` (the config sent to the account server).
+/// `schema_version` is the whole-document version used by the migration hook.
 ///
 /// The Brave `web_search`/`web_fetch` branches are present on native platforms
 /// only. On Web they are omitted from the descriptor and the defaults, matching
@@ -51,6 +51,7 @@ const List<String> appConfigBranches = <String>[
   'policies',
   'diagnostics',
   'plugins',
+  'server_config',
 ];
 
 /// Debug-only root branches (SPEC_.md debug amendments).
@@ -1887,6 +1888,10 @@ Map<String, Object?> _descriptorMap({
             'key_pattern': '^[a-z][a-z0-9_]*\$',
             'additional_children': _pluginNode(),
           }),
+      // The configuration sent to the account server: `revision`/`saved_at`
+      // are client metadata, every other member (nodes, codices, selection,
+      // future keys) is the server config content preserved verbatim.
+      'server_config': _serverConfigNode(),
       // DEBUG-only local server target (SPEC_.md debug-CORS amendment). An empty
       // value keeps the same-origin Web behavior; release builds never read it.
       'debug': _object(
@@ -2181,6 +2186,31 @@ Map<String, Object?> _budgetNode() => _object(<String, Object?>{
     title: 'Maximum result size (bytes)',
   ),
 }, title: 'Tool budget');
+
+/// The `server_config` branch: the config sent to the account server.
+///
+/// `revision` is the server's CAS token and `saved_at` is the client's last
+/// sync wall-clock time (ms, display only). Every other member is the server
+/// config content (`nodes`, `codices`, `selection`, future keys) and is kept as
+/// free-form data so it round-trips; the sync layer treats `revision`,
+/// `saved_at` and `dirty` as reserved metadata and never uploads them.
+Map<String, Object?> _serverConfigNode() =>
+    _object(<String, Object?>{
+      'revision': _stringNode(
+        maxLength: 512,
+        apply: 'restart',
+        title: 'Server revision',
+        description: 'The server layer revision used as the CAS token.',
+      ),
+      'saved_at': _intNode(
+        minimum: 0,
+        apply: 'restart',
+        title: 'Last synced at (ms)',
+        description: 'Client wall-clock time of the last successful sync.',
+      ),
+    }, title: 'Server configuration')..addAll(<String, Object?>{
+      'additional_children': <String, Object?>{'type': 'any'},
+    });
 
 /// The `nodes` graph branch: node id → node settings (spec_graph §7.1).
 ///
@@ -2570,6 +2600,8 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
       'model_events_log': false,
     },
     'plugins': <String, Object?>{},
+    // Client-owned server config; an empty object until the first sync.
+    'server_config': <String, Object?>{},
     'debug': <String, Object?>{
       'server_base_url': '',
       'server_api_token_ref': 'AIUI_SERVER_API_TOKEN',

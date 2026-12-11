@@ -36,9 +36,14 @@ const String aiuisrvUnavailableMessage =
 /// Connection request passed to an [AiuisrvTransport].
 final class AiuisrvConnectRequest {
   /// Creates a request for session [sid] at the fixed aiuisrv [endpoint].
+  ///
+  /// [origin] and [tokenProvider] are optional overrides for a transport that
+  /// is otherwise configured with them; the thin-pipe node leaves both unset.
   const AiuisrvConnectRequest({
     required this.sid,
     this.endpoint = aiuisrvEndpoint,
+    this.origin,
+    this.tokenProvider,
   });
 
   /// Session id the server session belongs to.
@@ -46,6 +51,15 @@ final class AiuisrvConnectRequest {
 
   /// Fixed aiuisrv endpoint; never configurable per node (SPEC §9.4).
   final String endpoint;
+
+  /// Optional server origin override for this connection.
+  final Uri? origin;
+
+  /// Optional API-token provider override, read at connect time.
+  ///
+  /// A transport that already holds a provider ignores this field. The value
+  /// is never logged.
+  final String? Function()? tokenProvider;
 }
 
 /// Thrown by a transport when no aiuisrv server can serve the request.

@@ -166,6 +166,22 @@ final class ServerLedgerPage {
   final bool hasMore;
 }
 
+/// The per-account config from `GET /api/v1/config`.
+///
+/// [config] is the server's user layer (the writable graph config);
+/// [revision] is the CAS token required by a write.
+@immutable
+final class ServerConfigDocument {
+  /// Creates a server config document.
+  const ServerConfigDocument({required this.config, required this.revision});
+
+  /// The user-layer config (`nodes`, `codices`, `selection`, future keys).
+  final Map<String, Object?> config;
+
+  /// The server layer revision (CAS token).
+  final String revision;
+}
+
 /// Compact ledger information carried by the panel snapshot.
 ///
 /// [recentSpendMicro] is the absolute sum of the charges on the FIRST page; it

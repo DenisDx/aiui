@@ -529,6 +529,55 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsMcpSaved => 'Настройки MCP применены.';
 
   @override
+  String get settingsServerConfigTitle => 'Конфигурация сервера';
+
+  @override
+  String get settingsServerConfigHelpTitle => 'О конфигурации сервера';
+
+  @override
+  String get settingsServerConfigHelpBody =>
+      'Здесь показана конфигурация, сохранённая на сервере аккаунта: серверный граф и связанные настройки. Пока это заглушка; редактирование появится в следующей версии. Конфигурация синхронизируется автоматически при запуске и при первом подключении.';
+
+  @override
+  String get settingsServerConfigPlaceholder =>
+      'Редактирование конфигурации сервера появится в следующей версии.';
+
+  @override
+  String get settingsServerConfigNotConnected =>
+      'Подключитесь к серверу, чтобы настроить его.';
+
+  @override
+  String get settingsServerConfigEdit => 'Изменить конфигурацию сервера';
+
+  @override
+  String get serverConfigConflictTitle => 'Настройки изменены в обоих местах';
+
+  @override
+  String get serverConfigConflictBody =>
+      'Настройки на этом устройстве и на сервере были изменены. Какие из них сохранить?';
+
+  @override
+  String get serverConfigConflictUseDevice =>
+      'Использовать настройки этого устройства';
+
+  @override
+  String get serverConfigConflictUseServer => 'Использовать настройки сервера';
+
+  @override
+  String get serverConfigConflictHelpTitle => 'Об этом конфликте';
+
+  @override
+  String serverConfigConflictHelpBody(
+    String deviceRevision,
+    String serverRevision,
+  ) {
+    return 'Устройство последний раз синхронизировалось с ревизией $deviceRevision; на сервере ревизия $serverRevision. «Использовать настройки этого устройства» загрузит конфигурацию устройства и заменит серверную. «Использовать настройки сервера» заменит конфигурацию устройства серверной и отбросит локальные изменения.';
+  }
+
+  @override
+  String get serverConfigConflictNoRevision => 'ещё не синхронизировано';
+
+  @override
   String get settingsHelpSetMode => 'О режиме работы';
 
   @override

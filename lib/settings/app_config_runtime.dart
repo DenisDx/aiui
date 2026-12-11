@@ -19,6 +19,7 @@ import 'package:aiset_core/aiset_core.dart';
 import 'package:aiset_flutter/aiset_flutter.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 
+import '../server/server_config_sync.dart';
 import '../tools/platform_capabilities.dart';
 import '../tools/secrets.dart';
 import 'app_config_import_safety.dart';
@@ -1150,6 +1151,84 @@ final class AppConfigRuntime {
     };
   }
 
+  /// The root `server_config` branch of the STORED document (empty when absent).
+  ///
+  /// It holds the config sent to the account server plus client metadata
+  /// (`revision`, `saved_at`, `dirty`). It is read from the stored tree rather
+  /// than the effective tree so descriptor defaults never look like a synced
+  /// config.
+  Map<String, Object?> get serverConfig {
+    final stored = _controller?.editor.snapshot?.storedTree;
+    if (stored is! Map) return const <String, Object?>{};
+    final branch = stored['server_config'];
+    if (branch is! Map) return const <String, Object?>{};
+    return <String, Object?>{
+      for (final entry in branch.entries) '${entry.key}': entry.value,
+    };
+  }
+
+  /// The server layer revision stored in `server_config`, or `null`.
+  String? get serverConfigRevision => _serverConfigString('revision');
+
+  /// The last successful sync wall-clock time (ms), or `null`.
+  int? get serverConfigSavedAt {
+    final value = serverConfig['saved_at'];
+    return value is int ? value : null;
+  }
+
+  /// Whether `server_config` has unsynced local edits.
+  bool get serverConfigDirty => serverConfig['dirty'] == true;
+
+  /// The server config content, excluding [serverConfigMetadataKeys].
+  Map<String, Object?> get serverConfigContent =>
+      ServerConfigLocalState.contentOf(serverConfig);
+
+  /// The local sync state of `server_config`.
+  ServerConfigLocalState get serverConfigState => ServerConfigLocalState(
+    content: serverConfigContent,
+    revision: serverConfigRevision,
+    savedAt: serverConfigSavedAt,
+    dirty: serverConfigDirty,
+  );
+
+  /// The local `server_config` storage used by [ServerConfigSync].
+  ServerConfigStore get serverConfigStore => _AppConfigServerConfigStore(this);
+
+  String? _serverConfigString(String key) {
+    final value = serverConfig[key];
+    if (value is! String) return null;
+    final text = value.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  /// Replaces the whole `server_config` branch through the config pipeline.
+  ///
+  /// Reserved metadata is written last so a content key with the same name
+  /// cannot shadow it. A refused write leaves the stored branch unchanged.
+  Future<bool> writeServerConfigState(ServerConfigLocalState state) async {
+    final controller = _controller;
+    if (controller == null) return false;
+    final branch = <String, Object?>{
+      ...state.content,
+      if (state.revision != null) 'revision': state.revision,
+      if (state.savedAt != null) 'saved_at': state.savedAt,
+      'dirty': state.dirty,
+    };
+    try {
+      await controller.editor.stageOperations(<AisetOperation>[
+        AisetOperation(
+          kind: AisetOperationKind.set,
+          path: '/server_config',
+          valueText: jsonEncode(branch),
+        ),
+      ]);
+      final outcome = await controller.editor.applyPending();
+      return outcome.status == AisetApplyStatus.applied;
+    } on Object {
+      return false;
+    }
+  }
+
   /// `tools.mcp.use_aiui`: whether MCP tools come from the AIUI server.
   ///
   /// The working-mode presets in Settings write this flag; the graph
@@ -1748,6 +1827,20 @@ final class AppConfigRuntime {
   Future<void> dispose() async {
     controller?.editor.dispose();
   }
+}
+
+/// [ServerConfigStore] over the main `server_config` branch.
+final class _AppConfigServerConfigStore implements ServerConfigStore {
+  const _AppConfigServerConfigStore(this._runtime);
+
+  final AppConfigRuntime _runtime;
+
+  @override
+  ServerConfigLocalState read() => _runtime.serverConfigState;
+
+  @override
+  Future<bool> write(ServerConfigLocalState state) =>
+      _runtime.writeServerConfigState(state);
 }
 
 int? _rootSchemaVersion(Map<dynamic, dynamic> root) {

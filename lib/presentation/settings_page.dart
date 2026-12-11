@@ -25,6 +25,7 @@ import '../auth/account_session.dart';
 import '../auth/recovery_key_store.dart';
 import '../nodes/qwen/qwen_config.dart'
     show qwenBeijingRegion, qwenDefaultModel, qwenDefaultRegion;
+import '../server/server_config_sync.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/settings_file_picker.dart';
@@ -69,6 +70,7 @@ const String _sectionProviders = 'providers';
 const String _sectionMcp = 'mcp';
 const String _sectionAppearance = 'appearance';
 const String _sectionServer = 'server';
+const String _sectionServerConfig = 'server-config';
 const String _sectionAllSettings = 'all-settings';
 
 /// Compact styling for the tree-wide expand/collapse commands: the two labels
@@ -615,6 +617,12 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                               ? (widget.expandServer ? true : null)
                               : forced(_sectionServer),
                           onEnterRecoveryKey: widget.onEnterRecoveryKey,
+                        ),
+                      if (isAdvanced)
+                        _ServerConfigPanel(
+                          serverConnected:
+                              widget.accountSession?.apiToken != null,
+                          initiallyExpanded: forced(_sectionServerConfig),
                         ),
                       if (isFull && controller != null)
                         _AllSettingsPanel(
@@ -3129,6 +3137,157 @@ class _ServerSettingsPanel extends StatelessWidget {
     );
   }
 }
+
+/// The advanced-mode "Server configuration" section.
+///
+/// The `server_config` branch is synced with the account server, but editing it
+/// is a later step: every control here is a disabled placeholder. The panel
+/// still follows the connection state so the hint disappears once an API token
+/// is available.
+class _ServerConfigPanel extends StatelessWidget {
+  const _ServerConfigPanel({
+    required this.serverConnected,
+    this.initiallyExpanded,
+  });
+
+  /// Whether an API token is available; without one the panel explains that
+  /// server configuration needs a connection.
+  final bool serverConnected;
+
+  /// Whether the card starts open; `null` starts it collapsed.
+  final bool? initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final theme = Theme.of(context);
+    return ExpansionTile(
+      key: const Key('settings-server-config'),
+      initiallyExpanded: initiallyExpanded ?? false,
+      title: Row(
+        children: <Widget>[
+          Expanded(child: Text(l10n.settingsServerConfigTitle)),
+          HelpButton(
+            title: l10n.settingsServerConfigHelpTitle,
+            body: l10n.settingsServerConfigHelpBody,
+          ),
+        ],
+      ),
+      tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
+      childrenPadding: EdgeInsets.fromLTRB(
+        tokens.spacing.medium,
+        tokens.spacing.small,
+        tokens.spacing.medium,
+        tokens.spacing.medium,
+      ),
+      children: <Widget>[
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            l10n.settingsServerConfigPlaceholder,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        SizedBox(height: tokens.spacing.small),
+        TextField(
+          key: const Key('settings-server-config-placeholder'),
+          enabled: false,
+          decoration: InputDecoration(
+            labelText: l10n.settingsServerConfigTitle,
+            hintText: serverConnected
+                ? l10n.settingsServerConfigPlaceholder
+                : l10n.settingsServerConfigNotConnected,
+            isDense: true,
+          ),
+        ),
+        SizedBox(height: tokens.spacing.small),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
+            key: const Key('settings-server-config-edit'),
+            onPressed: null,
+            icon: const Icon(Icons.edit_outlined),
+            label: Text(l10n.settingsServerConfigEdit),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the user chose in a server-config conflict.
+enum ServerConfigConflictChoice { useDevice, useServer }
+
+/// Asks which side to keep after both the device and the server changed.
+///
+/// The help button carries the detail (both revisions and what each choice
+/// does). Cancelling keeps the conflict unresolved.
+class ServerConfigConflictDialog extends StatelessWidget {
+  /// Creates the dialog for [conflict].
+  const ServerConfigConflictDialog({super.key, required this.conflict});
+
+  /// The conflict returned by [ServerConfigSync].
+  final ServerConfigSyncConflict conflict;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final deviceRevision =
+        conflict.local.revision ?? l10n.serverConfigConflictNoRevision;
+    return AlertDialog(
+      key: const Key('server-config-conflict'),
+      title: Row(
+        children: <Widget>[
+          Expanded(child: Text(l10n.serverConfigConflictTitle)),
+          HelpButton(
+            title: l10n.serverConfigConflictHelpTitle,
+            body: l10n.serverConfigConflictHelpBody(
+              deviceRevision,
+              conflict.server.revision,
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Text(l10n.serverConfigConflictBody),
+      ),
+      actions: <Widget>[
+        TextButton(
+          key: const Key('server-config-conflict-cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.actionCancel),
+        ),
+        OutlinedButton(
+          key: const Key('server-config-conflict-use-server'),
+          onPressed: () =>
+              Navigator.of(context).pop(ServerConfigConflictChoice.useServer),
+          child: Text(l10n.serverConfigConflictUseServer),
+        ),
+        FilledButton(
+          key: const Key('server-config-conflict-use-device'),
+          onPressed: () =>
+              Navigator.of(context).pop(ServerConfigConflictChoice.useDevice),
+          child: Text(l10n.serverConfigConflictUseDevice),
+        ),
+      ],
+    );
+  }
+}
+
+/// Shows [ServerConfigConflictDialog] and returns the user's choice.
+Future<ServerConfigConflictChoice?> showServerConfigConflictDialog(
+  BuildContext context,
+  ServerConfigSyncConflict conflict,
+) => showDialog<ServerConfigConflictChoice>(
+  context: context,
+  builder: (dialogContext) => ServerConfigConflictDialog(conflict: conflict),
+);
 
 /// Token state plus register / get-token / refresh-token actions.
 class _ServerAccountActions extends StatelessWidget {

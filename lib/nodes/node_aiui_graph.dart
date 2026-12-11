@@ -6,11 +6,11 @@
 /// TTS) and returns answer audio and text/status. The node therefore has **no
 /// client-side tools and no client-side context**: the server owns both.
 ///
-/// No server-side graph-execution function exists yet, so the default
-/// transport fails every connection explicitly with a non-fatal `session.error`
-/// and never fabricates a response. A real transport is added behind the
-/// existing [AiuisrvTransport] seam without changing the node; the fixed
-/// endpoint is left at the seam default until that protocol is defined.
+/// The transport is injected behind the [AiuisrvTransport] seam. Bootstrap
+/// passes an [AiuisrvWsTransport] connected to `/ws/v1/graph` whenever a server
+/// origin resolves; the default [UnavailableAiuiGraphTransport] keeps failing
+/// explicitly with a non-fatal `session.error` for a standalone build with no
+/// server, so the node never fabricates a response.
 library;
 
 import 'dart:async';
@@ -26,6 +26,25 @@ const String aiuiGraphUnavailableMessage =
 
 /// Marker distinguishing packets of this node from sibling server pipes.
 const String aiuiGraphSource = 'aiui_graph';
+
+/// Connection state of the server graph session, for the voice control panel.
+///
+/// Mirrors the semantics of `QwenConnectionState`: [disconnected] also covers a
+/// session the user explicitly hung up; [error] means the last connection
+/// attempt or an established session failed and the panel offers reconnect.
+enum AiuiGraphConnectionState {
+  /// No server graph session is open.
+  disconnected,
+
+  /// A connection is being established.
+  connecting,
+
+  /// The server graph session is established and ready for audio.
+  connected,
+
+  /// The connection attempt or the established session failed.
+  error,
+}
 
 /// The default transport: the server cannot execute a graph yet, so it fails
 /// explicitly instead of returning a fake session.
@@ -110,6 +129,8 @@ final class NodeAIUIGraph implements Node, HostedNode {
       'response.completed',
       'response.cancelled',
       'session.error',
+      'tool.status',
+      'audio.gap',
       'audio',
     },
   );
@@ -126,11 +147,31 @@ final class NodeAIUIGraph implements Node, HostedNode {
   AiuisrvSession? _remote;
   StreamSubscription<Packet>? _remoteEvents;
   bool _disposed = false;
+  bool _userDisconnected = false;
   bool _unavailable = false;
   bool _unavailableReported = false;
   bool _sendErrorReported = false;
   int _seq = 0;
   final Set<String> _rejectedServerEvents = <String>{};
+  AiuiGraphConnectionState _connection = AiuiGraphConnectionState.disconnected;
+  final StreamController<AiuiGraphConnectionState> _connectionChanges =
+      StreamController<AiuiGraphConnectionState>.broadcast();
+
+  /// The connector seam this node uses (diagnostic and test access).
+  AiuisrvTransport get transport => _transport;
+
+  /// Current server-graph connection state shown in the voice panel.
+  AiuiGraphConnectionState get connectionState => _connection;
+
+  /// Connection-state transitions (connecting, connected, disconnected, error).
+  Stream<AiuiGraphConnectionState> get connectionChanges =>
+      _connectionChanges.stream;
+
+  void _setConnection(AiuiGraphConnectionState next) {
+    if (_disposed || _connection == next) return;
+    _connection = next;
+    if (!_connectionChanges.isClosed) _connectionChanges.add(next);
+  }
 
   /// Binds the router host that routes this node's outbound packets.
   @override
@@ -138,17 +179,72 @@ final class NodeAIUIGraph implements Node, HostedNode {
 
   /// Closes the server session and cancels the event subscription.
   ///
-  /// The router has no node-disposal hook yet; the composition owner calls
-  /// this on shutdown.
+  /// The router has no node-disposal hook; the composition owner calls this on
+  /// shutdown.
   Future<void> dispose() async {
     if (_disposed) return;
+    _setConnection(AiuiGraphConnectionState.disconnected);
     _disposed = true;
+    _userDisconnected = true;
+    _connectFuture = null;
+    await _closeRemote();
+    await _connectionChanges.close();
+  }
+
+  /// Closes the server WebSocket without disposing the node.
+  ///
+  /// Used by the shell's hang-up control: the router session (chat history and
+  /// typed commands) stays open, only the `/ws/v1/graph` connection closes.
+  /// Input is ignored until [reconnect] or [ensureConnected] is used again.
+  Future<void> disconnect() async {
+    if (_disposed) return;
+    _userDisconnected = true;
+    final connect = _connectFuture;
+    _connectFuture = null;
+    if (connect != null) {
+      try {
+        await connect;
+      } on Object {
+        // The connect failure was already reported by the initializer.
+      }
+    }
+    await _closeRemote();
+    _setConnection(AiuiGraphConnectionState.disconnected);
+    _unavailable = false;
+    _unavailableReported = false;
+    _sendErrorReported = false;
+    _rejectedServerEvents.clear();
+  }
+
+  /// Closes the current server session and opens a fresh one for [session].
+  Future<void> reconnect(SessionHandle session) async {
+    if (_disposed) return;
+    await disconnect();
+    if (_disposed) return;
+    _userDisconnected = false;
+    await ensureConnected(session);
+  }
+
+  /// Binds [session] and opens the server connection unless the user hung up.
+  ///
+  /// The connection is normally opened by the first inbound packet; the
+  /// explicit [reconnect] control uses this seam too. It is idempotent while an
+  /// attempt is running or established.
+  Future<void> ensureConnected(SessionHandle session) async {
+    if (_disposed) return;
+    _session = session;
+    if (_userDisconnected || _connectFuture != null) return;
+    final connect = _connectFuture = _connect(session);
+    await connect;
+  }
+
+  Future<void> _closeRemote() async {
     final subscription = _remoteEvents;
     _remoteEvents = null;
     try {
       await subscription?.cancel();
     } on Object {
-      // Disposal continues even when a cancellation fails.
+      // Closing continues even when a cancellation fails.
     }
     final remote = _remote;
     _remote = null;
@@ -156,7 +252,7 @@ final class NodeAIUIGraph implements Node, HostedNode {
       try {
         await remote.close();
       } on Object {
-        // Disposal continues even when a transport close fails.
+        // Closing continues even when a transport close fails.
       }
     }
   }
@@ -165,9 +261,9 @@ final class NodeAIUIGraph implements Node, HostedNode {
   Future<void> onPacket(Packet packet, SessionHandle session) async {
     if (_disposed) return;
     _session = session;
-    await (_connectFuture ??= _connect(session));
+    await ensureConnected(session);
     final remote = _remote;
-    if (_unavailable || remote == null) return;
+    if (_userDisconnected || _unavailable || remote == null) return;
     if (packet is AudioPacket) {
       await _sendAudio(remote, packet);
       return;
@@ -177,15 +273,15 @@ final class NodeAIUIGraph implements Node, HostedNode {
       case EventKinds.textInput:
         await _sendEvent(remote, packet);
       case EventKinds.cancel:
+      case EventKinds.responseCancelled:
+        // The local router consumes `cancel` and broadcasts
+        // `response.cancelled`; the server only sees the latter unless the
+        // node forwards it. Both advance the server epoch, so both are sent.
         try {
           await remote.cancel();
         } on Object {
           _reportSendError();
         }
-      case EventKinds.responseCancelled:
-        // The router already cancelled the response; the thin pipe keeps no
-        // local buffered state that would need clearing.
-        return;
       case EventKinds.sessionError:
         // Another node's error is display data, not a server command.
         return;
@@ -196,15 +292,16 @@ final class NodeAIUIGraph implements Node, HostedNode {
   }
 
   Future<void> _connect(SessionHandle session) async {
+    _setConnection(AiuiGraphConnectionState.connecting);
     try {
       final remote = await _transport.connect(
         AiuisrvConnectRequest(sid: session.sid),
       );
-      if (_disposed) {
+      if (_disposed || _userDisconnected) {
         try {
           await remote.close();
         } on Object {
-          // The node is already disposed; there is nothing left to report.
+          // The node is already disposed or hung up; nothing left to report.
         }
         return;
       }
@@ -214,6 +311,7 @@ final class NodeAIUIGraph implements Node, HostedNode {
         onError: (Object _) => _reportConnectionLost(),
         onDone: _reportConnectionLost,
       );
+      _setConnection(AiuiGraphConnectionState.connected);
     } on AiuisrvUnavailableException catch (error) {
       _unavailable = true;
       _reportUnavailable(error.message);
@@ -241,12 +339,28 @@ final class NodeAIUIGraph implements Node, HostedNode {
 
   void _onRemotePacket(Packet packet) {
     final host = _host;
-    if (_disposed || host == null) return;
+    final session = _session;
+    if (_disposed || host == null || session == null) return;
+    // The server's epoch is internal to its own session: after a reconnect it
+    // restarts at 0 while the client router session can be at a higher epoch.
+    // Forwarding it unchanged would make the router drop every inbound packet
+    // as stale, so the client session id and epoch are stamped here.
     if (packet is AudioPacket) {
-      host.emit(packet, fromPort: 'audio_out');
+      host.emit(
+        packet.copyWith(sid: session.sid, epoch: session.epoch),
+        fromPort: 'audio_out',
+      );
       return;
     }
     if (packet is! EventPacket) return;
+    if (packet.kind == EventKinds.sessionError &&
+        packet.payload?['fatal'] == true) {
+      // A fatal server error (a refusal or an abnormal close) is the session's
+      // final report; the generic "connection was lost" must not replace it.
+      _unavailable = true;
+      _unavailableReported = true;
+      _setConnection(AiuiGraphConnectionState.error);
+    }
     if (_isClientOnlyEvent(packet.kind)) {
       // Tools and context are server-side: a server-side tool or task event
       // must never turn into client-side tool execution. Report it explicitly
@@ -254,15 +368,22 @@ final class NodeAIUIGraph implements Node, HostedNode {
       _reportServerEventUnsupported(packet.kind);
       return;
     }
-    host.emit(packet, fromPort: 'event_out');
+    host.emit(
+      packet.copyWith(sid: session.sid, epoch: session.epoch),
+      fromPort: 'event_out',
+    );
   }
 
+  /// Events that belong to server-side tools/context and must not be executed
+  /// on the client. `tool.status` is a UI-safe progress note and is forwarded.
   bool _isClientOnlyEvent(String kind) =>
-      kind.startsWith('tool.') ||
+      kind == EventKinds.toolCall ||
+      kind == EventKinds.toolResult ||
       kind.startsWith('confirmation.') ||
       kind.startsWith('task.');
 
   void _reportUnavailable(String message) {
+    _setConnection(AiuiGraphConnectionState.error);
     if (_unavailableReported) return;
     _unavailableReported = true;
     _emitError('aiui_graph_unavailable', message);

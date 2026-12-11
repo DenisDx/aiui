@@ -23,6 +23,7 @@ import 'package:aiset_core/aiset_core.dart'
 import '../app/bootstrap.dart';
 import '../auth/account_session.dart';
 import '../auth/recovery_key_store.dart';
+import '../server/server_config_sync.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/debug_config.dart';
@@ -59,13 +60,16 @@ class _AiuiShellState extends State<AiuiShell> {
 
   AccountSession? _boundSession;
   Listenable? _boundEditor;
+  ServerConfigSync? _boundServerConfigSync;
   bool _startScreenScheduled = false;
+  bool _conflictDialogVisible = false;
 
   @override
   void initState() {
     super.initState();
     _bindAccountServices();
     _bindServerOrigin();
+    _bindServerConfigSync();
     _scheduleStartScreen();
   }
 
@@ -75,8 +79,10 @@ class _AiuiShellState extends State<AiuiShell> {
     if (identical(oldWidget.runtime, widget.runtime)) return;
     _unbindAccountServices();
     _unbindServerOrigin();
+    _unbindServerConfigSync();
     _bindAccountServices();
     _bindServerOrigin();
+    _bindServerConfigSync();
     _scheduleStartScreen();
   }
 
@@ -84,6 +90,7 @@ class _AiuiShellState extends State<AiuiShell> {
   void dispose() {
     _unbindAccountServices();
     _unbindServerOrigin();
+    _unbindServerConfigSync();
     super.dispose();
   }
 
@@ -158,6 +165,80 @@ class _AiuiShellState extends State<AiuiShell> {
         runtime.accountSession?.apiToken ??
         runtime.secrets.lookup(SecretNames.serverApiToken);
     stats.setApiToken(token);
+  }
+
+  /// Subscribes the shell to the `server_config` sync conflict.
+  ///
+  /// [ServerConfigSync] is a [ChangeNotifier] whose `pendingConflict` drives
+  /// the conflict dialog; the only notification is a pending-conflict change.
+  /// The immediate check covers a conflict the startup sync raised before the
+  /// shell began listening.
+  void _bindServerConfigSync() {
+    final sync = _runtime?.serverConfigSync;
+    if (sync == null) return;
+    _boundServerConfigSync = sync;
+    sync.addListener(_onServerConfigSyncChanged);
+    _maybeShowServerConfigConflict();
+  }
+
+  void _unbindServerConfigSync() {
+    _boundServerConfigSync?.removeListener(_onServerConfigSyncChanged);
+    _boundServerConfigSync = null;
+  }
+
+  void _onServerConfigSyncChanged() => _maybeShowServerConfigConflict();
+
+  /// Presents the conflict dialog once while a conflict is pending.
+  ///
+  /// The post-frame insert lets the shell be built by the time the dialog is
+  /// pushed; [_conflictDialogVisible] blocks duplicate dialogs even when a
+  /// notification arrives before the callback runs.
+  void _maybeShowServerConfigConflict() {
+    final sync = _boundServerConfigSync;
+    if (sync == null || !mounted) return;
+    if (sync.pendingConflict == null || _conflictDialogVisible) return;
+    _conflictDialogVisible = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        _conflictDialogVisible = false;
+        return;
+      }
+      unawaited(_showServerConfigConflict(sync));
+    });
+  }
+
+  /// Shows the conflict dialog and applies the user's resolution.
+  ///
+  /// `useDevice`/`useServer` own the upload/adopt and clear `pendingConflict`
+  /// when they succeed; cancelling leaves the conflict unresolved, so the next
+  /// sync notification can ask again.
+  Future<void> _showServerConfigConflict(ServerConfigSync sync) async {
+    final conflict = sync.pendingConflict;
+    if (conflict == null || !mounted) {
+      _conflictDialogVisible = false;
+      return;
+    }
+    try {
+      final choice = await showServerConfigConflictDialog(context, conflict);
+      if (!mounted) return;
+      switch (choice) {
+        case ServerConfigConflictChoice.useDevice:
+          await sync.useDevice(conflict);
+        case ServerConfigConflictChoice.useServer:
+          await sync.useServer(conflict);
+        case null:
+          break;
+      }
+    } finally {
+      _conflictDialogVisible = false;
+    }
+    if (!mounted) return;
+    // A different conflict may have replaced the one just answered while the
+    // dialog was open; cancelling leaves the same object, so it is not repeated.
+    final next = sync.pendingConflict;
+    if (next != null && !identical(next, conflict)) {
+      _maybeShowServerConfigConflict();
+    }
   }
 
   /// Shows the "no recovery key" start screen once, after the first frame.
@@ -929,6 +1010,7 @@ class _AiuiShellState extends State<AiuiShell> {
         chat: voice.chat,
         sound: voice.sound,
         model: voice.model,
+        aiuiGraph: voice.aiuiGraph,
         filePicker: runtime.chatFilePicker,
         actions: _appBarActions(),
         secondaryPanel: _shellNavigation(runtime),

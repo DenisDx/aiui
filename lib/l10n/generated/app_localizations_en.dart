@@ -527,6 +527,54 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsMcpSaved => 'MCP settings were applied.';
 
   @override
+  String get settingsServerConfigTitle => 'Server configuration';
+
+  @override
+  String get settingsServerConfigHelpTitle => 'About server configuration';
+
+  @override
+  String get settingsServerConfigHelpBody =>
+      'This section shows the configuration stored on the account server: the server graph and related settings. The panel is a placeholder for now; editing will be available in a later version. The config is synced automatically at startup and on first connection.';
+
+  @override
+  String get settingsServerConfigPlaceholder =>
+      'Editing the server configuration will be available in a later version.';
+
+  @override
+  String get settingsServerConfigNotConnected =>
+      'Connect to a server to configure it.';
+
+  @override
+  String get settingsServerConfigEdit => 'Edit server configuration';
+
+  @override
+  String get serverConfigConflictTitle => 'Settings changed in both places';
+
+  @override
+  String get serverConfigConflictBody =>
+      'The settings on this device and on the server were both changed. Which do you want to keep?';
+
+  @override
+  String get serverConfigConflictUseDevice => 'Use this device\'s settings';
+
+  @override
+  String get serverConfigConflictUseServer => 'Use the server\'s settings';
+
+  @override
+  String get serverConfigConflictHelpTitle => 'About this conflict';
+
+  @override
+  String serverConfigConflictHelpBody(
+    String deviceRevision,
+    String serverRevision,
+  ) {
+    return 'The device was last synced at revision $deviceRevision; the server is at revision $serverRevision. \"Use this device\'s settings\" uploads this device\'s configuration and replaces the server one. \"Use the server\'s settings\" replaces this device\'s configuration with the server one and discards the local changes.';
+  }
+
+  @override
+  String get serverConfigConflictNoRevision => 'not synced yet';
+
+  @override
   String get settingsHelpSetMode => 'About set mode';
 
   @override

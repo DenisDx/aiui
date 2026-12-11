@@ -502,6 +502,51 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsMcpSaved => 'MCP 设置已应用。';
 
   @override
+  String get settingsServerConfigTitle => '伺服器設定';
+
+  @override
+  String get settingsServerConfigHelpTitle => '關於伺服器設定';
+
+  @override
+  String get settingsServerConfigHelpBody =>
+      '此區段顯示儲存在帳戶伺服器上的設定：伺服器圖形及相關設定。目前為預留位置；編輯功能將於後續版本提供。設定會在啟動及首次連線時自動同步。';
+
+  @override
+  String get settingsServerConfigPlaceholder => '編輯伺服器設定將於後續版本提供。';
+
+  @override
+  String get settingsServerConfigNotConnected => '連線到伺服器即可進行設定。';
+
+  @override
+  String get settingsServerConfigEdit => '編輯伺服器設定';
+
+  @override
+  String get serverConfigConflictTitle => '兩邊的設定都已變更';
+
+  @override
+  String get serverConfigConflictBody => '此裝置與伺服器上的設定都已變更。要保留哪一份？';
+
+  @override
+  String get serverConfigConflictUseDevice => '使用此裝置的設定';
+
+  @override
+  String get serverConfigConflictUseServer => '使用伺服器的設定';
+
+  @override
+  String get serverConfigConflictHelpTitle => '關於此衝突';
+
+  @override
+  String serverConfigConflictHelpBody(
+    String deviceRevision,
+    String serverRevision,
+  ) {
+    return '裝置上次同步的修訂為 $deviceRevision；伺服器目前的修訂為 $serverRevision。「使用此裝置的設定」會上傳此裝置的設定並取代伺服器的設定。「使用伺服器的設定」會以伺服器設定取代此裝置的設定，並捨棄本機變更。';
+  }
+
+  @override
+  String get serverConfigConflictNoRevision => '尚未同步';
+
+  @override
   String get settingsHelpSetMode => '關於設定模式';
 
   @override
@@ -1972,6 +2017,51 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsMcpSaved => 'MCP 设置已应用。';
+
+  @override
+  String get settingsServerConfigTitle => '服务器设置';
+
+  @override
+  String get settingsServerConfigHelpTitle => '关于服务器设置';
+
+  @override
+  String get settingsServerConfigHelpBody =>
+      '此部分显示存储在账户服务器上的设置：服务器图形及相关设置。目前为占位符；编辑功能将在后续版本提供。设置会在启动和首次连接时自动同步。';
+
+  @override
+  String get settingsServerConfigPlaceholder => '编辑服务器设置将在后续版本提供。';
+
+  @override
+  String get settingsServerConfigNotConnected => '连接到服务器即可进行设置。';
+
+  @override
+  String get settingsServerConfigEdit => '编辑服务器设置';
+
+  @override
+  String get serverConfigConflictTitle => '两边的设置都已更改';
+
+  @override
+  String get serverConfigConflictBody => '此设备和服务器上的设置都已更改。要保留哪一份？';
+
+  @override
+  String get serverConfigConflictUseDevice => '使用此设备的设置';
+
+  @override
+  String get serverConfigConflictUseServer => '使用服务器的设置';
+
+  @override
+  String get serverConfigConflictHelpTitle => '关于此冲突';
+
+  @override
+  String serverConfigConflictHelpBody(
+    String deviceRevision,
+    String serverRevision,
+  ) {
+    return '设备上次同步的修订为 $deviceRevision；服务器当前的修订为 $serverRevision。“使用此设备的设置”会上传此设备的设置并替换服务器的设置。“使用服务器的设置”会用服务器设置替换此设备的设置，并丢弃本地更改。';
+  }
+
+  @override
+  String get serverConfigConflictNoRevision => '尚未同步';
 
   @override
   String get settingsHelpSetMode => '关于设置模式';

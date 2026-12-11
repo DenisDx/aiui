@@ -502,6 +502,51 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsMcpSaved => 'MCP 設定已套用。';
 
   @override
+  String get settingsServerConfigTitle => '伺服器設定';
+
+  @override
+  String get settingsServerConfigHelpTitle => '關於伺服器設定';
+
+  @override
+  String get settingsServerConfigHelpBody =>
+      '呢一區顯示儲存在帳戶伺服器上嘅設定：伺服器圖同相關設定。而家係預留位置；編輯功能會喺之後版本提供。設定會喺啟動同首次連線時自動同步。';
+
+  @override
+  String get settingsServerConfigPlaceholder => '編輯伺服器設定會喺之後版本提供。';
+
+  @override
+  String get settingsServerConfigNotConnected => '連線到伺服器就可以設定。';
+
+  @override
+  String get settingsServerConfigEdit => '編輯伺服器設定';
+
+  @override
+  String get serverConfigConflictTitle => '兩邊嘅設定都改咗';
+
+  @override
+  String get serverConfigConflictBody => '呢部裝置同伺服器上嘅設定都改咗。想保留邊一份？';
+
+  @override
+  String get serverConfigConflictUseDevice => '用呢部裝置嘅設定';
+
+  @override
+  String get serverConfigConflictUseServer => '用伺服器嘅設定';
+
+  @override
+  String get serverConfigConflictHelpTitle => '關於呢個衝突';
+
+  @override
+  String serverConfigConflictHelpBody(
+    String deviceRevision,
+    String serverRevision,
+  ) {
+    return '裝置上次同步嘅修訂係 $deviceRevision；伺服器而家嘅修訂係 $serverRevision。「用呢部裝置嘅設定」會上傳呢部裝置嘅設定並取代伺服器嘅設定。「用伺服器嘅設定」會用伺服器設定取代呢部裝置嘅設定，並丟棄本機改動。';
+  }
+
+  @override
+  String get serverConfigConflictNoRevision => '仲未同步';
+
+  @override
   String get settingsHelpSetMode => '關於設定模式';
 
   @override

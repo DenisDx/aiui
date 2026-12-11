@@ -21,6 +21,7 @@ import '../auth/account_session.dart';
 import '../auth/auth_client.dart';
 import '../auth/recovery_key_store.dart';
 import '../generated/plugins.g.dart';
+import '../nodes/aiui/aiui_ws_transport.dart';
 import '../nodes/node_aiui_live_sound_llm.dart';
 import '../nodes/node_context_builder.dart';
 import '../nodes/node_screen_chat.dart';
@@ -37,6 +38,7 @@ import '../presentation/panel_model.dart';
 import '../presentation/settings_page.dart';
 import '../presentation/theme/aiui_builtin_themes.dart';
 import '../presentation/theme/aiui_theme_provider.dart';
+import '../server/server_config_sync.dart';
 import '../server/server_stats_controller.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
@@ -69,6 +71,7 @@ final class AiuiVoiceGraph {
     this.model,
     this.contextBuilder,
     this.toolCaller,
+    this.aiuiGraph,
   });
 
   /// The final application-scope router (possibly plugin-wrapped).
@@ -88,6 +91,12 @@ final class AiuiVoiceGraph {
 
   /// The `tool_caller` node, when the registered factory created it.
   final NodeToolCaller? toolCaller;
+
+  /// The `aiui_graph` node (the whole server graph), when the graph has one.
+  ///
+  /// The shell's hang-up/reconnect/dispose controls own its `/ws/v1/graph`
+  /// connection.
+  final NodeAIUIGraph? aiuiGraph;
 }
 
 /// Node instances captured while the standard router builds the voice graph.
@@ -98,6 +107,7 @@ final class _BuiltVoiceNodes {
     required this.model,
     required this.contextBuilder,
     required this.toolCaller,
+    required this.aiuiGraph,
   });
 
   final NodeSoundDevice sound;
@@ -105,6 +115,7 @@ final class _BuiltVoiceNodes {
   final NodeQwenLiveSoundLLM? model;
   final NodeContextBuilder? contextBuilder;
   final NodeToolCaller? toolCaller;
+  final NodeAIUIGraph? aiuiGraph;
 }
 
 /// The assembled application runtime.
@@ -131,6 +142,7 @@ final class AiuiRuntime {
     required this.recoveryKeyStore,
     this.accountSession,
     this.serverStats,
+    this.serverConfigSync,
     this.chatFilePicker,
     this.router,
     this.voiceGraph,
@@ -228,6 +240,13 @@ final class AiuiRuntime {
   /// from the account session (falling back to the debug secret).
   final ServerStatsController? serverStats;
 
+  /// The versioned `server_config` sync with `/api/v1/config`.
+  ///
+  /// `null` when the configuration is unavailable or no server origin exists.
+  /// Bootstrap triggers it at startup and on the first authenticated session;
+  /// a save path can call [ServerConfigSync.save] (see the settings panel).
+  final ServerConfigSync? serverConfigSync;
+
   /// The platform chat attachment dialog, or `null` when unavailable.
   final ChatFilePicker? chatFilePicker;
 
@@ -292,6 +311,11 @@ final class AiuiRuntime {
     if (voice != null) {
       try {
         await voice.model?.dispose();
+      } catch (error, stackTrace) {
+        errors.add(_DisposalFailure(error, stackTrace));
+      }
+      try {
+        await voice.aiuiGraph?.dispose();
       } catch (error, stackTrace) {
         errors.add(_DisposalFailure(error, stackTrace));
       }
@@ -365,6 +389,11 @@ final class AiuiRuntime {
       errors.add(_DisposalFailure(error, stackTrace));
     }
     try {
+      serverConfigSync?.dispose();
+    } catch (error, stackTrace) {
+      errors.add(_DisposalFailure(error, stackTrace));
+    }
+    try {
       registry.dispose();
     } catch (error, stackTrace) {
       errors.add(_DisposalFailure(error, stackTrace));
@@ -422,6 +451,10 @@ Uri? parseServerEndpoint(String? raw) => parseDebugServerOrigin(raw);
 /// [voiceGraphJson5] is a test/embedding seam: when the configuration declares
 /// no `nodes`, it replaces the bundled asset as the fallback graph source.
 /// Production always uses the configuration or the tracked asset.
+///
+/// [aiuiGraphTransport] overrides the `/ws/v1/graph` connector the `aiui_graph`
+/// node uses (a test/embedding seam); production builds one from the resolved
+/// server origin.
 ///
 /// [ToolRegistry] and [TaskStore] are registered as standard app-scope
 /// services. The registry resolves plugin/core tool registrations and applies
@@ -509,6 +542,7 @@ Future<AiuiRuntime> bootstrapAiui({
   QwenWsTransportFactory? qwenTransportFactory,
   bool? qwenUseWebProxy,
   String? voiceGraphJson5,
+  AiuisrvTransport? aiuiGraphTransport,
   RouterDiagnosticSink? diagnostics,
   List<AiuiPlugin> plugins = const <AiuiPlugin>[],
   Duration storageTimeout = const Duration(seconds: 10),
@@ -741,10 +775,12 @@ Future<AiuiRuntime> bootstrapAiui({
   // standard Router service can be built from it after freeze (node factories
   // resolve frozen services). The source is the config's `nodes` branch when it
   // declares one (spec_graph §7); an empty or absent branch falls back to the
-  // shipped asset. When Qwen is not configured the graph is not loaded: the
-  // shell keeps the prepared demo instead of showing a dead voice route.
+  // shipped asset. A configured `nodes` graph is built from the nodes the
+  // configuration actually declares, so `server_full` works without a local
+  // Qwen provider; without one the shipped (Qwen) graph asset is not loaded and
+  // the shell keeps the prepared demo.
   Graph? productionVoiceGraph;
-  if (effectiveQwenConfig != null) {
+  {
     final kinds = _voiceGraphKindDescriptors(
       qwenConfig: effectiveQwenConfig,
       secrets: resolvedSecrets,
@@ -771,7 +807,7 @@ Future<AiuiRuntime> bootstrapAiui({
           ),
         );
       }
-    } else {
+    } else if (effectiveQwenConfig != null) {
       try {
         source = await _readVoiceGraphSource(voiceGraphJson5);
         origin = voiceGraphJson5 == null
@@ -865,6 +901,40 @@ Future<AiuiRuntime> bootstrapAiui({
       apiToken: resolvedSecrets.lookup(SecretNames.serverApiToken),
       httpClient: resolvedHttpClient,
     );
+  }
+
+  // Versioned `server_config` sync. The account token usually arrives from the
+  // background session restore/login, so the listener triggers the first
+  // authenticated sync; the immediate call covers a host-injected session that
+  // already holds a token at startup. The origin is re-resolved on every call,
+  // so a Settings address edit applies without a restart.
+  ServerConfigSync? resolvedServerConfigSync;
+  if (resolvedAppConfig.available && resolvedServerOrigin != null) {
+    final sync = ServerConfigSync(
+      store: resolvedAppConfig.serverConfigStore,
+      resolveOrigin: () =>
+          debugServerOrigin ??
+          parseServerEndpoint(resolvedAppConfig.values.serverEndpoint) ??
+          defaultWebOrigin,
+      // Only an authenticated account session is a "connected" signal. The
+      // debug secret is used by the proxy/panels but is not an account session,
+      // and an implicit startup request would break the offline memory build.
+      resolveApiToken: () => resolvedAccountSession?.apiToken,
+      httpClient: resolvedHttpClient,
+    );
+    resolvedServerConfigSync = sync;
+    String? lastSyncedToken;
+    void syncOnConnect() {
+      final token = resolvedAccountSession?.apiToken;
+      if (token == null || token == lastSyncedToken || sync.busy) return;
+      lastSyncedToken = token;
+      unawaited(sync.sync());
+    }
+
+    resolvedAccountSession?.addListener(syncOnConnect);
+    // A token may arrive while the startup sync is still running; re-check
+    // after it settles so that first-connect sync is not dropped.
+    unawaited(sync.sync().then((_) => syncOnConnect()));
   }
 
   void reportMcpFailure(McpServerConfig server, String code, String message) {
@@ -1007,6 +1077,7 @@ Future<AiuiRuntime> bootstrapAiui({
     final model = nodesByKind['qwen_live_sound_llm'];
     final contextBuilder = nodesByKind['context_builder'];
     final toolCaller = nodesByKind['tool_caller'];
+    final aiuiGraph = nodesByKind['aiui_graph'];
     if (sound is NodeSoundDevice && chat is NodeScreenChat) {
       builtVoiceNodes = _BuiltVoiceNodes(
         sound: sound,
@@ -1016,6 +1087,7 @@ Future<AiuiRuntime> bootstrapAiui({
             ? contextBuilder
             : null,
         toolCaller: toolCaller is NodeToolCaller ? toolCaller : null,
+        aiuiGraph: aiuiGraph is NodeAIUIGraph ? aiuiGraph : null,
       );
     }
     return built;
@@ -1108,10 +1180,24 @@ Future<AiuiRuntime> bootstrapAiui({
     'aiui_live_sound_llm',
     (id) => NodeAIUILiveSoundLLM(id: id),
   );
-  // spec_graph §NodeAIUIGraph: the whole server-side graph as one wrapper. The
-  // server-side graph-execution function does not exist yet, so the default
+  // spec_graph §NodeAIUIGraph: the whole server-side graph as one wrapper. When
+  // a server origin resolves, the real transport connects to `/ws/v1/graph`
+  // with the account API key read at connect time; otherwise the default
   // transport reports an explicit `aiui_graph_unavailable` error on first use.
-  registry.registerNode('aiui_graph', (id) => NodeAIUIGraph(id: id));
+  final aiuiGraphConnector =
+      aiuiGraphTransport ??
+      (resolvedServerOrigin == null
+          ? null
+          : AiuisrvWsTransport(
+              origin: resolvedServerOrigin,
+              tokenProvider: () =>
+                  resolvedAccountSession?.apiToken ??
+                  resolvedSecrets.lookup(SecretNames.serverApiToken),
+            ));
+  registry.registerNode(
+    'aiui_graph',
+    (id) => NodeAIUIGraph(id: id, transport: aiuiGraphConnector),
+  );
 
   host.freeze();
 
@@ -1267,6 +1353,7 @@ Future<AiuiRuntime> bootstrapAiui({
           model: voiceNodes.model,
           contextBuilder: voiceNodes.contextBuilder,
           toolCaller: voiceNodes.toolCaller,
+          aiuiGraph: voiceNodes.aiuiGraph,
         )
       : null;
 
@@ -1289,6 +1376,7 @@ Future<AiuiRuntime> bootstrapAiui({
     accountSession: resolvedAccountSession,
     recoveryKeyStore: resolvedRecoveryKeyStore,
     serverStats: resolvedServerStats,
+    serverConfigSync: resolvedServerConfigSync,
     chatFilePicker: resolvedChatFilePicker,
     storageTimeout: storageTimeout,
     shutdownDrainTimeout: shutdownDrainTimeout,
@@ -1574,13 +1662,15 @@ final class _AppConfigPluginSettingsAccess implements PluginSettingsAccess {
 String _escapePointer(String token) =>
     token.replaceAll('~', '~0').replaceAll('/', '~1');
 
-/// Descriptors of the node kinds used by the shipped voice graph.
+/// Descriptors of the node kinds used by the voice graph.
 ///
 /// The ports and `supported_events` are derived from the real node classes
 /// rather than duplicated, so the loader validates the graph against the same
-/// declarations the router later checks the node instances against.
+/// declarations the router later checks the node instances against. The Qwen
+/// descriptor is included only when a local Qwen provider is configured: a
+/// server-side graph (`server_full`) must validate without one.
 Map<String, NodeKindDescriptor> _voiceGraphKindDescriptors({
-  required QwenConfig qwenConfig,
+  required QwenConfig? qwenConfig,
   required SecretsProvider secrets,
 }) => <String, NodeKindDescriptor>{
   'sound_device': _kindDescriptorOf(
@@ -1589,14 +1679,15 @@ Map<String, NodeKindDescriptor> _voiceGraphKindDescriptors({
       backend: const UnavailablePlatformAudioBackend(),
     ),
   ),
-  'qwen_live_sound_llm': _kindDescriptorOf(
-    NodeQwenLiveSoundLLM(
-      id: 'probe_qwen_live_sound_llm',
-      config: qwenConfig,
-      secrets: secrets,
-      contextProvider: _probeQwenContext,
+  if (qwenConfig != null)
+    'qwen_live_sound_llm': _kindDescriptorOf(
+      NodeQwenLiveSoundLLM(
+        id: 'probe_qwen_live_sound_llm',
+        config: qwenConfig,
+        secrets: secrets,
+        contextProvider: _probeQwenContext,
+      ),
     ),
-  ),
   'screen_chat': _kindDescriptorOf(NodeScreenChat(id: 'probe_screen_chat')),
   'aiui_live_sound_llm': _kindDescriptorOf(
     NodeAIUILiveSoundLLM(id: 'probe_aiui_live_sound_llm'),

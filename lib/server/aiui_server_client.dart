@@ -5,7 +5,9 @@
 ///
 /// - `GET /info` — unauthenticated discovery (`server_models.ServerInfo`);
 /// - `GET /api/v1/account` — bearer-authenticated balance/state;
-/// - `GET /api/v1/account/ledger?cursor=&limit=` — bearer-authenticated history.
+/// - `GET /api/v1/account/ledger?cursor=&limit=` — bearer-authenticated history;
+/// - `GET/PUT /api/v1/config` — bearer-authenticated user config with the
+///   server revision as the compare-and-swap token.
 ///
 /// Every `ok:false` answer becomes a typed [AiuiServerException] carrying the
 /// server code/message, so the panel shows an explicit reason and never a
@@ -98,6 +100,48 @@ final class AiuiServerClient {
     return _serverLedgerPage(body);
   }
 
+  /// Fetches `GET /api/v1/config` (the server's user layer).
+  ///
+  /// The response carries the config and the revision a later write must
+  /// present. `REVISION_CONFLICT` (409) is not possible on a read.
+  Future<ServerConfigDocument> fetchServerConfig() async {
+    final body = await _send(
+      'GET',
+      _endpoint('/api/v1/config'),
+      authenticated: true,
+    );
+    final config = _object(body['config']);
+    if (config == null) {
+      throw _protocol('the config response has no config object');
+    }
+    return ServerConfigDocument(
+      config: Map<String, Object?>.unmodifiable(config),
+      revision: _requiredString(body, 'revision'),
+    );
+  }
+
+  /// Writes `PUT /api/v1/config` and returns the new revision.
+  ///
+  /// [expectedRevision] is the CAS token the server compares; a mismatch is a
+  /// `REVISION_CONFLICT` (409), a missing token `REVISION_REQUIRED` (428) and
+  /// an invalid config `VALIDATION_ERROR` (422). Every failure is a typed
+  /// [AiuiServerException] like the read paths.
+  Future<String> writeServerConfig({
+    required Map<String, Object?> config,
+    String? expectedRevision,
+  }) async {
+    final body = await _send(
+      'PUT',
+      _endpoint('/api/v1/config'),
+      authenticated: true,
+      jsonBody: <String, Object?>{
+        'config': config,
+        'expected_revision': expectedRevision,
+      },
+    );
+    return _requiredString(body, 'revision');
+  }
+
   Uri _endpoint(
     String path, [
     Map<String, String> query = const <String, String>{},
@@ -112,16 +156,27 @@ final class AiuiServerClient {
     );
   }
 
-  Future<Map<String, Object?>> _get(
+  Future<Map<String, Object?>> _get(Uri uri, {required bool authenticated}) =>
+      _send('GET', uri, authenticated: authenticated);
+
+  Future<Map<String, Object?>> _send(
+    String method,
     Uri uri, {
     required bool authenticated,
+    Map<String, Object?>? jsonBody,
   }) async {
     final headers = <String, String>{'Accept': 'application/json'};
+    if (jsonBody != null) headers['Content-Type'] = 'application/json';
     if (authenticated) headers['Authorization'] = 'Bearer $_apiToken';
     final HttpTransportResponse response;
     try {
       response = await httpClient.send(
-        HttpTransportRequest(method: 'GET', url: uri, headers: headers),
+        HttpTransportRequest(
+          method: method,
+          url: uri,
+          headers: headers,
+          body: jsonBody == null ? null : jsonEncode(jsonBody),
+        ),
         timeout: timeout,
       );
     } on HttpTransportException {
