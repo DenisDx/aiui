@@ -7,7 +7,8 @@
 ///
 /// - `revision` — the server layer revision (CAS token) from the last
 ///   successful read/write;
-/// - `saved_at` — the client's last successful sync time in ms (display only);
+/// - `saved_at` — the server's last-modified time in ms (display only); the
+///   client clock is used only when the server reports no `updated_at`;
 /// - `dirty` — unsynced local edits.
 ///
 /// **Dirty flag choice.** The flag is a persisted boolean inside the free-form
@@ -298,11 +299,17 @@ final class ServerConfigSync extends ChangeNotifier {
     final client = _client();
     if (client == null) return const ServerConfigSyncSkipped();
     try {
-      final revision = await client.writeServerConfig(
+      final write = await client.writeServerConfig(
         config: conflict.local.content,
         expectedRevision: conflict.server.revision,
       );
-      return _finish(await _storeUploaded(conflict.local.content, revision));
+      return _finish(
+        await _storeUploaded(
+          conflict.local.content,
+          write.revision,
+          write.updatedAt,
+        ),
+      );
     } on AiuiServerException catch (error) {
       return ServerConfigSyncFailed(error: error, message: error.message);
     } on Object {
@@ -364,7 +371,7 @@ final class ServerConfigSync extends ChangeNotifier {
       ServerConfigLocalState(
         content: server.config,
         revision: server.revision,
-        savedAt: _nowMs(),
+        savedAt: server.updatedAt ?? _nowMs(),
         dirty: false,
       ),
     );
@@ -401,11 +408,15 @@ final class ServerConfigSync extends ChangeNotifier {
       }
     }
     try {
-      final revision = await client.writeServerConfig(
+      final write = await client.writeServerConfig(
         config: local.content,
         expectedRevision: expected,
       );
-      return await _storeUploaded(local.content, revision);
+      return await _storeUploaded(
+        local.content,
+        write.revision,
+        write.updatedAt,
+      );
     } on AiuiServerException catch (error) {
       if (error.code == 'REVISION_CONFLICT' || error.statusCode == 409) {
         final current = server ?? await client.fetchServerConfig();
@@ -418,12 +429,13 @@ final class ServerConfigSync extends ChangeNotifier {
   Future<ServerConfigSyncResult> _storeUploaded(
     Map<String, Object?> content,
     String revision,
+    int? updatedAt,
   ) async {
     final saved = await store.write(
       ServerConfigLocalState(
         content: content,
         revision: revision,
-        savedAt: _nowMs(),
+        savedAt: updatedAt ?? _nowMs(),
         dirty: false,
       ),
     );

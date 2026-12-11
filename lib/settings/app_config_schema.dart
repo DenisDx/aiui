@@ -2206,7 +2206,7 @@ Map<String, Object?> _serverConfigNode() =>
         minimum: 0,
         apply: 'restart',
         title: 'Last synced at (ms)',
-        description: 'Client wall-clock time of the last successful sync.',
+        description: 'Server last-modified time (updated_at) of the last successful sync.',
       ),
     }, title: 'Server configuration')..addAll(<String, Object?>{
       'additional_children': <String, Object?>{'type': 'any'},

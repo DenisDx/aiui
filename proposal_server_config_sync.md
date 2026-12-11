@@ -26,8 +26,9 @@ The server already implements optimistic concurrency on `GET`/`PUT /api/v1/confi
 - **`revision`** (string) — the server's layer revision (the CAS token). `GET` returns it;
   `PUT` requires `expected_revision` and returns **409 `REVISION_CONFLICT`** on a mismatch
   (someone else wrote since we read). This is the version and the conflict detector.
-- **`saved_at`** (int, ms) — the **client's** "last synced" wall-clock time, for display only. The
-  server does not expose a server timestamp; this field is informational, not part of the CAS.
+- **`saved_at`** (int, ms) — the server's `updated_at` (epoch ms) returned by `GET`/`PUT`, stored as
+  the authoritative "last saved" time; the client clock is only a fallback when the server reports
+  none (an absent user layer). This field is informational, not part of the CAS.
 
 ## Sync decision (start / first-connect)
 

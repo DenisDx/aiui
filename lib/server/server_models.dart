@@ -169,17 +169,41 @@ final class ServerLedgerPage {
 /// The per-account config from `GET /api/v1/config`.
 ///
 /// [config] is the server's user layer (the writable graph config);
-/// [revision] is the CAS token required by a write.
+/// [revision] is the CAS token required by a write; [updatedAt] is the
+/// server-authoritative last-modified time in ms (absent for an empty layer).
 @immutable
 final class ServerConfigDocument {
   /// Creates a server config document.
-  const ServerConfigDocument({required this.config, required this.revision});
+  const ServerConfigDocument({
+    required this.config,
+    required this.revision,
+    this.updatedAt,
+  });
 
   /// The user-layer config (`nodes`, `codices`, `selection`, future keys).
   final Map<String, Object?> config;
 
   /// The server layer revision (CAS token).
   final String revision;
+
+  /// The server-side last-modified time in ms, or `null` when not reported.
+  final int? updatedAt;
+}
+
+/// The result of `PUT /api/v1/config`.
+///
+/// [revision] is the new CAS token and [updatedAt] the server-authoritative
+/// write time in ms; the write response carries no config body.
+@immutable
+final class ServerConfigWrite {
+  /// Creates a write result.
+  const ServerConfigWrite({required this.revision, this.updatedAt});
+
+  /// The new server layer revision (CAS token).
+  final String revision;
+
+  /// The server-side last-modified time in ms, or `null` when not reported.
+  final int? updatedAt;
 }
 
 /// Compact ledger information carried by the panel snapshot.

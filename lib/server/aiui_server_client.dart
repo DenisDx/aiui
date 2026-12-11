@@ -117,16 +117,17 @@ final class AiuiServerClient {
     return ServerConfigDocument(
       config: Map<String, Object?>.unmodifiable(config),
       revision: _requiredString(body, 'revision'),
+      updatedAt: _optionalInt(body['updated_at']),
     );
   }
 
-  /// Writes `PUT /api/v1/config` and returns the new revision.
+  /// Writes `PUT /api/v1/config` and returns the new revision and server time.
   ///
   /// [expectedRevision] is the CAS token the server compares; a mismatch is a
   /// `REVISION_CONFLICT` (409), a missing token `REVISION_REQUIRED` (428) and
   /// an invalid config `VALIDATION_ERROR` (422). Every failure is a typed
   /// [AiuiServerException] like the read paths.
-  Future<String> writeServerConfig({
+  Future<ServerConfigWrite> writeServerConfig({
     required Map<String, Object?> config,
     String? expectedRevision,
   }) async {
@@ -139,7 +140,10 @@ final class AiuiServerClient {
         'expected_revision': expectedRevision,
       },
     );
-    return _requiredString(body, 'revision');
+    return ServerConfigWrite(
+      revision: _requiredString(body, 'revision'),
+      updatedAt: _optionalInt(body['updated_at']),
+    );
   }
 
   Uri _endpoint(
@@ -375,14 +379,17 @@ final class AiuiServerClient {
 
   static int _requiredInt(Map<String, Object?> body, String field) {
     final raw = body[field];
-    final value = switch (raw) {
-      int number => number,
-      String text => int.tryParse(text),
-      _ => null,
-    };
+    final value = _optionalInt(raw);
     if (value == null) throw _protocol('missing server field "$field"');
     return value;
   }
+
+  /// Parses an optional integer field, tolerating a numeric string and absence.
+  static int? _optionalInt(Object? raw) => switch (raw) {
+    int number => number,
+    String text => int.tryParse(text),
+    _ => null,
+  };
 
   static String? _nonEmptyString(Object? value) {
     if (value is! String) return null;

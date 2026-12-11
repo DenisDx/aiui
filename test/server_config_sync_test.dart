@@ -37,11 +37,16 @@ final class _Remote {
     this.config = const <String, Object?>{},
     this.revision = 'rev-1',
     this.nextRevision = 'rev-2',
+    this.updatedAt = 900001,
   });
 
   Map<String, Object?> config;
   String revision;
   String nextRevision;
+
+  /// Server-authoritative `updated_at` (deliberately different from the
+  /// injected client clock, `777000`, so a test proves which source wins).
+  int updatedAt;
   final List<Map<String, Object?>> puts = <Map<String, Object?>>[];
 
   late final FakeHttpClient http = FakeHttpClient(_handle);
@@ -54,6 +59,7 @@ final class _Remote {
         'config': config,
         'revision': revision,
         'etag': revision,
+        'updated_at': updatedAt,
       });
     }
     if (request.method == 'PUT') {
@@ -73,6 +79,7 @@ final class _Remote {
         'document': 'shared',
         'revision': revision,
         'etag': revision,
+        'updated_at': updatedAt,
       });
     }
     return errorResponse('NOT_FOUND', 'no route', status: 404);
@@ -110,6 +117,7 @@ void main() {
           'codices': <String, Object?>{'default_id': 'server'},
         },
         revision: 'srv-1',
+        updatedAt: 900123,
       );
 
       final result = await _sync(store, remote).sync();
@@ -118,7 +126,8 @@ void main() {
       expect(remote.puts, isEmpty);
       expect(store.state.content, remote.config);
       expect(store.state.revision, 'srv-1');
-      expect(store.state.savedAt, 777000);
+      expect(store.state.savedAt, remote.updatedAt);
+      expect(store.state.savedAt, isNot(777000));
       expect(store.state.dirty, isFalse);
     });
 
@@ -145,7 +154,8 @@ void main() {
         expect(remote.puts.single['config'], localContent);
         expect(remote.puts.single['expected_revision'], 'rev-1');
         expect(store.state.revision, 'rev-2');
-        expect(store.state.savedAt, 777000);
+        expect(store.state.savedAt, remote.updatedAt);
+        expect(store.state.savedAt, isNot(777000));
         expect(store.state.dirty, isFalse);
       },
     );
@@ -206,6 +216,7 @@ void main() {
             'nodes': <String, Object?>{'server': <String, Object?>{}},
           },
           revision: 'rev-2',
+          updatedAt: 900002,
         ),
         local: store.state,
       );
@@ -215,6 +226,7 @@ void main() {
       expect(result, isA<ServerConfigSyncAdopted>());
       expect(store.state.content, conflict.server.config);
       expect(store.state.revision, 'rev-2');
+      expect(store.state.savedAt, 900002);
       expect(store.state.dirty, isFalse);
     });
 
@@ -249,6 +261,7 @@ void main() {
         expect(remote.puts.single['config'], localContent);
         expect(store.state.content, localContent);
         expect(store.state.revision, 'rev-3');
+        expect(store.state.savedAt, remote.updatedAt);
         expect(store.state.dirty, isFalse);
       },
     );
@@ -340,6 +353,8 @@ void main() {
         expect(remote.puts.single['expected_revision'], 'rev-1');
         expect(store.state.content, edited);
         expect(store.state.revision, 'rev-2');
+        expect(store.state.savedAt, remote.updatedAt);
+        expect(store.state.savedAt, isNot(777000));
         expect(store.state.dirty, isFalse);
       },
     );

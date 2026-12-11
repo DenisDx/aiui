@@ -29,16 +29,39 @@ void main() {
           },
           'revision': 'rev-1',
           'etag': 'rev-1',
+          'updated_at': 1700000000123,
         }),
       );
 
       final document = await _client(http).fetchServerConfig();
 
       expect(document.revision, 'rev-1');
+      expect(document.updatedAt, 1700000000123);
       expect(document.config['nodes'], isA<Map>());
       expect(http.requests.single.method, 'GET');
       expect(http.requests.single.url.path, '/api/v1/config');
       expect(http.requests.single.headers['Authorization'], 'Bearer $_token');
+    });
+
+    test('an absent updated_at is null on both reads and writes', () async {
+      final http = FakeHttpClient(
+        (request) => jsonResponse(<String, Object?>{
+          'ok': true,
+          'document': 'shared',
+          if (request.method == 'GET') 'config': const <String, Object?>{},
+          'revision': 'rev-1',
+          'etag': 'rev-1',
+        }),
+      );
+
+      final document = await _client(http).fetchServerConfig();
+      final write = await _client(http).writeServerConfig(
+        config: const <String, Object?>{},
+        expectedRevision: 'rev-1',
+      );
+
+      expect(document.updatedAt, isNull);
+      expect(write.updatedAt, isNull);
     });
 
     test('writeServerConfig sends config and the expected revision', () async {
@@ -48,17 +71,19 @@ void main() {
           'document': 'shared',
           'revision': 'rev-2',
           'etag': 'rev-2',
+          'updated_at': 1700000000456,
         }),
       );
 
-      final revision = await _client(http).writeServerConfig(
+      final write = await _client(http).writeServerConfig(
         config: <String, Object?>{
           'nodes': <String, Object?>{'screen_chat': <String, Object?>{}},
         },
         expectedRevision: 'rev-1',
       );
 
-      expect(revision, 'rev-2');
+      expect(write.revision, 'rev-2');
+      expect(write.updatedAt, 1700000000456);
       final request = http.requests.single;
       expect(request.method, 'PUT');
       expect(request.url.path, '/api/v1/config');

@@ -1170,7 +1170,10 @@ final class AppConfigRuntime {
   /// The server layer revision stored in `server_config`, or `null`.
   String? get serverConfigRevision => _serverConfigString('revision');
 
-  /// The last successful sync wall-clock time (ms), or `null`.
+  /// The server's last-modified time (ms) stored as `saved_at`, or `null`.
+  ///
+  /// The sync layer stores the server's `updated_at` here, falling back to the
+  /// client clock only when the server reports none.
   int? get serverConfigSavedAt {
     final value = serverConfig['saved_at'];
     return value is int ? value : null;
