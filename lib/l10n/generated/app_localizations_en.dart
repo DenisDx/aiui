@@ -1205,17 +1205,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverAuthorizeTitle => 'Authorize Xiaozhi device…';
 
   @override
-  String get serverAuthorizeMacLabel => 'MAC address';
+  String get serverAuthorizeCodeLabel => 'Code';
+
+  @override
+  String get serverAuthorizeCodeHint => '123456';
+
+  @override
+  String get serverAuthorizeMacLabel => 'MAC';
 
   @override
   String get serverAuthorizeMacHint => 'xx:xx:xx:xx:xx:xx';
 
   @override
-  String get serverAuthorizeAction => 'Authorize';
+  String get serverAuthorizeCodeAction => 'Authorize by code';
+
+  @override
+  String get serverAuthorizeMacAction => 'Authorize by MAC';
+
+  @override
+  String get serverAuthorizeInvalidCode => 'Enter a six-digit code.';
 
   @override
   String get serverAuthorizeInvalidMac =>
       'Enter a MAC address like xx:xx:xx:xx:xx:xx.';
+
+  @override
+  String get serverAuthorizeInvalidInput => 'Invalid code or MAC';
 
   @override
   String get serverAuthorizeNotFound => 'No request from this device';
@@ -1236,6 +1251,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverDevicesRefresh => 'Refresh';
+
+  @override
+  String get serverDeviceTokens => 'tokens used';
 
   @override
   String get serverDevicesNoServerTitle => 'Server is not connected';

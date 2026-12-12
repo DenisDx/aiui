@@ -16,6 +16,12 @@ import 'server/fake_server_http.dart';
 final Uri _origin = Uri.parse('https://server.test');
 const String _token = 'server-secret-token';
 
+const Map<String, Object?> _bindSample = <String, Object?>{
+  'ok': true,
+  'device_id': 'dev-1',
+  'mac': '02:00:00:00:00:01',
+};
+
 const Map<String, Object?> _devicesSample = <String, Object?>{
   'ok': true,
   'devices': <Object?>[
@@ -23,6 +29,7 @@ const Map<String, Object?> _devicesSample = <String, Object?>{
       'mac': '02:00:00:00:00:01',
       'client_id': 'client-1',
       'last_seen_at': '2026-12-11T10:00:00Z',
+      'tokens_used': 42,
     },
     <String, Object?>{'mac': '02:00:00:00:00:02', 'last_seen_at': null},
   ],
@@ -62,7 +69,7 @@ void main() {
     expect(http.requests, isEmpty);
   });
 
-  testWidgets('authorize normalizes the MAC and maps 404 to no request', (
+  testWidgets('authorize by MAC normalizes the MAC and maps 404 to no request', (
     tester,
   ) async {
     final http = FakeHttpClient(
@@ -77,10 +84,10 @@ void main() {
     await tester.tap(find.byKey(const Key('server-menu-authorize')));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.byKey(const Key('xiaozhi-authorize-mac')),
+      find.byKey(const Key('xiaozhi-mac')),
       '  02:00:00:00:00:0A  ',
     );
-    await tester.tap(find.byKey(const Key('xiaozhi-authorize-submit')));
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-mac')));
     await tester.pumpAndSettle();
 
     expect(find.text('No request from this device'), findsOneWidget);
@@ -88,12 +95,95 @@ void main() {
     expect(request.method, 'POST');
     expect(request.url.path, '/api/v1/xiaozhi/bind');
     expect(
-      (jsonDecode(request.body!) as Map<String, Object?>)['mac'],
-      '02:00:00:00:00:0a',
+      jsonDecode(request.body!) as Map<String, Object?>,
+      <String, Object?>{'mac': '02:00:00:00:00:0a'},
     );
   });
 
-  testWidgets('devices list shows MAC and last seen, and removes a row', (
+  testWidgets('authorize by code sends only the code field', (tester) async {
+    final http = FakeHttpClient((_) => jsonResponse(_bindSample));
+    await _pump(tester, _functions(http));
+
+    await tester.tap(find.byKey(const Key('server-menu-authorize')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('xiaozhi-code')),
+      ' 123456 ',
+    );
+    // The MAC field is ignored even when filled.
+    await tester.enterText(
+      find.byKey(const Key('xiaozhi-mac')),
+      '02:00:00:00:00:01',
+    );
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-code')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Device authorized.'), findsOneWidget);
+    expect(
+      jsonDecode(http.requests.single.body!) as Map<String, Object?>,
+      <String, Object?>{'code': '123456'},
+    );
+  });
+
+  testWidgets('authorize by MAC sends only the MAC field', (tester) async {
+    final http = FakeHttpClient((_) => jsonResponse(_bindSample));
+    await _pump(tester, _functions(http));
+
+    await tester.tap(find.byKey(const Key('server-menu-authorize')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('xiaozhi-mac')),
+      '02:00:00:00:00:0A',
+    );
+    await tester.enterText(find.byKey(const Key('xiaozhi-code')), '123456');
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-mac')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Device authorized.'), findsOneWidget);
+    expect(
+      jsonDecode(http.requests.single.body!) as Map<String, Object?>,
+      <String, Object?>{'mac': '02:00:00:00:00:0a'},
+    );
+  });
+
+  testWidgets('an invalid code is rejected locally without a request', (
+    tester,
+  ) async {
+    final http = FakeHttpClient((_) => jsonResponse(_bindSample));
+    await _pump(tester, _functions(http));
+
+    await tester.tap(find.byKey(const Key('server-menu-authorize')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('xiaozhi-code')), '12345');
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-code')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter a six-digit code.'), findsOneWidget);
+    expect(http.requests, isEmpty);
+  });
+
+  testWidgets('422 VALIDATION_ERROR shows the invalid-input message', (
+    tester,
+  ) async {
+    final http = FakeHttpClient(
+      (_) => errorResponse(
+        'VALIDATION_ERROR',
+        'Neither credential is valid.',
+        status: 422,
+      ),
+    );
+    await _pump(tester, _functions(http));
+
+    await tester.tap(find.byKey(const Key('server-menu-authorize')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('xiaozhi-code')), '123456');
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-code')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Invalid code or MAC'), findsOneWidget);
+  });
+
+  testWidgets('devices list shows tokens used and removes a row', (
     tester,
   ) async {
     var devicesRequests = 0;
@@ -117,6 +207,8 @@ void main() {
     expect(find.text('02:00:00:00:00:01'), findsOneWidget);
     expect(find.text('02:00:00:00:00:02'), findsOneWidget);
     expect(find.text('Last seen: never'), findsOneWidget);
+    expect(find.text('tokens used: 42'), findsOneWidget);
+    expect(find.text('tokens used: 0'), findsOneWidget);
     expect(devicesRequests, 1);
 
     await tester.tap(

@@ -2087,10 +2087,22 @@ abstract class AppLocalizations {
   /// **'Authorize Xiaozhi device…'**
   String get serverAuthorizeTitle;
 
+  /// No description provided for @serverAuthorizeCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get serverAuthorizeCodeLabel;
+
+  /// No description provided for @serverAuthorizeCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'123456'**
+  String get serverAuthorizeCodeHint;
+
   /// No description provided for @serverAuthorizeMacLabel.
   ///
   /// In en, this message translates to:
-  /// **'MAC address'**
+  /// **'MAC'**
   String get serverAuthorizeMacLabel;
 
   /// No description provided for @serverAuthorizeMacHint.
@@ -2099,17 +2111,35 @@ abstract class AppLocalizations {
   /// **'xx:xx:xx:xx:xx:xx'**
   String get serverAuthorizeMacHint;
 
-  /// No description provided for @serverAuthorizeAction.
+  /// No description provided for @serverAuthorizeCodeAction.
   ///
   /// In en, this message translates to:
-  /// **'Authorize'**
-  String get serverAuthorizeAction;
+  /// **'Authorize by code'**
+  String get serverAuthorizeCodeAction;
+
+  /// No description provided for @serverAuthorizeMacAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize by MAC'**
+  String get serverAuthorizeMacAction;
+
+  /// No description provided for @serverAuthorizeInvalidCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a six-digit code.'**
+  String get serverAuthorizeInvalidCode;
 
   /// No description provided for @serverAuthorizeInvalidMac.
   ///
   /// In en, this message translates to:
   /// **'Enter a MAC address like xx:xx:xx:xx:xx:xx.'**
   String get serverAuthorizeInvalidMac;
+
+  /// No description provided for @serverAuthorizeInvalidInput.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid code or MAC'**
+  String get serverAuthorizeInvalidInput;
 
   /// No description provided for @serverAuthorizeNotFound.
   ///
@@ -2146,6 +2176,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Refresh'**
   String get serverDevicesRefresh;
+
+  /// No description provided for @serverDeviceTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'tokens used'**
+  String get serverDeviceTokens;
 
   /// No description provided for @serverDevicesNoServerTitle.
   ///

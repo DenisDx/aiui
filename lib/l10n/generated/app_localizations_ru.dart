@@ -1211,17 +1211,32 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverAuthorizeTitle => 'Авторизация xiaozhi устройства…';
 
   @override
-  String get serverAuthorizeMacLabel => 'MAC-адрес';
+  String get serverAuthorizeCodeLabel => 'Код';
+
+  @override
+  String get serverAuthorizeCodeHint => '123456';
+
+  @override
+  String get serverAuthorizeMacLabel => 'MAC';
 
   @override
   String get serverAuthorizeMacHint => 'xx:xx:xx:xx:xx:xx';
 
   @override
-  String get serverAuthorizeAction => 'Авторизовать';
+  String get serverAuthorizeCodeAction => 'Авторизовать по коду';
+
+  @override
+  String get serverAuthorizeMacAction => 'Авторизовать по MAC';
+
+  @override
+  String get serverAuthorizeInvalidCode => 'Введите шестизначный код.';
 
   @override
   String get serverAuthorizeInvalidMac =>
       'Введите MAC-адрес в формате xx:xx:xx:xx:xx:xx.';
+
+  @override
+  String get serverAuthorizeInvalidInput => 'Неверный код или MAC';
 
   @override
   String get serverAuthorizeNotFound => 'Запрос от этого устройства не получен';
@@ -1242,6 +1257,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get serverDevicesRefresh => 'Обновить';
+
+  @override
+  String get serverDeviceTokens => 'использовано токенов';
 
   @override
   String get serverDevicesNoServerTitle => 'Сервер не подключен';

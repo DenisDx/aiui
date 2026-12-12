@@ -1,8 +1,10 @@
 /// The "Authorize Xiaozhi device…" dialog.
 ///
-/// One MAC field; the value is trimmed and lowercased before it is sent. The
-/// server's `DEVICE_NOT_FOUND` (404) is deliberately collapsed into one message:
-/// the app never enumerates who a device belongs to.
+/// Two independent credentials identify the same pending device: the six-digit
+/// activation code and the MAC address. The pressed button *is* the credential
+/// choice, so exactly one field is validated and sent and the other is ignored.
+/// The server's `DEVICE_NOT_FOUND` (404) is deliberately collapsed into one
+/// message: the app never enumerates who a device belongs to.
 library;
 
 // ignore: deprecated_member_use
@@ -15,6 +17,9 @@ import 'server_connection.dart';
 
 /// Normalized MAC shape (`xx:xx:xx:xx:xx:xx`, lowercase hex).
 final RegExp _macPattern = RegExp(r'^[0-9a-f]{2}(:[0-9a-f]{2}){5}$');
+
+/// Six decimal digits.
+final RegExp _codePattern = RegExp(r'^[0-9]{6}$');
 
 /// Opens the authorize dialog.
 ///
@@ -36,7 +41,7 @@ Future<void> showXiaozhiAuthorizeDialog(
   ),
 );
 
-/// Modal dialog that binds a pending device by MAC.
+/// Modal dialog that binds a pending device by activation code or by MAC.
 class XiaozhiAuthorizeDialog extends StatefulWidget {
   /// Creates the dialog.
   const XiaozhiAuthorizeDialog({
@@ -64,26 +69,39 @@ class XiaozhiAuthorizeDialog extends StatefulWidget {
 }
 
 class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
-  final TextEditingController _controller = TextEditingController();
+  final TextEditingController _codeController = TextEditingController();
+  final TextEditingController _macController = TextEditingController();
   bool _busy = false;
   bool _success = false;
+  String? _codeError;
+  String? _macError;
   String? _errorTitle;
   String? _errorDetail;
+  String? _errorKey;
 
   @override
   void dispose() {
-    _controller.dispose();
+    _codeController.dispose();
+    _macController.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  Future<void> _submit({required bool byCode}) async {
     if (_busy || _success) return;
     final l10n = aiuiL10n(context);
-    final mac = _controller.text.trim().toLowerCase();
-    if (!_macPattern.hasMatch(mac)) {
+    final credential = byCode
+        ? _codeController.text.trim()
+        : _macController.text.trim().toLowerCase();
+    final valid = byCode
+        ? _codePattern.hasMatch(credential)
+        : _macPattern.hasMatch(credential);
+    if (!valid) {
       setState(() {
-        _errorTitle = l10n.serverAuthorizeInvalidMac;
+        _codeError = byCode ? l10n.serverAuthorizeInvalidCode : null;
+        _macError = byCode ? null : l10n.serverAuthorizeInvalidMac;
+        _errorTitle = null;
         _errorDetail = null;
+        _errorKey = null;
       });
       return;
     }
@@ -96,16 +114,23 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
       setState(() {
         _errorTitle = l10n.serverDevicesNoServerHint;
         _errorDetail = null;
+        _errorKey = null;
       });
       return;
     }
     setState(() {
       _busy = true;
+      _codeError = null;
+      _macError = null;
       _errorTitle = null;
       _errorDetail = null;
+      _errorKey = null;
     });
     try {
-      await client.bindDevice(mac);
+      await client.bindDevice(
+        code: byCode ? credential : null,
+        mac: byCode ? null : credential,
+      );
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -116,11 +141,24 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
       if (!mounted) return;
       final notFound =
           error.code == 'DEVICE_NOT_FOUND' || error.statusCode == 404;
+      final invalid =
+          error.code == 'VALIDATION_ERROR' || error.statusCode == 422;
       final failure = describeXiaozhiFailure(l10n, error);
       setState(() {
         _busy = false;
-        _errorTitle = notFound ? l10n.serverAuthorizeNotFound : failure.title;
-        _errorDetail = notFound ? null : failure.detail;
+        if (invalid) {
+          _errorTitle = l10n.serverAuthorizeInvalidInput;
+          _errorDetail = null;
+          _errorKey = 'xiaozhi-authorize-invalid';
+        } else if (notFound) {
+          _errorTitle = l10n.serverAuthorizeNotFound;
+          _errorDetail = null;
+          _errorKey = 'xiaozhi-authorize-notfound';
+        } else {
+          _errorTitle = failure.title;
+          _errorDetail = failure.detail;
+          _errorKey = null;
+        }
       });
     }
   }
@@ -154,9 +192,18 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
                 child: Text(l10n.actionCancel),
               ),
               FilledButton(
-                key: const Key('xiaozhi-authorize-submit'),
-                onPressed: _busy || !clientAvailable ? null : _submit,
-                child: Text(l10n.serverAuthorizeAction),
+                key: const Key('xiaozhi-authorize-code'),
+                onPressed: _busy || !clientAvailable
+                    ? null
+                    : () => _submit(byCode: true),
+                child: Text(l10n.serverAuthorizeCodeAction),
+              ),
+              FilledButton(
+                key: const Key('xiaozhi-authorize-mac'),
+                onPressed: _busy || !clientAvailable
+                    ? null
+                    : () => _submit(byCode: false),
+                child: Text(l10n.serverAuthorizeMacAction),
               ),
             ],
     );
@@ -181,40 +228,59 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
     }
     final detailStyle = Theme.of(context).textTheme.bodySmall
         ?.copyWith(color: Theme.of(context).colorScheme.error);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        TextField(
-          key: const Key('xiaozhi-authorize-mac'),
-          controller: _controller,
-          autofocus: true,
-          enabled: !_busy,
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.done,
-          autocorrect: false,
-          enableSuggestions: false,
-          decoration: InputDecoration(
-            labelText: l10n.serverAuthorizeMacLabel,
-            hintText: l10n.serverAuthorizeMacHint,
-          ),
-          onSubmitted: (_) => _submit(),
-        ),
-        if (_errorTitle case final title?) ...<Widget>[
-          const SizedBox(height: 12),
-          Text(
-            title,
-            key: const Key('xiaozhi-authorize-error'),
-            style: detailStyle,
-          ),
-          if (_errorDetail case final detail?)
-            Text(
-              detail,
-              key: const Key('xiaozhi-authorize-error-detail'),
-              style: Theme.of(context).textTheme.labelSmall,
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          TextField(
+            key: const Key('xiaozhi-code'),
+            controller: _codeController,
+            autofocus: true,
+            enabled: !_busy,
+            keyboardType: TextInputType.number,
+            textInputAction: TextInputAction.done,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: l10n.serverAuthorizeCodeLabel,
+              hintText: l10n.serverAuthorizeCodeHint,
+              errorText: _codeError,
             ),
+            onSubmitted: (_) => _submit(byCode: true),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('xiaozhi-mac'),
+            controller: _macController,
+            enabled: !_busy,
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.done,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: l10n.serverAuthorizeMacLabel,
+              hintText: l10n.serverAuthorizeMacHint,
+              errorText: _macError,
+            ),
+            onSubmitted: (_) => _submit(byCode: false),
+          ),
+          if (_errorTitle case final title?) ...<Widget>[
+            const SizedBox(height: 12),
+            Text(
+              title,
+              key: Key(_errorKey ?? 'xiaozhi-authorize-error'),
+              style: detailStyle,
+            ),
+            if (_errorDetail case final detail?)
+              Text(
+                detail,
+                key: const Key('xiaozhi-authorize-error-detail'),
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

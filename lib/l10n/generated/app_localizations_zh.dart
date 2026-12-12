@@ -1160,16 +1160,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverAuthorizeTitle => '授權 xiaozhi 裝置…';
 
   @override
-  String get serverAuthorizeMacLabel => 'MAC 位址';
+  String get serverAuthorizeCodeLabel => '代碼';
+
+  @override
+  String get serverAuthorizeCodeHint => '123456';
+
+  @override
+  String get serverAuthorizeMacLabel => 'MAC';
 
   @override
   String get serverAuthorizeMacHint => 'xx:xx:xx:xx:xx:xx';
 
   @override
-  String get serverAuthorizeAction => '授權';
+  String get serverAuthorizeCodeAction => '依代碼授權';
+
+  @override
+  String get serverAuthorizeMacAction => '依 MAC 授權';
+
+  @override
+  String get serverAuthorizeInvalidCode => '請輸入六位數字代碼。';
 
   @override
   String get serverAuthorizeInvalidMac => '請輸入形如 xx:xx:xx:xx:xx:xx 的 MAC 位址。';
+
+  @override
+  String get serverAuthorizeInvalidInput => '代碼或 MAC 無效';
 
   @override
   String get serverAuthorizeNotFound => '未收到此裝置的請求';
@@ -1190,6 +1205,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serverDevicesRefresh => '重新整理';
+
+  @override
+  String get serverDeviceTokens => '已使用權杖';
 
   @override
   String get serverDevicesNoServerTitle => '未連接伺服器';
@@ -2735,16 +2753,31 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get serverAuthorizeTitle => '授权 xiaozhi 设备…';
 
   @override
-  String get serverAuthorizeMacLabel => 'MAC 地址';
+  String get serverAuthorizeCodeLabel => '代码';
+
+  @override
+  String get serverAuthorizeCodeHint => '123456';
+
+  @override
+  String get serverAuthorizeMacLabel => 'MAC';
 
   @override
   String get serverAuthorizeMacHint => 'xx:xx:xx:xx:xx:xx';
 
   @override
-  String get serverAuthorizeAction => '授权';
+  String get serverAuthorizeCodeAction => '按代码授权';
+
+  @override
+  String get serverAuthorizeMacAction => '按 MAC 授权';
+
+  @override
+  String get serverAuthorizeInvalidCode => '请输入六位数字代码。';
 
   @override
   String get serverAuthorizeInvalidMac => '请输入形如 xx:xx:xx:xx:xx:xx 的 MAC 地址。';
+
+  @override
+  String get serverAuthorizeInvalidInput => '代码或 MAC 无效';
 
   @override
   String get serverAuthorizeNotFound => '未收到此设备的请求';
@@ -2765,6 +2798,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get serverDevicesRefresh => '刷新';
+
+  @override
+  String get serverDeviceTokens => '已使用令牌';
 
   @override
   String get serverDevicesNoServerTitle => '未连接服务器';

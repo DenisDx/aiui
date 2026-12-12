@@ -23,8 +23,13 @@ const Map<String, Object?> _devicesSample = <String, Object?>{
       'mac': '02:00:00:00:00:01',
       'client_id': 'client-1',
       'last_seen_at': '2026-12-11T10:00:00Z',
+      'tokens_used': 42,
     },
-    <String, Object?>{'mac': '02:00:00:00:00:02', 'last_seen_at': null},
+    <String, Object?>{
+      'mac': '02:00:00:00:00:02',
+      'last_seen_at': null,
+      'tokens_used': 0,
+    },
     <String, Object?>{'mac': '02:00:00:00:00:03'},
   ],
 };
@@ -37,9 +42,11 @@ AiuiServerClient _client(FakeHttpClient http) => AiuiServerClient(
 
 void main() {
   group('Xiaozhi endpoints', () {
-    test('bindDevice posts the MAC and parses the bind result', () async {
+    test('bindDevice posts only the MAC credential', () async {
       final http = FakeHttpClient((_) => jsonResponse(_bindSample));
-      final result = await _client(http).bindDevice('02:00:00:00:00:01');
+      final result = await _client(
+        http,
+      ).bindDevice(mac: '  02:00:00:00:00:0A  ');
 
       expect(result.deviceId, 'dev-1');
       expect(result.mac, '02:00:00:00:00:01');
@@ -47,10 +54,31 @@ void main() {
       expect(request.method, 'POST');
       expect(request.url.path, '/api/v1/xiaozhi/bind');
       expect(request.headers['Authorization'], 'Bearer $_token');
+      final body = jsonDecode(request.body!) as Map<String, Object?>;
+      expect(body, <String, Object?>{'mac': '02:00:00:00:00:0a'});
+    });
+
+    test('bindDevice posts only the code credential', () async {
+      final http = FakeHttpClient((_) => jsonResponse(_bindSample));
+      await _client(http).bindDevice(code: ' 123456 ');
+
+      final request = http.requests.single;
+      expect(request.method, 'POST');
+      expect(request.url.path, '/api/v1/xiaozhi/bind');
+      final body = jsonDecode(request.body!) as Map<String, Object?>;
+      expect(body, <String, Object?>{'code': '123456'});
+    });
+
+    test('bindDevice rejects neither or both credentials', () async {
+      final http = FakeHttpClient((_) => jsonResponse(_bindSample));
+      final client = _client(http);
+
+      expect(() => client.bindDevice(), throwsArgumentError);
       expect(
-        (jsonDecode(request.body!) as Map<String, Object?>)['mac'],
-        '02:00:00:00:00:01',
+        () => client.bindDevice(code: '123456', mac: '02:00:00:00:00:01'),
+        throwsArgumentError,
       );
+      expect(http.requests, isEmpty);
     });
 
     test('bindDevice surfaces DEVICE_NOT_FOUND as a typed error', () async {
@@ -63,7 +91,7 @@ void main() {
       );
 
       await expectLater(
-        _client(http).bindDevice('02:00:00:00:00:01'),
+        _client(http).bindDevice(mac: '02:00:00:00:00:01'),
         throwsA(
           isA<AiuiServerException>()
               .having((error) => error.code, 'code', 'DEVICE_NOT_FOUND')
@@ -73,7 +101,7 @@ void main() {
       );
     });
 
-    test('fetchDevices parses null client id and last seen', () async {
+    test('fetchDevices parses tokens_used and defaults to zero', () async {
       final http = FakeHttpClient((_) => jsonResponse(_devicesSample));
       final devices = await _client(http).fetchDevices();
 
@@ -81,9 +109,12 @@ void main() {
       expect(devices.first.mac, '02:00:00:00:00:01');
       expect(devices.first.clientId, 'client-1');
       expect(devices.first.lastSeenAt, DateTime.utc(2026, 12, 11, 10));
+      expect(devices.first.tokensUsed, 42);
       expect(devices[1].clientId, isNull);
       expect(devices[1].lastSeenAt, isNull);
+      expect(devices[1].tokensUsed, 0);
       expect(devices[2].lastSeenAt, isNull);
+      expect(devices[2].tokensUsed, 0);
       expect(http.requests.single.method, 'GET');
       expect(http.requests.single.url.path, '/api/v1/xiaozhi/devices');
       expect(http.requests.single.headers['Authorization'], 'Bearer $_token');

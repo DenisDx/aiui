@@ -1,8 +1,9 @@
 /// The "Connected Xiaozhi devices" screen.
 ///
-/// Loads `GET /api/v1/xiaozhi/devices`, shows MAC and last-seen time, and
-/// removes a binding after confirmation. Without a server origin or API token it
-/// shows an explicit notice instead of the list, like the account panels.
+/// Loads `GET /api/v1/xiaozhi/devices`, shows MAC, last-seen time and the
+/// per-device token count, and removes a binding after confirmation. Without a
+/// server origin or API token it shows an explicit notice instead of the list,
+/// like the account panels.
 library;
 
 import 'dart:async';
@@ -254,8 +255,19 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
               : formatTimestamp(context, device.lastSeenAt!);
           return ListTile(
             key: Key('xiaozhi-device-${device.mac}'),
+            isThreeLine: true,
             title: Text(device.mac),
-            subtitle: Text(l10n.serverDevicesLastSeen(lastSeen)),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(l10n.serverDevicesLastSeen(lastSeen)),
+                Text(
+                  '${l10n.serverDeviceTokens}: ${device.tokensUsed}',
+                  key: Key('xiaozhi-device-tokens-${device.mac}'),
+                ),
+              ],
+            ),
             trailing: removing
                 ? const SizedBox(
                     width: 24,

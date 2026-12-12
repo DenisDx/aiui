@@ -211,11 +211,17 @@ final class ServerConfigWrite {
 /// [mac] is the normalized (`xx:xx:xx:xx:xx:xx`) device address; [clientId] is
 /// the server-side client identifier when reported; [lastSeenAt] is the last
 /// contact time, or `null` when the device has not contacted the server since
-/// binding.
+/// binding; [tokensUsed] is the device's total consumed model-token counter
+/// (`0` when the server omits it).
 @immutable
 final class XiaozhiDevice {
   /// Creates a bound Xiaozhi device.
-  const XiaozhiDevice({required this.mac, this.clientId, this.lastSeenAt});
+  const XiaozhiDevice({
+    required this.mac,
+    this.clientId,
+    this.lastSeenAt,
+    this.tokensUsed = 0,
+  });
 
   /// Normalized device MAC address.
   final String mac;
@@ -225,6 +231,9 @@ final class XiaozhiDevice {
 
   /// Last contact time, or `null` when never reported.
   final DateTime? lastSeenAt;
+
+  /// Total model tokens consumed by this device (`0` when not reported).
+  final int tokensUsed;
 }
 
 /// The result of `POST /api/v1/xiaozhi/bind`.

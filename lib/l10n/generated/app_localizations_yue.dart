@@ -1160,16 +1160,31 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverAuthorizeTitle => '授權 xiaozhi 裝置…';
 
   @override
-  String get serverAuthorizeMacLabel => 'MAC 位址';
+  String get serverAuthorizeCodeLabel => '代碼';
+
+  @override
+  String get serverAuthorizeCodeHint => '123456';
+
+  @override
+  String get serverAuthorizeMacLabel => 'MAC';
 
   @override
   String get serverAuthorizeMacHint => 'xx:xx:xx:xx:xx:xx';
 
   @override
-  String get serverAuthorizeAction => '授權';
+  String get serverAuthorizeCodeAction => '按代碼授權';
+
+  @override
+  String get serverAuthorizeMacAction => '按 MAC 授權';
+
+  @override
+  String get serverAuthorizeInvalidCode => '請輸入六位數字代碼。';
 
   @override
   String get serverAuthorizeInvalidMac => '請輸入 xx:xx:xx:xx:xx:xx 格式嘅 MAC 位址。';
+
+  @override
+  String get serverAuthorizeInvalidInput => '代碼或 MAC 唔啱';
 
   @override
   String get serverAuthorizeNotFound => '未收到呢部裝置嘅請求';
@@ -1190,6 +1205,9 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get serverDevicesRefresh => '重新整理';
+
+  @override
+  String get serverDeviceTokens => '用咗權杖';
 
   @override
   String get serverDevicesNoServerTitle => '未連接伺服器';

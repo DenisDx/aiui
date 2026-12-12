@@ -149,17 +149,30 @@ final class AiuiServerClient {
     );
   }
 
-  /// Binds the pending Xiaozhi device with [mac] to the current account.
+  /// Binds a pending Xiaozhi device to the current account.
   ///
-  /// [mac] must already be normalized by the caller. A MAC that never contacted
-  /// the server (or is bound to another account) answers `DEVICE_NOT_FOUND`
-  /// (404), surfaced as an [AiuiServerException] with that code.
-  Future<XiaozhiBindResult> bindDevice(String mac) async {
+  /// Exactly one of [code] (the six-digit activation code) or [mac] (the device
+  /// address) identifies the pending device; [mac] is trimmed and lowercased,
+  /// [code] is trimmed. Passing neither or both throws [ArgumentError]: the
+  /// request body must carry exactly one credential, so an ambiguous call is
+  /// rejected before it leaves the client. A code/MAC that never contacted the
+  /// server (or is bound to another account) answers `DEVICE_NOT_FOUND` (404),
+  /// surfaced as an [AiuiServerException] with that code.
+  Future<XiaozhiBindResult> bindDevice({String? code, String? mac}) async {
+    final normalizedCode = code?.trim();
+    final normalizedMac = mac?.trim().toLowerCase();
+    final hasCode = normalizedCode != null && normalizedCode.isNotEmpty;
+    final hasMac = normalizedMac != null && normalizedMac.isNotEmpty;
+    if (hasCode == hasMac) {
+      throw ArgumentError('exactly one of "code" or "mac" is required');
+    }
     final body = await _send(
       'POST',
       _endpoint('/api/v1/xiaozhi/bind'),
       authenticated: true,
-      jsonBody: <String, Object?>{'mac': mac},
+      jsonBody: hasCode
+          ? <String, Object?>{'code': normalizedCode}
+          : <String, Object?>{'mac': normalizedMac},
     );
     return XiaozhiBindResult(
       deviceId: _requiredString(body, 'device_id'),
@@ -169,8 +182,8 @@ final class AiuiServerClient {
 
   /// Fetches the account's bound Xiaozhi devices, newest first.
   ///
-  /// Each entry carries `mac`, an optional `client_id` and an optional
-  /// ISO-8601 `last_seen_at`.
+  /// Each entry carries `mac`, an optional `client_id`, an optional ISO-8601
+  /// `last_seen_at`, and an optional `tokens_used` counter (absent → `0`).
   Future<List<XiaozhiDevice>> fetchDevices() async {
     final body = await _send(
       'GET',
@@ -408,6 +421,7 @@ final class AiuiServerClient {
       lastSeenAt: DateTime.tryParse(
         _nonEmptyString(body['last_seen_at']) ?? '',
       ),
+      tokensUsed: _optionalInt(body['tokens_used']) ?? 0,
     );
   }
 
