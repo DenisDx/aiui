@@ -12,6 +12,7 @@
   "menuSave": "保存配置…",
   "menuLoad": "加载配置…",
   "menuMcp": "MCP 服务器…",
+  "menuServer": "伺服器功能",
   "dialogConfigUnavailableTitle": "配置不可用",
   "dialogConfigUnavailableSaveMessage": "已存储的配置不可用；保存已禁用。",
   "dialogConfigUnavailableRepairMessage": "已存储的配置不可用；请在设置中修复。",
@@ -745,6 +746,37 @@
     }
   },
   "serverLedgerUnavailable": "支出歷史不可用",
+  "serverDevicesTitle": "已連接的 xiaozhi 裝置",
+  "serverAuthorizeTitle": "授權 xiaozhi 裝置…",
+  "serverAuthorizeMacLabel": "MAC 位址",
+  "serverAuthorizeMacHint": "xx:xx:xx:xx:xx:xx",
+  "serverAuthorizeAction": "授權",
+  "serverAuthorizeInvalidMac": "請輸入形如 xx:xx:xx:xx:xx:xx 的 MAC 位址。",
+  "serverAuthorizeNotFound": "未收到此裝置的請求",
+  "serverAuthorizeSuccess": "裝置已授權。",
+  "serverDevicesEmpty": "沒有已連接的裝置。",
+  "serverDevicesNever": "從未",
+  "serverDevicesLastSeen": "最後上線：{time}",
+  "@serverDevicesLastSeen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDevicesRefresh": "重新整理",
+  "serverDevicesNoServerTitle": "未連接伺服器",
+  "serverDevicesNoServerHint": "連接伺服器並登入後即可管理 xiaozhi 裝置。",
+  "serverDeviceRemoveAction": "移除",
+  "serverDeviceRemoveTitle": "移除裝置？",
+  "serverDeviceRemoveConfirm": "移除 xiaozhi 裝置 {mac}？其存取權杖將會失效。",
+  "@serverDeviceRemoveConfirm": {
+    "placeholders": {
+      "mac": {
+        "type": "String"
+      }
+    }
+  },
   "accountStartTitle": "帳號設定",
   "accountStartNewDeviceMessage": "這是新裝置，或你的資料已被移除。",
   "accountStartNewUser": "新使用者",

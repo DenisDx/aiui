@@ -12,6 +12,7 @@
   "menuSave": "Сохранить конфигурацию…",
   "menuLoad": "Загрузить конфигурацию…",
   "menuMcp": "Серверы MCP…",
+  "menuServer": "Функции сервера",
   "dialogConfigUnavailableTitle": "Конфигурация недоступна",
   "dialogConfigUnavailableSaveMessage": "Сохранённая конфигурация непригодна; сохранение отключено.",
   "dialogConfigUnavailableRepairMessage": "Сохранённая конфигурация непригодна; восстановите её в настройках.",
@@ -745,6 +746,37 @@
     }
   },
   "serverLedgerUnavailable": "История расходов недоступна",
+  "serverDevicesTitle": "Подключенные xiaozhi устройства",
+  "serverAuthorizeTitle": "Авторизация xiaozhi устройства…",
+  "serverAuthorizeMacLabel": "MAC-адрес",
+  "serverAuthorizeMacHint": "xx:xx:xx:xx:xx:xx",
+  "serverAuthorizeAction": "Авторизовать",
+  "serverAuthorizeInvalidMac": "Введите MAC-адрес в формате xx:xx:xx:xx:xx:xx.",
+  "serverAuthorizeNotFound": "Запрос от этого устройства не получен",
+  "serverAuthorizeSuccess": "Устройство авторизовано.",
+  "serverDevicesEmpty": "Нет подключенных устройств.",
+  "serverDevicesNever": "никогда",
+  "serverDevicesLastSeen": "Последняя активность: {time}",
+  "@serverDevicesLastSeen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDevicesRefresh": "Обновить",
+  "serverDevicesNoServerTitle": "Сервер не подключен",
+  "serverDevicesNoServerHint": "Подключитесь к серверу и войдите, чтобы управлять xiaozhi устройствами.",
+  "serverDeviceRemoveAction": "Удалить",
+  "serverDeviceRemoveTitle": "Удалить устройство?",
+  "serverDeviceRemoveConfirm": "Удалить xiaozhi устройство {mac}? Токен доступа устройства будет аннулирован.",
+  "@serverDeviceRemoveConfirm": {
+    "placeholders": {
+      "mac": {
+        "type": "String"
+      }
+    }
+  },
   "accountStartTitle": "Настройка аккаунта",
   "accountStartNewDeviceMessage": "Это новое устройство, или ваши данные были удалены.",
   "accountStartNewUser": "Новый пользователь",

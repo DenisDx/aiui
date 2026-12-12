@@ -48,6 +48,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get menuMcp => 'MCP 服务器…';
 
   @override
+  String get menuServer => '伺服器功能';
+
+  @override
   String get dialogConfigUnavailableTitle => '配置不可用';
 
   @override
@@ -1151,6 +1154,61 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverLedgerUnavailable => '支出歷史不可用';
 
   @override
+  String get serverDevicesTitle => '已連接的 xiaozhi 裝置';
+
+  @override
+  String get serverAuthorizeTitle => '授權 xiaozhi 裝置…';
+
+  @override
+  String get serverAuthorizeMacLabel => 'MAC 位址';
+
+  @override
+  String get serverAuthorizeMacHint => 'xx:xx:xx:xx:xx:xx';
+
+  @override
+  String get serverAuthorizeAction => '授權';
+
+  @override
+  String get serverAuthorizeInvalidMac => '請輸入形如 xx:xx:xx:xx:xx:xx 的 MAC 位址。';
+
+  @override
+  String get serverAuthorizeNotFound => '未收到此裝置的請求';
+
+  @override
+  String get serverAuthorizeSuccess => '裝置已授權。';
+
+  @override
+  String get serverDevicesEmpty => '沒有已連接的裝置。';
+
+  @override
+  String get serverDevicesNever => '從未';
+
+  @override
+  String serverDevicesLastSeen(String time) {
+    return '最後上線：$time';
+  }
+
+  @override
+  String get serverDevicesRefresh => '重新整理';
+
+  @override
+  String get serverDevicesNoServerTitle => '未連接伺服器';
+
+  @override
+  String get serverDevicesNoServerHint => '連接伺服器並登入後即可管理 xiaozhi 裝置。';
+
+  @override
+  String get serverDeviceRemoveAction => '移除';
+
+  @override
+  String get serverDeviceRemoveTitle => '移除裝置？';
+
+  @override
+  String serverDeviceRemoveConfirm(String mac) {
+    return '移除 xiaozhi 裝置 $mac？其存取權杖將會失效。';
+  }
+
+  @override
   String get accountStartTitle => '帳號設定';
 
   @override
@@ -1563,6 +1621,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get menuMcp => 'MCP 服务器…';
+
+  @override
+  String get menuServer => '服务器功能';
 
   @override
   String get dialogConfigUnavailableTitle => '配置不可用';
@@ -2666,6 +2727,61 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get serverLedgerUnavailable => '支出历史不可用';
+
+  @override
+  String get serverDevicesTitle => '已连接的 xiaozhi 设备';
+
+  @override
+  String get serverAuthorizeTitle => '授权 xiaozhi 设备…';
+
+  @override
+  String get serverAuthorizeMacLabel => 'MAC 地址';
+
+  @override
+  String get serverAuthorizeMacHint => 'xx:xx:xx:xx:xx:xx';
+
+  @override
+  String get serverAuthorizeAction => '授权';
+
+  @override
+  String get serverAuthorizeInvalidMac => '请输入形如 xx:xx:xx:xx:xx:xx 的 MAC 地址。';
+
+  @override
+  String get serverAuthorizeNotFound => '未收到此设备的请求';
+
+  @override
+  String get serverAuthorizeSuccess => '设备已授权。';
+
+  @override
+  String get serverDevicesEmpty => '没有已连接的设备。';
+
+  @override
+  String get serverDevicesNever => '从未';
+
+  @override
+  String serverDevicesLastSeen(String time) {
+    return '最后在线：$time';
+  }
+
+  @override
+  String get serverDevicesRefresh => '刷新';
+
+  @override
+  String get serverDevicesNoServerTitle => '未连接服务器';
+
+  @override
+  String get serverDevicesNoServerHint => '连接到服务器并登录后即可管理 xiaozhi 设备。';
+
+  @override
+  String get serverDeviceRemoveAction => '删除';
+
+  @override
+  String get serverDeviceRemoveTitle => '删除设备？';
+
+  @override
+  String serverDeviceRemoveConfirm(String mac) {
+    return '删除 xiaozhi 设备 $mac？其访问令牌将失效。';
+  }
 
   @override
   String get accountStartTitle => '账户设置';

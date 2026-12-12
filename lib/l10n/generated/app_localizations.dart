@@ -176,6 +176,12 @@ abstract class AppLocalizations {
   /// **'MCP servers…'**
   String get menuMcp;
 
+  /// No description provided for @menuServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server'**
+  String get menuServer;
+
   /// No description provided for @dialogConfigUnavailableTitle.
   ///
   /// In en, this message translates to:
@@ -2068,6 +2074,108 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Spending history unavailable'**
   String get serverLedgerUnavailable;
+
+  /// No description provided for @serverDevicesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected Xiaozhi devices'**
+  String get serverDevicesTitle;
+
+  /// No description provided for @serverAuthorizeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize Xiaozhi device…'**
+  String get serverAuthorizeTitle;
+
+  /// No description provided for @serverAuthorizeMacLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'MAC address'**
+  String get serverAuthorizeMacLabel;
+
+  /// No description provided for @serverAuthorizeMacHint.
+  ///
+  /// In en, this message translates to:
+  /// **'xx:xx:xx:xx:xx:xx'**
+  String get serverAuthorizeMacHint;
+
+  /// No description provided for @serverAuthorizeAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize'**
+  String get serverAuthorizeAction;
+
+  /// No description provided for @serverAuthorizeInvalidMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a MAC address like xx:xx:xx:xx:xx:xx.'**
+  String get serverAuthorizeInvalidMac;
+
+  /// No description provided for @serverAuthorizeNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No request from this device'**
+  String get serverAuthorizeNotFound;
+
+  /// No description provided for @serverAuthorizeSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Device authorized.'**
+  String get serverAuthorizeSuccess;
+
+  /// No description provided for @serverDevicesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No connected devices.'**
+  String get serverDevicesEmpty;
+
+  /// No description provided for @serverDevicesNever.
+  ///
+  /// In en, this message translates to:
+  /// **'never'**
+  String get serverDevicesNever;
+
+  /// No description provided for @serverDevicesLastSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen: {time}'**
+  String serverDevicesLastSeen(String time);
+
+  /// No description provided for @serverDevicesRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get serverDevicesRefresh;
+
+  /// No description provided for @serverDevicesNoServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Server is not connected'**
+  String get serverDevicesNoServerTitle;
+
+  /// No description provided for @serverDevicesNoServerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the server and sign in to manage Xiaozhi devices.'**
+  String get serverDevicesNoServerHint;
+
+  /// No description provided for @serverDeviceRemoveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get serverDeviceRemoveAction;
+
+  /// No description provided for @serverDeviceRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove device?'**
+  String get serverDeviceRemoveTitle;
+
+  /// No description provided for @serverDeviceRemoveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Xiaozhi device {mac}? Its access token will be invalidated.'**
+  String serverDeviceRemoveConfirm(String mac);
 
   /// No description provided for @accountStartTitle.
   ///

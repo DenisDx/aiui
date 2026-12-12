@@ -7,7 +7,10 @@
 /// - `GET /api/v1/account` — bearer-authenticated balance/state;
 /// - `GET /api/v1/account/ledger?cursor=&limit=` — bearer-authenticated history;
 /// - `GET/PUT /api/v1/config` — bearer-authenticated user config with the
-///   server revision as the compare-and-swap token.
+///   server revision as the compare-and-swap token;
+/// - `POST /api/v1/xiaozhi/bind`, `GET /api/v1/xiaozhi/devices` and
+///   `DELETE /api/v1/xiaozhi/devices/{mac}` — bearer-authenticated Xiaozhi
+///   voice-device management.
 ///
 /// Every `ok:false` answer becomes a typed [AiuiServerException] carrying the
 /// server code/message, so the panel shows an explicit reason and never a
@@ -143,6 +146,61 @@ final class AiuiServerClient {
     return ServerConfigWrite(
       revision: _requiredString(body, 'revision'),
       updatedAt: _optionalInt(body['updated_at']),
+    );
+  }
+
+  /// Binds the pending Xiaozhi device with [mac] to the current account.
+  ///
+  /// [mac] must already be normalized by the caller. A MAC that never contacted
+  /// the server (or is bound to another account) answers `DEVICE_NOT_FOUND`
+  /// (404), surfaced as an [AiuiServerException] with that code.
+  Future<XiaozhiBindResult> bindDevice(String mac) async {
+    final body = await _send(
+      'POST',
+      _endpoint('/api/v1/xiaozhi/bind'),
+      authenticated: true,
+      jsonBody: <String, Object?>{'mac': mac},
+    );
+    return XiaozhiBindResult(
+      deviceId: _requiredString(body, 'device_id'),
+      mac: _requiredString(body, 'mac'),
+    );
+  }
+
+  /// Fetches the account's bound Xiaozhi devices, newest first.
+  ///
+  /// Each entry carries `mac`, an optional `client_id` and an optional
+  /// ISO-8601 `last_seen_at`.
+  Future<List<XiaozhiDevice>> fetchDevices() async {
+    final body = await _send(
+      'GET',
+      _endpoint('/api/v1/xiaozhi/devices'),
+      authenticated: true,
+    );
+    final rawDevices = body['devices'];
+    if (rawDevices is! List) {
+      throw _protocol('the devices response has no devices list');
+    }
+    final devices = <XiaozhiDevice>[];
+    for (final raw in rawDevices) {
+      final device = _object(raw);
+      if (device == null) {
+        throw _protocol('a Xiaozhi device entry is not an object');
+      }
+      devices.add(_xiaozhiDevice(device));
+    }
+    return List<XiaozhiDevice>.unmodifiable(devices);
+  }
+
+  /// Removes the binding for [mac] and invalidates the device token.
+  ///
+  /// An unknown MAC or a device of another account answers `DEVICE_NOT_FOUND`
+  /// (404), surfaced as an [AiuiServerException] with that code.
+  Future<void> removeDevice(String mac) async {
+    await _send(
+      'DELETE',
+      _endpoint('/api/v1/xiaozhi/devices/${Uri.encodeComponent(mac)}'),
+      authenticated: true,
     );
   }
 
@@ -340,6 +398,16 @@ final class AiuiServerClient {
       balanceAfterMicro: _requiredExactString(body, 'balance_after_micro'),
       createdAt: DateTime.tryParse(_nonEmptyString(body['created_at']) ?? ''),
       serviceId: _nonEmptyString(body['service_id']),
+    );
+  }
+
+  static XiaozhiDevice _xiaozhiDevice(Map<String, Object?> body) {
+    return XiaozhiDevice(
+      mac: _requiredString(body, 'mac'),
+      clientId: _nonEmptyString(body['client_id']),
+      lastSeenAt: DateTime.tryParse(
+        _nonEmptyString(body['last_seen_at']) ?? '',
+      ),
     );
   }
 

@@ -48,6 +48,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get menuMcp => 'Серверы MCP…';
 
   @override
+  String get menuServer => 'Функции сервера';
+
+  @override
   String get dialogConfigUnavailableTitle => 'Конфигурация недоступна';
 
   @override
@@ -1200,6 +1203,63 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get serverLedgerUnavailable => 'История расходов недоступна';
+
+  @override
+  String get serverDevicesTitle => 'Подключенные xiaozhi устройства';
+
+  @override
+  String get serverAuthorizeTitle => 'Авторизация xiaozhi устройства…';
+
+  @override
+  String get serverAuthorizeMacLabel => 'MAC-адрес';
+
+  @override
+  String get serverAuthorizeMacHint => 'xx:xx:xx:xx:xx:xx';
+
+  @override
+  String get serverAuthorizeAction => 'Авторизовать';
+
+  @override
+  String get serverAuthorizeInvalidMac =>
+      'Введите MAC-адрес в формате xx:xx:xx:xx:xx:xx.';
+
+  @override
+  String get serverAuthorizeNotFound => 'Запрос от этого устройства не получен';
+
+  @override
+  String get serverAuthorizeSuccess => 'Устройство авторизовано.';
+
+  @override
+  String get serverDevicesEmpty => 'Нет подключенных устройств.';
+
+  @override
+  String get serverDevicesNever => 'никогда';
+
+  @override
+  String serverDevicesLastSeen(String time) {
+    return 'Последняя активность: $time';
+  }
+
+  @override
+  String get serverDevicesRefresh => 'Обновить';
+
+  @override
+  String get serverDevicesNoServerTitle => 'Сервер не подключен';
+
+  @override
+  String get serverDevicesNoServerHint =>
+      'Подключитесь к серверу и войдите, чтобы управлять xiaozhi устройствами.';
+
+  @override
+  String get serverDeviceRemoveAction => 'Удалить';
+
+  @override
+  String get serverDeviceRemoveTitle => 'Удалить устройство?';
+
+  @override
+  String serverDeviceRemoveConfirm(String mac) {
+    return 'Удалить xiaozhi устройство $mac? Токен доступа устройства будет аннулирован.';
+  }
 
   @override
   String get accountStartTitle => 'Настройка аккаунта';

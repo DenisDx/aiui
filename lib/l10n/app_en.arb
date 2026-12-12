@@ -12,6 +12,7 @@
   "menuSave": "Save configuration…",
   "menuLoad": "Load configuration…",
   "menuMcp": "MCP servers…",
+  "menuServer": "Server",
   "dialogConfigUnavailableTitle": "Configuration unavailable",
   "dialogConfigUnavailableSaveMessage": "The stored configuration is not usable; save is disabled.",
   "dialogConfigUnavailableRepairMessage": "The stored configuration is not usable; repair it from Settings.",
@@ -745,6 +746,37 @@
     }
   },
   "serverLedgerUnavailable": "Spending history unavailable",
+  "serverDevicesTitle": "Connected Xiaozhi devices",
+  "serverAuthorizeTitle": "Authorize Xiaozhi device…",
+  "serverAuthorizeMacLabel": "MAC address",
+  "serverAuthorizeMacHint": "xx:xx:xx:xx:xx:xx",
+  "serverAuthorizeAction": "Authorize",
+  "serverAuthorizeInvalidMac": "Enter a MAC address like xx:xx:xx:xx:xx:xx.",
+  "serverAuthorizeNotFound": "No request from this device",
+  "serverAuthorizeSuccess": "Device authorized.",
+  "serverDevicesEmpty": "No connected devices.",
+  "serverDevicesNever": "never",
+  "serverDevicesLastSeen": "Last seen: {time}",
+  "@serverDevicesLastSeen": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "serverDevicesRefresh": "Refresh",
+  "serverDevicesNoServerTitle": "Server is not connected",
+  "serverDevicesNoServerHint": "Connect to the server and sign in to manage Xiaozhi devices.",
+  "serverDeviceRemoveAction": "Remove",
+  "serverDeviceRemoveTitle": "Remove device?",
+  "serverDeviceRemoveConfirm": "Remove Xiaozhi device {mac}? Its access token will be invalidated.",
+  "@serverDeviceRemoveConfirm": {
+    "placeholders": {
+      "mac": {
+        "type": "String"
+      }
+    }
+  },
   "accountStartTitle": "Account setup",
   "accountStartNewDeviceMessage": "This is a new device, or your data was removed.",
   "accountStartNewUser": "New user",

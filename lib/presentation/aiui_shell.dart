@@ -38,6 +38,7 @@ import 'chat_demo.dart';
 import 'l10n/l10n.dart';
 import 'mcp_servers_page.dart';
 import 'panel_workspace.dart';
+import 'server/server_functions_screen.dart';
 import 'settings_page.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
@@ -541,6 +542,11 @@ class _AiuiShellState extends State<AiuiShell> {
             value: 'mcp',
             child: Text(l10n.menuMcp),
           ),
+          PopupMenuItem<String>(
+            key: const Key('aiui-menu-server'),
+            value: 'server',
+            child: Text(l10n.menuServer),
+          ),
           if (runtime.registry.menuItems.isNotEmpty) const PopupMenuDivider(),
           for (final item in runtime.registry.menuItems)
             PopupMenuItem<String>(
@@ -566,6 +572,18 @@ class _AiuiShellState extends State<AiuiShell> {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (context) => McpServersScreen(appConfig: runtime.appConfig),
+        ),
+      );
+      return;
+    }
+    if (value == 'server') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) => ServerFunctionsScreen(
+            origin: _resolveServerOrigin(runtime),
+            tokenProvider: () => _runtime?.accountSession?.apiToken,
+            httpClient: runtime.httpClient,
+          ),
         ),
       );
       return;
@@ -964,6 +982,7 @@ class _AiuiShellState extends State<AiuiShell> {
       ('save', 'save', Icons.save_outlined, l10n.menuSave),
       ('load', 'load', Icons.folder_open_outlined, l10n.menuLoad),
       ('mcp', 'mcp', Icons.hub_outlined, l10n.menuMcp),
+      ('server', 'server', Icons.dns_outlined, l10n.menuServer),
       for (final item in runtime.registry.menuItems)
         (
           'route:${item.route}',

@@ -48,6 +48,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get menuMcp => 'MCP servers…';
 
   @override
+  String get menuServer => 'Server';
+
+  @override
   String get dialogConfigUnavailableTitle => 'Configuration unavailable';
 
   @override
@@ -1194,6 +1197,63 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get serverLedgerUnavailable => 'Spending history unavailable';
+
+  @override
+  String get serverDevicesTitle => 'Connected Xiaozhi devices';
+
+  @override
+  String get serverAuthorizeTitle => 'Authorize Xiaozhi device…';
+
+  @override
+  String get serverAuthorizeMacLabel => 'MAC address';
+
+  @override
+  String get serverAuthorizeMacHint => 'xx:xx:xx:xx:xx:xx';
+
+  @override
+  String get serverAuthorizeAction => 'Authorize';
+
+  @override
+  String get serverAuthorizeInvalidMac =>
+      'Enter a MAC address like xx:xx:xx:xx:xx:xx.';
+
+  @override
+  String get serverAuthorizeNotFound => 'No request from this device';
+
+  @override
+  String get serverAuthorizeSuccess => 'Device authorized.';
+
+  @override
+  String get serverDevicesEmpty => 'No connected devices.';
+
+  @override
+  String get serverDevicesNever => 'never';
+
+  @override
+  String serverDevicesLastSeen(String time) {
+    return 'Last seen: $time';
+  }
+
+  @override
+  String get serverDevicesRefresh => 'Refresh';
+
+  @override
+  String get serverDevicesNoServerTitle => 'Server is not connected';
+
+  @override
+  String get serverDevicesNoServerHint =>
+      'Connect to the server and sign in to manage Xiaozhi devices.';
+
+  @override
+  String get serverDeviceRemoveAction => 'Remove';
+
+  @override
+  String get serverDeviceRemoveTitle => 'Remove device?';
+
+  @override
+  String serverDeviceRemoveConfirm(String mac) {
+    return 'Remove Xiaozhi device $mac? Its access token will be invalidated.';
+  }
 
   @override
   String get accountStartTitle => 'Account setup';

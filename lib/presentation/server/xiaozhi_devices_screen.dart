@@ -1,0 +1,278 @@
+/// The "Connected Xiaozhi devices" screen.
+///
+/// Loads `GET /api/v1/xiaozhi/devices`, shows MAC and last-seen time, and
+/// removes a binding after confirmation. Without a server origin or API token it
+/// shows an explicit notice instead of the list, like the account panels.
+library;
+
+import 'dart:async';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../../server/aiui_server_client.dart';
+import '../../server/server_models.dart';
+import '../../tools/http_client.dart';
+import '../l10n/l10n.dart';
+import 'server_connection.dart';
+
+/// List of the account's bound Xiaozhi devices.
+class XiaozhiDevicesScreen extends StatefulWidget {
+  /// Creates the screen.
+  ///
+  /// [refreshSignal] is bumped by the server-functions screen after a bind, so
+  /// an open list refetches without user action.
+  const XiaozhiDevicesScreen({
+    super.key,
+    required this.origin,
+    required this.tokenProvider,
+    required this.httpClient,
+    this.refreshSignal,
+  });
+
+  /// Resolved server origin, or `null` when no server is configured.
+  final Uri? origin;
+
+  /// Current account API token supplier.
+  final ServerTokenProvider tokenProvider;
+
+  /// Shared application HTTP transport.
+  final HttpClientPort httpClient;
+
+  /// Optional notification source for external refreshes.
+  final Listenable? refreshSignal;
+
+  @override
+  State<XiaozhiDevicesScreen> createState() => _XiaozhiDevicesScreenState();
+}
+
+class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
+  List<XiaozhiDevice>? _devices;
+  AiuiServerException? _error;
+  String? _removingMac;
+  int _epoch = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.refreshSignal?.addListener(_onExternalRefresh);
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(XiaozhiDevicesScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.refreshSignal, widget.refreshSignal)) return;
+    oldWidget.refreshSignal?.removeListener(_onExternalRefresh);
+    widget.refreshSignal?.addListener(_onExternalRefresh);
+  }
+
+  @override
+  void dispose() {
+    widget.refreshSignal?.removeListener(_onExternalRefresh);
+    super.dispose();
+  }
+
+  void _onExternalRefresh() => unawaited(_load());
+
+  AiuiServerClient? get _client => resolveXiaozhiServerClient(
+    origin: widget.origin,
+    tokenProvider: widget.tokenProvider,
+    httpClient: widget.httpClient,
+  );
+
+  Future<void> _load() async {
+    final client = _client;
+    if (client == null) {
+      if (!mounted) return;
+      setState(() {
+        _devices = null;
+        _error = null;
+      });
+      return;
+    }
+    final epoch = ++_epoch;
+    setState(() {
+      _error = null;
+    });
+    try {
+      final devices = await client.fetchDevices();
+      if (!mounted || epoch != _epoch) return;
+      setState(() {
+        _devices = devices;
+      });
+    } on AiuiServerException catch (error) {
+      if (!mounted || epoch != _epoch) return;
+      setState(() {
+        _error = error;
+      });
+    }
+  }
+
+  Future<void> _remove(XiaozhiDevice device) async {
+    final l10n = aiuiL10n(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('xiaozhi-remove-dialog'),
+        title: Text(l10n.serverDeviceRemoveTitle),
+        content: Text(l10n.serverDeviceRemoveConfirm(device.mac)),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('xiaozhi-remove-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.actionCancel),
+          ),
+          FilledButton(
+            key: const Key('xiaozhi-remove-confirm'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.serverDeviceRemoveAction),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final client = _client;
+    if (client == null) return;
+    setState(() => _removingMac = device.mac);
+    try {
+      await client.removeDevice(device.mac);
+      if (!mounted) return;
+      await _load();
+    } on AiuiServerException catch (error) {
+      if (!mounted) return;
+      final failure = describeXiaozhiFailure(l10n, error);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${failure.title}: ${failure.detail}')),
+      );
+    } finally {
+      if (mounted) setState(() => _removingMac = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final clientAvailable = _client != null;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.serverDevicesTitle),
+        actions: <Widget>[
+          IconButton(
+            key: const Key('xiaozhi-devices-refresh'),
+            tooltip: l10n.serverDevicesRefresh,
+            onPressed: clientAvailable ? () => unawaited(_load()) : null,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: clientAvailable ? _body(context, l10n) : _notice(context, l10n),
+    );
+  }
+
+  Widget _notice(BuildContext context, AppLocalizations l10n) {
+    final theme = Theme.of(context);
+    return Center(
+      key: const Key('xiaozhi-devices-no-server'),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              l10n.serverDevicesNoServerTitle,
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.serverDevicesNoServerHint,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, AppLocalizations l10n) {
+    final error = _error;
+    if (error != null) {
+      final failure = describeXiaozhiFailure(l10n, error);
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                failure.title,
+                key: const Key('xiaozhi-devices-error'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                failure.detail,
+                key: const Key('xiaozhi-devices-error-detail'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                key: const Key('xiaozhi-devices-retry'),
+                onPressed: () => unawaited(_load()),
+                child: Text(l10n.accountRetry),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final devices = _devices;
+    if (devices == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (devices.isEmpty) {
+      return Center(
+        key: const Key('xiaozhi-devices-empty'),
+        child: Text(l10n.serverDevicesEmpty),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView.separated(
+        key: const Key('xiaozhi-devices-list'),
+        itemCount: devices.length,
+        separatorBuilder: (_, _) => const Divider(height: 1),
+        itemBuilder: (context, index) {
+          final device = devices[index];
+          final removing = _removingMac == device.mac;
+          final lastSeen = device.lastSeenAt == null
+              ? l10n.serverDevicesNever
+              : formatTimestamp(context, device.lastSeenAt!);
+          return ListTile(
+            key: Key('xiaozhi-device-${device.mac}'),
+            title: Text(device.mac),
+            subtitle: Text(l10n.serverDevicesLastSeen(lastSeen)),
+            trailing: removing
+                ? const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : IconButton(
+                    key: Key('xiaozhi-device-remove-${device.mac}'),
+                    tooltip: l10n.serverDeviceRemoveAction,
+                    onPressed: _removingMac == null
+                        ? () => unawaited(_remove(device))
+                        : null,
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+          );
+        },
+      ),
+    );
+  }
+}

@@ -726,6 +726,14 @@ Implemented today:
   builds/owns `AiuiRuntime.serverConfigSync` and runs `sync()` at startup and on the first non-null
   `AccountSession.apiToken`. The settings `_ServerConfigPanel` (advanced mode) is a disabled
   placeholder for now.
+- **Server menu + Xiaozhi devices (implemented, `proposal_server_tasks.md`):** a "Server" menu entry
+  (compact popup + expanded navigation) opens `ServerFunctionsScreen` with two actions. `AiuiServerClient`
+  gained `bindDevice` (`POST /api/v1/xiaozhi/bind`), `fetchDevices` (`GET /api/v1/xiaozhi/devices`) and
+  `removeDevice` (`DELETE /api/v1/xiaozhi/devices/{mac}`), bearer-authenticated with the current
+  `AccountSession.apiToken`; `XiaozhiDevice`/`XiaozhiBindResult` model them. `XiaozhiAuthorizeDialog`
+  normalizes the MAC (trim + lowercase) and maps `DEVICE_NOT_FOUND` to "no request from this device";
+  `XiaozhiDevicesScreen` lists MAC + last-seen with a confirmation-guarded remove. Without a server
+  origin/token both screens show a "not connected" notice and make no request.
 - **Live voice graph (implemented, SPEC §6.2/§9.1/§9.3):** `assets/voice_graph.json5`
   declares three nodes (`sound_device`, `qwen_live_sound_llm`, `screen_chat`) and four links —
   `sound_device.audio_out → qwen_live_sound_llm.audio_in` (mic), `qwen_live_sound_llm.audio_out →

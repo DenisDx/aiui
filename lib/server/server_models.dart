@@ -206,6 +206,43 @@ final class ServerConfigWrite {
   final int? updatedAt;
 }
 
+/// One Xiaozhi voice device bound to the current account.
+///
+/// [mac] is the normalized (`xx:xx:xx:xx:xx:xx`) device address; [clientId] is
+/// the server-side client identifier when reported; [lastSeenAt] is the last
+/// contact time, or `null` when the device has not contacted the server since
+/// binding.
+@immutable
+final class XiaozhiDevice {
+  /// Creates a bound Xiaozhi device.
+  const XiaozhiDevice({required this.mac, this.clientId, this.lastSeenAt});
+
+  /// Normalized device MAC address.
+  final String mac;
+
+  /// Server-side client identifier, when reported.
+  final String? clientId;
+
+  /// Last contact time, or `null` when never reported.
+  final DateTime? lastSeenAt;
+}
+
+/// The result of `POST /api/v1/xiaozhi/bind`.
+///
+/// [deviceId] is the service-side device identifier and [mac] the normalized
+/// address the server linked to the current account.
+@immutable
+final class XiaozhiBindResult {
+  /// Creates a bind result.
+  const XiaozhiBindResult({required this.deviceId, required this.mac});
+
+  /// Service-side device identifier.
+  final String deviceId;
+
+  /// Normalized device MAC address.
+  final String mac;
+}
+
 /// Compact ledger information carried by the panel snapshot.
 ///
 /// [recentSpendMicro] is the absolute sum of the charges on the FIRST page; it

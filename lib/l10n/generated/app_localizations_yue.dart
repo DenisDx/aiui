@@ -48,6 +48,9 @@ class AppLocalizationsYue extends AppLocalizations {
   String get menuMcp => 'MCP 伺服器…';
 
   @override
+  String get menuServer => '伺服器功能';
+
+  @override
   String get dialogConfigUnavailableTitle => '設定不可用';
 
   @override
@@ -1149,6 +1152,61 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get serverLedgerUnavailable => '支出歷史用唔到';
+
+  @override
+  String get serverDevicesTitle => '已連接嘅 xiaozhi 裝置';
+
+  @override
+  String get serverAuthorizeTitle => '授權 xiaozhi 裝置…';
+
+  @override
+  String get serverAuthorizeMacLabel => 'MAC 位址';
+
+  @override
+  String get serverAuthorizeMacHint => 'xx:xx:xx:xx:xx:xx';
+
+  @override
+  String get serverAuthorizeAction => '授權';
+
+  @override
+  String get serverAuthorizeInvalidMac => '請輸入 xx:xx:xx:xx:xx:xx 格式嘅 MAC 位址。';
+
+  @override
+  String get serverAuthorizeNotFound => '未收到呢部裝置嘅請求';
+
+  @override
+  String get serverAuthorizeSuccess => '裝置已授權。';
+
+  @override
+  String get serverDevicesEmpty => '冇已連接嘅裝置。';
+
+  @override
+  String get serverDevicesNever => '從未';
+
+  @override
+  String serverDevicesLastSeen(String time) {
+    return '最後上線：$time';
+  }
+
+  @override
+  String get serverDevicesRefresh => '重新整理';
+
+  @override
+  String get serverDevicesNoServerTitle => '未連接伺服器';
+
+  @override
+  String get serverDevicesNoServerHint => '連接伺服器並登入後就可以管理 xiaozhi 裝置。';
+
+  @override
+  String get serverDeviceRemoveAction => '刪除';
+
+  @override
+  String get serverDeviceRemoveTitle => '刪除裝置？';
+
+  @override
+  String serverDeviceRemoveConfirm(String mac) {
+    return '刪除 xiaozhi 裝置 $mac？佢嘅存取權杖會失效。';
+  }
 
   @override
   String get accountStartTitle => '帳戶設定';
