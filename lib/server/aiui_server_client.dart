@@ -9,6 +9,8 @@
 /// - `GET/PUT/DELETE /api/v1/config` — bearer-authenticated user config with
 ///   the server revision as the compare-and-swap token; `DELETE` resets the
 ///   user layer to the default template;
+/// - `GET /api/v1/mcp/status` — bearer-authenticated MCP source connection
+///   states;
 /// - `POST /api/v1/xiaozhi/bind`, `GET /api/v1/xiaozhi/devices` and
 ///   `DELETE /api/v1/xiaozhi/devices/{mac}` — bearer-authenticated Xiaozhi
 ///   voice-device management.
@@ -148,6 +150,32 @@ final class AiuiServerClient {
       revision: _requiredString(body, 'revision'),
       updatedAt: _optionalInt(body['updated_at']),
     );
+  }
+
+  /// Fetches `GET /api/v1/mcp/status` (the account's MCP source states).
+  ///
+  /// Every source — the built-in tools, each configured user MCP server and the
+  /// Xiaozhi device source — appears with its last-session status and, when it
+  /// failed, the structured error. A malformed response is a protocol error.
+  Future<List<McpSourceStatus>> fetchMcpStatus() async {
+    final body = await _send(
+      'GET',
+      _endpoint('/api/v1/mcp/status'),
+      authenticated: true,
+    );
+    final raw = body['servers'];
+    if (raw is! List) {
+      throw _protocol('the MCP status response has no servers list');
+    }
+    final servers = <McpSourceStatus>[];
+    for (final item in raw) {
+      final server = _object(item);
+      if (server == null) {
+        throw _protocol('an MCP status entry is not an object');
+      }
+      servers.add(_mcpSourceStatus(server));
+    }
+    return List<McpSourceStatus>.unmodifiable(servers);
   }
 
   /// Sends `DELETE /api/v1/config`, resetting the account's user layer.
@@ -429,6 +457,23 @@ final class AiuiServerClient {
       balanceAfterMicro: _requiredExactString(body, 'balance_after_micro'),
       createdAt: DateTime.tryParse(_nonEmptyString(body['created_at']) ?? ''),
       serviceId: _nonEmptyString(body['service_id']),
+    );
+  }
+
+  static McpSourceStatus _mcpSourceStatus(Map<String, Object?> body) {
+    final error = _object(body['error']);
+    return McpSourceStatus(
+      name: _requiredString(body, 'name'),
+      label: _nonEmptyString(body['label']),
+      address: _nonEmptyString(body['address']),
+      status: _requiredString(body, 'status'),
+      error: error == null
+          ? null
+          : McpSourceError(
+              code: _requiredString(error, 'code'),
+              message: _nonEmptyString(error['message']) ?? '',
+              status: _optionalInt(error['status']),
+            ),
     );
   }
 

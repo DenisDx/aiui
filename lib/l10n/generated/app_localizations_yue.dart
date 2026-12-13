@@ -1032,7 +1032,37 @@ class AppLocalizationsYue extends AppLocalizations {
   String get panelServer => 'aiui.services';
 
   @override
+  String get panelMcp => 'MCP 伺服器';
+
+  @override
   String get panelServerSetup => '伺服器設定';
+
+  @override
+  String get mcpStatusNotConnected => '連接到伺服器先睇到 MCP 狀態。';
+
+  @override
+  String get mcpStatusEmpty => '冇 MCP 伺服器。';
+
+  @override
+  String get mcpStatusError => '載入唔到 MCP 狀態。';
+
+  @override
+  String get mcpStatusRetry => '再試';
+
+  @override
+  String get mcpStatusDetails => '詳細資料';
+
+  @override
+  String get mcpStatusDetailsTitle => 'MCP 伺服器錯誤';
+
+  @override
+  String get mcpStatusLoading => '載入緊…';
+
+  @override
+  String get mcpOriginLocal => '本機';
+
+  @override
+  String get mcpOriginServer => '伺服器';
 
   @override
   String get panelRecoveryKey => '復原金鑰';

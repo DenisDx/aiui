@@ -88,11 +88,12 @@ void main() {
       expect(find.byKey(const Key('panel-show-tokens_turn')), findsOneWidget);
       expect(runtime.appConfig.values.uiHiddenPanels, contains('tokens_turn'));
       final order = runtime.appConfig.values.uiPanelOrder;
-      expect(order.take(4), <String>[
+      expect(order.take(5), <String>[
         'record',
         'tokens_turn',
         'tokens_total',
         'server',
+        'mcp',
       ]);
       // The default endpoint is configured, so no setup prompt is registered.
       expect(order, isNot(contains('server_config')));

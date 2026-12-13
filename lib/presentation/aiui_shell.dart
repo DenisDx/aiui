@@ -1075,6 +1075,8 @@ class _AiuiShellState extends State<AiuiShell> {
         hiddenPanels: runtime.appConfig.values.uiHiddenPanels,
         panelRegistry: runtime.panelRegistry,
         serverStats: runtime.serverStats,
+        mcpStatus: runtime.mcpStatus,
+        mcpProvider: runtime.mcpProvider,
         appConfig: runtime.appConfig,
         onSoundSettingsClosed: () => unawaited(runtime.rebuildVoiceGraph()),
         accountSession: runtime.accountSession,

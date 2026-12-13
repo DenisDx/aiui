@@ -1033,7 +1033,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get panelServer => 'aiui.services';
 
   @override
+  String get panelMcp => 'MCP 伺服器';
+
+  @override
   String get panelServerSetup => '伺服器設定';
+
+  @override
+  String get mcpStatusNotConnected => '連接到伺服器以查看 MCP 狀態。';
+
+  @override
+  String get mcpStatusEmpty => '沒有 MCP 伺服器。';
+
+  @override
+  String get mcpStatusError => '無法載入 MCP 狀態。';
+
+  @override
+  String get mcpStatusRetry => '重試';
+
+  @override
+  String get mcpStatusDetails => '詳細資料';
+
+  @override
+  String get mcpStatusDetailsTitle => 'MCP 伺服器錯誤';
+
+  @override
+  String get mcpStatusLoading => '載入中…';
+
+  @override
+  String get mcpOriginLocal => '本地';
+
+  @override
+  String get mcpOriginServer => '伺服器';
 
   @override
   String get panelRecoveryKey => '復原金鑰';
@@ -2735,7 +2765,37 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get panelServer => 'aiui.services';
 
   @override
+  String get panelMcp => 'MCP 服务器';
+
+  @override
   String get panelServerSetup => '服务器设置';
+
+  @override
+  String get mcpStatusNotConnected => '连接到服务器以查看 MCP 状态。';
+
+  @override
+  String get mcpStatusEmpty => '没有 MCP 服务器。';
+
+  @override
+  String get mcpStatusError => '无法加载 MCP 状态。';
+
+  @override
+  String get mcpStatusRetry => '重试';
+
+  @override
+  String get mcpStatusDetails => '详细信息';
+
+  @override
+  String get mcpStatusDetailsTitle => 'MCP 服务器错误';
+
+  @override
+  String get mcpStatusLoading => '正在加载…';
+
+  @override
+  String get mcpOriginLocal => '本地';
+
+  @override
+  String get mcpOriginServer => '服务器';
 
   @override
   String get panelRecoveryKey => '恢复密钥';

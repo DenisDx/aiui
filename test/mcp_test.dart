@@ -904,6 +904,7 @@ void main() {
         expect(errors.entries.single.code, 'mcp_server_unavailable');
         expect(provider.unavailableServers.keys, contains('down'));
         expect(provider.unavailableServers.keys, isNot(contains('srv')));
+        expect(provider.connectedServers, <String>{'srv'});
       },
     );
 

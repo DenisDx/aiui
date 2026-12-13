@@ -206,6 +206,71 @@ final class ServerConfigWrite {
   final int? updatedAt;
 }
 
+/// A structured failure reported for one MCP tool source.
+///
+/// [code] is the stable machine identifier, [message] the server-provided
+/// detail, and [status] the remote HTTP status when the server answered with a
+/// non-2xx response (absent otherwise).
+@immutable
+final class McpSourceError {
+  /// Creates an MCP source error.
+  const McpSourceError({
+    required this.code,
+    required this.message,
+    this.status,
+  });
+
+  /// Stable machine-readable failure code (`MCP_TIMEOUT`, …).
+  final String code;
+
+  /// Human-readable failure detail.
+  final String message;
+
+  /// Remote HTTP status, when a response was received.
+  final int? status;
+}
+
+/// One MCP tool source from `GET /api/v1/mcp/status`.
+///
+/// [status] is one of `connected`, `failed`, `disabled`, `unconfigured` or
+/// `unknown`. [address] is the user server URL and is absent for the built-in
+/// and Xiaozhi sources; [label] is the display label of those sources.
+@immutable
+final class McpSourceStatus {
+  /// Creates an MCP source status.
+  const McpSourceStatus({
+    required this.name,
+    this.label,
+    this.address,
+    required this.status,
+    this.error,
+  });
+
+  /// Stable source id (`internal`, a user server name, `xiaozhi`).
+  final String name;
+
+  /// Display label for the non-server sources.
+  final String? label;
+
+  /// User MCP server URL, or `null` for the built-in and Xiaozhi sources.
+  final String? address;
+
+  /// Connection state reported for the last session.
+  final String status;
+
+  /// Failure detail when [status] is `failed`.
+  final McpSourceError? error;
+
+  /// Whether the source connected in the recorded session.
+  bool get isConnected => status == 'connected';
+
+  /// Whether the source failed in the recorded session.
+  bool get isFailed => status == 'failed';
+
+  /// Whether the panel hides this source (`disabled` or `unconfigured`).
+  bool get hidden => status == 'disabled' || status == 'unconfigured';
+}
+
 /// One Xiaozhi voice device bound to the current account.
 ///
 /// [mac] is the normalized (`xx:xx:xx:xx:xx:xx`) device address; [clientId] is

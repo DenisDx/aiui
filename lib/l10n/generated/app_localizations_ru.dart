@@ -1084,7 +1084,38 @@ class AppLocalizationsRu extends AppLocalizations {
   String get panelServer => 'aiui.services';
 
   @override
+  String get panelMcp => 'MCP-серверы';
+
+  @override
   String get panelServerSetup => 'Настройка сервера';
+
+  @override
+  String get mcpStatusNotConnected =>
+      'Подключитесь к серверу, чтобы увидеть состояние MCP.';
+
+  @override
+  String get mcpStatusEmpty => 'Нет MCP-серверов.';
+
+  @override
+  String get mcpStatusError => 'Не удалось загрузить состояние MCP.';
+
+  @override
+  String get mcpStatusRetry => 'Повторить';
+
+  @override
+  String get mcpStatusDetails => 'Подробности';
+
+  @override
+  String get mcpStatusDetailsTitle => 'Ошибка MCP-сервера';
+
+  @override
+  String get mcpStatusLoading => 'Загрузка…';
+
+  @override
+  String get mcpOriginLocal => 'локальный';
+
+  @override
+  String get mcpOriginServer => 'сервер';
 
   @override
   String get panelRecoveryKey => 'Ключ восстановления';

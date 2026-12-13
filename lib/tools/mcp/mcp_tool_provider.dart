@@ -121,6 +121,9 @@ final class McpToolProvider implements ToolProvider {
   Map<String, String> get unavailableServers =>
       Map<String, String>.unmodifiable(_unavailable);
 
+  /// Server ids that connected at the last discovery.
+  Set<String> get connectedServers => Set<String>.unmodifiable(_clients.keys);
+
   /// Discovers tools from [servers] and replaces the registered set.
   ///
   /// [reservedNames] are names that already exist in the catalog (built-ins and

@@ -1907,11 +1907,71 @@ abstract class AppLocalizations {
   /// **'aiui.services'**
   String get panelServer;
 
+  /// No description provided for @panelMcp.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP servers'**
+  String get panelMcp;
+
   /// No description provided for @panelServerSetup.
   ///
   /// In en, this message translates to:
   /// **'Server setup'**
   String get panelServerSetup;
+
+  /// No description provided for @mcpStatusNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to a server to see MCP status.'**
+  String get mcpStatusNotConnected;
+
+  /// No description provided for @mcpStatusEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No MCP servers.'**
+  String get mcpStatusEmpty;
+
+  /// No description provided for @mcpStatusError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load MCP status.'**
+  String get mcpStatusError;
+
+  /// No description provided for @mcpStatusRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get mcpStatusRetry;
+
+  /// No description provided for @mcpStatusDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get mcpStatusDetails;
+
+  /// No description provided for @mcpStatusDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP server error'**
+  String get mcpStatusDetailsTitle;
+
+  /// No description provided for @mcpStatusLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get mcpStatusLoading;
+
+  /// No description provided for @mcpOriginLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'local'**
+  String get mcpOriginLocal;
+
+  /// No description provided for @mcpOriginServer.
+  ///
+  /// In en, this message translates to:
+  /// **'server'**
+  String get mcpOriginServer;
 
   /// No description provided for @panelRecoveryKey.
   ///

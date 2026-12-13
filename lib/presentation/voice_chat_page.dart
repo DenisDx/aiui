@@ -19,9 +19,12 @@ import '../nodes/node_aiui_graph.dart';
 import '../nodes/node_screen_chat.dart';
 import '../nodes/node_sound_device.dart';
 import '../nodes/node_qwen_live_sound_llm.dart';
+import '../server/mcp_status_controller.dart';
 import '../server/server_stats_controller.dart';
 import '../settings/app_config_runtime.dart';
+import '../settings/app_config_schema.dart' show McpServerSettings;
 import '../tools/http_client.dart';
+import '../tools/mcp/mcp_tool_provider.dart';
 import '../tools/platform_origin.dart';
 import '../tools/secrets.dart';
 import 'aiui_layout.dart';
@@ -30,6 +33,7 @@ import 'chat_conversation.dart';
 import 'chat_page.dart';
 import 'chat_presentation_model.dart';
 import 'l10n/l10n.dart';
+import 'mcp_status_panel.dart';
 import 'model_events_panel.dart';
 import 'non_voice_panels.dart';
 import 'panel_host.dart';
@@ -62,6 +66,8 @@ class VoiceChatPage extends StatefulWidget {
     this.panelRegistry,
     this.onPanelsChanged,
     this.serverStats,
+    this.mcpStatus,
+    this.mcpProvider,
     this.appConfig,
     this.onSoundSettingsClosed,
     this.accountSession,
@@ -122,6 +128,13 @@ class VoiceChatPage extends StatefulWidget {
   /// (or the Web load origin) and the platform secret source; a missing token
   /// leaves the panel in its explicit placeholder state.
   final ServerStatsController? serverStats;
+
+  /// MCP source status loader for the `mcp` panel; `null` shows the
+  /// not-connected hint.
+  final McpStatusController? mcpStatus;
+
+  /// Local MCP discovery outcome shown next to the server sources.
+  final McpToolProvider? mcpProvider;
 
   /// Main configuration runtime, used by the recording panel's sound dialog.
   ///
@@ -460,6 +473,24 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
         onOpenServerSettings: widget.onOpenServerSettings,
         connectionState: backend.connectionState,
         connectionChanges: backend.connectionChanges,
+      ),
+    );
+    // Register after the shared non-voice set so a stored-empty order (the
+    // default) follows `defaultOrder`: the MCP panel sits after `server`.
+    registry.register(
+      AiuiPanelDescriptor(
+        id: AiuiPanelIds.mcp,
+        kind: AiuiPanelKind.standard,
+        title: (l10n) => l10n.panelMcp,
+        icon: Icons.dns_outlined,
+        builder: (_) => McpStatusPanel(
+          controller: widget.mcpStatus,
+          localServers:
+              widget.appConfig?.values.mcpServers ??
+              const <McpServerSettings>[],
+          mcpProvider: widget.mcpProvider,
+          connectionChanges: backend.connectionChanges,
+        ),
       ),
     );
     if (widget.debugModelEvents) {

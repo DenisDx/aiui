@@ -1079,7 +1079,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get panelServer => 'aiui.services';
 
   @override
+  String get panelMcp => 'MCP servers';
+
+  @override
   String get panelServerSetup => 'Server setup';
+
+  @override
+  String get mcpStatusNotConnected => 'Connect to a server to see MCP status.';
+
+  @override
+  String get mcpStatusEmpty => 'No MCP servers.';
+
+  @override
+  String get mcpStatusError => 'Could not load MCP status.';
+
+  @override
+  String get mcpStatusRetry => 'Retry';
+
+  @override
+  String get mcpStatusDetails => 'Details';
+
+  @override
+  String get mcpStatusDetailsTitle => 'MCP server error';
+
+  @override
+  String get mcpStatusLoading => 'Loading…';
+
+  @override
+  String get mcpOriginLocal => 'local';
+
+  @override
+  String get mcpOriginServer => 'server';
 
   @override
   String get panelRecoveryKey => 'Recovery key';

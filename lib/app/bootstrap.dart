@@ -39,6 +39,7 @@ import '../presentation/panel_model.dart';
 import '../presentation/settings_page.dart';
 import '../presentation/theme/aiui_builtin_themes.dart';
 import '../presentation/theme/aiui_theme_provider.dart';
+import '../server/mcp_status_controller.dart';
 import '../server/server_config_sync.dart';
 import '../server/server_stats_controller.dart';
 import '../settings/app_config_runtime.dart';
@@ -478,6 +479,7 @@ final class AiuiRuntime {
     this.accountSession,
     this.serverStats,
     this.serverConfigSync,
+    this.mcpStatus,
     this.chatFilePicker,
     Router? router,
     AiuiVoiceGraph? voiceGraph,
@@ -608,6 +610,12 @@ final class AiuiRuntime {
   /// Bootstrap triggers it at startup and on the first authenticated session;
   /// a save path can call [ServerConfigSync.save] (see the settings panel).
   final ServerConfigSync? serverConfigSync;
+
+  /// The MCP source status loader for the workspace panel.
+  ///
+  /// `null` when no account server origin exists. The panel triggers the
+  /// refresh on a voice-session connect and offers a retry on failure.
+  final McpStatusController? mcpStatus;
 
   /// The platform chat attachment dialog, or `null` when unavailable.
   final ChatFilePicker? chatFilePicker;
@@ -827,6 +835,11 @@ final class AiuiRuntime {
     }
     try {
       serverConfigSync?.dispose();
+    } catch (error, stackTrace) {
+      errors.add(_DisposalFailure(error, stackTrace));
+    }
+    try {
+      mcpStatus?.dispose();
     } catch (error, stackTrace) {
       errors.add(_DisposalFailure(error, stackTrace));
     }
@@ -1348,6 +1361,22 @@ Future<AiuiRuntime> bootstrapAiui({
     unawaited(sync.sync().then((_) => syncOnConnect()));
   }
 
+  // MCP source status for the workspace panel. The origin and token are
+  // resolved per call, so a Settings address edit and a later sign-in apply
+  // without recreating the controller; the panel itself triggers the refresh
+  // when a voice session connects.
+  McpStatusController? resolvedMcpStatus;
+  if (resolvedServerOrigin != null) {
+    resolvedMcpStatus = McpStatusController(
+      resolveOrigin: () =>
+          debugServerOrigin ??
+          parseServerEndpoint(resolvedAppConfig.values.serverEndpoint) ??
+          defaultWebOrigin,
+      resolveApiToken: () => resolvedAccountSession?.apiToken,
+      httpClient: resolvedHttpClient,
+    );
+  }
+
   void reportMcpFailure(McpServerConfig server, String code, String message) {
     diagnostics?.onDiagnostic(
       RouterDiagnostic(
@@ -1749,6 +1778,7 @@ Future<AiuiRuntime> bootstrapAiui({
     recoveryKeyStore: resolvedRecoveryKeyStore,
     serverStats: resolvedServerStats,
     serverConfigSync: resolvedServerConfigSync,
+    mcpStatus: resolvedMcpStatus,
     chatFilePicker: resolvedChatFilePicker,
     storageTimeout: storageTimeout,
     shutdownDrainTimeout: shutdownDrainTimeout,

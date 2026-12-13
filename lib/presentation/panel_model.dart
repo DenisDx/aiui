@@ -54,6 +54,9 @@ abstract final class AiuiPanelIds {
   /// aiui.services connection state and server-owned account data.
   static const String server = 'server';
 
+  /// Per-account MCP tool source status.
+  static const String mcp = 'mcp';
+
   /// Server setup prompt, shown while `server.endpoint` is empty.
   static const String serverConfig = 'server_config';
 
@@ -73,6 +76,7 @@ abstract final class AiuiPanelIds {
     tokensTurn,
     tokensTotal,
     server,
+    mcp,
     serverConfig,
   ];
 
