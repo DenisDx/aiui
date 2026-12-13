@@ -537,10 +537,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverConfigMcpAddressHint => 'https://host[:port][/path]';
 
   @override
+  String get serverConfigMcpAddressInvalid => '請輸入有效的 http(s) URL';
+
+  @override
   String get serverConfigMcpToken => '權杖';
 
   @override
   String get serverConfigMcpTokenHint => '保留「...」不變即保留已儲存的密鑰';
+
+  @override
+  String get serverConfigMcpTimeout => '逾時（秒）';
+
+  @override
+  String get serverConfigMcpTimeoutHint => '秒，選填';
+
+  @override
+  String get serverConfigMcpTimeoutInvalid => '請輸入整數秒數（1–3600）';
 
   @override
   String get serverConfigMcpRemove => '移除';
@@ -2227,10 +2239,22 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get serverConfigMcpAddressHint => 'https://host[:port][/path]';
 
   @override
+  String get serverConfigMcpAddressInvalid => '请输入有效的 http(s) URL';
+
+  @override
   String get serverConfigMcpToken => '令牌';
 
   @override
   String get serverConfigMcpTokenHint => '保留“...”不变即保留已存储的密钥';
+
+  @override
+  String get serverConfigMcpTimeout => '超时（秒）';
+
+  @override
+  String get serverConfigMcpTimeoutHint => '秒，可选';
+
+  @override
+  String get serverConfigMcpTimeoutInvalid => '请输入整数秒数（1–3600）';
 
   @override
   String get serverConfigMcpRemove => '移除';

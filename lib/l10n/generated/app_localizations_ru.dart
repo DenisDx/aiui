@@ -566,11 +566,24 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverConfigMcpAddressHint => 'https://host[:port][/path]';
 
   @override
+  String get serverConfigMcpAddressInvalid => 'Введите корректный URL http(s)';
+
+  @override
   String get serverConfigMcpToken => 'Токен';
 
   @override
   String get serverConfigMcpTokenHint =>
       'Оставьте «...» как есть, чтобы сохранить текущий секрет';
+
+  @override
+  String get serverConfigMcpTimeout => 'Тайм-аут (с)';
+
+  @override
+  String get serverConfigMcpTimeoutHint => 'секунды, необязательно';
+
+  @override
+  String get serverConfigMcpTimeoutInvalid =>
+      'Введите целое число секунд (1–3600)';
 
   @override
   String get serverConfigMcpRemove => 'Удалить';

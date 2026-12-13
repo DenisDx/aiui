@@ -1070,6 +1070,12 @@ abstract class AppLocalizations {
   /// **'https://host[:port][/path]'**
   String get serverConfigMcpAddressHint;
 
+  /// No description provided for @serverConfigMcpAddressInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid http(s) URL'**
+  String get serverConfigMcpAddressInvalid;
+
   /// No description provided for @serverConfigMcpToken.
   ///
   /// In en, this message translates to:
@@ -1081,6 +1087,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Leave “...” unchanged to keep the stored secret'**
   String get serverConfigMcpTokenHint;
+
+  /// No description provided for @serverConfigMcpTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Timeout (s)'**
+  String get serverConfigMcpTimeout;
+
+  /// No description provided for @serverConfigMcpTimeoutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'seconds, optional'**
+  String get serverConfigMcpTimeoutHint;
+
+  /// No description provided for @serverConfigMcpTimeoutInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number of seconds (1–3600)'**
+  String get serverConfigMcpTimeoutInvalid;
 
   /// No description provided for @serverConfigMcpRemove.
   ///

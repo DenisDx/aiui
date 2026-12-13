@@ -75,8 +75,9 @@ Future<void> _pumpSettings(
   AiuiRuntime runtime, {
   AccountSession? session,
   ServerConfigSync? sync,
+  Size size = const Size(1000, 1800),
 }) async {
-  tester.view.physicalSize = const Size(1000, 1800);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -94,6 +95,15 @@ Future<void> _pumpSettings(
   await tester.pumpAndSettle();
 }
 
+/// Expands the merged server card when the narrow adaptive default collapsed it.
+Future<void> _openServer(WidgetTester tester) async {
+  if (find.byKey(const Key('settings-server-address')).evaluate().isNotEmpty) {
+    return;
+  }
+  await tester.tap(find.byKey(const Key('settings-server')));
+  await tester.pumpAndSettle();
+}
+
 /// Expands the nested "External MCP servers" subsection.
 Future<void> _openMcp(WidgetTester tester) async {
   final mcp = find.byKey(const Key('settings-server-config-mcp'));
@@ -101,6 +111,22 @@ Future<void> _openMcp(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(mcp);
   await tester.pumpAndSettle();
+}
+
+/// Taps the upload action after scrolling it into view.
+Future<void> _tapUpload(WidgetTester tester) async {
+  final upload = find.byKey(const Key('settings-server-config-upload'));
+  await tester.ensureVisible(upload);
+  await tester.pumpAndSettle();
+  await tester.tap(upload);
+  await tester.pumpAndSettle();
+}
+
+/// The `mcp.servers` list captured in a recorded PUT body.
+List<Object?> _putServers(Map<String, Object?> put) {
+  final config = put['config'] as Map<String, Object?>;
+  final mcp = config['mcp'] as Map<String, Object?>;
+  return mcp['servers'] as List<Object?>;
 }
 
 /// A fake `/api/v1/config` endpoint with revision CAS.
@@ -280,6 +306,72 @@ void main() {
     expect(remaining.initialValue, isEmpty);
   });
 
+  testWidgets('a wide MCP row keeps all controls on one line', (tester) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(config: _storedServers);
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openMcp(tester);
+
+    final address = find.byKey(
+      const Key('settings-server-config-mcp-address-0'),
+    );
+    final token = find.byKey(const Key('settings-server-config-mcp-token-0'));
+    final timeout = find.byKey(
+      const Key('settings-server-config-mcp-timeout-0'),
+    );
+    final remove = find.byKey(
+      const Key('settings-server-config-mcp-remove-0'),
+    );
+
+    final top = tester.getTopLeft(address).dy;
+    expect(tester.getTopLeft(token).dy, top);
+    expect(tester.getTopLeft(timeout).dy, top);
+    expect(tester.getTopLeft(remove).dy, top);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a narrow MCP row stacks the address above the rest', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(config: _storedServers);
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(
+      tester,
+      runtime,
+      session: session,
+      sync: sync,
+      size: const Size(360, 1600),
+    );
+    await _openServer(tester);
+    await _openMcp(tester);
+
+    final address = find.byKey(
+      const Key('settings-server-config-mcp-address-0'),
+    );
+    final token = find.byKey(const Key('settings-server-config-mcp-token-0'));
+    final timeout = find.byKey(
+      const Key('settings-server-config-mcp-timeout-0'),
+    );
+
+    final addressTop = tester.getTopLeft(address).dy;
+    final timeoutTop = tester.getTopLeft(timeout).dy;
+    expect(timeoutTop, greaterThan(addressTop));
+    expect(tester.getTopLeft(token).dy, timeoutTop);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the MCP editor and actions are disabled without a connection', (
     tester,
   ) async {
@@ -376,6 +468,153 @@ void main() {
     // The re-read replaces the local draft (the normalized address is shown).
     expect(find.text('https://normalized.example.com/mcp'), findsOneWidget);
     expect(find.text('Server configuration saved.'), findsOneWidget);
+  });
+
+  testWidgets('an invalid address shows an error and a valid URL clears it', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(config: _storedServers);
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openMcp(tester);
+
+    final address = find.byKey(
+      const Key('settings-server-config-mcp-address-0'),
+    );
+    await tester.enterText(address, 'search.example.com');
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid http(s) URL'), findsOneWidget);
+
+    await tester.enterText(address, 'https://search.example.com/mcp');
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid http(s) URL'), findsNothing);
+  });
+
+  testWidgets('the timeout field accepts seconds and rejects other text', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(config: _storedServers);
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openMcp(tester);
+
+    final timeout = find.byKey(
+      const Key('settings-server-config-mcp-timeout-0'),
+    );
+    expect(timeout, findsOneWidget);
+
+    const invalidTimeout = 'Enter a whole number of seconds (1–3600)';
+
+    await tester.enterText(timeout, '30');
+    await tester.pumpAndSettle();
+    expect(find.text('30'), findsOneWidget);
+    expect(find.text(invalidTimeout), findsNothing);
+
+    // The server caps the timeout at 3600 seconds.
+    await tester.enterText(timeout, '5000');
+    await tester.pumpAndSettle();
+    expect(find.text(invalidTimeout), findsOneWidget);
+
+    // An out-of-range timeout blocks the upload.
+    await _tapUpload(tester);
+    expect(remote.puts, isEmpty);
+    expect(find.text(invalidTimeout), findsWidgets);
+
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(timeout, 'soon');
+    await tester.pumpAndSettle();
+    expect(find.text(invalidTimeout), findsOneWidget);
+  });
+
+  testWidgets('upload sends a set timeout and omits an empty one', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(config: _storedServers);
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openMcp(tester);
+
+    final timeout = find.byKey(
+      const Key('settings-server-config-mcp-timeout-0'),
+    );
+    await tester.enterText(timeout, '45');
+    await tester.pumpAndSettle();
+    await _tapUpload(tester);
+
+    expect(remote.puts, hasLength(1));
+    final withTimeout = _putServers(remote.puts.single).single;
+    expect((withTimeout as Map<String, Object?>)['timeout'], 45);
+
+    // Dismiss the success snackbar so it does not cover the next tap.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    // Whitespace clears the field: the key must be omitted, not set to null.
+    await tester.enterText(timeout, '   ');
+    await tester.pumpAndSettle();
+    await _tapUpload(tester);
+
+    expect(remote.puts, hasLength(2));
+    final withoutTimeout = _putServers(remote.puts.last).single;
+    expect(
+      (withoutTimeout as Map<String, Object?>).containsKey('timeout'),
+      isFalse,
+    );
+  });
+
+  testWidgets('an empty or invalid address blocks the upload', (tester) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(config: _storedServers);
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openMcp(tester);
+
+    final address = find.byKey(
+      const Key('settings-server-config-mcp-address-0'),
+    );
+    await tester.enterText(address, '');
+    await tester.pumpAndSettle();
+    // An empty address is not pre-marked before an upload is attempted.
+    expect(find.text('Enter a valid http(s) URL'), findsNothing);
+
+    await _tapUpload(tester);
+    expect(remote.puts, isEmpty);
+    expect(find.text('Enter a valid http(s) URL'), findsWidgets);
+
+    // Let the snackbar disappear before the next attempt.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(address, 'search.example.com');
+    await tester.pumpAndSettle();
+    await _tapUpload(tester);
+    expect(remote.puts, isEmpty);
+    expect(find.text('Enter a valid http(s) URL'), findsWidgets);
   });
 
   testWidgets('reset confirms, deletes the user layer and adopts the default', (

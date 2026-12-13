@@ -23,13 +23,15 @@ reset to default.
   default template and replace the local copy.
 
 ### Server schema change (owner decision 2026-12-13)
-`mcp.servers[]` becomes `{ name, address, key, enabled, functions }` where
+`mcp.servers[]` becomes `{ name, address, key, enabled, functions, timeout }` where
 **`address` is a single full URL** `scheme://host[:port][/path]` (e.g.
 `https://search.example.com:8443/mcp`); the separate `port` field is removed.
-The owner updates `aiui_services` (`spec_user_config.md` §5, the descriptor, and
-`config.py`); this proposal only adjusts the **client** to send `address` as the
-full URL. The client preserves `enabled`/`functions` (unedited here) and derives
-`name` from the URL hostname.
+`timeout` is an optional integer (per-server request timeout in seconds; empty →
+omit, server default applies). The owner updates `aiui_services`
+(`spec_user_config.md` §5 already documents it; the descriptor + `config.py` are
+still pending); this proposal only adjusts the **client**. The client validates
+`address` (http/https URL with host) on input and sends `timeout` only when a
+positive integer is entered.
 
 ## Implementation plan
 

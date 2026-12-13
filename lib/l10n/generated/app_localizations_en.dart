@@ -564,11 +564,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverConfigMcpAddressHint => 'https://host[:port][/path]';
 
   @override
+  String get serverConfigMcpAddressInvalid => 'Enter a valid http(s) URL';
+
+  @override
   String get serverConfigMcpToken => 'Token';
 
   @override
   String get serverConfigMcpTokenHint =>
       'Leave “...” unchanged to keep the stored secret';
+
+  @override
+  String get serverConfigMcpTimeout => 'Timeout (s)';
+
+  @override
+  String get serverConfigMcpTimeoutHint => 'seconds, optional';
+
+  @override
+  String get serverConfigMcpTimeoutInvalid =>
+      'Enter a whole number of seconds (1–3600)';
 
   @override
   String get serverConfigMcpRemove => 'Remove';

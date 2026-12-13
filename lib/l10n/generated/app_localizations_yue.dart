@@ -537,10 +537,22 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverConfigMcpAddressHint => 'https://host[:port][/path]';
 
   @override
+  String get serverConfigMcpAddressInvalid => '請輸入有效嘅 http(s) URL';
+
+  @override
   String get serverConfigMcpToken => '權杖';
 
   @override
   String get serverConfigMcpTokenHint => '保留「...」唔改就保留已儲存嘅密鑰';
+
+  @override
+  String get serverConfigMcpTimeout => '逾時（秒）';
+
+  @override
+  String get serverConfigMcpTimeoutHint => '秒，可以唔填';
+
+  @override
+  String get serverConfigMcpTimeoutInvalid => '請輸入整數秒數（1–3600）';
 
   @override
   String get serverConfigMcpRemove => '移除';

@@ -3106,6 +3106,7 @@ final class _ServerMcpDraft {
     this.name = '',
     this.address = '',
     this.token = '',
+    this.timeout = '',
     this.enabled = true,
     List<String>? functions,
   }) : functions = functions ?? <String>[];
@@ -3118,6 +3119,9 @@ final class _ServerMcpDraft {
 
   /// Auth key/token; `"..."` means "keep the stored secret".
   String token;
+
+  /// Request timeout in seconds as typed; empty means the server default.
+  String timeout;
 
   /// Whether the server is used at all.
   bool enabled;
@@ -3178,6 +3182,9 @@ class _ServerPanelState extends State<_ServerPanel> {
   /// Whether an upload/reset exchange is in flight.
   bool _working = false;
 
+  /// Whether an upload was attempted; empty addresses then show their error.
+  bool _validationAttempted = false;
+
   /// A server connection needs both a syncer and an authenticated token.
   bool get _connected =>
       widget.serverConfigSync != null && widget.session?.apiToken != null;
@@ -3203,6 +3210,7 @@ class _ServerPanelState extends State<_ServerPanel> {
       final name = raw['name'];
       final address = raw['address'];
       final key = raw['key'];
+      final timeout = raw['timeout'];
       final enabled = raw['enabled'];
       final functions = raw['functions'];
       drafts.add(
@@ -3210,6 +3218,11 @@ class _ServerPanelState extends State<_ServerPanel> {
           name: name is String ? name : '',
           address: address is String ? address : '',
           token: key is String ? key : '',
+          timeout: switch (timeout) {
+            final int value => '$value',
+            final String value => value,
+            _ => '',
+          },
           enabled: enabled is bool ? enabled : true,
           functions: <String>[
             if (functions is List)
@@ -3241,15 +3254,58 @@ class _ServerPanelState extends State<_ServerPanel> {
         name = '$base-$suffix';
         suffix++;
       }
+      final timeout = _parseTimeout(draft.timeout);
       items.add(<String, Object?>{
         'name': name,
         'address': draft.address.trim(),
         'key': draft.token,
         'enabled': draft.enabled,
         'functions': List<String>.of(draft.functions),
+        'timeout': ?timeout,
       });
     }
     return items;
+  }
+
+  /// Whether [value] is an absolute http(s) URL with a host.
+  static bool _isValidAddress(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null || uri.host.isEmpty) return false;
+    final scheme = uri.scheme.toLowerCase();
+    return scheme == 'http' || scheme == 'https';
+  }
+
+  /// Server-side upper bound for one MCP request timeout, in seconds.
+  static const int _maxMcpTimeoutSeconds = 3600;
+
+  /// Width at which an MCP row fits address, token, timeout and remove in one.
+  static const double _mcpRowOneLineMinWidth = 560;
+
+  /// Fixed width of the timeout field; wide enough for localized labels.
+  static const double _mcpTimeoutFieldWidth = 128;
+
+  /// Parses an in-range timeout, or `null` when unset/invalid.
+  static int? _parseTimeout(String value) {
+    final seconds = int.tryParse(value.trim());
+    return seconds != null &&
+            seconds >= 1 &&
+            seconds <= _maxMcpTimeoutSeconds
+        ? seconds
+        : null;
+  }
+
+  /// Returns the first upload-blocking problem, or `null` when all rows pass.
+  String? _firstValidationProblem(AppLocalizations l10n) {
+    for (final draft in _drafts) {
+      if (!_isValidAddress(draft.address)) {
+        return l10n.serverConfigMcpAddressInvalid;
+      }
+      if (draft.timeout.trim().isNotEmpty &&
+          _parseTimeout(draft.timeout) == null) {
+        return l10n.serverConfigMcpTimeoutInvalid;
+      }
+    }
+    return null;
   }
 
   /// Derives a server name from the first DNS label of [address]'s host.
@@ -3275,6 +3331,12 @@ class _ServerPanelState extends State<_ServerPanel> {
     final sync = widget.serverConfigSync;
     if (sync == null || !_canEdit) return;
     final l10n = aiuiL10n(context);
+    setState(() => _validationAttempted = true);
+    final problem = _firstValidationProblem(l10n);
+    if (problem != null) {
+      _showMessage(problem);
+      return;
+    }
     final content = Map<String, Object?>.from(
       widget.appConfig.serverConfigContent,
     );
@@ -3498,62 +3560,120 @@ class _ServerPanelState extends State<_ServerPanel> {
     );
   }
 
-  /// One MCP draft row: full-URL address, token, and remove.
+  /// One MCP draft row: full-URL address, token, timeout, and remove.
+  ///
+  /// Wide rows place all four controls on one line; narrow rows keep the
+  /// address full-width and stack the remaining controls below it.
   Widget _mcpRow(BuildContext context, int index, bool canEdit) {
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
     final draft = _drafts[index];
+    // An empty address is only flagged after an upload was attempted, so a
+    // freshly added row is not pre-marked as an error.
+    final showAddressError =
+        !_isValidAddress(draft.address) &&
+        (draft.address.trim().isNotEmpty || _validationAttempted);
+    final timeoutInvalid =
+        draft.timeout.trim().isNotEmpty && _parseTimeout(draft.timeout) == null;
+    final addressField = TextFormField(
+      key: Key('settings-server-config-mcp-address-$index'),
+      initialValue: draft.address,
+      enabled: canEdit,
+      keyboardType: TextInputType.url,
+      autocorrect: false,
+      enableSuggestions: false,
+      onChanged: (value) {
+        draft.address = value;
+        // Recompute the inline error while the user types.
+        setState(() {});
+      },
+      decoration: InputDecoration(
+        labelText: l10n.serverConfigMcpAddress,
+        hintText: l10n.serverConfigMcpAddressHint,
+        errorText: showAddressError
+            ? l10n.serverConfigMcpAddressInvalid
+            : null,
+        contentPadding: const EdgeInsets.fromLTRB(12, 18, 12, 16),
+        isDense: true,
+      ),
+    );
+    final tokenField = TextFormField(
+      key: Key('settings-server-config-mcp-token-$index'),
+      initialValue: draft.token,
+      enabled: canEdit,
+      autocorrect: false,
+      enableSuggestions: false,
+      onChanged: (value) => draft.token = value,
+      decoration: InputDecoration(
+        labelText: l10n.serverConfigMcpToken,
+        hintText: l10n.serverConfigMcpTokenHint,
+        helperMaxLines: 2,
+        contentPadding: const EdgeInsets.fromLTRB(12, 18, 12, 16),
+        isDense: true,
+      ),
+    );
+    final timeoutField = TextFormField(
+      key: Key('settings-server-config-mcp-timeout-$index'),
+      initialValue: draft.timeout,
+      enabled: canEdit,
+      keyboardType: TextInputType.number,
+      onChanged: (value) {
+        draft.timeout = value;
+        setState(() {});
+      },
+      decoration: InputDecoration(
+        labelText: l10n.serverConfigMcpTimeout,
+        hintText: l10n.serverConfigMcpTimeoutHint,
+        errorText: timeoutInvalid
+            ? l10n.serverConfigMcpTimeoutInvalid
+            : null,
+        contentPadding: const EdgeInsets.fromLTRB(12, 18, 12, 16),
+        isDense: true,
+      ),
+    );
+    final removeButton = IconButton(
+      key: Key('settings-server-config-mcp-remove-$index'),
+      tooltip: l10n.serverConfigMcpRemove,
+      icon: const Icon(Icons.delete_outline),
+      onPressed: canEdit ? () => _removeDraft(index) : null,
+    );
     return Padding(
       // The draft identity key recreates the fields when an upload replaces the
       // list with the server response (a stable index key would keep stale text).
       key: ObjectKey(draft),
       padding: EdgeInsets.only(bottom: tokens.spacing.small),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          TextFormField(
-            key: Key('settings-server-config-mcp-address-$index'),
-            initialValue: draft.address,
-            enabled: canEdit,
-            keyboardType: TextInputType.url,
-            autocorrect: false,
-            enableSuggestions: false,
-            onChanged: (value) => draft.address = value,
-            decoration: InputDecoration(
-              labelText: l10n.serverConfigMcpAddress,
-              hintText: l10n.serverConfigMcpAddressHint,
-              isDense: true,
-            ),
-          ),
-          SizedBox(height: tokens.spacing.extraSmall),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= _mcpRowOneLineMinWidth) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Expanded(flex: 3, child: addressField),
+                SizedBox(width: tokens.spacing.small),
+                Expanded(flex: 2, child: tokenField),
+                SizedBox(width: tokens.spacing.small),
+                SizedBox(width: _mcpTimeoutFieldWidth, child: timeoutField),
+                removeButton,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Expanded(
-                child: TextFormField(
-                  key: Key('settings-server-config-mcp-token-$index'),
-                  initialValue: draft.token,
-                  enabled: canEdit,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  onChanged: (value) => draft.token = value,
-                  decoration: InputDecoration(
-                    labelText: l10n.serverConfigMcpToken,
-                    hintText: l10n.serverConfigMcpTokenHint,
-                    helperMaxLines: 2,
-                    isDense: true,
-                  ),
-                ),
-              ),
-              IconButton(
-                key: Key('settings-server-config-mcp-remove-$index'),
-                tooltip: l10n.serverConfigMcpRemove,
-                icon: const Icon(Icons.delete_outline),
-                onPressed: canEdit ? () => _removeDraft(index) : null,
+              addressField,
+              SizedBox(height: tokens.spacing.extraSmall),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(child: tokenField),
+                  SizedBox(width: tokens.spacing.small),
+                  SizedBox(width: _mcpTimeoutFieldWidth, child: timeoutField),
+                  removeButton,
+                ],
               ),
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
