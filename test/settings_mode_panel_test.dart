@@ -112,8 +112,18 @@ Future<void> _pump(WidgetTester tester, AiuiRuntime runtime) async {
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+  final advanced = find.byKey(const Key('settings-advanced-mode'));
+  await tester.ensureVisible(advanced);
   await tester.pumpAndSettle();
+  await tester.tap(advanced);
+  await tester.pumpAndSettle();
+  if (find.byKey(const Key('settings-mode-offline')).evaluate().isEmpty) {
+    final mode = find.byKey(const Key('settings-mode'));
+    await tester.ensureVisible(mode);
+    await tester.pumpAndSettle();
+    await tester.tap(mode);
+    await tester.pumpAndSettle();
+  }
 }
 
 /// The check mark carried only by the active preset button.

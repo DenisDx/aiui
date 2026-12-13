@@ -106,6 +106,7 @@ Future<void> _openServer(WidgetTester tester) async {
 
 /// Expands the nested "External MCP servers" subsection.
 Future<void> _openMcp(WidgetTester tester) async {
+  await _openServer(tester);
   final mcp = find.byKey(const Key('settings-server-config-mcp'));
   await tester.ensureVisible(mcp);
   await tester.pumpAndSettle();
@@ -245,6 +246,7 @@ void main() {
 
     expect(find.byKey(const Key('settings-server')), findsOneWidget);
     expect(find.text('Server configuration'), findsOneWidget);
+    await _openServer(tester);
     expect(find.byKey(const Key('settings-server-address')), findsOneWidget);
     // The old placeholder panel is gone.
     expect(find.byKey(const Key('settings-server-config')), findsNothing);

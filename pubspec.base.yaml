@@ -52,6 +52,10 @@ dependencies:
   # derivation requires.
   pqcrypto: ^0.4.5
 
+  # Codex editor: a small markdown toolbar plus rendered preview.
+  flutter_markdown_plus: ^1.1.0
+  markdown_toolbar: ^0.5.0
+
   # Plugin path dependencies inserted here by tool/aiui.py.
   # aiui:plugin-dependencies
 

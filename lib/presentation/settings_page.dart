@@ -1133,7 +1133,7 @@ class _ModePanel extends StatelessWidget {
       key: const Key('settings-mode'),
       initiallyExpanded:
           initiallyExpanded ??
-          MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
+          false,
       title: Row(
         children: <Widget>[
           Expanded(child: Text(l10n.settingsSetModeTitle)),
@@ -3633,7 +3633,7 @@ class _ServerPanelState extends State<_ServerPanel> {
       key: const Key('settings-server'),
       initiallyExpanded:
           widget.initiallyExpanded ??
-          MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
+          false,
       title: Row(
         children: <Widget>[
           Expanded(child: Text(l10n.settingsServerConfigTitle)),
@@ -4237,13 +4237,11 @@ class _AppearancePanel extends StatelessWidget {
       data: Theme.of(context),
       child: ExpansionTile(
         key: const Key('settings-appearance'),
-        // On a compact phone the expanded panel (four fields, the contrast
-        // warning and six reset buttons) left too little room for the tree;
-        // start collapsed there so the tree is usable and the panel opens on
-        // demand. Desktop/tablet keep it open (SPEC §16.4 adaptivity).
+        // Every settings section starts collapsed so the page opens with a
+        // compact overview; each opens on demand.
         initiallyExpanded:
             initiallyExpanded ??
-            MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
+            false,
         title: Row(
           children: <Widget>[
             Expanded(child: Text(l10n.settingsAppearanceTitle)),

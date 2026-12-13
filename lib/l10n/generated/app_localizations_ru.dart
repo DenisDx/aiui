@@ -45,10 +45,98 @@ class AppLocalizationsRu extends AppLocalizations {
   String get menuLoad => 'Загрузить конфигурацию…';
 
   @override
+  String get menuCodices => 'Кодексы…';
+
+  @override
   String get menuMcp => 'Серверы MCP…';
 
   @override
   String get menuServer => 'Операции сервера…';
+
+  @override
+  String get codexTitle => 'Редактор кодексов';
+
+  @override
+  String get codexLocal => 'Локальные';
+
+  @override
+  String get codexServer => 'Серверные';
+
+  @override
+  String get codexDefault => 'Кодекс по умолчанию';
+
+  @override
+  String get codexServerDefault => 'Кодекс сервера по умолчанию';
+
+  @override
+  String get codexAdd => 'Добавить кодекс';
+
+  @override
+  String get codexEdit => 'Изменить кодекс';
+
+  @override
+  String get codexDelete => 'Удалить';
+
+  @override
+  String get codexDeleteTitle => 'Удалить кодекс?';
+
+  @override
+  String codexDeleteBody(String id) {
+    return 'Удалить кодекс «$id»?';
+  }
+
+  @override
+  String get codexId => 'ID';
+
+  @override
+  String get codexDescription => 'Описание';
+
+  @override
+  String get codexBody => 'Текст';
+
+  @override
+  String get codexPreview => 'Предпросмотр';
+
+  @override
+  String get codexSource => 'Исходник';
+
+  @override
+  String get codexCopy => 'Копировать текст';
+
+  @override
+  String get codexPaste => 'Вставить текст';
+
+  @override
+  String get codexFromFile => 'Загрузить текст из файла…';
+
+  @override
+  String get codexSave => 'Сохранить';
+
+  @override
+  String get codexDuplicateId => 'Этот ID уже используется.';
+
+  @override
+  String get codexIdRequired => 'Введите ID.';
+
+  @override
+  String get codexServerUnavailable =>
+      'Подключитесь к серверу, чтобы редактировать серверные кодексы.';
+
+  @override
+  String get codexServerSyncFailed => 'Не удалось загрузить серверные кодексы.';
+
+  @override
+  String get codexSaved => 'Кодекс сохранён.';
+
+  @override
+  String get codexEmpty => 'Кодексов пока нет.';
+
+  @override
+  String get codexHelpTitle => 'О кодексах';
+
+  @override
+  String get codexHelpBody =>
+      'Кодекс — это роль и начальные инструкции для модели. ID и описание нужны вам, текст отправляется модели и может содержать markdown. Модель может переключать кодексы во время разговора.';
 
   @override
   String get dialogConfigUnavailableTitle => 'Конфигурация недоступна';

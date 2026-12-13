@@ -45,10 +45,98 @@ class AppLocalizationsEn extends AppLocalizations {
   String get menuLoad => 'Load configuration…';
 
   @override
+  String get menuCodices => 'Codices…';
+
+  @override
   String get menuMcp => 'MCP servers…';
 
   @override
   String get menuServer => 'Server operations…';
+
+  @override
+  String get codexTitle => 'Codex editor';
+
+  @override
+  String get codexLocal => 'Local';
+
+  @override
+  String get codexServer => 'Server';
+
+  @override
+  String get codexDefault => 'Default codex';
+
+  @override
+  String get codexServerDefault => 'Server default codex';
+
+  @override
+  String get codexAdd => 'Add codex';
+
+  @override
+  String get codexEdit => 'Edit codex';
+
+  @override
+  String get codexDelete => 'Delete';
+
+  @override
+  String get codexDeleteTitle => 'Delete codex?';
+
+  @override
+  String codexDeleteBody(String id) {
+    return 'Delete the codex \"$id\"?';
+  }
+
+  @override
+  String get codexId => 'ID';
+
+  @override
+  String get codexDescription => 'Description';
+
+  @override
+  String get codexBody => 'Body';
+
+  @override
+  String get codexPreview => 'Preview';
+
+  @override
+  String get codexSource => 'Source';
+
+  @override
+  String get codexCopy => 'Copy body';
+
+  @override
+  String get codexPaste => 'Paste body';
+
+  @override
+  String get codexFromFile => 'Load body from file…';
+
+  @override
+  String get codexSave => 'Save';
+
+  @override
+  String get codexDuplicateId => 'This ID is already used.';
+
+  @override
+  String get codexIdRequired => 'Enter an ID.';
+
+  @override
+  String get codexServerUnavailable =>
+      'Connect to a server to edit server codexes.';
+
+  @override
+  String get codexServerSyncFailed => 'Could not load the server codexes.';
+
+  @override
+  String get codexSaved => 'Codex saved.';
+
+  @override
+  String get codexEmpty => 'No codexes yet.';
+
+  @override
+  String get codexHelpTitle => 'About codexes';
+
+  @override
+  String get codexHelpBody =>
+      'A codex is the role and initial instructions for the model. The id and description are for you; the body is sent to the model and may use markdown. The model can switch codexes during a conversation.';
 
   @override
   String get dialogConfigUnavailableTitle => 'Configuration unavailable';

@@ -225,8 +225,9 @@ class _PanelHostState extends State<PanelHost> {
                         topLimit,
                       );
                     });
-                    widget.onHeightsChanged?.call(_topHeight, _bottomHeight);
                   },
+                  onResizeEnd: () =>
+                      widget.onHeightsChanged?.call(_topHeight, _bottomHeight),
                 ),
               SizedBox(
                 height: gridHeight,
@@ -254,8 +255,9 @@ class _PanelHostState extends State<PanelHost> {
                         bottomMax,
                       );
                     });
-                    widget.onHeightsChanged?.call(_topHeight, _bottomHeight);
                   },
+                  onResizeEnd: () =>
+                      widget.onHeightsChanged?.call(_topHeight, _bottomHeight),
                 ),
             ],
           );
@@ -358,6 +360,7 @@ class _PanelHostState extends State<PanelHost> {
     required bool handleAtTop,
     required String handleLabel,
     required ValueChanged<double> onDelta,
+    required VoidCallback onResizeEnd,
   }) {
     final panel = SizedBox(
       key: Key('panel-slot-${descriptor.id}'),
@@ -374,6 +377,7 @@ class _PanelHostState extends State<PanelHost> {
       key: Key('panel-resize-${descriptor.id}'),
       tooltip: handleLabel,
       onDelta: onDelta,
+      onEnd: onResizeEnd,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -542,10 +546,12 @@ class _ResizeHandle extends StatelessWidget {
     super.key,
     required this.tooltip,
     required this.onDelta,
+    required this.onEnd,
   });
 
   final String tooltip;
   final ValueChanged<double> onDelta;
+  final VoidCallback onEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -555,6 +561,7 @@ class _ResizeHandle extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onVerticalDragUpdate: (details) => onDelta(details.delta.dy),
+        onVerticalDragEnd: (_) => onEnd(),
         child: MouseRegion(
           cursor: SystemMouseCursors.resizeUpDown,
           child: SizedBox(

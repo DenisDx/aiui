@@ -477,3 +477,26 @@ Change:
   fast-forward upload when dirty, and on conflict ask the user (keep the device's settings vs keep the
   server's settings, with a help detail).
 Reference: `proposal_server_config_sync.md`.
+
+## Codex editor: local and server codexes
+
+Affected: SPEC.md §8 (ContextBuilder/codex), §16 (settings UI); `spec_user_config.md` §2 (server `codices`, `selection.codex_id`)
+Approval: owner "пора привести в порядок план редактирования кодексов" (2026-12-13)
+State: implemented (2026-12-13; proposal_codex_editor.md)
+Change:
+- A codex is the model's role and initial instructions. A **Codex editor** is reachable from the main
+  menu and edits either store:
+  - **Local**: client `codices.definitions[]` entries are `{id, description, instructions, enabled}`
+    (`description` is the display name); `codices.default_id` selects the default. A legacy `title` is
+    read as the description and replaced on save.
+  - **Server**: the synced `server_config` branch, `codices.<id> = {version, description,
+    system_instructions}`; `selection.codex_id` selects the default. `assistant_default` is the
+    server's always-valid default codex and is offered as a fixed dropdown entry.
+- The editor defaults to Server when the working graph is the server graph and to Local otherwise. In
+  Server mode it re-reads the account config on open and adopts the server copy; Server mode requires
+  an authenticated account.
+- Codex ids are editable (duplicates and empty ids are rejected); new ids default to the largest
+  numeric id + 1. The default codex is a sorted dropdown showing the id and a one-line description.
+- The body supports basic markdown with an insert toolbar, a rendered preview, and copy/paste/load
+  from file.
+Reference: `proposal_codex_editor.md`.

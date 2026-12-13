@@ -451,8 +451,13 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
         _connection == QwenConnectionState.connecting;
     final canConnect = !widget.serverGraphMode || widget.serverConfigured;
     final color = connected ? scheme.error : tokens.palette.success;
+    // When no host action (the popup menu) follows, the button is the last
+    // element and needs a clear gap to the app-bar edge.
+    final trailingActions = widget.actions.isNotEmpty;
     return Padding(
-      padding: EdgeInsetsDirectional.only(end: tokens.spacing.extraSmall),
+      padding: EdgeInsetsDirectional.only(
+        end: trailingActions ? tokens.spacing.extraSmall : tokens.spacing.medium,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,

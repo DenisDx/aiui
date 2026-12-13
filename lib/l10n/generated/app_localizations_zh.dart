@@ -45,10 +45,97 @@ class AppLocalizationsZh extends AppLocalizations {
   String get menuLoad => '加载配置…';
 
   @override
+  String get menuCodices => '代碼集…';
+
+  @override
   String get menuMcp => 'MCP 服务器…';
 
   @override
   String get menuServer => '伺服器操作…';
+
+  @override
+  String get codexTitle => '代碼集編輯器';
+
+  @override
+  String get codexLocal => '本地';
+
+  @override
+  String get codexServer => '伺服器';
+
+  @override
+  String get codexDefault => '預設代碼集';
+
+  @override
+  String get codexServerDefault => '伺服器預設代碼集';
+
+  @override
+  String get codexAdd => '新增代碼集';
+
+  @override
+  String get codexEdit => '編輯代碼集';
+
+  @override
+  String get codexDelete => '刪除';
+
+  @override
+  String get codexDeleteTitle => '刪除代碼集？';
+
+  @override
+  String codexDeleteBody(String id) {
+    return '刪除代碼集「$id」？';
+  }
+
+  @override
+  String get codexId => 'ID';
+
+  @override
+  String get codexDescription => '描述';
+
+  @override
+  String get codexBody => '內容';
+
+  @override
+  String get codexPreview => '預覽';
+
+  @override
+  String get codexSource => '原始碼';
+
+  @override
+  String get codexCopy => '複製內容';
+
+  @override
+  String get codexPaste => '貼上內容';
+
+  @override
+  String get codexFromFile => '從檔案載入內容…';
+
+  @override
+  String get codexSave => '儲存';
+
+  @override
+  String get codexDuplicateId => '此 ID 已被使用。';
+
+  @override
+  String get codexIdRequired => '請輸入 ID。';
+
+  @override
+  String get codexServerUnavailable => '連接到伺服器以編輯伺服器代碼集。';
+
+  @override
+  String get codexServerSyncFailed => '無法載入伺服器代碼集。';
+
+  @override
+  String get codexSaved => '代碼集已儲存。';
+
+  @override
+  String get codexEmpty => '尚未有代碼集。';
+
+  @override
+  String get codexHelpTitle => '關於代碼集';
+
+  @override
+  String get codexHelpBody =>
+      '代碼集是模型的角色與初始指示。ID 與描述供你辨識；內容會傳送給模型，可使用 markdown。模型可在對話中切換代碼集。';
 
   @override
   String get dialogConfigUnavailableTitle => '配置不可用';
@@ -1828,10 +1915,97 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get menuLoad => '加载配置…';
 
   @override
+  String get menuCodices => '代码集…';
+
+  @override
   String get menuMcp => 'MCP 服务器…';
 
   @override
   String get menuServer => '服务器操作…';
+
+  @override
+  String get codexTitle => '代码集编辑器';
+
+  @override
+  String get codexLocal => '本地';
+
+  @override
+  String get codexServer => '服务器';
+
+  @override
+  String get codexDefault => '默认代码集';
+
+  @override
+  String get codexServerDefault => '服务器默认代码集';
+
+  @override
+  String get codexAdd => '添加代码集';
+
+  @override
+  String get codexEdit => '编辑代码集';
+
+  @override
+  String get codexDelete => '删除';
+
+  @override
+  String get codexDeleteTitle => '删除代码集？';
+
+  @override
+  String codexDeleteBody(String id) {
+    return '删除代码集“$id”？';
+  }
+
+  @override
+  String get codexId => 'ID';
+
+  @override
+  String get codexDescription => '描述';
+
+  @override
+  String get codexBody => '内容';
+
+  @override
+  String get codexPreview => '预览';
+
+  @override
+  String get codexSource => '源码';
+
+  @override
+  String get codexCopy => '复制内容';
+
+  @override
+  String get codexPaste => '粘贴内容';
+
+  @override
+  String get codexFromFile => '从文件加载内容…';
+
+  @override
+  String get codexSave => '保存';
+
+  @override
+  String get codexDuplicateId => '此 ID 已被使用。';
+
+  @override
+  String get codexIdRequired => '请输入 ID。';
+
+  @override
+  String get codexServerUnavailable => '连接到服务器以编辑服务器代码集。';
+
+  @override
+  String get codexServerSyncFailed => '无法加载服务器代码集。';
+
+  @override
+  String get codexSaved => '代码集已保存。';
+
+  @override
+  String get codexEmpty => '尚无代码集。';
+
+  @override
+  String get codexHelpTitle => '关于代码集';
+
+  @override
+  String get codexHelpBody =>
+      '代码集是模型的角色和初始指示。ID 和描述供你识别；内容会发送给模型，可使用 markdown。模型可以在对话中切换代码集。';
 
   @override
   String get dialogConfigUnavailableTitle => '配置不可用';

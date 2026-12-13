@@ -45,10 +45,97 @@ class AppLocalizationsYue extends AppLocalizations {
   String get menuLoad => '載入設定…';
 
   @override
+  String get menuCodices => '法典…';
+
+  @override
   String get menuMcp => 'MCP 伺服器…';
 
   @override
   String get menuServer => '伺服器操作…';
+
+  @override
+  String get codexTitle => '法典編輯器';
+
+  @override
+  String get codexLocal => '本機';
+
+  @override
+  String get codexServer => '伺服器';
+
+  @override
+  String get codexDefault => '預設法典';
+
+  @override
+  String get codexServerDefault => '伺服器預設法典';
+
+  @override
+  String get codexAdd => '新增法典';
+
+  @override
+  String get codexEdit => '編輯法典';
+
+  @override
+  String get codexDelete => '刪除';
+
+  @override
+  String get codexDeleteTitle => '刪除法典？';
+
+  @override
+  String codexDeleteBody(String id) {
+    return '刪除法典「$id」？';
+  }
+
+  @override
+  String get codexId => 'ID';
+
+  @override
+  String get codexDescription => '描述';
+
+  @override
+  String get codexBody => '內容';
+
+  @override
+  String get codexPreview => '預覽';
+
+  @override
+  String get codexSource => '原始碼';
+
+  @override
+  String get codexCopy => '複製內容';
+
+  @override
+  String get codexPaste => '貼上內容';
+
+  @override
+  String get codexFromFile => '由檔案載入內容…';
+
+  @override
+  String get codexSave => '儲存';
+
+  @override
+  String get codexDuplicateId => '呢個 ID 已經用咗。';
+
+  @override
+  String get codexIdRequired => '請輸入 ID。';
+
+  @override
+  String get codexServerUnavailable => '連接到伺服器先可以編輯伺服器法典。';
+
+  @override
+  String get codexServerSyncFailed => '載入唔到伺服器法典。';
+
+  @override
+  String get codexSaved => '法典已儲存。';
+
+  @override
+  String get codexEmpty => '仲未有法典。';
+
+  @override
+  String get codexHelpTitle => '關於法典';
+
+  @override
+  String get codexHelpBody =>
+      '法典係模型嘅角色同初始指示。ID 同描述係俾你睇；內容會傳送俾模型，可以用 markdown。模型可以喺對話中切換法典。';
 
   @override
   String get dialogConfigUnavailableTitle => '設定不可用';

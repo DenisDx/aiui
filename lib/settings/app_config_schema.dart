@@ -1846,6 +1846,8 @@ Map<String, Object?> _descriptorMap({
           'definitions': _arrayNode(
             _object(<String, Object?>{
               'id': _stringNode(minLength: 1, maxLength: 64),
+              'description': _stringNode(maxLength: 200),
+              // Legacy display name; the editor migrates it to `description`.
               'title': _stringNode(maxLength: 200),
               'instructions': _stringNode(maxLength: 100000),
               'enabled': _boolNode(defaultValue: true),

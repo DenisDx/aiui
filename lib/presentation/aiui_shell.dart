@@ -40,6 +40,7 @@ import 'account/recovery_key_entry.dart';
 import 'account/registration_dialog.dart';
 import 'account/start_screen.dart';
 import 'chat_demo.dart';
+import 'codex/codex_screen.dart';
 import 'l10n/l10n.dart';
 import 'mcp_servers_page.dart';
 import 'panel_workspace.dart';
@@ -670,6 +671,11 @@ class _AiuiShellState extends State<AiuiShell> {
             child: Text(l10n.menuLoad),
           ),
           PopupMenuItem<String>(
+            key: const Key('aiui-menu-codices'),
+            value: 'codices',
+            child: Text(l10n.menuCodices),
+          ),
+          PopupMenuItem<String>(
             key: const Key('aiui-menu-mcp'),
             value: 'mcp',
             child: Text(l10n.menuMcp),
@@ -698,6 +704,20 @@ class _AiuiShellState extends State<AiuiShell> {
     if (runtime == null || !mounted) return;
     if (value == 'settings') {
       await _openSettingsScreen();
+      return;
+    }
+    if (value == 'codices') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) => CodexScreen(
+            appConfig: runtime.appConfig,
+            serverConfigSync: runtime.serverConfigSync,
+            accountSession: runtime.accountSession,
+            serverGraphMode: runtime.voiceGraph?.aiuiGraph != null,
+            filePicker: runtime.chatFilePicker,
+          ),
+        ),
+      );
       return;
     }
     if (value == 'mcp') {

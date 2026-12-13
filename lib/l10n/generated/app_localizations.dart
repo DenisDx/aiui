@@ -170,6 +170,12 @@ abstract class AppLocalizations {
   /// **'Load configuration…'**
   String get menuLoad;
 
+  /// No description provided for @menuCodices.
+  ///
+  /// In en, this message translates to:
+  /// **'Codices…'**
+  String get menuCodices;
+
   /// No description provided for @menuMcp.
   ///
   /// In en, this message translates to:
@@ -181,6 +187,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Server operations…'**
   String get menuServer;
+
+  /// No description provided for @codexTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Codex editor'**
+  String get codexTitle;
+
+  /// No description provided for @codexLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get codexLocal;
+
+  /// No description provided for @codexServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server'**
+  String get codexServer;
+
+  /// No description provided for @codexDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default codex'**
+  String get codexDefault;
+
+  /// No description provided for @codexServerDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Server default codex'**
+  String get codexServerDefault;
+
+  /// No description provided for @codexAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add codex'**
+  String get codexAdd;
+
+  /// No description provided for @codexEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit codex'**
+  String get codexEdit;
+
+  /// No description provided for @codexDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get codexDelete;
+
+  /// No description provided for @codexDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete codex?'**
+  String get codexDeleteTitle;
+
+  /// No description provided for @codexDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the codex \"{id}\"?'**
+  String codexDeleteBody(String id);
+
+  /// No description provided for @codexId.
+  ///
+  /// In en, this message translates to:
+  /// **'ID'**
+  String get codexId;
+
+  /// No description provided for @codexDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get codexDescription;
+
+  /// No description provided for @codexBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Body'**
+  String get codexBody;
+
+  /// No description provided for @codexPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get codexPreview;
+
+  /// No description provided for @codexSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get codexSource;
+
+  /// No description provided for @codexCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy body'**
+  String get codexCopy;
+
+  /// No description provided for @codexPaste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste body'**
+  String get codexPaste;
+
+  /// No description provided for @codexFromFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Load body from file…'**
+  String get codexFromFile;
+
+  /// No description provided for @codexSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get codexSave;
+
+  /// No description provided for @codexDuplicateId.
+  ///
+  /// In en, this message translates to:
+  /// **'This ID is already used.'**
+  String get codexDuplicateId;
+
+  /// No description provided for @codexIdRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an ID.'**
+  String get codexIdRequired;
+
+  /// No description provided for @codexServerUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to a server to edit server codexes.'**
+  String get codexServerUnavailable;
+
+  /// No description provided for @codexServerSyncFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the server codexes.'**
+  String get codexServerSyncFailed;
+
+  /// No description provided for @codexSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Codex saved.'**
+  String get codexSaved;
+
+  /// No description provided for @codexEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No codexes yet.'**
+  String get codexEmpty;
+
+  /// No description provided for @codexHelpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About codexes'**
+  String get codexHelpTitle;
+
+  /// No description provided for @codexHelpBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A codex is the role and initial instructions for the model. The id and description are for you; the body is sent to the model and may use markdown. The model can switch codexes during a conversation.'**
+  String get codexHelpBody;
 
   /// No description provided for @dialogConfigUnavailableTitle.
   ///
