@@ -1360,8 +1360,6 @@ final class NodeSoundDevice implements Node, HostedNode {
     String? streamId, {
     int? sampleRate,
   }) {
-    print('[aiui-sound] gap: reason=$reason samples=$droppedSamples '
-        'streamId=$streamId');
     _metrics.gaps++;
     final rate =
         sampleRate ??

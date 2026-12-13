@@ -524,6 +524,61 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsServerConfigEdit => '編輯伺服器設定';
 
   @override
+  String get serverConfigMcpSection => '外部 MCP 伺服器';
+
+  @override
+  String get serverConfigMcpSectionHelp =>
+      '呢啲係儲存在 AIUI 伺服器上、屬於你帳戶嘅 MCP 伺服器。喺呢度加入或移除，然後上傳設定去套用改動。';
+
+  @override
+  String get serverConfigMcpAddress => '位址';
+
+  @override
+  String get serverConfigMcpAddressHint => 'https://host[:port][/path]';
+
+  @override
+  String get serverConfigMcpToken => '權杖';
+
+  @override
+  String get serverConfigMcpTokenHint => '保留「...」唔改就保留已儲存嘅密鑰';
+
+  @override
+  String get serverConfigMcpRemove => '移除';
+
+  @override
+  String get serverConfigMcpAdd => '加入伺服器';
+
+  @override
+  String get serverConfigMcpEmpty => '冇外部 MCP 伺服器。';
+
+  @override
+  String get serverConfigUpload => '上傳設定到伺服器';
+
+  @override
+  String get serverConfigReset => '將伺服器設定重設為預設';
+
+  @override
+  String get serverConfigUploaded => '伺服器設定已儲存。';
+
+  @override
+  String get serverConfigResetDone => '伺服器設定已重設為預設。';
+
+  @override
+  String get serverConfigResetConfirmTitle => '重設伺服器設定？';
+
+  @override
+  String get serverConfigResetConfirmBody => '呢個會刪除儲存在伺服器上嘅設定並還原預設值。';
+
+  @override
+  String get serverConfigResetConfirmCancel => '取消';
+
+  @override
+  String get serverConfigResetConfirmApply => '重設';
+
+  @override
+  String get serverConfigUploadFailed => '儲存唔到伺服器設定。';
+
+  @override
   String get serverConfigConflictTitle => '兩邊嘅設定都改咗';
 
   @override

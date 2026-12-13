@@ -438,6 +438,7 @@ class _AiuiShellState extends State<AiuiShell> {
           microphoneFrames: capturing ? sound.captureFrames : null,
           accountSession: runtime.accountSession,
           recoveryKeyStore: runtime.recoveryKeyStore,
+          serverConfigSync: runtime.serverConfigSync,
           onDeleteAll: () => _deleteAllLocalData(runtime),
           onSaveConfiguration: () => _saveConfiguration(runtime),
           onLoadConfiguration: () => _loadConfiguration(runtime),

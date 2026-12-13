@@ -28,6 +28,10 @@
 /// A conflict is never resolved automatically: the result is also published as
 /// [ServerConfigSync.pendingConflict] so a UI can show the conflict dialog and
 /// call [ServerConfigSync.useDevice] or [ServerConfigSync.useServer].
+///
+/// The Settings panel uploads with [ServerConfigSync.saveAndRefresh] (`PUT`,
+/// then `GET` and adopt the normalized response) and resets with
+/// [ServerConfigSync.reset] (`DELETE`, then `GET` and adopt the default).
 library;
 
 // The public callback names differ from the private fields they seed; an
@@ -286,6 +290,85 @@ final class ServerConfigSync extends ChangeNotifier {
       );
     }
     return upload();
+  }
+
+  /// Uploads [content] and then adopts the config the server stored.
+  ///
+  /// Unlike [save], this does not stage the edit locally first: a successful
+  /// write is followed by a `GET` whose normalized/masked content replaces the
+  /// local branch, so the UI immediately sees what the server accepted. The
+  /// CAS base follows [upload] (a null local revision claims an empty server
+  /// layer; server content without a local revision is a conflict). A rejected
+  /// CAS becomes a [ServerConfigSyncConflict] carrying both sides. Never
+  /// throws; [ServerConfigSyncSkipped] means no client or a busy syncer.
+  Future<ServerConfigSyncResult> saveAndRefresh(
+    Map<String, Object?> content,
+  ) async {
+    final client = _client();
+    if (client == null || _busy) return const ServerConfigSyncSkipped();
+    _busy = true;
+    try {
+      final local = store.read();
+      // The uploaded content is not staged locally, so a conflict must carry
+      // the edit itself: `useDevice` re-uploads `conflict.local.content`.
+      final edited = local.copyWith(content: content, dirty: true);
+      var expected = local.revision;
+      if (expected == null) {
+        final current = await client.fetchServerConfig();
+        // A brand-new local branch can safely claim an empty server layer.
+        if (current.config.isEmpty) {
+          expected = current.revision;
+        } else {
+          return _finish(
+            ServerConfigSyncConflict(server: current, local: edited),
+          );
+        }
+      }
+      try {
+        await client.writeServerConfig(
+          config: content,
+          expectedRevision: expected,
+        );
+      } on AiuiServerException catch (error) {
+        if (error.code == 'REVISION_CONFLICT' || error.statusCode == 409) {
+          final current = await client.fetchServerConfig();
+          return _finish(
+            ServerConfigSyncConflict(server: current, local: edited),
+          );
+        }
+        rethrow;
+      }
+      final refreshed = await client.fetchServerConfig();
+      return _finish(await _adopt(refreshed));
+    } on AiuiServerException catch (error) {
+      return ServerConfigSyncFailed(error: error, message: error.message);
+    } on Object {
+      return const ServerConfigSyncFailed();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// Deletes the server's user layer, then adopts the fresh default.
+  ///
+  /// A successful `DELETE` is followed by a `GET` whose content replaces the
+  /// local branch, so the local copy matches the server default. Never throws;
+  /// [ServerConfigSyncSkipped] means no client or a busy syncer.
+  Future<ServerConfigSyncResult> reset() async {
+    final client = _client();
+    if (client == null || _busy) return const ServerConfigSyncSkipped();
+    _busy = true;
+    try {
+      await client.deleteServerConfig();
+      final refreshed = await client.fetchServerConfig();
+      return _finish(await _adopt(refreshed));
+    } on AiuiServerException catch (error) {
+      return ServerConfigSyncFailed(error: error, message: error.message);
+    } on Object {
+      return const ServerConfigSyncFailed();
+    } finally {
+      _busy = false;
+    }
   }
 
   /// Resolves a conflict by keeping the device's settings.

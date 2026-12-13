@@ -74,7 +74,7 @@ Future<void> _openServer(WidgetTester tester) async {
   if (find.byKey(const Key('settings-server-address')).evaluate().isNotEmpty) {
     return;
   }
-  await tester.tap(find.text('Server settings'));
+  await tester.tap(find.text('Server configuration'));
   await tester.pumpAndSettle();
 }
 

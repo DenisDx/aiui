@@ -75,7 +75,6 @@ const String _sectionMcp = 'mcp';
 const String _sectionAppearance = 'appearance';
 const String _sectionSound = 'sound';
 const String _sectionServer = 'server';
-const String _sectionServerConfig = 'server-config';
 const String _sectionAllSettings = 'all-settings';
 
 /// Compact styling for the tree-wide expand/collapse commands: the two labels
@@ -114,6 +113,7 @@ class SettingsScreen extends StatefulWidget {
     required this.filePicker,
     this.accountSession,
     this.recoveryKeyStore,
+    this.serverConfigSync,
     this.onDeleteAll,
     this.onSaveConfiguration,
     this.onLoadConfiguration,
@@ -137,6 +137,12 @@ class SettingsScreen extends StatefulWidget {
 
   /// Recovery-key store used by the account block; `null` hides it.
   final RecoveryKeyStore? recoveryKeyStore;
+
+  /// The `server_config` sync used by the "Server configuration" section.
+  ///
+  /// `null` keeps the section read-only: without a syncer the upload and reset
+  /// actions stay disabled.
+  final ServerConfigSync? serverConfigSync;
 
   /// Host wipe callback for the danger zone; `null` hides the section.
   ///
@@ -256,6 +262,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         presets: widget.registry.themePresets,
         localizationBundles: widget.registry.localizationBundles,
         accountSession: session,
+        serverConfigSync: widget.serverConfigSync,
         footer: dangerSection,
       ),
       debugLabel: SlotNames.settingsPage,
@@ -277,6 +284,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             allSettingsContent: fullContent,
             accountSection: accountSection,
             accountSession: session,
+            serverConfigSync: widget.serverConfigSync,
             audioBackend: widget.audioBackend,
             microphoneFrames: widget.microphoneFrames,
             expandServer: widget.expandServer,
@@ -387,6 +395,7 @@ class _CompactSettingsBody extends StatefulWidget {
     required this.allSettingsContent,
     required this.accountSection,
     required this.accountSession,
+    required this.serverConfigSync,
     required this.audioBackend,
     required this.microphoneFrames,
     required this.expandServer,
@@ -430,6 +439,10 @@ class _CompactSettingsBody extends StatefulWidget {
   /// Account session for the Server settings section; `null` hides the
   /// token/register actions but keeps the address field.
   final AccountSession? accountSession;
+
+  /// The `server_config` sync for the "Server configuration" section; `null`
+  /// keeps the MCP editor and the upload/reset actions disabled.
+  final ServerConfigSync? serverConfigSync;
 
   /// Audio backend for the "Sound" section; `null` hides the section.
   final PlatformAudioBackend? audioBackend;
@@ -643,23 +656,17 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                           onApply: applySettingsValues,
                           initiallyExpanded: forced(_sectionSound) ?? false,
                         ),
-                      if (isAdvanced)
-                        _ServerSettingsPanel(
-                          appConfig: widget.appConfig,
-                          session: widget.accountSession,
-                          busy: settingsBusy,
-                          onApply: applySettingsValues,
-                          initiallyExpanded: expanded == null
-                              ? (widget.expandServer ? true : null)
-                              : forced(_sectionServer),
-                          onEnterRecoveryKey: widget.onEnterRecoveryKey,
-                        ),
-                      if (isAdvanced)
-                        _ServerConfigPanel(
-                          serverConnected:
-                              widget.accountSession?.apiToken != null,
-                          initiallyExpanded: forced(_sectionServerConfig),
-                        ),
+                      _ServerPanel(
+                        appConfig: widget.appConfig,
+                        session: widget.accountSession,
+                        serverConfigSync: widget.serverConfigSync,
+                        busy: settingsBusy,
+                        onApply: applySettingsValues,
+                        initiallyExpanded: expanded == null
+                            ? (widget.expandServer ? true : null)
+                            : forced(_sectionServer),
+                        onEnterRecoveryKey: widget.onEnterRecoveryKey,
+                      ),
                       if (isFull && controller != null)
                         _AllSettingsPanel(
                           controller: controller,
@@ -2650,6 +2657,7 @@ class SettingsEditorView extends StatefulWidget {
     this.presets = const <ThemePreset>[],
     this.localizationBundles = const <ArbBundle>[],
     this.accountSession,
+    this.serverConfigSync,
     this.footer,
   });
 
@@ -2668,6 +2676,10 @@ class SettingsEditorView extends StatefulWidget {
   /// Account session for the Server settings section in the full editor;
   /// `null` hides the token/register actions but keeps the address field.
   final AccountSession? accountSession;
+
+  /// The `server_config` sync for the full editor's server panel; `null`
+  /// disables the MCP editor and the upload/reset actions.
+  final ServerConfigSync? serverConfigSync;
 
   /// Optional trailing content (the danger zone) below the tree.
   ///
@@ -2944,9 +2956,10 @@ class _SettingsEditorViewState extends State<SettingsEditorView>
                   onCancel: cancelSettingsChanges,
                   onResetGroup: resetSettingsGroup,
                 ),
-                _ServerSettingsPanel(
+                _ServerPanel(
                   appConfig: config,
                   session: widget.accountSession,
+                  serverConfigSync: widget.serverConfigSync,
                   busy: settingsBusy,
                   onApply: applySettingsValues,
                 ),
@@ -3083,16 +3096,49 @@ class _SettingsEditorViewState extends State<SettingsEditorView>
   }
 }
 
-/// The server settings section over `server.endpoint` plus account actions.
+/// One locally edited external MCP server row.
 ///
-/// The address writes `/server/endpoint` through the shared apply pipeline, so
-/// it behaves exactly like the same key in the tree editor. The token line and
-/// the register/get/refresh actions follow [AccountSession] live; the token is
-/// shown only as a fixed mask and is never logged.
-class _ServerSettingsPanel extends StatelessWidget {
-  const _ServerSettingsPanel({
+/// Only [address] and [token] are exposed by the UI; [name], [enabled] and
+/// [functions] are carried through unchanged so a save round-trips the server
+/// object instead of resetting those server-side fields.
+final class _ServerMcpDraft {
+  _ServerMcpDraft({
+    this.name = '',
+    this.address = '',
+    this.token = '',
+    this.enabled = true,
+    List<String>? functions,
+  }) : functions = functions ?? <String>[];
+
+  /// Server reference id; empty for a new row (derived from the address).
+  String name;
+
+  /// Full Streamable HTTP URL, `scheme://host[:port][/path]`.
+  String address;
+
+  /// Auth key/token; `"..."` means "keep the stored secret".
+  String token;
+
+  /// Whether the server is used at all.
+  bool enabled;
+
+  /// Per-server tool allow-list; empty means every exposed tool.
+  final List<String> functions;
+}
+
+/// The merged "Server configuration" section: address, account actions, the
+/// external MCP server list, and upload/reset actions.
+///
+/// The address writes `/server/endpoint` through the shared apply pipeline. The
+/// token line and the register/get/refresh actions follow [AccountSession] live;
+/// the token is shown only as a fixed mask and is never logged. MCP rows are
+/// local drafts until "Upload settings to server" writes the whole content and
+/// replaces them with the server's normalized response.
+class _ServerPanel extends StatefulWidget {
+  const _ServerPanel({
     required this.appConfig,
     required this.session,
+    required this.serverConfigSync,
     required this.busy,
     required this.onApply,
     this.initiallyExpanded,
@@ -3105,6 +3151,9 @@ class _ServerSettingsPanel extends StatelessWidget {
   /// Account session that drives the token and action states; `null` keeps the
   /// address field and hides the account actions.
   final AccountSession? session;
+
+  /// The syncer behind upload/reset; `null` disables both actions.
+  final ServerConfigSync? serverConfigSync;
 
   /// Whether an address apply is in flight.
   final bool busy;
@@ -3119,6 +3168,190 @@ class _ServerSettingsPanel extends StatelessWidget {
   /// renders the link as plain text.
   final VoidCallback? onEnterRecoveryKey;
 
+  @override
+  State<_ServerPanel> createState() => _ServerPanelState();
+}
+
+class _ServerPanelState extends State<_ServerPanel> {
+  late List<_ServerMcpDraft> _drafts;
+
+  /// Whether an upload/reset exchange is in flight.
+  bool _working = false;
+
+  /// A server connection needs both a syncer and an authenticated token.
+  bool get _connected =>
+      widget.serverConfigSync != null && widget.session?.apiToken != null;
+
+  /// MCP edits and the upload/reset actions require a live connection.
+  bool get _canEdit => _connected && !widget.busy && !_working;
+
+  @override
+  void initState() {
+    super.initState();
+    _drafts = _draftsFrom(widget.appConfig.serverConfigContent);
+  }
+
+  /// Reads the `mcp.servers` drafts from a `server_config` content map.
+  static List<_ServerMcpDraft> _draftsFrom(Map<String, Object?> content) {
+    final mcp = content['mcp'];
+    if (mcp is! Map) return <_ServerMcpDraft>[];
+    final servers = mcp['servers'];
+    if (servers is! List) return <_ServerMcpDraft>[];
+    final drafts = <_ServerMcpDraft>[];
+    for (final raw in servers) {
+      if (raw is! Map) continue;
+      final name = raw['name'];
+      final address = raw['address'];
+      final key = raw['key'];
+      final enabled = raw['enabled'];
+      final functions = raw['functions'];
+      drafts.add(
+        _ServerMcpDraft(
+          name: name is String ? name : '',
+          address: address is String ? address : '',
+          token: key is String ? key : '',
+          enabled: enabled is bool ? enabled : true,
+          functions: <String>[
+            if (functions is List)
+              for (final item in functions)
+                if (item is String) item,
+          ],
+        ),
+      );
+    }
+    return drafts;
+  }
+
+  /// Builds the `mcp.servers` array sent by an upload.
+  ///
+  /// New names come from the address host; explicit names are preserved. Every
+  /// name is made unique in list order (`-2`, `-3`, …).
+  List<Map<String, Object?>> _serverItems() {
+    final used = <String>{};
+    final items = <Map<String, Object?>>[];
+    for (var index = 0; index < _drafts.length; index++) {
+      final draft = _drafts[index];
+      final explicit = draft.name.trim();
+      final base = explicit.isNotEmpty
+          ? explicit
+          : _deriveName(draft.address, index);
+      var name = base;
+      var suffix = 2;
+      while (!used.add(name)) {
+        name = '$base-$suffix';
+        suffix++;
+      }
+      items.add(<String, Object?>{
+        'name': name,
+        'address': draft.address.trim(),
+        'key': draft.token,
+        'enabled': draft.enabled,
+        'functions': List<String>.of(draft.functions),
+      });
+    }
+    return items;
+  }
+
+  /// Derives a server name from the first DNS label of [address]'s host.
+  static String _deriveName(String address, int index) {
+    final host = Uri.tryParse(address.trim())?.host ?? '';
+    final label = host.toLowerCase().split('.').first;
+    final sanitized = label.replaceAll(RegExp(r'[^a-z0-9-]'), '');
+    return sanitized.isEmpty ? 'mcp-$index' : sanitized;
+  }
+
+  void _addDraft() {
+    if (!_canEdit) return;
+    setState(() => _drafts.add(_ServerMcpDraft()));
+  }
+
+  void _removeDraft(int index) {
+    if (!_canEdit || index < 0 || index >= _drafts.length) return;
+    setState(() => _drafts.removeAt(index));
+  }
+
+  /// Uploads the whole `server_config` content with the edited servers.
+  Future<void> _upload() async {
+    final sync = widget.serverConfigSync;
+    if (sync == null || !_canEdit) return;
+    final l10n = aiuiL10n(context);
+    final content = Map<String, Object?>.from(
+      widget.appConfig.serverConfigContent,
+    );
+    content['mcp'] = <String, Object?>{'servers': _serverItems()};
+    setState(() => _working = true);
+    final result = await sync.saveAndRefresh(content);
+    if (!mounted) return;
+    setState(() => _working = false);
+    switch (result) {
+      case ServerConfigSyncAdopted adopted:
+        setState(() => _drafts = _draftsFrom(adopted.config));
+        _showMessage(l10n.serverConfigUploaded);
+      case ServerConfigSyncFailed failed:
+        final detail = failed.error?.message ?? failed.message;
+        _showMessage('${l10n.serverConfigUploadFailed} $detail');
+      case ServerConfigSyncConflict _:
+      case ServerConfigSyncSkipped _:
+      case ServerConfigSyncUploaded _:
+        // A conflict is presented by the shell; a skip changes nothing.
+        break;
+    }
+  }
+
+  /// Confirms, then deletes the server user layer and adopts the default.
+  Future<void> _reset() async {
+    final sync = widget.serverConfigSync;
+    if (sync == null || !_canEdit) return;
+    final l10n = aiuiL10n(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('settings-server-config-reset-confirm'),
+        title: Text(l10n.serverConfigResetConfirmTitle),
+        content: Text(l10n.serverConfigResetConfirmBody),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('settings-server-config-reset-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.serverConfigResetConfirmCancel),
+          ),
+          FilledButton(
+            key: const Key('settings-server-config-reset-apply'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.serverConfigResetConfirmApply),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _working = true);
+    final result = await sync.reset();
+    if (!mounted) return;
+    setState(() => _working = false);
+    switch (result) {
+      case ServerConfigSyncAdopted adopted:
+        setState(() => _drafts = _draftsFrom(adopted.config));
+        _showMessage(l10n.serverConfigResetDone);
+      case ServerConfigSyncFailed failed:
+        final detail = failed.error?.message ?? failed.message;
+        _showMessage('${l10n.serverConfigUploadFailed} $detail');
+      case ServerConfigSyncConflict _:
+      case ServerConfigSyncSkipped _:
+      case ServerConfigSyncUploaded _:
+        break;
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   Future<void> _openRegistration(
     BuildContext context,
     AccountSession session,
@@ -3127,7 +3360,7 @@ class _ServerSettingsPanel extends StatelessWidget {
     builder: (dialogContext) => RegistrationDialog(
       session: session,
       onClose: () => Navigator.of(dialogContext).pop(),
-      onEnterRecoveryKey: onEnterRecoveryKey,
+      onEnterRecoveryKey: widget.onEnterRecoveryKey,
       onEmailSent: (email) {
         Navigator.of(dialogContext).pop();
         unawaited(
@@ -3147,80 +3380,14 @@ class _ServerSettingsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
-    final session = this.session;
+    final session = widget.session;
+    final connected = _connected;
+    final canEdit = _canEdit;
     return ExpansionTile(
       key: const Key('settings-server'),
       initiallyExpanded:
-          initiallyExpanded ??
+          widget.initiallyExpanded ??
           MediaQuery.sizeOf(context).width >= tokens.layout.mediumMinWidth,
-      title: Row(
-        children: <Widget>[
-          Expanded(child: Text(l10n.serverSettingsTitle)),
-          HelpButton(
-            title: l10n.settingsHelpServer,
-            body: l10n.settingsHelpServerBody,
-          ),
-        ],
-      ),
-      tilePadding: EdgeInsets.symmetric(
-        horizontal: tokens.spacing.medium,
-        vertical: tokens.spacing.small,
-      ),
-      childrenPadding: EdgeInsets.fromLTRB(
-        tokens.spacing.medium,
-        tokens.spacing.small,
-        tokens.spacing.medium,
-        tokens.spacing.medium,
-      ),
-      children: <Widget>[
-        _EndpointField(
-          fieldKey: const Key('settings-server-address'),
-          label: l10n.serverSettingsAddress,
-          value: appConfig.values.serverEndpoint ?? '',
-          busy: busy,
-          onChanged: (value) =>
-              onApply(<String, Object?>{'/server/endpoint': value}),
-        ),
-        if (session != null)
-          ListenableBuilder(
-            listenable: session,
-            builder: (context, _) => _ServerAccountActions(
-              session: session,
-              onRegister: () => _openRegistration(context, session),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// The advanced-mode "Server configuration" section.
-///
-/// The `server_config` branch is synced with the account server, but editing it
-/// is a later step: every control here is a disabled placeholder. The panel
-/// still follows the connection state so the hint disappears once an API token
-/// is available.
-class _ServerConfigPanel extends StatelessWidget {
-  const _ServerConfigPanel({
-    required this.serverConnected,
-    this.initiallyExpanded,
-  });
-
-  /// Whether an API token is available; without one the panel explains that
-  /// server configuration needs a connection.
-  final bool serverConnected;
-
-  /// Whether the card starts open; `null` starts it collapsed.
-  final bool? initiallyExpanded;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = aiuiL10n(context);
-    final tokens = AiuiTokens.of(context);
-    final theme = Theme.of(context);
-    return ExpansionTile(
-      key: const Key('settings-server-config'),
-      initiallyExpanded: initiallyExpanded ?? false,
       title: Row(
         children: <Widget>[
           Expanded(child: Text(l10n.settingsServerConfigTitle)),
@@ -3241,38 +3408,153 @@ class _ServerConfigPanel extends StatelessWidget {
         tokens.spacing.medium,
       ),
       children: <Widget>[
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: Text(
-            l10n.settingsServerConfigPlaceholder,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+        _EndpointField(
+          fieldKey: const Key('settings-server-address'),
+          label: l10n.serverSettingsAddress,
+          value: widget.appConfig.values.serverEndpoint ?? '',
+          busy: widget.busy,
+          onChanged: (value) =>
+              widget.onApply(<String, Object?>{'/server/endpoint': value}),
+        ),
+        if (session != null)
+          ListenableBuilder(
+            listenable: session,
+            builder: (context, _) => _ServerAccountActions(
+              session: session,
+              onRegister: () => _openRegistration(context, session),
             ),
           ),
+        SizedBox(height: tokens.spacing.medium),
+        if (!connected) ...<Widget>[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              l10n.settingsServerConfigNotConnected,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          SizedBox(height: tokens.spacing.small),
+        ],
+        ExpansionTile(
+          key: const Key('settings-server-config-mcp'),
+          tilePadding: EdgeInsets.zero,
+          title: Row(
+            children: <Widget>[
+              Expanded(child: Text(l10n.serverConfigMcpSection)),
+              HelpButton(
+                title: l10n.serverConfigMcpSection,
+                body: l10n.serverConfigMcpSectionHelp,
+              ),
+            ],
+          ),
+          childrenPadding: EdgeInsets.zero,
+          children: <Widget>[
+            if (_drafts.isEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  l10n.serverConfigMcpEmpty,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              )
+            else
+              for (var index = 0; index < _drafts.length; index++)
+                _mcpRow(context, index, canEdit),
+            SizedBox(height: tokens.spacing.small),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                key: const Key('settings-server-config-mcp-add'),
+                onPressed: canEdit ? _addDraft : null,
+                icon: const Icon(Icons.add),
+                label: Text(l10n.serverConfigMcpAdd),
+              ),
+            ),
+          ],
         ),
-        SizedBox(height: tokens.spacing.small),
-        TextField(
-          key: const Key('settings-server-config-placeholder'),
-          enabled: false,
-          decoration: InputDecoration(
-            labelText: l10n.settingsServerConfigTitle,
-            hintText: serverConnected
-                ? l10n.settingsServerConfigPlaceholder
-                : l10n.settingsServerConfigNotConnected,
-            isDense: true,
+        SizedBox(height: tokens.spacing.medium),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            key: const Key('settings-server-config-upload'),
+            onPressed: canEdit ? () => unawaited(_upload()) : null,
+            icon: const Icon(Icons.cloud_upload_outlined),
+            label: Text(l10n.serverConfigUpload),
           ),
         ),
         SizedBox(height: tokens.spacing.small),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
+        SizedBox(
+          width: double.infinity,
           child: OutlinedButton.icon(
-            key: const Key('settings-server-config-edit'),
-            onPressed: null,
-            icon: const Icon(Icons.edit_outlined),
-            label: Text(l10n.settingsServerConfigEdit),
+            key: const Key('settings-server-config-reset'),
+            onPressed: canEdit ? () => unawaited(_reset()) : null,
+            icon: const Icon(Icons.restart_alt),
+            label: Text(l10n.serverConfigReset),
           ),
         ),
       ],
+    );
+  }
+
+  /// One MCP draft row: full-URL address, token, and remove.
+  Widget _mcpRow(BuildContext context, int index, bool canEdit) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final draft = _drafts[index];
+    return Padding(
+      // The draft identity key recreates the fields when an upload replaces the
+      // list with the server response (a stable index key would keep stale text).
+      key: ObjectKey(draft),
+      padding: EdgeInsets.only(bottom: tokens.spacing.small),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          TextFormField(
+            key: Key('settings-server-config-mcp-address-$index'),
+            initialValue: draft.address,
+            enabled: canEdit,
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            enableSuggestions: false,
+            onChanged: (value) => draft.address = value,
+            decoration: InputDecoration(
+              labelText: l10n.serverConfigMcpAddress,
+              hintText: l10n.serverConfigMcpAddressHint,
+              isDense: true,
+            ),
+          ),
+          SizedBox(height: tokens.spacing.extraSmall),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: TextFormField(
+                  key: Key('settings-server-config-mcp-token-$index'),
+                  initialValue: draft.token,
+                  enabled: canEdit,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  onChanged: (value) => draft.token = value,
+                  decoration: InputDecoration(
+                    labelText: l10n.serverConfigMcpToken,
+                    hintText: l10n.serverConfigMcpTokenHint,
+                    helperMaxLines: 2,
+                    isDense: true,
+                  ),
+                ),
+              ),
+              IconButton(
+                key: Key('settings-server-config-mcp-remove-$index'),
+                tooltip: l10n.serverConfigMcpRemove,
+                icon: const Icon(Icons.delete_outline),
+                onPressed: canEdit ? () => _removeDraft(index) : null,
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -553,6 +553,65 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsServerConfigEdit => 'Изменить конфигурацию сервера';
 
   @override
+  String get serverConfigMcpSection => 'Внешние MCP-серверы';
+
+  @override
+  String get serverConfigMcpSectionHelp =>
+      'Это собственные MCP-серверы вашей учётной записи, хранящиеся на сервере AIUI. Добавляйте или удаляйте их здесь и загружайте настройки, чтобы применить изменения.';
+
+  @override
+  String get serverConfigMcpAddress => 'Адрес';
+
+  @override
+  String get serverConfigMcpAddressHint => 'https://host[:port][/path]';
+
+  @override
+  String get serverConfigMcpToken => 'Токен';
+
+  @override
+  String get serverConfigMcpTokenHint =>
+      'Оставьте «...» как есть, чтобы сохранить текущий секрет';
+
+  @override
+  String get serverConfigMcpRemove => 'Удалить';
+
+  @override
+  String get serverConfigMcpAdd => 'Добавить сервер';
+
+  @override
+  String get serverConfigMcpEmpty => 'Внешних MCP-серверов нет.';
+
+  @override
+  String get serverConfigUpload => 'Загрузить настройки на сервер';
+
+  @override
+  String get serverConfigReset => 'Сбросить конфигурацию сервера к умолчанию';
+
+  @override
+  String get serverConfigUploaded => 'Конфигурация сервера сохранена.';
+
+  @override
+  String get serverConfigResetDone =>
+      'Конфигурация сервера сброшена к умолчанию.';
+
+  @override
+  String get serverConfigResetConfirmTitle => 'Сбросить конфигурацию сервера?';
+
+  @override
+  String get serverConfigResetConfirmBody =>
+      'Это удалит конфигурацию, хранящуюся на сервере, и восстановит настройки по умолчанию.';
+
+  @override
+  String get serverConfigResetConfirmCancel => 'Отмена';
+
+  @override
+  String get serverConfigResetConfirmApply => 'Сбросить';
+
+  @override
+  String get serverConfigUploadFailed =>
+      'Не удалось сохранить конфигурацию сервера.';
+
+  @override
   String get serverConfigConflictTitle => 'Настройки изменены в обоих местах';
 
   @override

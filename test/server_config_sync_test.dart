@@ -38,6 +38,7 @@ final class _Remote {
     this.revision = 'rev-1',
     this.nextRevision = 'rev-2',
     this.updatedAt = 900001,
+    this.normalizedConfig,
   });
 
   Map<String, Object?> config;
@@ -47,7 +48,13 @@ final class _Remote {
   /// Server-authoritative `updated_at` (deliberately different from the
   /// injected client clock, `777000`, so a test proves which source wins).
   int updatedAt;
+
+  /// Config returned by the GET after a successful PUT when set, so a test can
+  /// prove the save path adopts the server's normalized/masked response rather
+  /// than the uploaded body.
+  Map<String, Object?>? normalizedConfig;
   final List<Map<String, Object?>> puts = <Map<String, Object?>>[];
+  int deletes = 0;
 
   late final FakeHttpClient http = FakeHttpClient(_handle);
 
@@ -72,7 +79,19 @@ final class _Remote {
           status: 409,
         );
       }
-      config = (body['config'] as Map).cast<String, Object?>();
+      config = normalizedConfig ?? (body['config'] as Map).cast<String, Object?>();
+      revision = nextRevision;
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'document': 'shared',
+        'revision': revision,
+        'etag': revision,
+        'updated_at': updatedAt,
+      });
+    }
+    if (request.method == 'DELETE') {
+      deletes++;
+      config = const <String, Object?>{};
       revision = nextRevision;
       return jsonResponse(<String, Object?>{
         'ok': true,
@@ -377,5 +396,138 @@ void main() {
         expect(remote.http.requests, isEmpty);
       },
     );
+
+    test(
+      'saveAndRefresh uploads, re-reads and adopts the server response',
+      () async {
+        final store = _FakeStore(
+          const ServerConfigLocalState(revision: 'rev-1', savedAt: 1),
+        );
+        final normalized = <String, Object?>{
+          'mcp': <String, Object?>{
+            'servers': <Object?>[
+              <String, Object?>{
+                'name': 'search',
+                'address': 'https://search.example.com:8443/mcp',
+                'key': '...',
+                'enabled': true,
+                'functions': <String>[],
+              },
+            ],
+          },
+        };
+        final remote = _Remote(
+          revision: 'rev-1',
+          nextRevision: 'rev-2',
+          normalizedConfig: normalized,
+        );
+        final content = <String, Object?>{
+          'mcp': <String, Object?>{
+            'servers': <Object?>[
+              <String, Object?>{
+                'name': 'search',
+                'address': 'https://search.example.com:8443/mcp',
+                'key': 'literal-secret',
+              },
+            ],
+          },
+        };
+
+        final result = await _sync(store, remote).saveAndRefresh(content);
+
+        expect(result, isA<ServerConfigSyncAdopted>());
+        expect((result as ServerConfigSyncAdopted).config, normalized);
+        expect(result.revision, 'rev-2');
+        expect(remote.puts.single['config'], content);
+        expect(remote.puts.single['expected_revision'], 'rev-1');
+        expect(store.state.content, normalized);
+        expect(store.state.revision, 'rev-2');
+        expect(store.state.savedAt, remote.updatedAt);
+        expect(store.state.dirty, isFalse);
+      },
+    );
+
+    test('saveAndRefresh returns a conflict on 409', () async {
+      final store = _FakeStore(
+        const ServerConfigLocalState(revision: 'rev-1', savedAt: 1),
+      );
+      final remote = _Remote(
+        config: <String, Object?>{
+          'mcp': <String, Object?>{'servers': <Object?>[]},
+        },
+        revision: 'rev-2',
+      );
+      final edited = <String, Object?>{
+        'mcp': <String, Object?>{
+          'servers': <Object?>[
+            <String, Object?>{
+              'name': 'x',
+              'address': 'https://x.example/mcp',
+            },
+          ],
+        },
+      };
+
+      final result = await _sync(store, remote).saveAndRefresh(edited);
+
+      expect(result, isA<ServerConfigSyncConflict>());
+      final conflict = result as ServerConfigSyncConflict;
+      expect(conflict.server.revision, 'rev-2');
+      expect(conflict.local.revision, 'rev-1');
+      expect(conflict.local.content, edited);
+      expect(conflict.local.dirty, isTrue);
+      expect(remote.puts.single['expected_revision'], 'rev-1');
+      expect(store.state.revision, 'rev-1');
+    });
+
+    test('saveAndRefresh skips without an origin', () async {
+      final store = _FakeStore(const ServerConfigLocalState());
+      final remote = _Remote();
+
+      final result = await _sync(
+        store,
+        remote,
+        hasOrigin: false,
+      ).saveAndRefresh(const <String, Object?>{'mcp': <String, Object?>{}});
+
+      expect(result, isA<ServerConfigSyncSkipped>());
+      expect(remote.http.requests, isEmpty);
+    });
+
+    test('reset deletes the user layer and adopts the default', () async {
+      final store = _FakeStore(
+        const ServerConfigLocalState(
+          content: <String, Object?>{
+            'mcp': <String, Object?>{'servers': <Object?>[]},
+          },
+          revision: 'rev-1',
+          savedAt: 1,
+        ),
+      );
+      final remote = _Remote(revision: 'rev-1', nextRevision: 'rev-9');
+
+      final result = await _sync(store, remote).reset();
+
+      expect(result, isA<ServerConfigSyncAdopted>());
+      expect((result as ServerConfigSyncAdopted).config, isEmpty);
+      expect(result.revision, 'rev-9');
+      expect(remote.deletes, 1);
+      expect(remote.puts, isEmpty);
+      expect(store.state.content, isEmpty);
+      expect(store.state.revision, 'rev-9');
+      expect(store.state.savedAt, remote.updatedAt);
+      expect(store.state.dirty, isFalse);
+    });
+
+    test('reset skips without an origin', () async {
+      final store = _FakeStore(const ServerConfigLocalState());
+      final remote = _Remote();
+
+      expect(
+        await _sync(store, remote, hasOrigin: false).reset(),
+        isA<ServerConfigSyncSkipped>(),
+      );
+      expect(remote.http.requests, isEmpty);
+    });
   });
 }

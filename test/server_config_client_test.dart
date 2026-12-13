@@ -97,6 +97,42 @@ void main() {
       });
     });
 
+    test('deleteServerConfig resets through DELETE and returns the revision', () async {
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{
+          'ok': true,
+          'document': 'shared',
+          'revision': 'rev-3',
+          'etag': 'rev-3',
+          'updated_at': 1700000000789,
+        }),
+      );
+
+      final write = await _client(http).deleteServerConfig();
+
+      expect(write.revision, 'rev-3');
+      expect(write.updatedAt, 1700000000789);
+      final request = http.requests.single;
+      expect(request.method, 'DELETE');
+      expect(request.url.path, '/api/v1/config');
+      expect(request.headers['Authorization'], 'Bearer $_token');
+    });
+
+    test('a non-ok DELETE answer is a typed failure', () async {
+      final http = FakeHttpClient(
+        (_) => errorResponse('STORAGE_ERROR', 'reset failed', status: 500),
+      );
+
+      await expectLater(
+        _client(http).deleteServerConfig(),
+        throwsA(
+          isA<AiuiServerException>()
+              .having((error) => error.code, 'code', 'STORAGE_ERROR')
+              .having((error) => error.statusCode, 'status', 500),
+        ),
+      );
+    });
+
     test('a 409 REVISION_CONFLICT maps to a typed server error', () async {
       final http = FakeHttpClient(
         (_) => errorResponse(

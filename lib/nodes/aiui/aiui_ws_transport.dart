@@ -809,8 +809,6 @@ final class AiuisrvWsSession implements AiuisrvSession {
     required int droppedBytes,
     String? streamId,
   }) {
-    print('[aiui-ws] inbound gap: code=$code frames=$droppedFrames '
-        'bytes=$droppedBytes streamId=$streamId');
     _emit(
       _noticeEvent(
         code: code,

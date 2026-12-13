@@ -6,8 +6,9 @@
 /// - `GET /info` — unauthenticated discovery (`server_models.ServerInfo`);
 /// - `GET /api/v1/account` — bearer-authenticated balance/state;
 /// - `GET /api/v1/account/ledger?cursor=&limit=` — bearer-authenticated history;
-/// - `GET/PUT /api/v1/config` — bearer-authenticated user config with the
-///   server revision as the compare-and-swap token;
+/// - `GET/PUT/DELETE /api/v1/config` — bearer-authenticated user config with
+///   the server revision as the compare-and-swap token; `DELETE` resets the
+///   user layer to the default template;
 /// - `POST /api/v1/xiaozhi/bind`, `GET /api/v1/xiaozhi/devices` and
 ///   `DELETE /api/v1/xiaozhi/devices/{mac}` — bearer-authenticated Xiaozhi
 ///   voice-device management.
@@ -142,6 +143,23 @@ final class AiuiServerClient {
         'config': config,
         'expected_revision': expectedRevision,
       },
+    );
+    return ServerConfigWrite(
+      revision: _requiredString(body, 'revision'),
+      updatedAt: _optionalInt(body['updated_at']),
+    );
+  }
+
+  /// Sends `DELETE /api/v1/config`, resetting the account's user layer.
+  ///
+  /// The server clears the stored user layer (the base template becomes
+  /// effective again) and advances the revision; the response carries the new
+  /// revision and server time, not a config body.
+  Future<ServerConfigWrite> deleteServerConfig() async {
+    final body = await _send(
+      'DELETE',
+      _endpoint('/api/v1/config'),
+      authenticated: true,
     );
     return ServerConfigWrite(
       revision: _requiredString(body, 'revision'),

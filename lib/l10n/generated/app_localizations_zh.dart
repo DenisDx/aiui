@@ -524,6 +524,61 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsServerConfigEdit => '編輯伺服器設定';
 
   @override
+  String get serverConfigMcpSection => '外部 MCP 伺服器';
+
+  @override
+  String get serverConfigMcpSectionHelp =>
+      '這些是儲存在 AIUI 伺服器上、屬於你帳戶的 MCP 伺服器。在此新增或移除，然後上傳設定以套用變更。';
+
+  @override
+  String get serverConfigMcpAddress => '位址';
+
+  @override
+  String get serverConfigMcpAddressHint => 'https://host[:port][/path]';
+
+  @override
+  String get serverConfigMcpToken => '權杖';
+
+  @override
+  String get serverConfigMcpTokenHint => '保留「...」不變即保留已儲存的密鑰';
+
+  @override
+  String get serverConfigMcpRemove => '移除';
+
+  @override
+  String get serverConfigMcpAdd => '新增伺服器';
+
+  @override
+  String get serverConfigMcpEmpty => '沒有外部 MCP 伺服器。';
+
+  @override
+  String get serverConfigUpload => '上傳設定到伺服器';
+
+  @override
+  String get serverConfigReset => '將伺服器設定重設為預設';
+
+  @override
+  String get serverConfigUploaded => '伺服器設定已儲存。';
+
+  @override
+  String get serverConfigResetDone => '伺服器設定已重設為預設。';
+
+  @override
+  String get serverConfigResetConfirmTitle => '重設伺服器設定？';
+
+  @override
+  String get serverConfigResetConfirmBody => '這會刪除儲存在伺服器上的設定並還原預設值。';
+
+  @override
+  String get serverConfigResetConfirmCancel => '取消';
+
+  @override
+  String get serverConfigResetConfirmApply => '重設';
+
+  @override
+  String get serverConfigUploadFailed => '無法儲存伺服器設定。';
+
+  @override
   String get serverConfigConflictTitle => '兩邊的設定都已變更';
 
   @override
@@ -2157,6 +2212,61 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsServerConfigEdit => '编辑服务器设置';
+
+  @override
+  String get serverConfigMcpSection => '外部 MCP 服务器';
+
+  @override
+  String get serverConfigMcpSectionHelp =>
+      '这些是存储在 AIUI 服务器上、属于你账户的 MCP 服务器。在此添加或移除，然后上传设置以应用更改。';
+
+  @override
+  String get serverConfigMcpAddress => '地址';
+
+  @override
+  String get serverConfigMcpAddressHint => 'https://host[:port][/path]';
+
+  @override
+  String get serverConfigMcpToken => '令牌';
+
+  @override
+  String get serverConfigMcpTokenHint => '保留“...”不变即保留已存储的密钥';
+
+  @override
+  String get serverConfigMcpRemove => '移除';
+
+  @override
+  String get serverConfigMcpAdd => '添加服务器';
+
+  @override
+  String get serverConfigMcpEmpty => '没有外部 MCP 服务器。';
+
+  @override
+  String get serverConfigUpload => '上传设置到服务器';
+
+  @override
+  String get serverConfigReset => '将服务器配置重置为默认值';
+
+  @override
+  String get serverConfigUploaded => '服务器配置已保存。';
+
+  @override
+  String get serverConfigResetDone => '服务器配置已重置为默认值。';
+
+  @override
+  String get serverConfigResetConfirmTitle => '重置服务器配置？';
+
+  @override
+  String get serverConfigResetConfirmBody => '这将删除存储在服务器上的配置并恢复默认值。';
+
+  @override
+  String get serverConfigResetConfirmCancel => '取消';
+
+  @override
+  String get serverConfigResetConfirmApply => '重置';
+
+  @override
+  String get serverConfigUploadFailed => '无法保存服务器配置。';
 
   @override
   String get serverConfigConflictTitle => '两边的设置都已更改';

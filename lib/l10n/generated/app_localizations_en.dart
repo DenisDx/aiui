@@ -551,6 +551,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsServerConfigEdit => 'Edit server configuration';
 
   @override
+  String get serverConfigMcpSection => 'External MCP servers';
+
+  @override
+  String get serverConfigMcpSectionHelp =>
+      'These are your account\'s own MCP servers stored on the AIUI server. Add or remove them here and upload the settings to apply the change.';
+
+  @override
+  String get serverConfigMcpAddress => 'Address';
+
+  @override
+  String get serverConfigMcpAddressHint => 'https://host[:port][/path]';
+
+  @override
+  String get serverConfigMcpToken => 'Token';
+
+  @override
+  String get serverConfigMcpTokenHint =>
+      'Leave “...” unchanged to keep the stored secret';
+
+  @override
+  String get serverConfigMcpRemove => 'Remove';
+
+  @override
+  String get serverConfigMcpAdd => 'Add server';
+
+  @override
+  String get serverConfigMcpEmpty => 'No external MCP servers.';
+
+  @override
+  String get serverConfigUpload => 'Upload settings to server';
+
+  @override
+  String get serverConfigReset => 'Reset server config to default';
+
+  @override
+  String get serverConfigUploaded => 'Server configuration saved.';
+
+  @override
+  String get serverConfigResetDone => 'Server configuration reset to default.';
+
+  @override
+  String get serverConfigResetConfirmTitle => 'Reset server config?';
+
+  @override
+  String get serverConfigResetConfirmBody =>
+      'This deletes the configuration stored on the server and restores the defaults.';
+
+  @override
+  String get serverConfigResetConfirmCancel => 'Cancel';
+
+  @override
+  String get serverConfigResetConfirmApply => 'Reset';
+
+  @override
+  String get serverConfigUploadFailed =>
+      'Could not save the server configuration.';
+
+  @override
   String get serverConfigConflictTitle => 'Settings changed in both places';
 
   @override

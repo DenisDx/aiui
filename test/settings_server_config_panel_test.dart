@@ -1,20 +1,44 @@
-// The advanced "Server configuration" placeholder panel and the conflict
-// dialog (help detail, choice result).
+// The merged "Server configuration" panel (server address + account actions +
+// external MCP editor + upload/reset) and the conflict dialog.
+
+import 'dart:convert';
 
 import 'package:aiui/app/bootstrap.dart';
+import 'package:aiui/auth/account_session.dart';
+import 'package:aiui/auth/auth_client.dart';
 import 'package:aiui/presentation/settings_page.dart';
 import 'package:aiui/server/server_config_sync.dart';
 import 'package:aiui/server/server_models.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
+import 'package:aiui/tools/http_client.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiset_core/aiset_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'auth/auth_fakes.dart';
+import 'server/fake_server_http.dart';
+
 const String _storedDocument = '''
 {
   schema_version: 1,
+  server_config: {
+    revision: 'rev-1',
+    saved_at: 1,
+    dirty: false,
+    mcp: {
+      servers: [
+        {
+          name: 'search',
+          address: 'https://search.example.com/mcp',
+          key: '...',
+          enabled: false,
+          functions: ['find'],
+        },
+      ],
+    },
+  },
 }
 ''';
 
@@ -35,7 +59,23 @@ void _disposeAfterTest(WidgetTester tester, AiuiRuntime runtime) {
   });
 }
 
-Future<void> _pumpSettings(WidgetTester tester, AiuiRuntime runtime) async {
+/// A session that holds an API token, i.e. the connected server state.
+AccountSession _connectedSession() => AccountSession(
+  client: AuthClient(
+    origin: Uri.parse('https://server.test'),
+    httpClient: FakeAuthHttpClient(
+      (_) async => authError('NOT_FOUND', 'No transport in this test.'),
+    ),
+  ),
+  apiToken: 'test-token',
+);
+
+Future<void> _pumpSettings(
+  WidgetTester tester,
+  AiuiRuntime runtime, {
+  AccountSession? session,
+  ServerConfigSync? sync,
+}) async {
   tester.view.physicalSize = const Size(1000, 1800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -46,11 +86,112 @@ Future<void> _pumpSettings(WidgetTester tester, AiuiRuntime runtime) async {
         appConfig: runtime.appConfig,
         registry: runtime.registry,
         filePicker: runtime.configFilePicker,
+        accountSession: session,
+        serverConfigSync: sync,
       ),
     ),
   );
   await tester.pumpAndSettle();
 }
+
+/// Expands the nested "External MCP servers" subsection.
+Future<void> _openMcp(WidgetTester tester) async {
+  final mcp = find.byKey(const Key('settings-server-config-mcp'));
+  await tester.ensureVisible(mcp);
+  await tester.pumpAndSettle();
+  await tester.tap(mcp);
+  await tester.pumpAndSettle();
+}
+
+/// A fake `/api/v1/config` endpoint with revision CAS.
+final class _Remote {
+  _Remote({
+    this.config = const <String, Object?>{},
+    this.nextRevision = 'rev-2',
+    this.normalizedConfig,
+  });
+
+  Map<String, Object?> config;
+  String revision = 'rev-1';
+  String nextRevision;
+  int updatedAt = 900001;
+
+  /// Config returned by the GET after a successful PUT, when set.
+  Map<String, Object?>? normalizedConfig;
+  final List<Map<String, Object?>> puts = <Map<String, Object?>>[];
+  int deletes = 0;
+
+  late final FakeHttpClient http = FakeHttpClient(_handle);
+
+  HttpTransportResponse _handle(HttpTransportRequest request) {
+    if (request.method == 'GET') {
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'document': 'shared',
+        'config': config,
+        'revision': revision,
+        'etag': revision,
+        'updated_at': updatedAt,
+      });
+    }
+    if (request.method == 'PUT') {
+      final body = jsonDecode(request.body!) as Map<String, Object?>;
+      puts.add(<String, Object?>{...body});
+      if (body['expected_revision'] != revision) {
+        return errorResponse(
+          'REVISION_CONFLICT',
+          'The user config changed; re-read before saving',
+          status: 409,
+        );
+      }
+      config =
+          normalizedConfig ?? (body['config'] as Map).cast<String, Object?>();
+      revision = nextRevision;
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'document': 'shared',
+        'revision': revision,
+        'etag': revision,
+        'updated_at': updatedAt,
+      });
+    }
+    if (request.method == 'DELETE') {
+      deletes++;
+      config = const <String, Object?>{};
+      revision = nextRevision;
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'document': 'shared',
+        'revision': revision,
+        'etag': revision,
+        'updated_at': updatedAt,
+      });
+    }
+    return errorResponse('NOT_FOUND', 'no route', status: 404);
+  }
+}
+
+ServerConfigSync _syncFor(AiuiRuntime runtime, _Remote remote) =>
+    ServerConfigSync(
+      store: runtime.appConfig.serverConfigStore,
+      resolveOrigin: () => Uri.parse('https://server.test'),
+      resolveApiToken: () => 'test-token',
+      httpClient: remote.http,
+    );
+
+const Map<String, Object?> _storedServers = <String, Object?>{
+  'mcp': <String, Object?>{
+    'servers': <Object?>[
+      <String, Object?>{
+        'name': 'search',
+        'address': 'https://search.example.com/mcp',
+        'key': '...',
+        'enabled': false,
+        'functions': <String>['find'],
+      },
+    ],
+  },
+};
 
 ServerConfigSyncConflict _conflict() => const ServerConfigSyncConflict(
   server: ServerConfigDocument(
@@ -69,52 +210,208 @@ ServerConfigSyncConflict _conflict() => const ServerConfigSyncConflict(
 );
 
 void main() {
-  testWidgets('the panel is hidden in the basic mode', (tester) async {
-    final runtime = await _bootstrap();
-    _disposeAfterTest(tester, runtime);
-    await _pumpSettings(tester, runtime);
-
-    expect(find.byKey(const Key('settings-server-config')), findsNothing);
-  });
-
-  testWidgets('the advanced panel is a disabled placeholder with help', (
+  testWidgets('basic mode shows the merged server configuration', (
     tester,
   ) async {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);
     await _pumpSettings(tester, runtime);
 
-    await tester.tap(find.byKey(const Key('settings-advanced-mode')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-server')), findsOneWidget);
+    expect(find.text('Server configuration'), findsOneWidget);
+    expect(find.byKey(const Key('settings-server-address')), findsOneWidget);
+    // The old placeholder panel is gone.
+    expect(find.byKey(const Key('settings-server-config')), findsNothing);
 
-    final panel = find.byKey(const Key('settings-server-config'));
-    await tester.ensureVisible(panel);
-    await tester.pumpAndSettle();
-    await tester.tap(panel);
-    await tester.pumpAndSettle();
-
+    await _openMcp(tester);
+    expect(find.text('External MCP servers'), findsOneWidget);
     expect(
-      find.descendant(of: panel, matching: find.text('Server configuration')),
-      findsWidgets,
+      find.byKey(const Key('settings-server-config-mcp-add')),
+      findsOneWidget,
     );
-    final field = tester.widget<TextField>(
-      find.byKey(const Key('settings-server-config-placeholder')),
+    expect(
+      find.byKey(const Key('settings-server-config-mcp-address-0')),
+      findsOneWidget,
     );
-    expect(field.enabled, isFalse);
-    final button = tester.widget<OutlinedButton>(
-      find.byKey(const Key('settings-server-config-edit')),
+    expect(
+      find.byKey(const Key('settings-server-config-mcp-remove-0')),
+      findsOneWidget,
     );
-    expect(button.onPressed, isNull);
+  });
 
-    await tester.tap(
-      find.descendant(of: panel, matching: find.byIcon(Icons.help_outline)),
+  testWidgets('adding and removing an MCP row edits the drafts', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(config: _storedServers);
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openMcp(tester);
+
+    await tester.tap(find.byKey(const Key('settings-server-config-mcp-add')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('settings-server-config-mcp-address-1')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('settings-server-config-mcp-remove-1')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const Key('settings-server-config-mcp-remove-0')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('settings-server-config-mcp-remove-1')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('settings-server-config-mcp-address-0')),
+      findsOneWidget,
+    );
+    final remaining = tester.widget<TextFormField>(
+      find.byKey(const Key('settings-server-config-mcp-address-0')),
+    );
+    expect(remaining.initialValue, isEmpty);
+  });
+
+  testWidgets('the MCP editor and actions are disabled without a connection', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pumpSettings(tester, runtime);
+    await _openMcp(tester);
+
+    expect(find.text('Connect to a server to configure it.'), findsOneWidget);
+
+    final add = tester.widget<OutlinedButton>(
+      find.byKey(const Key('settings-server-config-mcp-add')),
+    );
+    expect(add.onPressed, isNull);
+    final remove = tester.widget<IconButton>(
+      find.byKey(const Key('settings-server-config-mcp-remove-0')),
+    );
+    expect(remove.onPressed, isNull);
+    final upload = tester.widget<FilledButton>(
+      find.byKey(const Key('settings-server-config-upload')),
+    );
+    expect(upload.onPressed, isNull);
+    final reset = tester.widget<OutlinedButton>(
+      find.byKey(const Key('settings-server-config-reset')),
+    );
+    expect(reset.onPressed, isNull);
+
+    // The address field and account actions stay usable.
+    final address = tester.widget<TextField>(
+      find.byKey(const Key('settings-server-address')),
+    );
+    expect(address.enabled, isTrue);
+  });
+
+  testWidgets('upload sends the full URL and adopts the server response', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final normalized = <String, Object?>{
+      'mcp': <String, Object?>{
+        'servers': <Object?>[
+          <String, Object?>{
+            'name': 'search',
+            'address': 'https://normalized.example.com/mcp',
+            'key': '...',
+            'enabled': false,
+            'functions': <String>['find'],
+          },
+        ],
+      },
+    };
+    final remote = _Remote(
+      config: _storedServers,
+      normalizedConfig: normalized,
+    );
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openMcp(tester);
+
+    await tester.enterText(
+      find.byKey(const Key('settings-server-config-mcp-address-0')),
+      'https://search.example.com:8443/mcp',
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('help-dialog')), findsOneWidget);
-    final helpBody = tester.widget<Text>(
-      find.byKey(const Key('help-dialog-body')),
+
+    final upload = find.byKey(const Key('settings-server-config-upload'));
+    await tester.ensureVisible(upload);
+    await tester.pumpAndSettle();
+    await tester.tap(upload);
+    await tester.pumpAndSettle();
+
+    final put = remote.http.requests.lastWhere(
+      (request) => request.method == 'PUT',
     );
-    expect(helpBody.data, contains('account server'));
+    final body = jsonDecode(put.body!) as Map<String, Object?>;
+    final config = body['config'] as Map<String, Object?>;
+    final mcp = config['mcp'] as Map<String, Object?>;
+    expect(mcp['servers'], <Object?>[
+      <String, Object?>{
+        'name': 'search',
+        'address': 'https://search.example.com:8443/mcp',
+        'key': '...',
+        'enabled': false,
+        'functions': <String>['find'],
+      },
+    ]);
+    expect(body['expected_revision'], 'rev-1');
+
+    // The re-read replaces the local draft (the normalized address is shown).
+    expect(find.text('https://normalized.example.com/mcp'), findsOneWidget);
+    expect(find.text('Server configuration saved.'), findsOneWidget);
+  });
+
+  testWidgets('reset confirms, deletes the user layer and adopts the default', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(config: _storedServers, nextRevision: 'rev-9');
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openMcp(tester);
+
+    final reset = find.byKey(const Key('settings-server-config-reset'));
+    await tester.ensureVisible(reset);
+    await tester.pumpAndSettle();
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Reset server config?'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const Key('settings-server-config-reset-apply')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(remote.deletes, 1);
+    expect(remote.puts, isEmpty);
+    expect(find.text('Server configuration reset to default.'), findsOneWidget);
+    expect(find.text('No external MCP servers.'), findsOneWidget);
+    expect(
+      find.byKey(const Key('settings-server-config-mcp-remove-0')),
+      findsNothing,
+    );
   });
 
   testWidgets(

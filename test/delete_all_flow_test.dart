@@ -90,8 +90,12 @@ void main() {
     await tester.tap(find.byKey(const Key('aiui-menu-settings')));
     await tester.pumpAndSettle();
 
-    // The danger zone is an advanced-mode action.
-    await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+    // The danger zone is an advanced-mode action. The always-visible server
+    // section pushes the mode button below a 600 px viewport, so scroll first.
+    final advanced = find.byKey(const Key('settings-advanced-mode'));
+    await tester.ensureVisible(advanced);
+    await tester.pumpAndSettle();
+    await tester.tap(advanced);
     await tester.pumpAndSettle();
 
     final danger = find.byKey(const Key('settings-delete-all'));

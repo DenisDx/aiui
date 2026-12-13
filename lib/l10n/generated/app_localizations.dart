@@ -1046,6 +1046,114 @@ abstract class AppLocalizations {
   /// **'Edit server configuration'**
   String get settingsServerConfigEdit;
 
+  /// No description provided for @serverConfigMcpSection.
+  ///
+  /// In en, this message translates to:
+  /// **'External MCP servers'**
+  String get serverConfigMcpSection;
+
+  /// No description provided for @serverConfigMcpSectionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'These are your account\'s own MCP servers stored on the AIUI server. Add or remove them here and upload the settings to apply the change.'**
+  String get serverConfigMcpSectionHelp;
+
+  /// No description provided for @serverConfigMcpAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Address'**
+  String get serverConfigMcpAddress;
+
+  /// No description provided for @serverConfigMcpAddressHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://host[:port][/path]'**
+  String get serverConfigMcpAddressHint;
+
+  /// No description provided for @serverConfigMcpToken.
+  ///
+  /// In en, this message translates to:
+  /// **'Token'**
+  String get serverConfigMcpToken;
+
+  /// No description provided for @serverConfigMcpTokenHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave “...” unchanged to keep the stored secret'**
+  String get serverConfigMcpTokenHint;
+
+  /// No description provided for @serverConfigMcpRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get serverConfigMcpRemove;
+
+  /// No description provided for @serverConfigMcpAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add server'**
+  String get serverConfigMcpAdd;
+
+  /// No description provided for @serverConfigMcpEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No external MCP servers.'**
+  String get serverConfigMcpEmpty;
+
+  /// No description provided for @serverConfigUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload settings to server'**
+  String get serverConfigUpload;
+
+  /// No description provided for @serverConfigReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset server config to default'**
+  String get serverConfigReset;
+
+  /// No description provided for @serverConfigUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Server configuration saved.'**
+  String get serverConfigUploaded;
+
+  /// No description provided for @serverConfigResetDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Server configuration reset to default.'**
+  String get serverConfigResetDone;
+
+  /// No description provided for @serverConfigResetConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset server config?'**
+  String get serverConfigResetConfirmTitle;
+
+  /// No description provided for @serverConfigResetConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes the configuration stored on the server and restores the defaults.'**
+  String get serverConfigResetConfirmBody;
+
+  /// No description provided for @serverConfigResetConfirmCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get serverConfigResetConfirmCancel;
+
+  /// No description provided for @serverConfigResetConfirmApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get serverConfigResetConfirmApply;
+
+  /// No description provided for @serverConfigUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the server configuration.'**
+  String get serverConfigUploadFailed;
+
   /// No description provided for @serverConfigConflictTitle.
   ///
   /// In en, this message translates to:
