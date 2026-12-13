@@ -937,7 +937,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get chatHangUp => 'Завершить голосовой сеанс';
 
   @override
-  String get chatReconnect => 'Переподключить модель';
+  String get chatReconnect => 'Подключить';
 
   @override
   String chatHeard(String text) {
@@ -1683,4 +1683,47 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get accountEnterRecoveryKeyLink =>
       'введите ключ восстановления на этом устройстве';
+
+  @override
+  String get settingsSoundTitle => 'Звук';
+
+  @override
+  String get settingsSoundSettings => 'Настройки звука';
+
+  @override
+  String get settingsPlaybackDevice => 'Устройство воспроизведения';
+
+  @override
+  String get settingsRecordingDevice => 'Устройство записи';
+
+  @override
+  String get settingsDefaultDevice => 'Устройство по умолчанию';
+
+  @override
+  String get settingsUnknownDevice => 'Неизвестное устройство';
+
+  @override
+  String get settingsTestSpeaker => 'Тест динамика';
+
+  @override
+  String get settingsTestMicrophone => 'Тест микрофона';
+
+  @override
+  String get settingsStopTestMicrophone => 'Остановить тест микрофона';
+
+  @override
+  String get settingsMicrophoneLevel => 'Уровень микрофона';
+
+  @override
+  String get settingsSoundTestFailed => 'Не удалось выполнить тест звука.';
+
+  @override
+  String get settingsSoundChangeFailed => 'Настройка звука не сохранена.';
+
+  @override
+  String get settingsNoDevices => 'Устройства не найдены';
+
+  @override
+  String get settingsSoundSecureContext =>
+      'Для микрофона нужен защищённый контекст (HTTPS или localhost).';
 }

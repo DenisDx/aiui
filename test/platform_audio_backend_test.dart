@@ -847,12 +847,58 @@ void main() {
     );
   });
 
+  group('device diagnostics seam', () {
+    test('reports driver media-device availability and permission grants', () async {
+      final driver = _FakeWebAudioDriver();
+      final backend = WebAudioBackend(driver: driver);
+      addTearDown(backend.dispose);
+
+      expect(backend.mediaDevicesAvailable, isTrue);
+      driver.mediaDevicesAvailable = false;
+      expect(backend.mediaDevicesAvailable, isFalse);
+      expect(await backend.requestCapturePermission(), isFalse);
+      expect(driver.permissionRequests, 0);
+
+      driver.mediaDevicesAvailable = true;
+      driver.permissionGranted = false;
+      expect(await backend.requestCapturePermission(), isFalse);
+      driver.permissionGranted = true;
+      expect(await backend.requestCapturePermission(), isTrue);
+      expect(driver.permissionRequests, 2);
+    });
+
+    test('forwards device-change notifications from the driver', () async {
+      final driver = _FakeWebAudioDriver();
+      final backend = WebAudioBackend(driver: driver);
+      addTearDown(backend.dispose);
+
+      final changes = <void>[];
+      final subscription = backend.deviceChanges.listen(changes.add);
+
+      driver.emitDeviceChange();
+      driver.emitDeviceChange();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(changes, hasLength(2));
+      await subscription.cancel();
+    });
+
+    test('a disposed backend reports no media devices', () async {
+      final backend = WebAudioBackend(driver: _FakeWebAudioDriver());
+      await backend.dispose();
+      expect(backend.mediaDevicesAvailable, isFalse);
+    });
+  });
+
   group('native stub backend', () {
     test('is explicitly unavailable and fails capture/playback', () async {
       const backend = UnavailablePlatformAudioBackend();
 
       expect(backend.playbackFormat.sampleRate, 24000);
       expect(backend.state, AudioBackendState.deviceUnavailable);
+      expect(backend.mediaDevicesAvailable, isTrue);
+      expect(await backend.requestCapturePermission(), isFalse);
+      expect(await backend.deviceChanges.toList(), isEmpty);
       expect(
         await backend.stateChanges.first,
         AudioBackendState.deviceUnavailable,
@@ -1064,6 +1110,50 @@ final class _FakeWebAudioDriver implements WebAudioDriver {
 
   @override
   void resumePlayback() {}
+
+  /// Whether `navigator.mediaDevices` is available in this context.
+  @override
+  bool mediaDevicesAvailable = true;
+
+  /// Number of [requestCapturePermission] calls.
+  int permissionRequests = 0;
+
+  /// Result reported by [requestCapturePermission].
+  bool permissionGranted = true;
+
+  /// When set, [requestCapturePermission] throws it.
+  Object? permissionError;
+
+  final StreamController<void> _deviceChanges =
+      StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get deviceChanges => _deviceChanges.stream;
+
+  /// Emits one device-change notification.
+  void emitDeviceChange() => _deviceChanges.add(null);
+
+  @override
+  Future<bool> requestCapturePermission() async {
+    permissionRequests++;
+    final error = permissionError;
+    if (error != null) throw error;
+    return permissionGranted;
+  }
+
+  /// Devices returned by [enumerateDevices].
+  List<AudioDevice> devices = const <AudioDevice>[];
+
+  /// Last device passed to [setPlaybackDevice].
+  String? playbackDeviceId;
+
+  @override
+  Future<List<AudioDevice>> enumerateDevices() async => devices;
+
+  @override
+  Future<void> setPlaybackDevice(String? deviceId) async {
+    playbackDeviceId = deviceId;
+  }
 
   @override
   WebPlaybackSource schedulePlayback(Float32List samples, double startSeconds) {

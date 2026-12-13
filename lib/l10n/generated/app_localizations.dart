@@ -1652,7 +1652,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatReconnect.
   ///
   /// In en, this message translates to:
-  /// **'Reconnect model'**
+  /// **'Connect'**
   String get chatReconnect;
 
   /// No description provided for @chatHeard.
@@ -2902,6 +2902,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'enter your recovery key on this device'**
   String get accountEnterRecoveryKeyLink;
+
+  /// No description provided for @settingsSoundTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound'**
+  String get settingsSoundTitle;
+
+  /// No description provided for @settingsSoundSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Sound settings'**
+  String get settingsSoundSettings;
+
+  /// No description provided for @settingsPlaybackDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback device'**
+  String get settingsPlaybackDevice;
+
+  /// No description provided for @settingsRecordingDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording device'**
+  String get settingsRecordingDevice;
+
+  /// No description provided for @settingsDefaultDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Default device'**
+  String get settingsDefaultDevice;
+
+  /// No description provided for @settingsUnknownDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown device'**
+  String get settingsUnknownDevice;
+
+  /// No description provided for @settingsTestSpeaker.
+  ///
+  /// In en, this message translates to:
+  /// **'Test speaker'**
+  String get settingsTestSpeaker;
+
+  /// No description provided for @settingsTestMicrophone.
+  ///
+  /// In en, this message translates to:
+  /// **'Test microphone'**
+  String get settingsTestMicrophone;
+
+  /// No description provided for @settingsStopTestMicrophone.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop microphone test'**
+  String get settingsStopTestMicrophone;
+
+  /// No description provided for @settingsMicrophoneLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone level'**
+  String get settingsMicrophoneLevel;
+
+  /// No description provided for @settingsSoundTestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The sound test failed.'**
+  String get settingsSoundTestFailed;
+
+  /// No description provided for @settingsSoundChangeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The sound setting was not saved.'**
+  String get settingsSoundChangeFailed;
+
+  /// No description provided for @settingsNoDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'No devices found'**
+  String get settingsNoDevices;
+
+  /// No description provided for @settingsSoundSecureContext.
+  ///
+  /// In en, this message translates to:
+  /// **'The microphone requires a secure context (HTTPS or localhost).'**
+  String get settingsSoundSecureContext;
 }
 
 class _AppLocalizationsDelegate

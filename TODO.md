@@ -797,8 +797,9 @@ This file tracks only the current actionable state; it does not duplicate the SP
       `processing.raw`/an `inferred` variant. → **FIXED** in step7-finalfix (2026-12-04):
       `_audioVariant` = `inferred` when `effectiveInferred`, else `processing.raw` → `raw`,
       else `aec`/`ns`/`agc` joined; `audio_variant` lives in `extraFields` (not a schema enum).
-- [ ] AudioWorklet capture (step7b-2 F7B2-04): ScriptProcessorNode is deprecated/main-thread;
-      replace with AudioWorklet in a later stage. Same for main-thread resampling.
+- [x] AudioWorklet capture (step7b-2 F7B2-04): replaced `ScriptProcessorNode` with an
+      `AudioWorkletNode` (inline Blob module) in the Web driver (T63, 2026-12-13);
+      `ScriptProcessorNode` remains only as a fallback. Same for main-thread resampling.
 - [ ] WebAudioBackend.dispose() (step7b-2 F7B2-05): exposed but not in the interface; the
       composition root should call it when it owns the backend (wiring step).
 - [ ] Browser runtime audio verification (step7b-2 F7B2-03): getUserMedia needs a secure

@@ -512,7 +512,7 @@
   "voiceModelConnected": "模型已连接",
   "voiceModelError": "模型连接失败",
   "chatHangUp": "结束语音会话",
-  "chatReconnect": "重新连接模型",
+  "chatReconnect": "连接",
   "chatHeard": "听到：{text}",
   "@chatHeard": {
     "placeholders": {
@@ -967,5 +967,19 @@
   "accountRegisterWarningSuffix": "。",
   "accountAuthEmailKnownPrefix": "此 e-mail 已存在。若它屬於你，請改為",
   "accountAuthEmailKnownSuffix": "。",
-  "accountEnterRecoveryKeyLink": "在此裝置輸入復原金鑰"
+  "accountEnterRecoveryKeyLink": "在此裝置輸入復原金鑰",
+  "settingsSoundTitle": "聲音",
+  "settingsSoundSettings": "聲音設定",
+  "settingsPlaybackDevice": "播放裝置",
+  "settingsRecordingDevice": "錄音裝置",
+  "settingsDefaultDevice": "預設裝置",
+  "settingsUnknownDevice": "未知裝置",
+  "settingsTestSpeaker": "測試喇叭",
+  "settingsTestMicrophone": "測試麥克風",
+  "settingsStopTestMicrophone": "停止麥克風測試",
+  "settingsMicrophoneLevel": "麥克風音量",
+  "settingsSoundTestFailed": "聲音測試失敗。",
+  "settingsSoundChangeFailed": "聲音設定未儲存。",
+  "settingsNoDevices": "找不到裝置",
+  "settingsSoundSecureContext": "麥克風需要安全來源（HTTPS 或 localhost）。"
 }

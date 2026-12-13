@@ -109,7 +109,7 @@ aiui/
 │   │                       #   AudioConverterFactory, windowed-sinc resampler, s16le/f32le,
 │   │                       #   mono); PlatformAudioBackend + Vad seams (EnergyVad); Web
 │   │                       #   capture/playback backend (platform_audio_backend_web.dart,
-│   │                       #   js_interop getUserMedia + ScriptProcessorNode) + native stub
+│   │                       #   js_interop getUserMedia + AudioWorkletNode) + native stub
 │   │                       #   + conditional factory; web_audio_support.dart (pure logic)
 │   ├── providers/ protocols/
 │                           # planned per SPEC 17.3 (provider adapters; protocol adapters)
@@ -536,7 +536,8 @@ Implemented today:
   Backends:
   Web — a pure `WebAudioBackend` state machine (`web_audio_support.dart`) over an injectable
   `WebAudioDriver` (`platform_audio_backend_web.dart` is now only the thin js_interop driver):
-  getUserMedia + ScriptProcessorNode capture framed at the AudioContext rate and resampled;
+  getUserMedia + AudioWorkletNode capture (ScriptProcessorNode fallback) framed at the
+  AudioContext rate and resampled;
   AudioBufferSourceNode playback with context-clock progress (`AudioContext.currentTime` —
   NOT device-verified audibility; H7B2-01 → uitester); `deviceUnavailable` on permission
   denial/track end/device loss/suspension. Capture startup is generation-fenced (a stop/
@@ -554,7 +555,12 @@ Implemented today:
   `!effectiveInferred`; the signal is never `raw` when processing was requested); a secure
   context (HTTPS/localhost) is required for getUserMedia. Native is
   `platform_audio_backend_stub.dart` (explicit `deviceUnavailable`). Conditional factory +
-  lazy bootstrap service (no mic/AudioContext at startup).
+  lazy bootstrap service (no mic/AudioContext at startup). Device selection
+  (`enumerateDevices()` + `AudioDevice`; `AudioCaptureRequest.deviceId` → an `exact` `getUserMedia`
+  constraint; `setPlaybackDevice` → `AudioContext.setSinkId` with a default-destination fallback) is
+  persisted in `audio.capture_device_id`/`audio.playback_device_id` and surfaced by the shared
+  `SoundConfigView` (a recording-panel gear dialog + a basic-mode Settings "Sound" section) with
+  speaker/microphone test buttons; a device change rebuilds the voice graph.
 - **Settings foundation (implemented, SPEC §10, `lib/settings/`):** exactly ONE `AppConfig`
   document (`id: aiui.config`, namespace `aiui`, schema_version 1) with the Stage-1 branches
   `application`/`execution`/`providers`/`ui`/`audio`/`barge_in`/`activation`(reserved)/
@@ -743,8 +749,13 @@ Implemented today:
   production `RouterImpl` (the configured `nodes` graph loads regardless of local Qwen config — the
   Qwen node kind is registered only when Qwen is configured, so a `server_full` graph builds without
   it; an injected/plugin router still wins); the node factories resolve by `kind`, so plugin node
-  overrides apply. Successful standard
-  nodes are exposed as `AiuiRuntime.voiceGraph`. The shell shows ONE of two workspaces:
+  overrides apply. The graph is built by one reusable `VoiceGraphBuilder` (load graph + build
+  `RouterImpl` + nodes), shared by startup and rebuild. Successful standard
+  nodes are exposed as `AiuiRuntime.voiceGraph` — a `ValueListenable<AiuiVoiceGraph?>`; when the
+  graph-relevant config (`nodes` + the Qwen provider fields) changes, the shell calls
+  `AiuiRuntime.rebuildVoiceGraph()` after the Settings screen closes (a no-op when the config
+  signature is unchanged, so a live model session is not needlessly closed); the rebuild disposes the
+  old nodes best-effort and swaps in the new graph. The shell shows ONE of two workspaces:
   `VoiceChatPage` + `RouterChatBackend` when `voiceGraph != null`, otherwise
   `PanelWorkspacePage` (the non-voice panel grid — see the panel-workspace bullet);
   the prepared chat demo is now only the `runtime == null` fallback. The mic starts ONLY from the explicit

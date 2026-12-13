@@ -691,6 +691,29 @@ void main() {
     });
   });
 
+  group('device selection', () {
+    test('passes the configured capture and playback ids to the backend', () async {
+      final fixture = await _start(
+        config: const LocalSoundConfig(
+          captureDeviceId: 'mic-1',
+          playbackDeviceId: 'spk-1',
+        ),
+      );
+      addTearDown(fixture.dispose);
+
+      expect(fixture.backend.request?.deviceId, 'mic-1');
+      expect(fixture.backend.playbackDeviceId, 'spk-1');
+    });
+
+    test('an empty selection uses the default devices', () async {
+      final fixture = await _start();
+      addTearDown(fixture.dispose);
+
+      expect(fixture.backend.request?.deviceId, isNull);
+      expect(fixture.backend.playbackDeviceId, isNull);
+    });
+  });
+
   group('EnergyVad', () {
     VadFrame frame(double amplitude) => VadFrame(
       pcm: pcm16Tone(sampleCount: 320, amplitude: amplitude),

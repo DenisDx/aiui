@@ -21,6 +21,9 @@ import 'package:aiset_flutter/aiset_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 
+import '../app/server_graph.dart';
+import '../audio/live_audio_analysis.dart';
+import '../audio/platform_audio_backend.dart';
 import '../auth/account_session.dart';
 import '../auth/recovery_key_store.dart';
 import '../nodes/qwen/qwen_config.dart'
@@ -36,6 +39,7 @@ import 'account/help_button.dart';
 import 'account/recovery_key_entry.dart';
 import 'account/registration_dialog.dart';
 import 'l10n/l10n.dart';
+import 'sound_config_view.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
 
@@ -69,6 +73,7 @@ const String _sectionMode = 'mode';
 const String _sectionProviders = 'providers';
 const String _sectionMcp = 'mcp';
 const String _sectionAppearance = 'appearance';
+const String _sectionSound = 'sound';
 const String _sectionServer = 'server';
 const String _sectionServerConfig = 'server-config';
 const String _sectionAllSettings = 'all-settings';
@@ -112,6 +117,8 @@ class SettingsScreen extends StatefulWidget {
     this.onDeleteAll,
     this.onSaveConfiguration,
     this.onLoadConfiguration,
+    this.audioBackend,
+    this.microphoneFrames,
     this.initialMode = SettingsMode.basic,
     this.expandServer = false,
   });
@@ -145,6 +152,17 @@ class SettingsScreen extends StatefulWidget {
 
   /// Host callback that loads a configuration file; `null` hides it.
   final Future<void> Function()? onLoadConfiguration;
+
+  /// Audio backend used by the "Sound" section; `null` hides the section.
+  ///
+  /// The shell passes the voice graph's live backend so device selection and
+  /// the speaker/microphone tests use the same device the session will open.
+  final PlatformAudioBackend? audioBackend;
+
+  /// Already-active capture frames reused by the microphone test.
+  ///
+  /// `null` lets the Sound view open capture for its own test.
+  final Stream<CaptureAudioFrame>? microphoneFrames;
 
   /// The disclosure level of this visit.
   ///
@@ -259,6 +277,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             allSettingsContent: fullContent,
             accountSection: accountSection,
             accountSession: session,
+            audioBackend: widget.audioBackend,
+            microphoneFrames: widget.microphoneFrames,
             expandServer: widget.expandServer,
             onSave: widget.onSaveConfiguration,
             onLoad: widget.onLoadConfiguration,
@@ -367,6 +387,8 @@ class _CompactSettingsBody extends StatefulWidget {
     required this.allSettingsContent,
     required this.accountSection,
     required this.accountSession,
+    required this.audioBackend,
+    required this.microphoneFrames,
     required this.expandServer,
     required this.onSave,
     required this.onLoad,
@@ -408,6 +430,12 @@ class _CompactSettingsBody extends StatefulWidget {
   /// Account session for the Server settings section; `null` hides the
   /// token/register actions but keeps the address field.
   final AccountSession? accountSession;
+
+  /// Audio backend for the "Sound" section; `null` hides the section.
+  final PlatformAudioBackend? audioBackend;
+
+  /// Active capture frames reused by the "Sound" microphone test.
+  final Stream<CaptureAudioFrame>? microphoneFrames;
 
   /// Whether the Server settings section starts expanded.
   final bool expandServer;
@@ -607,6 +635,14 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                         onResetGroup: resetSettingsGroup,
                         initiallyExpanded: forced(_sectionAppearance) ?? false,
                       ),
+                      if (widget.audioBackend != null)
+                        _SoundPanel(
+                          appConfig: widget.appConfig,
+                          backend: widget.audioBackend!,
+                          microphoneFrames: widget.microphoneFrames,
+                          onApply: applySettingsValues,
+                          initiallyExpanded: forced(_sectionSound) ?? false,
+                        ),
                       if (isAdvanced)
                         _ServerSettingsPanel(
                           appConfig: widget.appConfig,
@@ -1197,17 +1233,10 @@ bool _reaches(
 }
 
 /// The `server_full` graph: the server node, the sound device and the chat.
-Map<String, Object?> _serverFullGraph() => <String, Object?>{
-  'aiui_graph': <String, Object?>{
-    'outputs': <String>['sound_device', 'screen_chat'],
-  },
-  'sound_device': <String, Object?>{
-    'outputs': <String>['aiui_graph'],
-  },
-  'screen_chat': <String, Object?>{
-    'outputs': <String>['aiui_graph'],
-  },
-};
+///
+/// It is the shared constant `VoiceGraphBuilder.loadGraph` builds in server
+/// graph mode, so the preset and the loaded graph cannot drift.
+Map<String, Object?> _serverFullGraph() => serverThinClientGraphNodes;
 
 /// The documented basic local graph (spec_graph §5.1) with one server model
 /// node and one tool caller.
@@ -2388,6 +2417,60 @@ class _AdvancedModeActions extends StatelessWidget {
 /// The compact body and the full tree editor stage changes through the same one
 /// `AppConfig`: aiset validates the candidate, an invalid draft writes nothing
 /// and the last working configuration stays active (SPEC §10.4, §16.4).
+/// Stages and applies [values] through [controller], creating every absent
+/// ancestor container first.
+///
+/// A `set` operation requires its parent container to exist, so a stored
+/// document written before a branch existed needs the ancestors in the same
+/// atomic batch. Returns the full apply outcome so callers can report the
+/// specific refusal.
+Future<AisetApplyOutcome> stageAppConfigValues(
+  AppConfigController controller,
+  Map<String, Object?> values,
+) async {
+  final storedTree =
+      controller.editor.snapshot?.storedTree ??
+      (await controller.editor.load()).storedTree;
+  final operations = <AisetOperation>[];
+  final ensured = <String>{};
+  for (final entry in values.entries) {
+    for (final ancestor in _ancestorPointers(entry.key)) {
+      if (!ensured.add(ancestor) || _pointerExists(storedTree, ancestor)) {
+        continue;
+      }
+      operations.add(
+        AisetOperation(
+          kind: AisetOperationKind.set,
+          path: ancestor,
+          valueText: '{}',
+        ),
+      );
+    }
+    operations.add(
+      AisetOperation(
+        kind: AisetOperationKind.set,
+        path: entry.key,
+        valueText: jsonEncode(entry.value),
+      ),
+    );
+  }
+  await controller.editor.stageOperations(operations);
+  return controller.editor.applyPending();
+}
+
+/// Stages and applies [values], returning whether the change was applied.
+///
+/// Shared by the settings controls and by the recording-panel sound dialog so
+/// both entry points persist through the same pipeline.
+Future<bool> applyAppConfigValues(
+  AppConfigController controller,
+  Map<String, Object?> values,
+) async {
+  if (values.isEmpty) return true;
+  final outcome = await stageAppConfigValues(controller, values);
+  return outcome.status == AisetApplyStatus.applied;
+}
+
 mixin _ConfigEditing<T extends StatefulWidget> on State<T> {
   /// The configuration runtime this screen edits.
   AppConfigRuntime get settingsRuntime;
@@ -2417,34 +2500,7 @@ mixin _ConfigEditing<T extends StatefulWidget> on State<T> {
     final l10n = aiuiL10n(context);
     setState(() => _busy = true);
     try {
-      final storedTree =
-          controller.editor.snapshot?.storedTree ??
-          (await controller.editor.load()).storedTree;
-      final operations = <AisetOperation>[];
-      final ensured = <String>{};
-      for (final entry in values.entries) {
-        for (final ancestor in _ancestorPointers(entry.key)) {
-          if (!ensured.add(ancestor) || _pointerExists(storedTree, ancestor)) {
-            continue;
-          }
-          operations.add(
-            AisetOperation(
-              kind: AisetOperationKind.set,
-              path: ancestor,
-              valueText: '{}',
-            ),
-          );
-        }
-        operations.add(
-          AisetOperation(
-            kind: AisetOperationKind.set,
-            path: entry.key,
-            valueText: jsonEncode(entry.value),
-          ),
-        );
-      }
-      await controller.editor.stageOperations(operations);
-      final outcome = await controller.editor.applyPending();
+      final outcome = await stageAppConfigValues(controller, values);
       if (!mounted) return;
       if (outcome.status != AisetApplyStatus.applied) {
         final message = _failureDetail(outcome);
@@ -3485,6 +3541,55 @@ class _EndpointFieldState extends State<_EndpointField> {
       enableSuggestions: false,
       decoration: InputDecoration(labelText: widget.label, isDense: true),
       onSubmitted: (_) => _commit(),
+    );
+  }
+}
+
+/// The "Sound" first-level settings section over the `audio` device ids.
+///
+/// It embeds the same [SoundConfigView] the recording panel opens in a dialog,
+/// so both entry points offer identical device lists and tests.
+class _SoundPanel extends StatelessWidget {
+  const _SoundPanel({
+    required this.appConfig,
+    required this.backend,
+    required this.microphoneFrames,
+    required this.onApply,
+    this.initiallyExpanded,
+  });
+
+  final AppConfigRuntime appConfig;
+  final PlatformAudioBackend backend;
+  final Stream<CaptureAudioFrame>? microphoneFrames;
+  final Future<void> Function(Map<String, Object?> values) onApply;
+  final bool? initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    return ExpansionTile(
+      key: const Key('settings-sound'),
+      initiallyExpanded: initiallyExpanded ?? false,
+      title: Text(l10n.settingsSoundTitle),
+      tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
+      childrenPadding: EdgeInsets.fromLTRB(
+        tokens.spacing.medium,
+        tokens.spacing.small,
+        tokens.spacing.medium,
+        tokens.spacing.medium,
+      ),
+      children: <Widget>[
+        SoundConfigView(
+          backend: backend,
+          appConfig: appConfig,
+          onApply: onApply,
+          liveFrames: microphoneFrames,
+        ),
+      ],
     );
   }
 }

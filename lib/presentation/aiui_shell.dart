@@ -21,7 +21,9 @@ import 'package:aiset_core/aiset_core.dart'
     show AisetOperation, AisetOperationKind;
 
 import '../app/bootstrap.dart';
+import '../audio/platform_audio_backend.dart';
 import '../auth/account_session.dart';
+import '../nodes/node_sound_device.dart';
 import '../auth/recovery_key_store.dart';
 import '../server/server_config_sync.dart';
 import '../settings/app_config_runtime.dart';
@@ -417,12 +419,23 @@ class _AiuiShellState extends State<AiuiShell> {
   }) async {
     final runtime = _runtime;
     if (runtime == null || !mounted) return;
+    final sound = runtime.voiceGraph?.sound;
+    // The registered platform backend is available even before a voice graph
+    // exists, so the Sound section can always help fix a microphone problem.
+    final audioBackend =
+        sound?.backend ?? runtime.registry.services.get<PlatformAudioBackend>();
+    final capturing =
+        sound != null &&
+        (sound.state == LocalSoundState.listening ||
+            sound.state == LocalSoundState.active);
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => SettingsScreen(
           appConfig: runtime.appConfig,
           registry: runtime.registry,
           filePicker: runtime.configFilePicker,
+          audioBackend: audioBackend,
+          microphoneFrames: capturing ? sound.captureFrames : null,
           accountSession: runtime.accountSession,
           recoveryKeyStore: runtime.recoveryKeyStore,
           onDeleteAll: () => _deleteAllLocalData(runtime),
@@ -433,7 +446,13 @@ class _AiuiShellState extends State<AiuiShell> {
         ),
       ),
     );
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // A Settings visit may have changed the graph-relevant configuration
+    // (`nodes`, the Qwen model/workspace, …). The runtime no-ops when nothing
+    // changed, so merely opening and closing Settings never closes a live
+    // model session.
+    unawaited(runtime.rebuildVoiceGraph());
   }
 
   /// Closes transient dialogs, then opens advanced Settings with the Server
@@ -1016,6 +1035,17 @@ class _AiuiShellState extends State<AiuiShell> {
   Widget build(BuildContext context) {
     final runtime = _runtime;
     if (runtime == null) return const ChatPreparedDemoPage();
+    // A settings-driven rebuild swaps the graph asynchronously; listening to
+    // the notifier switches `VoiceChatPage` ↔ `PanelWorkspacePage` and rebuilds
+    // the panels with the new nodes/model.
+    return ListenableBuilder(
+      listenable: runtime.voiceGraphListenable,
+      builder: (context, _) => _buildWorkspace(context, runtime),
+    );
+  }
+
+  /// Builds the voice or non-voice workspace for the current graph.
+  Widget _buildWorkspace(BuildContext context, AiuiRuntime runtime) {
     final layout = runtime.appConfig.values.uiLayout;
     final maxWidthPx = _layoutInt(layout['max_width_px'], 600);
     final widthPercent = _layoutInt(layout['width_percent'], 100);
@@ -1025,6 +1055,10 @@ class _AiuiShellState extends State<AiuiShell> {
     final voice = runtime.voiceGraph;
     if (voice != null) {
       return VoiceChatPage(
+        // A rebuild creates fresh nodes and a fresh router; the key replaces
+        // the page state (backend, subscriptions) instead of keeping the old
+        // graph in the mounted state.
+        key: ObjectKey(voice),
         router: voice.router,
         chat: voice.chat,
         sound: voice.sound,
@@ -1040,6 +1074,8 @@ class _AiuiShellState extends State<AiuiShell> {
         hiddenPanels: runtime.appConfig.values.uiHiddenPanels,
         panelRegistry: runtime.panelRegistry,
         serverStats: runtime.serverStats,
+        appConfig: runtime.appConfig,
+        onSoundSettingsClosed: () => unawaited(runtime.rebuildVoiceGraph()),
         accountSession: runtime.accountSession,
         serverConfigured: serverConfigured,
         onSetupServer: _openSettingsFromAccount,

@@ -20,6 +20,7 @@ import '../nodes/node_screen_chat.dart';
 import '../nodes/node_sound_device.dart';
 import '../nodes/node_qwen_live_sound_llm.dart';
 import '../server/server_stats_controller.dart';
+import '../settings/app_config_runtime.dart';
 import '../tools/http_client.dart';
 import '../tools/platform_origin.dart';
 import '../tools/secrets.dart';
@@ -36,6 +37,8 @@ import 'panel_model.dart';
 import 'panel_usage.dart';
 import 'recording_panel.dart';
 import 'router_chat_backend.dart';
+import 'settings_page.dart' show applyAppConfigValues;
+import 'sound_config_view.dart';
 import 'status_panels.dart';
 
 /// A chat page backed by the real router and voice graph.
@@ -59,6 +62,8 @@ class VoiceChatPage extends StatefulWidget {
     this.panelRegistry,
     this.onPanelsChanged,
     this.serverStats,
+    this.appConfig,
+    this.onSoundSettingsClosed,
     this.accountSession,
     this.serverConfigured = true,
     this.onSetupServer,
@@ -117,6 +122,16 @@ class VoiceChatPage extends StatefulWidget {
   /// (or the Web load origin) and the platform secret source; a missing token
   /// leaves the panel in its explicit placeholder state.
   final ServerStatsController? serverStats;
+
+  /// Main configuration runtime, used by the recording panel's sound dialog.
+  ///
+  /// `null` hides the gear icon; the page then only shows the microphone
+  /// controls.
+  final AppConfigRuntime? appConfig;
+
+  /// Called after the sound dialog closes so the host can rebuild the graph
+  /// with the newly selected devices.
+  final VoidCallback? onSoundSettingsClosed;
 
   /// The account session that drives the `server` panel's no-token prompt.
   ///
@@ -281,12 +296,16 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     _usage.beginTurn();
   }
 
+  /// Whether the microphone is currently capturing (listening or full-duplex).
+  bool get _isRecording {
+    final state = widget.sound.state;
+    return state == LocalSoundState.listening || state == LocalSoundState.active;
+  }
+
   Future<void> _toggleVoice() async {
     final backend = _backend;
     if (backend == null || _starting) return;
-    final state = widget.sound.state;
-    final recording =
-        state == LocalSoundState.listening || state == LocalSoundState.active;
+    final recording = _isRecording;
     setState(() => _starting = true);
     try {
       // The toggle reflects the actual capture state: a running microphone is
@@ -310,6 +329,10 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     if (backend == null || _sessionBusy) return;
     setState(() => _sessionBusy = true);
     try {
+      // Hanging up also stops the microphone when it is running.
+      if (_isRecording) {
+        await backend.stop();
+      }
       await backend.hangUp();
     } on Object {
       // The node reports failures as session.error; the panel state remains.
@@ -324,6 +347,11 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     setState(() => _sessionBusy = true);
     try {
       await backend.reconnect();
+      // Connecting starts the microphone when it is off, so a freshly opened
+      // session is immediately listening.
+      if (!_isRecording) {
+        await backend.start();
+      }
     } on Object {
       // The node reports the failure as session.error and the error state.
     } finally {
@@ -341,12 +369,39 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     widget.onPanelsChanged?.call(order, hidden);
   }
 
+  /// Persists a sound device selection through the one `AppConfig`.
+  ///
+  /// The shared [SoundConfigView] catches a failure and reverts its optimistic
+  /// selection, so a refused apply is surfaced instead of silently ignored.
+  Future<void> _applySoundConfig(Map<String, Object?> values) async {
+    final controller = widget.appConfig?.controller;
+    if (controller == null) {
+      throw StateError('the configuration is unavailable');
+    }
+    final applied = await applyAppConfigValues(controller, values);
+    if (!applied) {
+      throw StateError('the sound setting was not stored');
+    }
+  }
+
   /// Panel descriptors for this page; built-ins override extra registrations.
   ///
   /// The built-in panels go through the same [AiuiPanelRegistry] seam a plugin
   /// uses, so the host, order resolution and persistence treat them uniformly.
   List<AiuiPanelDescriptor> _descriptors(Widget chat, Widget debug) {
     final backend = _backend!;
+    final appConfig = widget.appConfig;
+    final capturing =
+        widget.sound.state == LocalSoundState.listening ||
+        widget.sound.state == LocalSoundState.active;
+    final soundSettings = appConfig == null
+        ? null
+        : SoundConfigView(
+            backend: widget.sound.backend,
+            appConfig: appConfig,
+            onApply: _applySoundConfig,
+            liveFrames: capturing ? widget.sound.captureFrames : null,
+          );
     final registry = _panelRegistry
       ..registerAll(
         widget.panelRegistry?.descriptors ?? const <AiuiPanelDescriptor>[],
@@ -369,6 +424,8 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
             inputTranscripts: backend.inputTranscripts,
             onHangUp: _hangUp,
             onReconnect: _reconnect,
+            soundSettings: soundSettings,
+            onSoundSettingsClosed: widget.onSoundSettingsClosed,
           ),
         ),
       )

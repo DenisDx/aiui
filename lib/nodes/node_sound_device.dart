@@ -135,7 +135,9 @@ final class LocalSoundConfig {
     this.minSpeech = const Duration(milliseconds: 120),
     this.minSilence = const Duration(milliseconds: 300),
     this.vadThreshold = 0.02,
-    this.maxPlaybackBufferMs = 2000,
+    this.maxPlaybackBufferMs = 30000,
+    this.captureDeviceId = '',
+    this.playbackDeviceId = '',
   });
 
   /// Requested capture sample rate.
@@ -168,6 +170,12 @@ final class LocalSoundConfig {
 
   /// Bound of the per-epoch playback buffer.
   final int maxPlaybackBufferMs;
+
+  /// Requested capture device id; empty means the platform default.
+  final String captureDeviceId;
+
+  /// Requested playback device id; empty means the platform default.
+  final String playbackDeviceId;
 }
 
 /// The `sound_device` node.
@@ -311,6 +319,10 @@ final class NodeSoundDevice implements Node, HostedNode {
   final Map<int, Map<String, _PlaybackStream>> _playback =
       <int, Map<String, _PlaybackStream>>{};
 
+  /// Playback device already selected on the backend, or `null`.
+  String? _appliedPlaybackDeviceId;
+  bool _playbackDeviceErrorReported = false;
+
   /// Invalidates an in-flight playback pump after a stop.
   int _playbackGeneration = 0;
   bool _pumpScheduled = false;
@@ -392,6 +404,7 @@ final class NodeSoundDevice implements Node, HostedNode {
       format: PcmFormat(sampleRate: config.captureSampleRate),
       processing: requested,
       frameMs: config.captureFrameMs,
+      deviceId: config.captureDeviceId.isEmpty ? null : config.captureDeviceId,
     );
     try {
       final capture = await backend.startCapture(
@@ -407,6 +420,7 @@ final class NodeSoundDevice implements Node, HostedNode {
         return;
       }
       _captureSession = capture;
+      await _applyPlaybackDevice();
       backend.setPlaybackProgressCallback(_onPlaybackProgress);
       _backendStateSubscription ??= backend.stateChanges.listen(
         _onBackendState,
@@ -428,6 +442,29 @@ final class NodeSoundDevice implements Node, HostedNode {
       _emitError(
         'audio_start_failed',
         'microphone capture could not be started',
+      );
+    }
+  }
+
+  /// Selects the configured playback device on the backend once.
+  ///
+  /// An empty `playbackDeviceId` selects the platform default. A backend that
+  /// cannot select outputs accepts and ignores the value; a failure is reported
+  /// but never prevents playback on the default destination.
+  Future<void> _applyPlaybackDevice() async {
+    final desired = config.playbackDeviceId.isEmpty
+        ? null
+        : config.playbackDeviceId;
+    if (desired == _appliedPlaybackDeviceId) return;
+    try {
+      await backend.setPlaybackDevice(desired);
+      _appliedPlaybackDeviceId = desired;
+    } on Object {
+      if (_playbackDeviceErrorReported) return;
+      _playbackDeviceErrorReported = true;
+      _emitError(
+        'playback_device_failed',
+        'the selected playback device could not be applied',
       );
     }
   }
@@ -1081,6 +1118,7 @@ final class NodeSoundDevice implements Node, HostedNode {
         final stream = next.$1;
         final chunk = next.$2;
         final generation = _playbackGeneration;
+        await _applyPlaybackDevice();
         try {
           await backend.play(chunk);
         } on Object {
@@ -1322,6 +1360,8 @@ final class NodeSoundDevice implements Node, HostedNode {
     String? streamId, {
     int? sampleRate,
   }) {
+    print('[aiui-sound] gap: reason=$reason samples=$droppedSamples '
+        'streamId=$streamId');
     _metrics.gaps++;
     final rate =
         sampleRate ??

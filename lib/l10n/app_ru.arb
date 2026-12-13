@@ -512,7 +512,7 @@
   "voiceModelConnected": "Модель подключена",
   "voiceModelError": "Ошибка подключения к модели",
   "chatHangUp": "Завершить голосовой сеанс",
-  "chatReconnect": "Переподключить модель",
+  "chatReconnect": "Подключить",
   "chatHeard": "Услышано: {text}",
   "@chatHeard": {
     "placeholders": {
@@ -967,5 +967,19 @@
   "accountRegisterWarningSuffix": ".",
   "accountAuthEmailKnownPrefix": "Этот e-mail уже известен. Если он принадлежит вам, ",
   "accountAuthEmailKnownSuffix": " вместо регистрации.",
-  "accountEnterRecoveryKeyLink": "введите ключ восстановления на этом устройстве"
+  "accountEnterRecoveryKeyLink": "введите ключ восстановления на этом устройстве",
+  "settingsSoundTitle": "Звук",
+  "settingsSoundSettings": "Настройки звука",
+  "settingsPlaybackDevice": "Устройство воспроизведения",
+  "settingsRecordingDevice": "Устройство записи",
+  "settingsDefaultDevice": "Устройство по умолчанию",
+  "settingsUnknownDevice": "Неизвестное устройство",
+  "settingsTestSpeaker": "Тест динамика",
+  "settingsTestMicrophone": "Тест микрофона",
+  "settingsStopTestMicrophone": "Остановить тест микрофона",
+  "settingsMicrophoneLevel": "Уровень микрофона",
+  "settingsSoundTestFailed": "Не удалось выполнить тест звука.",
+  "settingsSoundChangeFailed": "Настройка звука не сохранена.",
+  "settingsNoDevices": "Устройства не найдены",
+  "settingsSoundSecureContext": "Для микрофона нужен защищённый контекст (HTTPS или localhost)."
 }

@@ -133,6 +133,7 @@ final class AudioCaptureRequest {
     required this.format,
     this.processing = const AudioProcessingSettings(),
     this.frameMs = 20,
+    this.deviceId,
   });
 
   /// Requested capture format (mono PCM in Stage 1).
@@ -143,6 +144,58 @@ final class AudioCaptureRequest {
 
   /// Requested frame duration.
   final int frameMs;
+
+  /// Capture device id, or `null`/empty for the platform default.
+  ///
+  /// The Web backend passes a non-empty value as an `exact` `deviceId`
+  /// constraint to `getUserMedia`; other backends may ignore it.
+  final String? deviceId;
+}
+
+/// Kind of an enumerated audio device.
+enum AudioDeviceKind {
+  /// A microphone (media kind `audioinput`).
+  capture,
+
+  /// A speaker or headphone output (media kind `audiooutput`).
+  playback,
+}
+
+/// One audio device reported by the platform.
+final class AudioDevice {
+  /// Creates a device description.
+  const AudioDevice({
+    required this.id,
+    required this.label,
+    required this.kind,
+    this.isDefault = false,
+  });
+
+  /// Platform device id used to select the device.
+  final String id;
+
+  /// Human-readable label; may be empty before permission is granted.
+  final String label;
+
+  /// Whether the device captures or plays audio.
+  final AudioDeviceKind kind;
+
+  /// Whether the platform reports this device as a default for its kind.
+  final bool isDefault;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AudioDevice &&
+      other.id == id &&
+      other.label == label &&
+      other.kind == kind &&
+      other.isDefault == isDefault;
+
+  @override
+  int get hashCode => Object.hash(id, label, kind, isDefault);
+
+  @override
+  String toString() => 'AudioDevice($kind, $id, $label, default=$isDefault)';
 }
 
 /// Thrown by [PlatformAudioBackend.startCapture] when a newer start, a stop or
@@ -331,6 +384,44 @@ abstract interface class PlatformAudioBackend {
 
   /// Availability transitions.
   Stream<AudioBackendState> get stateChanges;
+
+  /// Whether the platform exposes a media-devices API in this context.
+  ///
+  /// On Web this is `false` in an insecure context (plain HTTP on a non-local
+  /// origin), where `navigator.mediaDevices` does not exist and enumeration
+  /// and capture cannot work at all. It is a cheap synchronous check, so a
+  /// settings view can name the real cause instead of reporting "no devices".
+  /// Backends without such a context restriction report `true`.
+  bool get mediaDevicesAvailable;
+
+  /// Device add/remove notifications.
+  ///
+  /// Emits after the platform reports a device set change, so a settings view
+  /// can re-enumerate. Backends without notifications emit nothing.
+  Stream<void> get deviceChanges;
+
+  /// Enumerates the available capture and playback devices.
+  ///
+  /// The Web backend reads `navigator.mediaDevices.enumerateDevices()`; a
+  /// native/stub backend without an implementation returns an empty list. A
+  /// label may be empty until the user has granted media permission.
+  Future<List<AudioDevice>> enumerateDevices();
+
+  /// Requests capture permission and releases the device immediately.
+  ///
+  /// Browsers keep device labels empty until capture permission is granted.
+  /// Calling this from the settings surface (never at app start) unlocks the
+  /// labels for a subsequent [enumerateDevices] and lets the user see the
+  /// permission prompt at a moment they asked for it. Returns whether
+  /// permission was granted; a denial is a normal result, not an error.
+  Future<bool> requestCapturePermission();
+
+  /// Selects the playback output device, or the default for `null`/empty.
+  ///
+  /// The Web backend applies a non-empty id through `AudioContext.setSinkId`
+  /// when the browser supports it and otherwise keeps the default destination.
+  /// Backends that cannot select an output accept and ignore the value.
+  Future<void> setPlaybackDevice(String? deviceId);
 
   /// Opens capture and starts delivering frames.
   ///

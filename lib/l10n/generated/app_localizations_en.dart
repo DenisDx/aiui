@@ -934,7 +934,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatHangUp => 'End voice session';
 
   @override
-  String get chatReconnect => 'Reconnect model';
+  String get chatReconnect => 'Connect';
 
   @override
   String chatHeard(String text) {
@@ -1677,4 +1677,47 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get accountEnterRecoveryKeyLink =>
       'enter your recovery key on this device';
+
+  @override
+  String get settingsSoundTitle => 'Sound';
+
+  @override
+  String get settingsSoundSettings => 'Sound settings';
+
+  @override
+  String get settingsPlaybackDevice => 'Playback device';
+
+  @override
+  String get settingsRecordingDevice => 'Recording device';
+
+  @override
+  String get settingsDefaultDevice => 'Default device';
+
+  @override
+  String get settingsUnknownDevice => 'Unknown device';
+
+  @override
+  String get settingsTestSpeaker => 'Test speaker';
+
+  @override
+  String get settingsTestMicrophone => 'Test microphone';
+
+  @override
+  String get settingsStopTestMicrophone => 'Stop microphone test';
+
+  @override
+  String get settingsMicrophoneLevel => 'Microphone level';
+
+  @override
+  String get settingsSoundTestFailed => 'The sound test failed.';
+
+  @override
+  String get settingsSoundChangeFailed => 'The sound setting was not saved.';
+
+  @override
+  String get settingsNoDevices => 'No devices found';
+
+  @override
+  String get settingsSoundSecureContext =>
+      'The microphone requires a secure context (HTTPS or localhost).';
 }

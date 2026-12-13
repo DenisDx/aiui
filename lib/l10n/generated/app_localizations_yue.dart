@@ -895,7 +895,7 @@ class AppLocalizationsYue extends AppLocalizations {
   String get chatHangUp => '結束語音會話';
 
   @override
-  String get chatReconnect => '重新連接模型';
+  String get chatReconnect => '連接';
 
   @override
   String chatHeard(String text) {
@@ -1598,4 +1598,46 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get accountEnterRecoveryKeyLink => '喺呢部裝置輸入復原鎖匙';
+
+  @override
+  String get settingsSoundTitle => '聲';
+
+  @override
+  String get settingsSoundSettings => '聲音設定';
+
+  @override
+  String get settingsPlaybackDevice => '播放裝置';
+
+  @override
+  String get settingsRecordingDevice => '錄音裝置';
+
+  @override
+  String get settingsDefaultDevice => '預設裝置';
+
+  @override
+  String get settingsUnknownDevice => '未知裝置';
+
+  @override
+  String get settingsTestSpeaker => '測試喇叭';
+
+  @override
+  String get settingsTestMicrophone => '測試麥克風';
+
+  @override
+  String get settingsStopTestMicrophone => '停止麥克風測試';
+
+  @override
+  String get settingsMicrophoneLevel => '麥克風音量';
+
+  @override
+  String get settingsSoundTestFailed => '聲音測試失敗。';
+
+  @override
+  String get settingsSoundChangeFailed => '聲音設定未儲存。';
+
+  @override
+  String get settingsNoDevices => '搵唔到裝置';
+
+  @override
+  String get settingsSoundSecureContext => '麥克風要安全來源（HTTPS 或 localhost）。';
 }

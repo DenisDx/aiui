@@ -139,7 +139,11 @@ Uint8List encodeAudio(AudioPacket packet, StreamIdMapper streams) {
   header.setUint32(4, packet.epoch, Endian.big);
   header.setUint32(8, wireId, Endian.big);
   header.setUint32(12, packet.seq, Endian.big);
-  header.setUint64(16, packet.ts, Endian.big);
+  // dart2js has no 64-bit integer accessors: write the timestamp as two
+  // big-endian uint32 words (high word first). `~/`/`%` keep the words in
+  // [0, 2^32) so `setUint32` never sees a negative value on the web.
+  header.setUint32(16, packet.ts ~/ 0x100000000, Endian.big);
+  header.setUint32(20, packet.ts % 0x100000000, Endian.big);
   frame.setRange(aiuiAudioHeaderSize, frame.length, data);
   return frame;
 }
@@ -167,7 +171,10 @@ AudioPacket decodeAudio(List<int> frame, StreamIdMapper streams) {
     ttl: aiuiWireTtl,
     epoch: header.getUint32(4, Endian.big),
     seq: header.getUint32(12, Endian.big),
-    ts: header.getUint64(16, Endian.big),
+    // dart2js has no 64-bit integer accessors; rebuild the timestamp from its
+    // two big-endian uint32 words.
+    ts: header.getUint32(16, Endian.big) * 0x100000000 +
+        header.getUint32(20, Endian.big),
     src: '',
     kind: (flags & aiuiAudioFlagEnd) != 0 ? 'end' : 'data',
     streamId: streams.fromWire(header.getUint32(8, Endian.big)),

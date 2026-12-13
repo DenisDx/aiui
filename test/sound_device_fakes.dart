@@ -116,6 +116,45 @@ final class FakePlatformAudioBackend implements PlatformAudioBackend {
   /// Chunks accepted by [play], in order.
   final List<PlaybackChunk> played = <PlaybackChunk>[];
 
+  /// Devices returned by [enumerateDevices].
+  List<AudioDevice> devices = const <AudioDevice>[];
+
+  /// Whether the fake reports a usable media-devices API in this context.
+  @override
+  bool mediaDevicesAvailable = true;
+
+  /// Devices returned by [enumerateDevices] after a permission grant.
+  List<AudioDevice> labelledDevices = const <AudioDevice>[];
+
+  /// Whether [requestCapturePermission] reports a grant.
+  bool capturePermissionGranted = true;
+
+  /// Number of [requestCapturePermission] calls.
+  int requestCapturePermissionCalls = 0;
+
+  final StreamController<void> _deviceChanges =
+      StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get deviceChanges => _deviceChanges.stream;
+
+  @override
+  Future<bool> requestCapturePermission() async {
+    requestCapturePermissionCalls++;
+    if (!capturePermissionGranted) return false;
+    devices = labelledDevices;
+    return true;
+  }
+
+  /// Emits one device-change notification.
+  void emitDeviceChange() => _deviceChanges.add(null);
+
+  /// Last device passed to [setPlaybackDevice].
+  String? playbackDeviceId;
+
+  /// Number of [setPlaybackDevice] calls.
+  int setPlaybackDeviceCalls = 0;
+
   /// When true, accepted chunks accumulate as scheduled-unplayed audio that
   /// never drains, modelling a saturated platform buffer for bound tests.
   final bool accumulateScheduled;
@@ -140,6 +179,15 @@ final class FakePlatformAudioBackend implements PlatformAudioBackend {
 
   @override
   Stream<AudioBackendState> get stateChanges => _states.stream;
+
+  @override
+  Future<List<AudioDevice>> enumerateDevices() async => devices;
+
+  @override
+  Future<void> setPlaybackDevice(String? deviceId) async {
+    playbackDeviceId = deviceId;
+    setPlaybackDeviceCalls++;
+  }
 
   @override
   Future<AudioCaptureSession> startCapture({
@@ -268,7 +316,10 @@ final class FakePlatformAudioBackend implements PlatformAudioBackend {
   }
 
   /// Closes the state stream.
-  Future<void> dispose() => _states.close();
+  Future<void> dispose() async {
+    await _states.close();
+    await _deviceChanges.close();
+  }
 }
 
 /// A VAD whose decisions are scripted by the test.

@@ -43,6 +43,8 @@ class RecordingPanel extends StatefulWidget {
     this.inputTranscripts = const Stream<String>.empty(),
     this.onHangUp,
     this.onReconnect,
+    this.soundSettings,
+    this.onSoundSettingsClosed,
     this.busy = false,
     this.sessionBusy = false,
   });
@@ -70,6 +72,16 @@ class RecordingPanel extends StatefulWidget {
 
   /// Opens a fresh provider model session; `null` hides reconnect.
   final VoidCallback? onReconnect;
+
+  /// Content of the sound-settings dialog; `null` hides the gear icon.
+  ///
+  /// The page builds the shared `SoundConfigView` so this panel stays free of
+  /// configuration wiring.
+  final Widget? soundSettings;
+
+  /// Called after the sound dialog closes, so the page can apply a changed
+  /// device to the live graph.
+  final VoidCallback? onSoundSettingsClosed;
 
   /// Whether a microphone start/stop command is in flight.
   final bool busy;
@@ -146,6 +158,33 @@ class _RecordingPanelState extends State<RecordingPanel> {
   static bool _recordingState(LocalSoundState state) =>
       state == LocalSoundState.listening || state == LocalSoundState.active;
 
+  /// Opens the shared sound configuration in a dialog.
+  Future<void> _openSoundSettings() async {
+    final content = widget.soundSettings;
+    if (content == null) return;
+    final onClosed = widget.onSoundSettingsClosed;
+    final l10n = aiuiL10n(context);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('recording-sound-dialog'),
+        title: Text(l10n.settingsSoundTitle),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: SingleChildScrollView(child: content),
+        ),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('recording-sound-close'),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.actionClose),
+          ),
+        ],
+      ),
+    );
+    onClosed?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = aiuiL10n(context);
@@ -174,14 +213,28 @@ class _RecordingPanelState extends State<RecordingPanel> {
             : l10n.chatStartVoice;
         final heard = _heard;
         final actions = <Widget>[
+          if (widget.soundSettings != null)
+            IconButton(
+              key: const Key('recording-sound-settings'),
+              tooltip: l10n.settingsSoundSettings,
+              visualDensity: VisualDensity.compact,
+              iconSize: 20,
+              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              padding: EdgeInsets.zero,
+              onPressed: () => unawaited(_openSoundSettings()),
+              icon: Icon(
+                Icons.settings,
+                semanticLabel: l10n.settingsSoundSettings,
+              ),
+            ),
           if (_connection == QwenConnectionState.connected ||
               _connection == QwenConnectionState.connecting)
             IconButton(
               key: const Key('voice-hang-up'),
               tooltip: l10n.chatHangUp,
               visualDensity: VisualDensity.compact,
-              iconSize: 20,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              iconSize: 28,
+              constraints: const BoxConstraints(minWidth: 46, minHeight: 46),
               padding: EdgeInsets.zero,
               onPressed: widget.sessionBusy ? null : widget.onHangUp,
               icon: Icon(
@@ -195,11 +248,15 @@ class _RecordingPanelState extends State<RecordingPanel> {
               key: const Key('voice-reconnect'),
               tooltip: l10n.chatReconnect,
               visualDensity: VisualDensity.compact,
-              iconSize: 20,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+              iconSize: 28,
+              constraints: const BoxConstraints(minWidth: 46, minHeight: 46),
               padding: EdgeInsets.zero,
               onPressed: widget.sessionBusy ? null : widget.onReconnect,
-              icon: Icon(Icons.refresh, semanticLabel: l10n.chatReconnect),
+              icon: Icon(
+                Icons.call,
+                semanticLabel: l10n.chatReconnect,
+                color: tokens.palette.success,
+              ),
             ),
           IconButton(
             key: const Key('chat-start-voice'),

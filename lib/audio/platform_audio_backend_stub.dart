@@ -33,6 +33,26 @@ final class UnavailablePlatformAudioBackend implements PlatformAudioBackend {
   Stream<AudioBackendState> get stateChanges =>
       Stream<AudioBackendState>.value(AudioBackendState.deviceUnavailable);
 
+  /// Native capture has no insecure-context restriction.
+  @override
+  bool get mediaDevicesAvailable => true;
+
+  /// Native device changes are not reported yet.
+  @override
+  Stream<void> get deviceChanges => const Stream<void>.empty();
+
+  /// No native device enumeration is implemented, so the list stays empty.
+  @override
+  Future<List<AudioDevice>> enumerateDevices() async => const <AudioDevice>[];
+
+  /// Native capture cannot unlock enumeration labels; report no grant.
+  @override
+  Future<bool> requestCapturePermission() async => false;
+
+  /// Native playback selection is not implemented; the value is ignored.
+  @override
+  Future<void> setPlaybackDevice(String? deviceId) async {}
+
   @override
   Future<AudioCaptureSession> startCapture({
     required AudioCaptureRequest request,

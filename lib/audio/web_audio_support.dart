@@ -565,6 +565,24 @@ abstract interface class WebAudioDriver {
   /// Asks a suspended playback context to resume.
   void resumePlayback();
 
+  /// Whether `navigator.mediaDevices` exists (a secure context on Web).
+  bool get mediaDevicesAvailable;
+
+  /// Device add/remove notifications from the platform.
+  Stream<void> get deviceChanges;
+
+  /// Enumerates the browser's capture and playback devices.
+  Future<List<AudioDevice>> enumerateDevices();
+
+  /// Requests capture permission and stops the acquired stream immediately.
+  ///
+  /// Needed before enumeration can return device labels. Returns whether
+  /// permission was granted.
+  Future<bool> requestCapturePermission();
+
+  /// Selects the playback output device, or the default for `null`/empty.
+  Future<void> setPlaybackDevice(String? deviceId);
+
   /// Schedules [samples] (mono f32) to start at [startSeconds].
   WebPlaybackSource schedulePlayback(Float32List samples, double startSeconds);
 
@@ -690,6 +708,25 @@ final class WebAudioBackend implements PlatformAudioBackend {
 
   @override
   Stream<AudioBackendState> get stateChanges => _states.stream;
+
+  @override
+  bool get mediaDevicesAvailable => !_disposed && _driver.mediaDevicesAvailable;
+
+  @override
+  Stream<void> get deviceChanges => _driver.deviceChanges;
+
+  @override
+  Future<List<AudioDevice>> enumerateDevices() => _driver.enumerateDevices();
+
+  @override
+  Future<bool> requestCapturePermission() async {
+    if (_disposed || !_driver.mediaDevicesAvailable) return false;
+    return _driver.requestCapturePermission();
+  }
+
+  @override
+  Future<void> setPlaybackDevice(String? deviceId) =>
+      _driver.setPlaybackDevice(deviceId);
 
   @override
   Future<AudioCaptureSession> startCapture({

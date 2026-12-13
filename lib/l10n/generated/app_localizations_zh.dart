@@ -896,7 +896,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatHangUp => '结束语音会话';
 
   @override
-  String get chatReconnect => '重新连接模型';
+  String get chatReconnect => '连接';
 
   @override
   String chatHeard(String text) {
@@ -1598,6 +1598,48 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountEnterRecoveryKeyLink => '在此裝置輸入復原金鑰';
+
+  @override
+  String get settingsSoundTitle => '聲音';
+
+  @override
+  String get settingsSoundSettings => '聲音設定';
+
+  @override
+  String get settingsPlaybackDevice => '播放裝置';
+
+  @override
+  String get settingsRecordingDevice => '錄音裝置';
+
+  @override
+  String get settingsDefaultDevice => '預設裝置';
+
+  @override
+  String get settingsUnknownDevice => '未知裝置';
+
+  @override
+  String get settingsTestSpeaker => '測試喇叭';
+
+  @override
+  String get settingsTestMicrophone => '測試麥克風';
+
+  @override
+  String get settingsStopTestMicrophone => '停止麥克風測試';
+
+  @override
+  String get settingsMicrophoneLevel => '麥克風音量';
+
+  @override
+  String get settingsSoundTestFailed => '聲音測試失敗。';
+
+  @override
+  String get settingsSoundChangeFailed => '聲音設定未儲存。';
+
+  @override
+  String get settingsNoDevices => '找不到裝置';
+
+  @override
+  String get settingsSoundSecureContext => '麥克風需要安全來源（HTTPS 或 localhost）。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -2489,7 +2531,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get chatHangUp => '结束语音会话';
 
   @override
-  String get chatReconnect => '重新连接模型';
+  String get chatReconnect => '连接';
 
   @override
   String chatHeard(String text) {
@@ -3191,4 +3233,46 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get accountEnterRecoveryKeyLink => '在此设备输入恢复密钥';
+
+  @override
+  String get settingsSoundTitle => '声音';
+
+  @override
+  String get settingsSoundSettings => '声音设置';
+
+  @override
+  String get settingsPlaybackDevice => '播放设备';
+
+  @override
+  String get settingsRecordingDevice => '录音设备';
+
+  @override
+  String get settingsDefaultDevice => '默认设备';
+
+  @override
+  String get settingsUnknownDevice => '未知设备';
+
+  @override
+  String get settingsTestSpeaker => '测试扬声器';
+
+  @override
+  String get settingsTestMicrophone => '测试麦克风';
+
+  @override
+  String get settingsStopTestMicrophone => '停止麦克风测试';
+
+  @override
+  String get settingsMicrophoneLevel => '麦克风音量';
+
+  @override
+  String get settingsSoundTestFailed => '声音测试失败。';
+
+  @override
+  String get settingsSoundChangeFailed => '声音设置未保存。';
+
+  @override
+  String get settingsNoDevices => '未找到设备';
+
+  @override
+  String get settingsSoundSecureContext => '麦克风需要安全上下文（HTTPS 或 localhost）。';
 }

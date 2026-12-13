@@ -512,7 +512,7 @@
   "voiceModelConnected": "Model connected",
   "voiceModelError": "Model connection failed",
   "chatHangUp": "End voice session",
-  "chatReconnect": "Reconnect model",
+  "chatReconnect": "Connect",
   "chatHeard": "Heard: {text}",
   "@chatHeard": {
     "placeholders": {
@@ -967,5 +967,19 @@
   "accountRegisterWarningSuffix": ".",
   "accountAuthEmailKnownPrefix": "This e-mail is already known. If it belongs to you, ",
   "accountAuthEmailKnownSuffix": " instead.",
-  "accountEnterRecoveryKeyLink": "enter your recovery key on this device"
+  "accountEnterRecoveryKeyLink": "enter your recovery key on this device",
+  "settingsSoundTitle": "Sound",
+  "settingsSoundSettings": "Sound settings",
+  "settingsPlaybackDevice": "Playback device",
+  "settingsRecordingDevice": "Recording device",
+  "settingsDefaultDevice": "Default device",
+  "settingsUnknownDevice": "Unknown device",
+  "settingsTestSpeaker": "Test speaker",
+  "settingsTestMicrophone": "Test microphone",
+  "settingsStopTestMicrophone": "Stop microphone test",
+  "settingsMicrophoneLevel": "Microphone level",
+  "settingsSoundTestFailed": "The sound test failed.",
+  "settingsSoundChangeFailed": "The sound setting was not saved.",
+  "settingsNoDevices": "No devices found",
+  "settingsSoundSecureContext": "The microphone requires a secure context (HTTPS or localhost)."
 }

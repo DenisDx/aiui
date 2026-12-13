@@ -387,6 +387,18 @@ final class AppConfigValues {
   Map<String, Object?> get uiConversation =>
       _asMap(rawUi['conversation']) ?? const <String, Object?>{};
 
+  /// `audio` branch with schema defaults applied.
+  Map<String, Object?> get audio =>
+      _asMap(root['audio']) ?? const <String, Object?>{};
+
+  /// `audio.capture_device_id`; empty means the platform default.
+  String get audioCaptureDeviceId =>
+      _asString(audio['capture_device_id']) ?? '';
+
+  /// `audio.playback_device_id`; empty means the platform default.
+  String get audioPlaybackDeviceId =>
+      _asString(audio['playback_device_id']) ?? '';
+
   /// Schema version from the effective document.
   int get schemaVersion =>
       _asInt(root['schema_version']) ?? appConfigSchemaVersion;
@@ -1587,6 +1599,26 @@ Map<String, Object?> _descriptorMap({
       'audio': _object(
         <String, Object?>{
           'enabled': _boolNode(defaultValue: true, apply: 'restart'),
+          // Selected device ids persist separately from the legacy
+          // `capture.device` / `playback.device` names so they can be written
+          // by the Sound settings surface. Empty means "use the platform
+          // default".
+          'capture_device_id': _stringNode(
+            defaultValue: '',
+            maxLength: 256,
+            apply: 'restart',
+            title: 'Capture device id',
+            description:
+                'Platform id of the recording device. Empty uses the default.',
+          ),
+          'playback_device_id': _stringNode(
+            defaultValue: '',
+            maxLength: 256,
+            apply: 'restart',
+            title: 'Playback device id',
+            description:
+                'Platform id of the playback device. Empty uses the default.',
+          ),
           'capture': _object(<String, Object?>{
             'device': _stringNode(
               nullable: true,
@@ -2533,6 +2565,8 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
     },
     'audio': <String, Object?>{
       'enabled': true,
+      'capture_device_id': '',
+      'playback_device_id': '',
       'capture': <String, Object?>{
         'device': null,
         'sample_rate': 16000,

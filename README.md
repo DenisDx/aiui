@@ -90,8 +90,9 @@ cp .env.example .env
   right edge is draggable to resize it for the session (not persisted). The width share/threshold
   are also editable in the Appearance panel.
 - **Settings screen**: three session-level modes, never persisted. **Basic** —
-  the Account block, the collapsed "Appearance and language" section and an
-  "Advanced settings" button. **Advanced** — adds, in order, "Set mode" (three
+  the Account block, the collapsed "Sound" section (playback/recording device
+  selection and a speaker/microphone test), the collapsed "Appearance and language"
+  section and an "Advanced settings" button. **Advanced** — adds, in order, "Set mode" (three
   working presets: Offline work, own AI models / Local processing, model on
   the server / All processing on the server; each confirmed in a help popup
   and applied by changing the graph `nodes` and/or the `tools.mcp.use_aiui`
@@ -106,7 +107,9 @@ cp .env.example .env
   back to basic. Action buttons are equal-width and every panel has a help
   button; theme/density/language edits apply even on configs without a
   top-level `ui`, and the appearance controls use a responsive 4/2/1-column
-  grid.
+  grid. A change to the graph/model (Set mode or a provider model) is applied
+  when the Settings screen closes: the voice graph and the workspace are rebuilt
+  from the new configuration without restarting the app.
 - **Main screen (panels)**: the workspace is a reorderable/hideable panel grid — standard panels
   (fixed height, adaptive width) for recording, turn/total tokens, the server account and the
   server-setup prompt (only while `server.endpoint` is empty), and large height-resizable panels

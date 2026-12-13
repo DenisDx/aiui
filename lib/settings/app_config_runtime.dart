@@ -1134,6 +1134,12 @@ final class AppConfigRuntime {
   /// The effective values, or defaults when unavailable.
   AppConfigValues get values => _controller?.values ?? fallbackValues;
 
+  /// Selected recording device id (`audio.capture_device_id`).
+  String get captureDeviceId => values.audioCaptureDeviceId;
+
+  /// Selected playback device id (`audio.playback_device_id`).
+  String get playbackDeviceId => values.audioPlaybackDeviceId;
+
   /// The graph `nodes` branch of the STORED document (empty when absent).
   ///
   /// It is read from the stored tree rather than the effective tree: descriptor
