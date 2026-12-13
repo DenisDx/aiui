@@ -114,6 +114,16 @@ Future<void> _openMcp(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+/// Expands the nested "Graph templates" subsection.
+Future<void> _openTemplates(WidgetTester tester) async {
+  await _openServer(tester);
+  final templates = find.byKey(const Key('settings-server-config-templates'));
+  await tester.ensureVisible(templates);
+  await tester.pumpAndSettle();
+  await tester.tap(templates);
+  await tester.pumpAndSettle();
+}
+
 /// Taps the upload action after scrolling it into view.
 Future<void> _tapUpload(WidgetTester tester) async {
   final upload = find.byKey(const Key('settings-server-config-upload'));
@@ -136,6 +146,9 @@ final class _Remote {
     this.config = const <String, Object?>{},
     this.nextRevision = 'rev-2',
     this.normalizedConfig,
+    this.templates = const <Map<String, Object?>>[],
+    this.appliedConfig,
+    this.applyRevision = 'rev-applied',
   });
 
   Map<String, Object?> config;
@@ -148,9 +161,43 @@ final class _Remote {
   final List<Map<String, Object?>> puts = <Map<String, Object?>>[];
   int deletes = 0;
 
+  /// Templates returned by `GET /api/v1/graph/templates`.
+  final List<Map<String, Object?>> templates;
+
+  /// Config reported after a template apply; the current config when absent.
+  Map<String, Object?>? appliedConfig;
+
+  /// Revision reported after a template apply.
+  String applyRevision;
+
+  /// Template ids received by the apply endpoint, in call order.
+  final List<String> appliedIds = <String>[];
+
   late final FakeHttpClient http = FakeHttpClient(_handle);
 
   HttpTransportResponse _handle(HttpTransportRequest request) {
+    final path = request.url.path;
+    if (request.method == 'GET' && path == '/api/v1/graph/templates') {
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'templates': templates,
+      });
+    }
+    if (request.method == 'POST' &&
+        path.startsWith('/api/v1/graph/templates/')) {
+      final segments = request.url.pathSegments;
+      appliedIds.add(segments[segments.length - 2]);
+      config = appliedConfig ?? config;
+      revision = applyRevision;
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'document': 'shared',
+        'config': config,
+        'revision': revision,
+        'etag': revision,
+        'updated_at': updatedAt,
+      });
+    }
     if (request.method == 'GET') {
       return jsonResponse(<String, Object?>{
         'ok': true,
@@ -654,6 +701,94 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets(
+    'the graph templates picker loads, describes and confirms an apply',
+    (tester) async {
+      final runtime = await _bootstrap();
+      _disposeAfterTest(tester, runtime);
+      final session = _connectedSession();
+      addTearDown(session.dispose);
+      final remote = _Remote(
+        config: _storedServers,
+        templates: const <Map<String, Object?>>[
+          <String, Object?>{
+            'id': 'assistant_omni',
+            'description': 'Default assistant on qwen omni-realtime',
+          },
+          <String, Object?>{
+            'id': 'fast_voice',
+            'description': 'Voice-first preset',
+          },
+        ],
+        appliedConfig: <String, Object?>{
+          'nodes': <String, Object?>{'voice': <String, Object?>{}},
+        },
+        applyRevision: 'rev-7',
+      );
+      final sync = _syncFor(runtime, remote);
+      addTearDown(sync.dispose);
+
+      await _pumpSettings(tester, runtime, session: session, sync: sync);
+      await _openTemplates(tester);
+
+      expect(find.text('assistant_omni'), findsOneWidget);
+      expect(
+        find.text('Default assistant on qwen omni-realtime'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('settings-server-config-template-description')),
+        findsOneWidget,
+      );
+
+      // Selecting another template shows its description.
+      final select = find.byKey(
+        const Key('settings-server-config-template-select'),
+      );
+      await tester.ensureVisible(select);
+      await tester.pumpAndSettle();
+      await tester.tap(select);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('fast_voice').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Voice-first preset'), findsOneWidget);
+      expect(
+        find.text('Default assistant on qwen omni-realtime'),
+        findsNothing,
+      );
+
+      // The apply action asks for confirmation before the POST.
+      final apply = find.byKey(
+        const Key('settings-server-config-template-apply'),
+      );
+      await tester.ensureVisible(apply);
+      await tester.pumpAndSettle();
+      await tester.tap(apply);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('settings-server-config-template-confirm')),
+        findsOneWidget,
+      );
+      expect(find.text('Apply this graph template?'), findsOneWidget);
+      expect(remote.appliedIds, isEmpty);
+
+      await tester.tap(
+        find.byKey(
+          const Key('settings-server-config-template-confirm-apply'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(remote.appliedIds, <String>['fast_voice']);
+      final post = remote.http.requests.singleWhere(
+        (request) => request.method == 'POST',
+      );
+      expect(post.url.path, '/api/v1/graph/templates/fast_voice/apply');
+      expect(find.text('Graph template applied.'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'the conflict dialog explains both revisions and returns the choice',

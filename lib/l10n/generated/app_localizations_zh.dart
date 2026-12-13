@@ -720,6 +720,41 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverConfigUploadFailed => '無法儲存伺服器設定。';
 
   @override
+  String get serverConfigTemplatesSection => '圖形模板';
+
+  @override
+  String get serverConfigTemplatesSectionHelp =>
+      '由營運者定義的預設，可一個動作切換伺服器端圖形（模型、代碼集、工具）。選取後會覆寫伺服器上的這些區段；其他設定維持不變。';
+
+  @override
+  String get serverConfigTemplateLabel => '模板';
+
+  @override
+  String get serverConfigTemplateEmpty => '此伺服器沒有可用的圖形模板。';
+
+  @override
+  String get serverConfigTemplateLoadFailed => '無法載入圖形模板。';
+
+  @override
+  String get serverConfigTemplateSelect => '選取此模板';
+
+  @override
+  String get serverConfigTemplateConfirmTitle => '要套用此圖形模板嗎？';
+
+  @override
+  String get serverConfigTemplateConfirmBody =>
+      '這會以模板內容覆寫部分伺服器設定（例如圖、代碼集、工具或 MCP 伺服器）。其他設定維持不變。';
+
+  @override
+  String get serverConfigTemplateConfirmCancel => '取消';
+
+  @override
+  String get serverConfigTemplateConfirmApply => '套用';
+
+  @override
+  String get serverConfigTemplateDone => '已套用圖形模板。';
+
+  @override
   String get serverConfigConflictTitle => '兩邊的設定都已變更';
 
   @override
@@ -2588,6 +2623,41 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get serverConfigUploadFailed => '无法保存服务器配置。';
+
+  @override
+  String get serverConfigTemplatesSection => '图模板';
+
+  @override
+  String get serverConfigTemplatesSectionHelp =>
+      '由运营者定义的预设，可一个动作切换服务器端图（模型、代码集、工具）。选择后会覆盖服务器上的这些区段；其他设置保持不变。';
+
+  @override
+  String get serverConfigTemplateLabel => '模板';
+
+  @override
+  String get serverConfigTemplateEmpty => '此服务器没有可用的图模板。';
+
+  @override
+  String get serverConfigTemplateLoadFailed => '无法加载图模板。';
+
+  @override
+  String get serverConfigTemplateSelect => '选择此模板';
+
+  @override
+  String get serverConfigTemplateConfirmTitle => '要应用此图模板吗？';
+
+  @override
+  String get serverConfigTemplateConfirmBody =>
+      '这会用模板内容覆盖部分服务器配置（例如图、代码集、工具或 MCP 服务器）。其他设置保持不变。';
+
+  @override
+  String get serverConfigTemplateConfirmCancel => '取消';
+
+  @override
+  String get serverConfigTemplateConfirmApply => '应用';
+
+  @override
+  String get serverConfigTemplateDone => '图模板已应用。';
 
   @override
   String get serverConfigConflictTitle => '两边的设置都已更改';

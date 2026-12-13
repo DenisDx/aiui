@@ -30,7 +30,7 @@ import '../nodes/qwen/qwen_config.dart'
     show qwenBeijingRegion, qwenDefaultModel, qwenDefaultRegion;
 import '../server/aiui_server_client.dart';
 import '../server/server_config_sync.dart';
-import '../server/server_models.dart' show AiuiServerException;
+import '../server/server_models.dart' show AiuiServerException, GraphTemplate;
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/settings_file_picker.dart';
@@ -3369,6 +3369,18 @@ class _ServerPanelState extends State<_ServerPanel> {
   /// Whether an upload was attempted; empty addresses then show their error.
   bool _validationAttempted = false;
 
+  /// Operator graph templates, or `null` when not loaded yet.
+  List<GraphTemplate>? _templates;
+
+  /// Selected template id, or `null` when none is selected.
+  String? _selectedTemplateId;
+
+  /// Whether the template list is being fetched.
+  bool _templatesLoading = false;
+
+  /// Failure detail of the last template load, or `null` when it succeeded.
+  String? _templatesError;
+
   /// A server connection needs both a syncer and an authenticated token.
   bool get _connected =>
       widget.serverConfigSync != null && widget.session?.apiToken != null;
@@ -3588,6 +3600,101 @@ class _ServerPanelState extends State<_ServerPanel> {
     }
   }
 
+  /// Loads the operator graph templates for the picker.
+  ///
+  /// Called lazily on the first expand and by the retry action; a prior
+  /// selection is kept when its id is still offered.
+  Future<void> _loadTemplates() async {
+    final sync = widget.serverConfigSync;
+    if (sync == null || _templatesLoading) return;
+    final l10n = aiuiL10n(context);
+    setState(() {
+      _templatesLoading = true;
+      _templatesError = null;
+    });
+    try {
+      final templates = await sync.fetchGraphTemplates();
+      if (!mounted) return;
+      setState(() {
+        _templatesLoading = false;
+        _templates = templates;
+        final previous = _selectedTemplateId;
+        final keepPrevious =
+            previous != null && templates.any((t) => t.id == previous);
+        _selectedTemplateId = keepPrevious
+            ? previous
+            : (templates.isEmpty ? null : templates.first.id);
+      });
+    } on AiuiServerException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _templatesLoading = false;
+        _templatesError = error.message;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _templatesLoading = false;
+        _templatesError = l10n.serverConfigTemplateLoadFailed;
+      });
+    }
+  }
+
+  /// The currently selected template, or `null` when none is selected.
+  GraphTemplate? get _selectedTemplate {
+    final id = _selectedTemplateId;
+    if (id == null) return null;
+    for (final template in _templates ?? const <GraphTemplate>[]) {
+      if (template.id == id) return template;
+    }
+    return null;
+  }
+
+  /// Confirms, then applies the selected graph template and adopts the result.
+  Future<void> _applyTemplate() async {
+    final sync = widget.serverConfigSync;
+    final id = _selectedTemplateId;
+    if (sync == null || id == null || !_canEdit) return;
+    final l10n = aiuiL10n(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('settings-server-config-template-confirm'),
+        title: Text(l10n.serverConfigTemplateConfirmTitle),
+        content: Text(l10n.serverConfigTemplateConfirmBody),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('settings-server-config-template-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.serverConfigTemplateConfirmCancel),
+          ),
+          FilledButton(
+            key: const Key('settings-server-config-template-confirm-apply'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.serverConfigTemplateConfirmApply),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _working = true);
+    final result = await sync.applyTemplate(id);
+    if (!mounted) return;
+    setState(() => _working = false);
+    switch (result) {
+      case ServerConfigSyncAdopted adopted:
+        setState(() => _drafts = _draftsFrom(adopted.config));
+        _showMessage(l10n.serverConfigTemplateDone);
+      case ServerConfigSyncFailed failed:
+        final detail = failed.error?.message ?? failed.message;
+        _showMessage('${l10n.serverConfigUploadFailed} $detail');
+      case ServerConfigSyncConflict _:
+      case ServerConfigSyncSkipped _:
+      case ServerConfigSyncUploaded _:
+        break;
+    }
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -3723,6 +3830,27 @@ class _ServerPanelState extends State<_ServerPanel> {
           ],
         ),
         SizedBox(height: tokens.spacing.medium),
+        ExpansionTile(
+          key: const Key('settings-server-config-templates'),
+          tilePadding: EdgeInsets.zero,
+          title: Row(
+            children: <Widget>[
+              Expanded(child: Text(l10n.serverConfigTemplatesSection)),
+              HelpButton(
+                title: l10n.serverConfigTemplatesSection,
+                body: l10n.serverConfigTemplatesSectionHelp,
+              ),
+            ],
+          ),
+          childrenPadding: EdgeInsets.only(top: tokens.spacing.small),
+          onExpansionChanged: (expanded) {
+            if (expanded && _templates == null && !_templatesLoading) {
+              unawaited(_loadTemplates());
+            }
+          },
+          children: _templatePicker(context, canEdit),
+        ),
+        SizedBox(height: tokens.spacing.medium),
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
@@ -3744,6 +3872,112 @@ class _ServerPanelState extends State<_ServerPanel> {
         ),
       ],
     );
+  }
+
+  /// The graph-template picker body: load status, dropdown, description and
+  /// the apply action.
+  List<Widget> _templatePicker(BuildContext context, bool canEdit) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    if (_templatesLoading) {
+      return <Widget>[
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: tokens.spacing.small),
+          child: const SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      ];
+    }
+    if (_templatesError != null) {
+      return <Widget>[
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            l10n.serverConfigTemplateLoadFailed,
+            style: textTheme.bodySmall,
+          ),
+        ),
+        SizedBox(height: tokens.spacing.small),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton(
+            key: const Key('settings-server-config-template-retry'),
+            onPressed: () => unawaited(_loadTemplates()),
+            child: Text(l10n.accountRetry),
+          ),
+        ),
+      ];
+    }
+    final templates = _templates;
+    if (templates == null) return const <Widget>[];
+    if (templates.isEmpty) {
+      return <Widget>[
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            l10n.serverConfigTemplateEmpty,
+            style: textTheme.bodySmall,
+          ),
+        ),
+      ];
+    }
+    final selected = _selectedTemplate;
+    return <Widget>[
+      DropdownButtonFormField<String>(
+        key: const Key('settings-server-config-template-select'),
+        initialValue: selected?.id,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: l10n.serverConfigTemplateLabel,
+          isDense: true,
+        ),
+        items: <DropdownMenuItem<String>>[
+          for (final template in templates)
+            DropdownMenuItem<String>(
+              value: template.id,
+              child: Text(
+                template.id,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: !canEdit
+            ? null
+            : (value) {
+                if (value != null) {
+                  setState(() => _selectedTemplateId = value);
+                }
+              },
+      ),
+      if (selected != null) ...<Widget>[
+        SizedBox(height: tokens.spacing.small),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(
+            selected.description,
+            key: const Key('settings-server-config-template-description'),
+            style: textTheme.bodyMedium,
+          ),
+        ),
+      ],
+      SizedBox(height: tokens.spacing.small),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          key: const Key('settings-server-config-template-apply'),
+          onPressed: canEdit && selected != null
+              ? () => unawaited(_applyTemplate())
+              : null,
+          icon: const Icon(Icons.playlist_add_check),
+          label: Text(l10n.serverConfigTemplateSelect),
+        ),
+      ),
+    ];
   }
 
   /// One MCP draft row: full-URL address, token, timeout, and remove.

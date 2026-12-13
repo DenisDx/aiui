@@ -210,6 +210,23 @@ final class ServerConfigWrite {
   final int? updatedAt;
 }
 
+/// One operator-defined graph template from `GET /api/v1/graph/templates`.
+///
+/// Only the [id] and [description] are published; the template's config
+/// fragment stays on the server and is applied by
+/// `POST /api/v1/graph/templates/{id}/apply`.
+@immutable
+final class GraphTemplate {
+  /// Creates a graph template entry.
+  const GraphTemplate({required this.id, required this.description});
+
+  /// Stable template id shown to the user.
+  final String id;
+
+  /// Short human-readable description of the preset.
+  final String description;
+}
+
 /// A structured failure reported for one MCP tool source.
 ///
 /// [code] is the stable machine identifier, [message] the server-provided

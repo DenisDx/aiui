@@ -1430,6 +1430,72 @@ abstract class AppLocalizations {
   /// **'Could not save the server configuration.'**
   String get serverConfigUploadFailed;
 
+  /// No description provided for @serverConfigTemplatesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Graph templates'**
+  String get serverConfigTemplatesSection;
+
+  /// No description provided for @serverConfigTemplatesSectionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Operator-defined presets that switch your server-side graph (model, codices, tools) in one action. Selecting one overwrites those sections on the server; other settings stay unchanged.'**
+  String get serverConfigTemplatesSectionHelp;
+
+  /// No description provided for @serverConfigTemplateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Template'**
+  String get serverConfigTemplateLabel;
+
+  /// No description provided for @serverConfigTemplateEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No graph templates are available on this server.'**
+  String get serverConfigTemplateEmpty;
+
+  /// No description provided for @serverConfigTemplateLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the graph templates.'**
+  String get serverConfigTemplateLoadFailed;
+
+  /// No description provided for @serverConfigTemplateSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select this template'**
+  String get serverConfigTemplateSelect;
+
+  /// No description provided for @serverConfigTemplateConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply this graph template?'**
+  String get serverConfigTemplateConfirmTitle;
+
+  /// No description provided for @serverConfigTemplateConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This overwrites part of your server configuration (for example the graph, codices, tools or MCP servers) with the template\'s content. Other settings stay unchanged.'**
+  String get serverConfigTemplateConfirmBody;
+
+  /// No description provided for @serverConfigTemplateConfirmCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get serverConfigTemplateConfirmCancel;
+
+  /// No description provided for @serverConfigTemplateConfirmApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get serverConfigTemplateConfirmApply;
+
+  /// No description provided for @serverConfigTemplateDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Graph template applied.'**
+  String get serverConfigTemplateDone;
+
   /// No description provided for @serverConfigConflictTitle.
   ///
   /// In en, this message translates to:

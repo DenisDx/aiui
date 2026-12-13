@@ -760,6 +760,43 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось сохранить конфигурацию сервера.';
 
   @override
+  String get serverConfigTemplatesSection => 'Шаблоны графа';
+
+  @override
+  String get serverConfigTemplatesSectionHelp =>
+      'Пресеты оператора, которые одним действием переключают серверный граф (модель, кодексы, инструменты). Выбор шаблона перезаписывает эти разделы на сервере; остальные настройки не меняются.';
+
+  @override
+  String get serverConfigTemplateLabel => 'Шаблон';
+
+  @override
+  String get serverConfigTemplateEmpty =>
+      'На этом сервере нет доступных шаблонов графа.';
+
+  @override
+  String get serverConfigTemplateLoadFailed =>
+      'Не удалось загрузить шаблоны графа.';
+
+  @override
+  String get serverConfigTemplateSelect => 'Выбрать этот шаблон';
+
+  @override
+  String get serverConfigTemplateConfirmTitle => 'Применить этот шаблон графа?';
+
+  @override
+  String get serverConfigTemplateConfirmBody =>
+      'Это перезапишет часть конфигурации сервера (например, граф, кодексы, инструменты или MCP-серверы) содержимым шаблона. Остальные настройки не изменятся.';
+
+  @override
+  String get serverConfigTemplateConfirmCancel => 'Отмена';
+
+  @override
+  String get serverConfigTemplateConfirmApply => 'Применить';
+
+  @override
+  String get serverConfigTemplateDone => 'Шаблон графа применён.';
+
+  @override
   String get serverConfigConflictTitle => 'Настройки изменены в обоих местах';
 
   @override

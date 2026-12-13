@@ -9,6 +9,9 @@
 /// - `GET/PUT/DELETE /api/v1/config` — bearer-authenticated user config with
 ///   the server revision as the compare-and-swap token; `DELETE` resets the
 ///   user layer to the default template;
+/// - `GET /api/v1/graph/templates` and
+///   `POST /api/v1/graph/templates/{id}/apply` — bearer-authenticated
+///   operator graph presets;
 /// - `GET /api/v1/mcp/status` — bearer-authenticated MCP source connection
 ///   states;
 /// - `GET/PUT /api/v1/files` — bearer-authenticated encrypted per-account file
@@ -118,15 +121,53 @@ final class AiuiServerClient {
       _endpoint('/api/v1/config'),
       authenticated: true,
     );
-    final config = _object(body['config']);
-    if (config == null) {
-      throw _protocol('the config response has no config object');
-    }
-    return ServerConfigDocument(
-      config: Map<String, Object?>.unmodifiable(config),
-      revision: _requiredString(body, 'revision'),
-      updatedAt: _optionalInt(body['updated_at']),
+    return _serverConfigDocument(body);
+  }
+
+  /// Fetches `GET /api/v1/graph/templates` (the operator graph presets).
+  ///
+  /// Only the template `id` and `description` are published; the config
+  /// fragment stays on the server. A malformed response is a protocol error.
+  Future<List<GraphTemplate>> fetchGraphTemplates() async {
+    final body = await _send(
+      'GET',
+      _endpoint('/api/v1/graph/templates'),
+      authenticated: true,
     );
+    final raw = body['templates'];
+    if (raw is! List) {
+      throw _protocol('the templates response has no templates list');
+    }
+    final templates = <GraphTemplate>[];
+    for (final item in raw) {
+      final template = _object(item);
+      if (template == null) {
+        throw _protocol('a template entry is not an object');
+      }
+      templates.add(
+        GraphTemplate(
+          id: _requiredString(template, 'id'),
+          description: _requiredString(template, 'description'),
+        ),
+      );
+    }
+    return List<GraphTemplate>.unmodifiable(templates);
+  }
+
+  /// Applies `POST /api/v1/graph/templates/{id}/apply` and returns the result.
+  ///
+  /// [id] is URL-encoded before it is embedded in the path. The response
+  /// mirrors `GET /api/v1/config`; `TEMPLATE_NOT_FOUND` (404),
+  /// `VALIDATION_ERROR` (422) and `REVISION_CONFLICT` (409) surface as typed
+  /// [AiuiServerException]s.
+  Future<ServerConfigDocument> applyGraphTemplate(String id) async {
+    final body = await _send(
+      'POST',
+      _endpoint('/api/v1/graph/templates/${Uri.encodeComponent(id)}/apply'),
+      authenticated: true,
+      jsonBody: const <String, Object?>{},
+    );
+    return _serverConfigDocument(body);
   }
 
   /// Writes `PUT /api/v1/config` and returns the new revision and server time.
@@ -474,6 +515,18 @@ final class AiuiServerClient {
 
   static String? _errorMessage(Map<String, Object?>? body) =>
       _nonEmptyString(_errorObject(body)?['message']);
+
+  static ServerConfigDocument _serverConfigDocument(Map<String, Object?> body) {
+    final config = _object(body['config']);
+    if (config == null) {
+      throw _protocol('the config response has no config object');
+    }
+    return ServerConfigDocument(
+      config: Map<String, Object?>.unmodifiable(config),
+      revision: _requiredString(body, 'revision'),
+      updatedAt: _optionalInt(body['updated_at']),
+    );
+  }
 
   static ServerInfo _serverInfo(Map<String, Object?> body) {
     final server = _object(body['server']);

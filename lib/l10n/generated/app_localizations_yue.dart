@@ -720,6 +720,41 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverConfigUploadFailed => '儲存唔到伺服器設定。';
 
   @override
+  String get serverConfigTemplatesSection => '圖範本';
+
+  @override
+  String get serverConfigTemplatesSectionHelp =>
+      '由營運者定義嘅預設，可以一個動作切換伺服器端嘅圖（模型、法典、工具）。揀咗之後會覆寫伺服器上呢啲區段；其他設定維持不變。';
+
+  @override
+  String get serverConfigTemplateLabel => '範本';
+
+  @override
+  String get serverConfigTemplateEmpty => '呢個伺服器冇可用嘅圖範本。';
+
+  @override
+  String get serverConfigTemplateLoadFailed => '載入唔到圖範本。';
+
+  @override
+  String get serverConfigTemplateSelect => '揀呢個範本';
+
+  @override
+  String get serverConfigTemplateConfirmTitle => '要套用呢個圖範本嗎？';
+
+  @override
+  String get serverConfigTemplateConfirmBody =>
+      '呢個會用範本內容覆寫部分伺服器設定（例如圖、法典、工具或 MCP 伺服器）。其他設定維持不變。';
+
+  @override
+  String get serverConfigTemplateConfirmCancel => '取消';
+
+  @override
+  String get serverConfigTemplateConfirmApply => '套用';
+
+  @override
+  String get serverConfigTemplateDone => '已套用圖範本。';
+
+  @override
   String get serverConfigConflictTitle => '兩邊嘅設定都改咗';
 
   @override

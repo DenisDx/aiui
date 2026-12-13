@@ -30,8 +30,10 @@
 /// call [ServerConfigSync.useDevice] or [ServerConfigSync.useServer].
 ///
 /// The Settings panel uploads with [ServerConfigSync.saveAndRefresh] (`PUT`,
-/// then `GET` and adopt the normalized response) and resets with
-/// [ServerConfigSync.reset] (`DELETE`, then `GET` and adopt the default).
+/// then `GET` and adopt the normalized response), resets with
+/// [ServerConfigSync.reset] (`DELETE`, then `GET` and adopt the default), and
+/// applies an operator graph preset with [ServerConfigSync.applyTemplate]
+/// (`POST …/graph/templates/{id}/apply`, then adopt the response config).
 library;
 
 // The public callback names differ from the private fields they seed; an
@@ -362,6 +364,38 @@ final class ServerConfigSync extends ChangeNotifier {
       await client.deleteServerConfig();
       final refreshed = await client.fetchServerConfig();
       return _finish(await _adopt(refreshed));
+    } on AiuiServerException catch (error) {
+      return ServerConfigSyncFailed(error: error, message: error.message);
+    } on Object {
+      return const ServerConfigSyncFailed();
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// Fetches the operator graph templates for the settings picker.
+  ///
+  /// Returns an empty list when no origin/token is available, so a
+  /// disconnected panel shows its empty state instead of an error. A server
+  /// or network failure is an [AiuiServerException] for the caller to present.
+  Future<List<GraphTemplate>> fetchGraphTemplates() async {
+    final client = _client();
+    if (client == null) return const <GraphTemplate>[];
+    return client.fetchGraphTemplates();
+  }
+
+  /// Applies graph template [id] and adopts the server's resulting config.
+  ///
+  /// Reuses [_adopt], so the local `server_config` branch (and the MCP drafts a
+  /// UI derives from it) reflects the new server content. Never throws;
+  /// [ServerConfigSyncSkipped] means no client or a busy syncer.
+  Future<ServerConfigSyncResult> applyTemplate(String id) async {
+    final client = _client();
+    if (client == null || _busy) return const ServerConfigSyncSkipped();
+    _busy = true;
+    try {
+      final applied = await client.applyGraphTemplate(id);
+      return _finish(await _adopt(applied));
     } on AiuiServerException catch (error) {
       return ServerConfigSyncFailed(error: error, message: error.message);
     } on Object {

@@ -39,6 +39,10 @@ final class _Remote {
     this.nextRevision = 'rev-2',
     this.updatedAt = 900001,
     this.normalizedConfig,
+    this.templates = const <Map<String, Object?>>[],
+    this.appliedConfig,
+    this.applyRevision = 'rev-applied',
+    this.applyErrorCode,
   });
 
   Map<String, Object?> config;
@@ -56,9 +60,50 @@ final class _Remote {
   final List<Map<String, Object?>> puts = <Map<String, Object?>>[];
   int deletes = 0;
 
+  /// Templates returned by `GET /api/v1/graph/templates`.
+  final List<Map<String, Object?>> templates;
+
+  /// Config reported after a template apply; the current config when absent.
+  Map<String, Object?>? appliedConfig;
+
+  /// Revision reported after a template apply.
+  String applyRevision;
+
+  /// Error code the template apply endpoint answers with, when set.
+  String? applyErrorCode;
+
+  /// Template ids received by the apply endpoint, in call order.
+  final List<String> appliedIds = <String>[];
+
   late final FakeHttpClient http = FakeHttpClient(_handle);
 
   HttpTransportResponse _handle(HttpTransportRequest request) {
+    final path = request.url.path;
+    if (request.method == 'GET' && path == '/api/v1/graph/templates') {
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'templates': templates,
+      });
+    }
+    if (request.method == 'POST' &&
+        path.startsWith('/api/v1/graph/templates/')) {
+      final code = applyErrorCode;
+      if (code != null) {
+        return errorResponse(code, 'no such template', status: 404);
+      }
+      final segments = request.url.pathSegments;
+      appliedIds.add(segments[segments.length - 2]);
+      config = appliedConfig ?? config;
+      revision = applyRevision;
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'document': 'shared',
+        'config': config,
+        'revision': revision,
+        'etag': revision,
+        'updated_at': updatedAt,
+      });
+    }
     if (request.method == 'GET') {
       return jsonResponse(<String, Object?>{
         'ok': true,
@@ -525,6 +570,124 @@ void main() {
 
       expect(
         await _sync(store, remote, hasOrigin: false).reset(),
+        isA<ServerConfigSyncSkipped>(),
+      );
+      expect(remote.http.requests, isEmpty);
+    });
+
+    test('fetchGraphTemplates parses the operator list', () async {
+      final remote = _Remote(
+        templates: const <Map<String, Object?>>[
+          <String, Object?>{
+            'id': 'assistant_omni',
+            'description': 'Default assistant',
+          },
+          <String, Object?>{'id': 'fast_voice', 'description': 'Voice first'},
+        ],
+      );
+
+      final templates = await _sync(
+        _FakeStore(const ServerConfigLocalState()),
+        remote,
+      ).fetchGraphTemplates();
+
+      expect(templates.map((template) => template.id), <String>[
+        'assistant_omni',
+        'fast_voice',
+      ]);
+      expect(templates.first.description, 'Default assistant');
+    });
+
+    test('fetchGraphTemplates returns empty without an origin', () async {
+      final remote = _Remote();
+
+      final templates = await _sync(
+        _FakeStore(const ServerConfigLocalState()),
+        remote,
+        hasOrigin: false,
+      ).fetchGraphTemplates();
+
+      expect(templates, isEmpty);
+      expect(remote.http.requests, isEmpty);
+    });
+
+    test('applyTemplate adopts the applied config and revision', () async {
+      final store = _FakeStore(
+        const ServerConfigLocalState(revision: 'rev-1', savedAt: 1),
+      );
+      final applied = <String, Object?>{
+        'nodes': <String, Object?>{'voice': <String, Object?>{}},
+        'codices': <String, Object?>{'default_id': 'voice'},
+      };
+      final remote = _Remote(appliedConfig: applied, applyRevision: 'rev-7');
+
+      final result = await _sync(store, remote).applyTemplate('fast_voice');
+
+      expect(result, isA<ServerConfigSyncAdopted>());
+      expect((result as ServerConfigSyncAdopted).config, applied);
+      expect(result.revision, 'rev-7');
+      expect(remote.appliedIds, <String>['fast_voice']);
+      final post = remote.http.requests.singleWhere(
+        (request) => request.method == 'POST',
+      );
+      expect(jsonDecode(post.body!), isEmpty);
+      expect(store.state.content, applied);
+      expect(store.state.revision, 'rev-7');
+      expect(store.state.savedAt, remote.updatedAt);
+      expect(store.state.dirty, isFalse);
+    });
+
+    test('applyTemplate reports TEMPLATE_NOT_FOUND as a failure', () async {
+      final store = _FakeStore(
+        const ServerConfigLocalState(revision: 'rev-1', savedAt: 1),
+      );
+      final remote = _Remote(applyErrorCode: 'TEMPLATE_NOT_FOUND');
+
+      final result = await _sync(store, remote).applyTemplate('missing');
+
+      expect(result, isA<ServerConfigSyncFailed>());
+      final failed = result as ServerConfigSyncFailed;
+      expect(failed.error?.code, 'TEMPLATE_NOT_FOUND');
+      expect(store.state.revision, 'rev-1');
+    });
+
+    test('applyTemplate maps a transport failure to a failed result', () async {
+      final store = _FakeStore(
+        const ServerConfigLocalState(revision: 'rev-1', savedAt: 1),
+      );
+      final sync = ServerConfigSync(
+        store: store,
+        resolveOrigin: () => Uri.parse('https://server.test'),
+        resolveApiToken: () => _token,
+        httpClient: FakeHttpClient(
+          (_) => throw const HttpTransportException('offline'),
+        ),
+      );
+
+      final result = await sync.applyTemplate('fast_voice');
+
+      expect(result, isA<ServerConfigSyncFailed>());
+      expect(
+        (result as ServerConfigSyncFailed).error?.kind,
+        AiuiServerErrorKind.network,
+      );
+      expect(store.state.revision, 'rev-1');
+    });
+
+    test('applyTemplate skips without an origin or token', () async {
+      final store = _FakeStore(const ServerConfigLocalState());
+      final remote = _Remote();
+
+      expect(
+        await _sync(
+          store,
+          remote,
+          hasOrigin: false,
+        ).applyTemplate('fast_voice'),
+        isA<ServerConfigSyncSkipped>(),
+      );
+      expect(
+        await _sync(store, remote, token: null).applyTemplate('fast_voice'),
         isA<ServerConfigSyncSkipped>(),
       );
       expect(remote.http.requests, isEmpty);

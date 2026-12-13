@@ -758,6 +758,43 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not save the server configuration.';
 
   @override
+  String get serverConfigTemplatesSection => 'Graph templates';
+
+  @override
+  String get serverConfigTemplatesSectionHelp =>
+      'Operator-defined presets that switch your server-side graph (model, codices, tools) in one action. Selecting one overwrites those sections on the server; other settings stay unchanged.';
+
+  @override
+  String get serverConfigTemplateLabel => 'Template';
+
+  @override
+  String get serverConfigTemplateEmpty =>
+      'No graph templates are available on this server.';
+
+  @override
+  String get serverConfigTemplateLoadFailed =>
+      'Could not load the graph templates.';
+
+  @override
+  String get serverConfigTemplateSelect => 'Select this template';
+
+  @override
+  String get serverConfigTemplateConfirmTitle => 'Apply this graph template?';
+
+  @override
+  String get serverConfigTemplateConfirmBody =>
+      'This overwrites part of your server configuration (for example the graph, codices, tools or MCP servers) with the template\'s content. Other settings stay unchanged.';
+
+  @override
+  String get serverConfigTemplateConfirmCancel => 'Cancel';
+
+  @override
+  String get serverConfigTemplateConfirmApply => 'Apply';
+
+  @override
+  String get serverConfigTemplateDone => 'Graph template applied.';
+
+  @override
   String get serverConfigConflictTitle => 'Settings changed in both places';
 
   @override
