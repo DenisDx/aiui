@@ -274,13 +274,16 @@ class _McpStatusPanelState extends State<McpStatusPanel> {
   }
 
   /// One entry row: status icon, name, origin badge, optional details action.
+  ///
+  /// A failed entry with a message is wrapped in a tooltip showing the failure
+  /// code and detail, so the reason is visible without opening the dialog.
   Widget _row(BuildContext context, _McpEntry entry) {
     final tokens = AiuiTokens.of(context);
     final l10n = aiuiL10n(context);
     final iconColor = entry.connected
         ? tokens.palette.success
         : Theme.of(context).colorScheme.error;
-    return Row(
+    final row = Row(
       key: Key('mcp-status-row-${entry.key}'),
       children: <Widget>[
         Icon(
@@ -309,6 +312,27 @@ class _McpStatusPanelState extends State<McpStatusPanel> {
           ),
       ],
     );
+    final hint = _failureHint(entry);
+    if (hint == null) return row;
+    return Tooltip(
+      key: Key('mcp-status-hint-${entry.key}'),
+      message: hint,
+      child: row,
+    );
+  }
+
+  /// The one-line failure hint for [entry], or `null` when there is none.
+  ///
+  /// A connected entry never hints; a failure without a message (a local
+  /// server that was not discovered) has nothing to add to its title.
+  static String? _failureHint(_McpEntry entry) {
+    if (entry.connected) return null;
+    final message = entry.failureMessage?.trim();
+    if (message == null || message.isEmpty) return null;
+    final title = entry.failureTitle?.trim();
+    final base = title == null || title.isEmpty ? message : '$title: $message';
+    final status = entry.failureStatus;
+    return status == null ? base : '$base (HTTP $status)';
   }
 
   /// Tiny tag distinguishing a local setting from a server source.

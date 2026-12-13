@@ -353,13 +353,24 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   Duration get sessionDuration => _sessionDuration.value;
 
   /// Starts or resets the session clock with the model connection.
+  ///
+  /// The microphone follows the connection: a live session (`connected`) starts
+  /// capture and a dead one (`disconnected`/`error`) stops it — regardless of
+  /// whether the user hung up or the server/model closed the session.
   void _onConnectionChanged(QwenConnectionState state) {
     if (!mounted) return;
+    final backend = _backend;
     if (state == QwenConnectionState.connected) {
       _startSessionTimer();
+      if (backend != null && !_isRecording) {
+        unawaited(backend.start());
+      }
     } else if (state == QwenConnectionState.disconnected ||
         state == QwenConnectionState.error) {
       _stopSessionTimer();
+      if (backend != null && _isRecording) {
+        unawaited(backend.stop());
+      }
     }
     setState(() => _connection = state);
   }

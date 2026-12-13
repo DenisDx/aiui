@@ -1372,7 +1372,12 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
   void _onSessionEnded(QwenSessionEnd end) {
     if (_disposed || _userDisconnected) return;
     _available = false;
-    _setConnection(QwenConnectionState.error);
+    // A transport loss is a failure; any other reason (user close, upstream
+    // `session.closed` such as `closed`/`expired`) is a graceful end.
+    final graceful = end.reason != 'connection_lost';
+    _setConnection(
+      graceful ? QwenConnectionState.disconnected : QwenConnectionState.error,
+    );
     _finishResponse('session_closed');
     _finalizeInputTranscript();
     _emitError('session_closed', 'the model session ended (${end.reason})');

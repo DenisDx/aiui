@@ -1480,6 +1480,53 @@ void main() {
     );
   });
 
+  test(
+    'a graceful session end reports disconnected, a transport loss error',
+    () async {
+      // A transport loss is a failure.
+      final lost = await _start();
+      addTearDown(lost.dispose);
+      expect(lost.node.connectionState, QwenConnectionState.connected);
+
+      lost.transport.serverDone();
+      await pumpUntil(
+        () => lost.node.connectionState == QwenConnectionState.error,
+      );
+      expect(lost.node.connectionState, QwenConnectionState.error);
+      expect(
+        lost.host.lastOfKind(EventKinds.sessionError).payload?['code'],
+        'session_closed',
+      );
+      expect(
+        lost.host.lastOfKind(EventKinds.sessionError).payload?['message'],
+        contains('connection_lost'),
+      );
+
+      // A graceful upstream close is a disconnect, not an error.
+      final graceful = await _start();
+      addTearDown(graceful.dispose);
+      expect(graceful.node.connectionState, QwenConnectionState.connected);
+
+      graceful.transport.serverSend(<String, Object?>{
+        'type': 'session.closed',
+        'reason': 'close_requested',
+        'event_id': 'evt_closed',
+      });
+      await pumpUntil(
+        () => graceful.node.connectionState == QwenConnectionState.disconnected,
+      );
+      expect(graceful.node.connectionState, QwenConnectionState.disconnected);
+      expect(
+        graceful.host.lastOfKind(EventKinds.sessionError).payload?['code'],
+        'session_closed',
+      );
+      expect(
+        graceful.host.lastOfKind(EventKinds.sessionError).payload?['message'],
+        contains('close_requested'),
+      );
+    },
+  );
+
   test('server events and usage keep latest cumulative totals, then reset on '
       'reconnect', () async {
     final fixture = await _start();

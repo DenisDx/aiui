@@ -148,6 +148,7 @@ final class NodeAIUIGraph implements Node, HostedNode {
   StreamSubscription<Packet>? _remoteEvents;
   bool _disposed = false;
   bool _userDisconnected = false;
+  bool _gracefulClose = false;
   bool _unavailable = false;
   bool _unavailableReported = false;
   bool _sendErrorReported = false;
@@ -198,6 +199,7 @@ final class NodeAIUIGraph implements Node, HostedNode {
   /// Input is ignored until [reconnect] or [ensureConnected] is used again.
   Future<void> disconnect() async {
     if (_disposed) return;
+    _gracefulClose = false;
     _userDisconnected = true;
     final connect = _connectFuture;
     _connectFuture = null;
@@ -219,6 +221,7 @@ final class NodeAIUIGraph implements Node, HostedNode {
   /// Closes the current server session and opens a fresh one for [session].
   Future<void> reconnect(SessionHandle session) async {
     if (_disposed) return;
+    _gracefulClose = false;
     await disconnect();
     if (_disposed) return;
     _userDisconnected = false;
@@ -353,6 +356,13 @@ final class NodeAIUIGraph implements Node, HostedNode {
       return;
     }
     if (packet is! EventPacket) return;
+    if (packet.kind == EventKinds.sessionEnded) {
+      // A graceful close (provider idle timeout and the like) is not an error.
+      // The reason is not a chat event, so it is not forwarded.
+      _gracefulClose = true;
+      _setConnection(AiuiGraphConnectionState.disconnected);
+      return;
+    }
     if (packet.kind == EventKinds.sessionError &&
         packet.payload?['fatal'] == true) {
       // A fatal server error (a refusal or an abnormal close) is the session's
@@ -391,6 +401,12 @@ final class NodeAIUIGraph implements Node, HostedNode {
 
   void _reportConnectionLost() {
     if (_disposed || _remote == null) return;
+    if (_gracefulClose) {
+      // The stream close that follows `session.ended` is the normal end of a
+      // graceful close, not a connection failure.
+      _setConnection(AiuiGraphConnectionState.disconnected);
+      return;
+    }
     _unavailable = true;
     _reportUnavailable('the aiui graph connection was lost');
   }

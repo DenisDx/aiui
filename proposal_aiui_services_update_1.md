@@ -78,6 +78,40 @@ semantics/naming/ordering items, not header-layout changes.
 - **Acceptance.** A non-16 kHz stream is either resampled correctly or refused with a clear
   `session.error`, never sent upstream in a form the provider misreads.
 
+## 5. Distinguish a graceful model close from a failure (MEDIUM)
+
+- **Issue.** When the upstream model (Qwen/DashScope) ends the session normally — for example an
+  inactivity timeout that first sends a message like «Your session was closed because no response was
+  generated for 300 seconds» and then closes the WebSocket — the server cannot tell this apart from a
+  real failure. `llm_node.py` `_read_loop` maps both a normal EOF and a read exception to the same
+  `_fail("LLM_DISCONNECTED", "The model provider disconnected.")`, and the graph socket stays open.
+  The client therefore has no structured way to show «Model disconnected» (a normal end) instead of
+  «Model connection failed» (an error). The client's own local-model path already carries this
+  distinction (`QwenSessionEnd.reason`: `close_requested` / `expired` / `connection_lost`); the
+  server graph path does not.
+
+- **Evidence.** `src/aiui_services/graph/llm_node.py` `_read_loop` (~941-972): the `except` path and
+  the `else` (normal EOF) both call `_fail("LLM_DISCONNECTED", …)`. `_handle_live`/`_handle_omni`
+  forward upstream `error` events as non-fatal `session.error` but never classify a graceful end.
+
+- **Change.** Emit a distinct **non-error** signal when the upstream closes **normally**, and keep
+  `LLM_DISCONNECTED` for an abnormal loss:
+  - On a clean EOF (or a close right after an upstream `session.ended` / graceful-close `error`
+    event) emit `session.ended {reason: "provider_closed", detail: <upstream reason text, optional>}`.
+    Reusing the existing `session.ended` mechanism also closes the calling socket, which is correct —
+    the session is over and the client will map it to «Model disconnected».
+  - Keep `session.error {code: "LLM_DISCONNECTED", message: "The model provider disconnected."}` only
+    for an **abnormal** loss (a read exception / transport error).
+  - Implementation hint: in `_read_loop`, remember whether the upstream sent a graceful-close signal
+    first (an upstream `session.ended` event, or an `error` whose message indicates a normal close),
+    then choose `session.ended` vs `session.error` on the EOF/exception accordingly. The exact
+    upstream event/reason values are the server team's domain (DashScope close semantics).
+  - A model `end_call` keeps `session.ended {reason: "end_call"}` (unchanged).
+
+- **Acceptance.** A DashScope idle-timeout («session closed … no response …») makes the client show
+  «Model disconnected»; a genuine transport failure still shows «Model connection failed»; `end_call`
+  stays `session.ended {reason: "end_call"}`.
+
 ## Out of scope
 
 - Wire-format changes (the `AU` audio header, JSON event envelope, and subprotocol auth already

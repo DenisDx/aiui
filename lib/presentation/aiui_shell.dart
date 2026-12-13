@@ -44,7 +44,8 @@ import 'codex/codex_screen.dart';
 import 'l10n/l10n.dart';
 import 'mcp_servers_page.dart';
 import 'panel_workspace.dart';
-import 'server/server_functions_screen.dart';
+import 'server/xiaozhi_authorize_dialog.dart';
+import 'server/xiaozhi_devices_screen.dart';
 import 'settings_page.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
@@ -76,6 +77,9 @@ class _AiuiShellState extends State<AiuiShell> {
   bool _settingsRestoreChecked = false;
   bool _settingsRestoreDialogVisible = false;
 
+  /// Bumped after a successful Xiaozhi bind so an open device list refetches.
+  final ValueNotifier<int> _devicesRevision = ValueNotifier<int>(0);
+
   @override
   void initState() {
     super.initState();
@@ -103,6 +107,7 @@ class _AiuiShellState extends State<AiuiShell> {
     _unbindAccountServices();
     _unbindServerOrigin();
     _unbindServerConfigSync();
+    _devicesRevision.dispose();
     super.dispose();
   }
 
@@ -214,9 +219,8 @@ class _AiuiShellState extends State<AiuiShell> {
       if (result.stored) unawaited(runtime.rebuildVoiceGraph());
     } on Object {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text(l10n.settingsRestoreFailed)),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text(l10n.settingsRestoreFailed)));
     }
   }
 
@@ -650,54 +654,101 @@ class _AiuiShellState extends State<AiuiShell> {
       runtime.registry.localizationBundles,
     );
     return <Widget>[
-      PopupMenuButton<String>(
-        key: const Key('aiui-menu'),
-        icon: const Icon(Icons.menu),
-        onSelected: _onMenuSelected,
-        itemBuilder: (context) => <PopupMenuEntry<String>>[
-          PopupMenuItem<String>(
+      MenuAnchor(
+        menuChildren: <Widget>[
+          MenuItemButton(
             key: const Key('aiui-menu-settings'),
-            value: 'settings',
+            leadingIcon: const Icon(Icons.settings_outlined),
+            onPressed: () => unawaited(_onMenuSelected('settings')),
             child: Text(l10n.menuSettings),
           ),
-          PopupMenuItem<String>(
+          MenuItemButton(
             key: const Key('aiui-menu-save'),
-            value: 'save',
+            leadingIcon: const Icon(Icons.save_outlined),
+            onPressed: () => unawaited(_onMenuSelected('save')),
             child: Text(l10n.menuSave),
           ),
-          PopupMenuItem<String>(
+          MenuItemButton(
             key: const Key('aiui-menu-load'),
-            value: 'load',
+            leadingIcon: const Icon(Icons.folder_open_outlined),
+            onPressed: () => unawaited(_onMenuSelected('load')),
             child: Text(l10n.menuLoad),
           ),
-          PopupMenuItem<String>(
+          MenuItemButton(
             key: const Key('aiui-menu-codices'),
-            value: 'codices',
+            leadingIcon: const Icon(Icons.menu_book_outlined),
+            onPressed: () => unawaited(_onMenuSelected('codices')),
             child: Text(l10n.menuCodices),
           ),
-          PopupMenuItem<String>(
+          MenuItemButton(
             key: const Key('aiui-menu-mcp'),
-            value: 'mcp',
+            leadingIcon: const Icon(Icons.hub_outlined),
+            onPressed: () => unawaited(_onMenuSelected('mcp')),
             child: Text(l10n.menuMcp),
           ),
-          PopupMenuItem<String>(
+          SubmenuButton(
             key: const Key('aiui-menu-server'),
-            value: 'server',
+            leadingIcon: const Icon(Icons.dns_outlined),
+            menuChildren: <Widget>[
+              MenuItemButton(
+                key: const Key('aiui-menu-server-devices'),
+                leadingIcon: const Icon(Icons.speaker_outlined),
+                onPressed: () => _openServerDevices(runtime),
+                child: Text(l10n.serverDevicesTitle),
+              ),
+              MenuItemButton(
+                key: const Key('aiui-menu-server-authorize'),
+                leadingIcon: const Icon(Icons.add_circle_outline),
+                onPressed: () => _openServerAuthorize(runtime),
+                child: Text(l10n.serverAuthorizeTitle),
+              ),
+            ],
             child: Text(l10n.menuServer),
           ),
-          if (runtime.registry.menuItems.isNotEmpty) const PopupMenuDivider(),
+          if (runtime.registry.menuItems.isNotEmpty) const Divider(height: 1),
           for (final item in runtime.registry.menuItems)
-            PopupMenuItem<String>(
+            MenuItemButton(
               key: Key('aiui-menu-${item.id}'),
-              value: 'route:${item.route}',
+              leadingIcon: const Icon(Icons.extension_outlined),
+              onPressed: () =>
+                  unawaited(_onMenuSelected('route:${item.route}')),
               child: Text(
                 catalog.label(item.labelKey, locale, fallback: item.id),
               ),
             ),
         ],
+        builder: (context, controller, _) => IconButton(
+          key: const Key('aiui-menu'),
+          icon: const Icon(Icons.menu),
+          onPressed: () =>
+              controller.isOpen ? controller.close() : controller.open(),
+        ),
       ),
     ];
   }
+
+  /// Opens the bound Xiaozhi device list.
+  Future<void> _openServerDevices(AiuiRuntime runtime) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) => XiaozhiDevicesScreen(
+            origin: _resolveServerOrigin(runtime),
+            tokenProvider: () => _runtime?.accountSession?.apiToken,
+            httpClient: runtime.httpClient,
+            refreshSignal: _devicesRevision,
+          ),
+        ),
+      );
+
+  /// Opens the Xiaozhi authorize dialog and refreshes an open list after bind.
+  Future<void> _openServerAuthorize(AiuiRuntime runtime) =>
+      showXiaozhiAuthorizeDialog(
+        context,
+        origin: _resolveServerOrigin(runtime),
+        tokenProvider: () => _runtime?.accountSession?.apiToken,
+        httpClient: runtime.httpClient,
+        onBound: () => _devicesRevision.value += 1,
+      );
 
   Future<void> _onMenuSelected(String value) async {
     final runtime = _runtime;
@@ -728,16 +779,12 @@ class _AiuiShellState extends State<AiuiShell> {
       );
       return;
     }
-    if (value == 'server') {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (context) => ServerFunctionsScreen(
-            origin: _resolveServerOrigin(runtime),
-            tokenProvider: () => _runtime?.accountSession?.apiToken,
-            httpClient: runtime.httpClient,
-          ),
-        ),
-      );
+    if (value == 'server-devices') {
+      await _openServerDevices(runtime);
+      return;
+    }
+    if (value == 'server-authorize') {
+      await _openServerAuthorize(runtime);
       return;
     }
     if (value == 'save') {
@@ -1184,7 +1231,6 @@ class _AiuiShellState extends State<AiuiShell> {
       ('save', 'save', Icons.save_outlined, l10n.menuSave),
       ('load', 'load', Icons.folder_open_outlined, l10n.menuLoad),
       ('mcp', 'mcp', Icons.hub_outlined, l10n.menuMcp),
-      ('server', 'server', Icons.dns_outlined, l10n.menuServer),
       for (final item in runtime.registry.menuItems)
         (
           'route:${item.route}',
@@ -1201,7 +1247,7 @@ class _AiuiShellState extends State<AiuiShell> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          for (final entry in entries)
+          for (final entry in entries) ...<Widget>[
             ListTile(
               key: Key('shell-nav-${entry.$2}'),
               dense: true,
@@ -1209,10 +1255,39 @@ class _AiuiShellState extends State<AiuiShell> {
               title: Text(entry.$4),
               onTap: () => _onMenuSelected(entry.$1),
             ),
+            if (entry.$2 == 'mcp') _serverNavigation(l10n),
+          ],
         ],
       ),
     );
   }
+
+  /// Nested "Server operations" sublist in the secondary panel.
+  Widget _serverNavigation(AppLocalizations l10n) => ExpansionTile(
+    key: const Key('shell-nav-server'),
+    dense: true,
+    leading: const Icon(Icons.dns_outlined),
+    title: Text(l10n.menuServer),
+    childrenPadding: EdgeInsets.zero,
+    children: <Widget>[
+      ListTile(
+        key: const Key('shell-nav-server-devices'),
+        dense: true,
+        contentPadding: const EdgeInsetsDirectional.only(start: 32),
+        leading: const Icon(Icons.speaker_outlined),
+        title: Text(l10n.serverDevicesTitle),
+        onTap: () => _onMenuSelected('server-devices'),
+      ),
+      ListTile(
+        key: const Key('shell-nav-server-authorize'),
+        dense: true,
+        contentPadding: const EdgeInsetsDirectional.only(start: 32),
+        leading: const Icon(Icons.add_circle_outline),
+        title: Text(l10n.serverAuthorizeTitle),
+        onTap: () => _onMenuSelected('server-authorize'),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {

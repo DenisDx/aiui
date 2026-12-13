@@ -298,7 +298,7 @@ void main() {
     // Debug is above the grid, chat is pinned to the bottom.
     expect(
       debug.bottom,
-      lessThan(tester.getTopLeft(find.byKey(const Key('panel-a'))).dy),
+      lessThanOrEqualTo(tester.getTopLeft(find.byKey(const Key('panel-a'))).dy),
     );
     expect(chat.bottom, closeTo(800 - 4, 0.5));
 

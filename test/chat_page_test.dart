@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:aiui/presentation/chat_backend.dart';
+import 'package:aiui/presentation/chat_conversation.dart';
 import 'package:aiui/presentation/chat_page.dart';
 import 'package:aiui/presentation/chat_presentation_model.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
+import 'package:flutter/services.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -195,9 +196,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final listRect = tester.getRect(
-      find.byKey(const Key('chat-message-list')),
-    );
+    final listRect = tester.getRect(find.byKey(const Key('chat-message-list')));
     final bubbleRect = tester.getRect(find.text('only message'));
     // A top-aligned list would leave the message just below the app bar; the
     // dead space belongs below it, next to the composer instead.
@@ -281,6 +280,125 @@ void main() {
     expect(backend.calls, <String>['confirm:prep:false']);
   });
 
+  Future<void> pumpConversation(
+    WidgetTester tester, {
+    double height = 400,
+  }) async {
+    model = ChatPresentationModel(backend: backend);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 500,
+              height: height,
+              child: ChatConversation(model: model),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Enter inserts a newline and does not send', (tester) async {
+    await pumpChat(tester);
+
+    await tester.tap(find.byKey(const Key('chat-input')));
+    await tester.enterText(find.byKey(const Key('chat-input')), 'line 1');
+    // The multiline field receives Enter as a newline editing value.
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'line 1\n',
+        selection: TextSelection.collapsed(offset: 7),
+      ),
+    );
+    await tester.pump();
+
+    final field = tester.widget<TextField>(find.byKey(const Key('chat-input')));
+    expect(field.textInputAction, TextInputAction.newline);
+    expect(field.controller!.text, contains('\n'));
+    expect(backend.calls, isEmpty);
+  });
+
+  testWidgets('the composer stops growing at 30% of the panel height', (
+    tester,
+  ) async {
+    await pumpConversation(tester);
+
+    await tester.enterText(
+      find.byKey(const Key('chat-input')),
+      List<String>.generate(30, (index) => 'line $index').join('\n'),
+    );
+    await tester.pumpAndSettle();
+
+    final height = tester.getSize(find.byKey(const Key('chat-input'))).height;
+    expect(height, lessThanOrEqualTo(120.5));
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('chat-input'))).maxLines,
+      isNull,
+    );
+  });
+
+  testWidgets('attach and send stay vertically centered as the input grows', (
+    tester,
+  ) async {
+    await pumpConversation(tester);
+    await tester.enterText(find.byKey(const Key('chat-input')), 'a\nb\nc\nd');
+    await tester.pumpAndSettle();
+
+    final inputCenter = tester
+        .getCenter(find.byKey(const Key('chat-input')))
+        .dy;
+    expect(
+      tester.getCenter(find.byKey(const Key('chat-attach'))).dy,
+      closeTo(inputCenter, 1),
+    );
+    expect(
+      tester.getCenter(find.byKey(const Key('chat-send'))).dy,
+      closeTo(inputCenter, 1),
+    );
+  });
+
+  testWidgets('dragging the handle grows and clamps the composer', (
+    tester,
+  ) async {
+    await pumpConversation(tester);
+    await tester.enterText(find.byKey(const Key('chat-input')), 'a\nb\nc');
+    await tester.pumpAndSettle();
+
+    final autoHeight = tester
+        .getSize(find.byKey(const Key('chat-input')))
+        .height;
+    await tester.drag(
+      find.byKey(const Key('chat-composer-resize')),
+      const Offset(0, -100),
+    );
+    await tester.pumpAndSettle();
+    final expanded = tester.getSize(find.byKey(const Key('chat-input'))).height;
+    expect(expanded, greaterThan(autoHeight));
+
+    await tester.drag(
+      find.byKey(const Key('chat-composer-resize')),
+      const Offset(0, 400),
+    );
+    await tester.pumpAndSettle();
+    final clamped = tester.getSize(find.byKey(const Key('chat-input'))).height;
+    expect(clamped, lessThan(expanded));
+    expect(clamped, greaterThanOrEqualTo(autoHeight - 1));
+
+    // A further downward drag cannot go below the content floor.
+    await tester.drag(
+      find.byKey(const Key('chat-composer-resize')),
+      const Offset(0, 200),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const Key('chat-input'))).height,
+      closeTo(clamped, 1),
+    );
+  });
+
   testWidgets('send issues the command and stop appears while streaming', (
     tester,
   ) async {
@@ -296,9 +414,7 @@ void main() {
     expect(backend.calls, <String>['send:hello:0']);
     expect(find.text('hello'), findsOneWidget);
 
-    backend.emit(
-      _event(EventKinds.responseStarted, responseId: 'r2'),
-    );
+    backend.emit(_event(EventKinds.responseStarted, responseId: 'r2'));
     await tester.pump();
     expect(find.byKey(const Key('chat-stop')), findsOneWidget);
 

@@ -223,6 +223,64 @@ void main() {
     await node.dispose();
   });
 
+  test(
+    'a graceful server session end reports disconnected, not error',
+    () async {
+      final fake = _FakeSession();
+      final host = _RecordingHost();
+      final node = NodeAIUIGraph(
+        id: 'graph',
+        transport: _FakeTransport(fake),
+        clock: () => 7,
+      )..bindHost(host);
+      final states = <AiuiGraphConnectionState>[];
+      final subscription = node.connectionChanges.listen(states.add);
+      addTearDown(subscription.cancel);
+      final session = _Session('s1');
+
+      await node.onPacket(
+        _event(
+          EventKinds.textInput,
+          payload: const <String, Object?>{'text': 'hello'},
+        ),
+        session,
+      );
+      expect(node.connectionState, AiuiGraphConnectionState.connected);
+
+      fake.serverSend(
+        _event(
+          EventKinds.sessionEnded,
+          payload: const <String, Object?>{'reason': 'provider_closed'},
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(node.connectionState, AiuiGraphConnectionState.disconnected);
+      // The reason is not a chat event and is not forwarded.
+      expect(
+        host.events.where((event) => event.kind == EventKinds.sessionEnded),
+        isEmpty,
+      );
+
+      // The stream close that follows must not turn the graceful end into an
+      // error.
+      await fake.close();
+      await Future<void>.delayed(Duration.zero);
+      expect(node.connectionState, AiuiGraphConnectionState.disconnected);
+      expect(
+        host.events.where((event) => event.kind == EventKinds.sessionError),
+        isEmpty,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(states, <AiuiGraphConnectionState>[
+        AiuiGraphConnectionState.connecting,
+        AiuiGraphConnectionState.connected,
+        AiuiGraphConnectionState.disconnected,
+      ]);
+
+      await node.dispose();
+    },
+  );
+
   test('reports an error when the server graph is unavailable', () async {
     final host = _RecordingHost();
     final node = NodeAIUIGraph(id: 'graph')..bindHost(host);

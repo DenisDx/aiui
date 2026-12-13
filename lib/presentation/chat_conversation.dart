@@ -8,6 +8,8 @@
 /// `chat` large panel of the main workspace.
 library;
 
+import 'dart:math' as math;
+
 // aiset_flutter still imports package:flutter/material.dart (Flutter 3.47
 // minimum); aiui keeps the same Material library for type compatibility.
 // ignore: deprecated_member_use
@@ -68,6 +70,15 @@ class ChatConversation extends StatefulWidget {
 class _ChatConversationState extends State<ChatConversation> {
   TextEditingController? _fallbackInput;
   String? _shownConfirmation;
+
+  /// Composer height chosen by dragging the top handle, or `null` for auto.
+  double? _manualComposerHeight;
+
+  /// Measured natural composer height at the start of a drag (the floor).
+  double? _autoComposerHeight;
+
+  /// Measures the input box while it is in auto-height mode.
+  final GlobalKey _composerInputKey = GlobalKey();
 
   TextEditingController get _input =>
       widget.controller ?? (_fallbackInput ??= TextEditingController());
@@ -178,40 +189,50 @@ class _ChatConversationState extends State<ChatConversation> {
     final staged = widget.model.stagedAttachments;
     final conversation = AiuiConversationWidth(
       widthPercent: widget.widthPercent,
-      child: Column(
-        children: <Widget>[
-          Expanded(child: _buildMessages(context)),
-          if (staged.isNotEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: tokens.spacing.small),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      aiuiL10n(context).chatStagedAttachments(staged.length),
-                      style: Theme.of(context).textTheme.bodySmall,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final panelHeight = constraints.hasBoundedHeight
+              ? constraints.maxHeight
+              : MediaQuery.sizeOf(context).height;
+          return Column(
+            children: <Widget>[
+              Expanded(child: _buildMessages(context)),
+              if (staged.isNotEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tokens.spacing.small,
                     ),
-                    SizedBox(height: tokens.spacing.extraSmall),
-                    Wrap(
-                      spacing: tokens.spacing.small,
-                      runSpacing: tokens.spacing.extraSmall,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        for (final entry in staged)
-                          InputChip(
-                            label: Text(entry.name),
-                            onDeleted: () =>
-                                widget.model.removeStaged(entry.id),
-                          ),
+                        Text(
+                          aiuiL10n(context)
+                              .chatStagedAttachments(staged.length),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        SizedBox(height: tokens.spacing.extraSmall),
+                        Wrap(
+                          spacing: tokens.spacing.small,
+                          runSpacing: tokens.spacing.extraSmall,
+                          children: <Widget>[
+                            for (final entry in staged)
+                              InputChip(
+                                label: Text(entry.name),
+                                onDeleted: () =>
+                                    widget.model.removeStaged(entry.id),
+                              ),
+                          ],
+                        ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            ),
-          _buildComposer(context),
-        ],
+              _buildComposer(context, panelHeight),
+            ],
+          );
+        },
       ),
     );
     if (!widget.applyContentWidth) return conversation;
@@ -287,10 +308,19 @@ class _ChatConversationState extends State<ChatConversation> {
     );
   }
 
-  Widget _buildComposer(BuildContext context) {
+  Widget _buildComposer(BuildContext context, double panelHeight) {
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
     final canAttach = widget.filePicker != null;
+    final autoLimit = panelHeight * 0.3;
+    final maxDrag = math.max(
+      0.0,
+      math.min(panelHeight * 0.9, panelHeight - 50),
+    );
+    final manual = _manualComposerHeight;
+    final constraints = manual == null
+        ? BoxConstraints(maxHeight: autoLimit)
+        : BoxConstraints.tightFor(height: manual.clamp(0.0, maxDrag));
     return DecoratedBox(
       decoration: BoxDecoration(
         color: tokens.palette.surface,
@@ -301,60 +331,153 @@ class _ChatConversationState extends State<ChatConversation> {
           ),
         ),
       ),
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          tokens.spacing.small,
-          tokens.spacing.extraSmall,
-          tokens.spacing.small,
-          tokens.spacing.small,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: <Widget>[
-            IconButton(
-              key: const Key('chat-attach'),
-              tooltip: l10n.chatAttach,
-              onPressed: canAttach ? _pickAttachment : null,
-              icon: const Icon(Icons.attach_file),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _composerResizeHandle(context, panelHeight),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              tokens.spacing.small,
+              tokens.spacing.extraSmall,
+              tokens.spacing.small,
+              tokens.spacing.small,
             ),
-            Expanded(
-              child: TextField(
-                key: const Key('chat-input'),
-                controller: _input,
-                minLines: 1,
-                maxLines: 5,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => _send(),
-                decoration: InputDecoration(
-                  hintText: l10n.chatTypeMessage,
-                  border: const OutlineInputBorder(),
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: tokens.spacing.small,
-                    vertical: tokens.spacing.small,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                IconButton(
+                  key: const Key('chat-attach'),
+                  tooltip: l10n.chatAttach,
+                  onPressed: canAttach ? _pickAttachment : null,
+                  icon: const Icon(Icons.attach_file),
+                ),
+                Expanded(
+                  child: KeyedSubtree(
+                    key: _composerInputKey,
+                    child: ConstrainedBox(
+                      constraints: constraints,
+                      child: TextField(
+                        key: const Key('chat-input'),
+                        controller: _input,
+                        minLines: 1,
+                        maxLines: null,
+                        textInputAction: TextInputAction.newline,
+                        decoration: InputDecoration(
+                          hintText: l10n.chatTypeMessage,
+                          border: const OutlineInputBorder(),
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: tokens.spacing.small,
+                            vertical: tokens.spacing.small,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                // Stop is only meaningful while an answer streams; hiding it
+                // when idle gives the composer back its width on a phone.
+                if (widget.model.isResponseStreaming)
+                  IconButton(
+                    key: const Key('chat-stop'),
+                    tooltip: l10n.chatStopAnswer,
+                    onPressed: widget.model.cancel,
+                    icon: const Icon(Icons.stop_circle_outlined),
+                  ),
+                IconButton.filled(
+                  key: const Key('chat-send'),
+                  tooltip: l10n.chatSend,
+                  onPressed: _send,
+                  icon: const Icon(Icons.send),
+                ),
+              ],
             ),
-            // Stop is only meaningful while an answer streams; hiding it when
-            // idle gives the composer back its width on a phone.
-            if (widget.model.isResponseStreaming)
-              IconButton(
-                key: const Key('chat-stop'),
-                tooltip: l10n.chatStopAnswer,
-                onPressed: widget.model.cancel,
-                icon: const Icon(Icons.stop_circle_outlined),
-              ),
-            IconButton.filled(
-              key: const Key('chat-send'),
-              tooltip: l10n.chatSend,
-              onPressed: _send,
-              icon: const Icon(Icons.send),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Thin drag strip on the composer's top edge.
+  Widget _composerResizeHandle(BuildContext context, double panelHeight) {
+    final tokens = AiuiTokens.of(context);
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeUpDown,
+      child: GestureDetector(
+        key: const Key('chat-composer-resize'),
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: (_) => _captureAutoComposerHeight(context),
+        onVerticalDragUpdate: (details) =>
+            _resizeComposer(details.delta.dy, panelHeight),
+        onVerticalDragEnd: (_) => _finishComposerResize(),
+        onVerticalDragCancel: _finishComposerResize,
+        child: SizedBox(
+          height: 10,
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 2,
+              color: tokens.palette.outline.withValues(alpha: 0.5),
             ),
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  void _captureAutoComposerHeight(BuildContext context) {
+    final box =
+        _composerInputKey.currentContext?.findRenderObject() as RenderBox?;
+    final tokens = AiuiTokens.of(context);
+    final textDirection = Directionality.of(context);
+    final style = Theme.of(context).textTheme.bodyLarge;
+    double estimatedContentHeight() {
+      if (box == null || !box.hasSize) return 0;
+      final painter =
+          TextPainter(
+            text: TextSpan(
+              text: _input.text.isEmpty ? ' ' : _input.text,
+              style: style,
+            ),
+            textDirection: textDirection,
+          )..layout(
+            maxWidth: math.max(
+              1.0,
+              box.size.width - tokens.spacing.small * 2 - 2,
+            ),
+          );
+      return painter.height + tokens.spacing.small * 2 + 2;
+    }
+
+    if (_manualComposerHeight == null) {
+      if (box != null && box.hasSize) _autoComposerHeight = box.size.height;
+      return;
+    }
+    // While manually constrained the box height is the manual height, so the
+    // text's own height is estimated to keep the drag floor at the content.
+    final estimate = estimatedContentHeight();
+    if (estimate > 0) _autoComposerHeight = estimate;
+  }
+
+  void _resizeComposer(double delta, double panelHeight) {
+    final auto = _autoComposerHeight;
+    if (auto == null) return;
+    final maxDrag = math.max(
+      auto,
+      math.min(panelHeight * 0.9, panelHeight - 50),
+    );
+    final base = _manualComposerHeight ?? auto;
+    final next = (base - delta).clamp(auto, maxDrag);
+    if ((next - base).abs() < 0.01) return;
+    setState(() => _manualComposerHeight = next);
+  }
+
+  void _finishComposerResize() {
+    final auto = _autoComposerHeight;
+    final manual = _manualComposerHeight;
+    if (auto != null && manual != null && manual <= auto + 0.5) {
+      setState(() => _manualComposerHeight = null);
+    }
   }
 }
 

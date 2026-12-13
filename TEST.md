@@ -33,7 +33,7 @@ confirm the new code is present in the Web build (not tree-shaken away), and
 - Root files, grouped by area: app shell and panel/presentation wiring (incl. the
   no-voice workspace: `panel_workspace_test.dart`, `non_voice_panels_test.dart`),
   router/voice-graph, nodes (`screen_chat`, `qwen_live_sound_llm`,
-  `sound_device`, `aiui_live_sound_llm`), settings (schema, runtime, storage,
+  `sound_device`, `aiui_live_sound_llm`, `aiui_graph`), settings (schema, runtime, storage,
   tools mapping, env; the
   progressive-disclosure modes incl. the full-mode risk warning:
   `settings_modes_test.dart`; the Set mode / AI providers / MCP servers

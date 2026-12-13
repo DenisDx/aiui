@@ -2,8 +2,8 @@
 ///
 /// It renders the pinned large panels ([AiuiPanelAnchor.top]/[bottom]) and the
 /// responsive flow of standard panels, and owns the local interaction state:
-/// reorder by dragging a panel header handle, hide with the header `×`, reopen
-/// from the hidden-panel row, and resize a large panel by its edge. Order and
+/// reorder by dragging the header, hide with the header `×`, reopen from the
+/// hidden-panel row, and resize a large panel by dragging its header. Order and
 /// visibility are reported to the caller, which persists them in
 /// `ui.panels`; this widget never writes configuration itself.
 library;
@@ -69,8 +69,6 @@ class _PanelHostState extends State<PanelHost> {
 
   /// User-set height of the pinned bottom large panel.
   double? _bottomHeight;
-
-  static const double _handleHeight = 8;
 
   @override
   void initState() {
@@ -167,9 +165,7 @@ class _PanelHostState extends State<PanelHost> {
           final gridNatural =
               (hiddenPanels.isEmpty ? 0.0 : aiuiPanelHiddenHeaderHeight) +
               aiuiPanelGridHeight(rows: rows, gap: gap);
-          final handles =
-              (topVisible ? _handleHeight : 0) +
-              (bottomVisible ? _handleHeight : 0);
+          const handles = 0.0;
 
           final topLimit = (availableHeight * 0.55).clamp(
             aiuiLargePanelMinHeight,
@@ -215,7 +211,6 @@ class _PanelHostState extends State<PanelHost> {
                 _largeSlot(
                   descriptor: topLarge,
                   height: topHeight,
-                  handleAtTop: false,
                   handleLabel: l10n.panelResize(topLarge.title(l10n)),
                   onDelta: (delta) {
                     setState(() {
@@ -245,7 +240,6 @@ class _PanelHostState extends State<PanelHost> {
                 _largeSlot(
                   descriptor: bottomLarge,
                   height: bottomHeight,
-                  handleAtTop: true,
                   handleLabel: l10n.panelResize(bottomLarge.title(l10n)),
                   onDelta: (delta) {
                     setState(() {
@@ -353,37 +347,27 @@ class _PanelHostState extends State<PanelHost> {
     );
   }
 
-  /// The pinned large panel with its resize edge toward the grid.
+  /// The pinned large panel; its header is the vertical resize area.
   Widget _largeSlot({
     required AiuiPanelDescriptor descriptor,
     required double height,
-    required bool handleAtTop,
     required String handleLabel,
     required ValueChanged<double> onDelta,
     required VoidCallback onResizeEnd,
-  }) {
-    final panel = SizedBox(
-      key: Key('panel-slot-${descriptor.id}'),
-      height: height,
-      child: _panelCard(
-        context,
-        aiuiL10n(context),
-        AiuiTokens.of(context),
-        descriptor,
-        reorderable: false,
-      ),
-    );
-    final handle = _ResizeHandle(
-      key: Key('panel-resize-${descriptor.id}'),
-      tooltip: handleLabel,
-      onDelta: onDelta,
-      onEnd: onResizeEnd,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: handleAtTop ? <Widget>[handle, panel] : <Widget>[panel, handle],
-    );
-  }
+  }) => SizedBox(
+    key: Key('panel-slot-${descriptor.id}'),
+    height: height,
+    child: _panelCard(
+      context,
+      aiuiL10n(context),
+      AiuiTokens.of(context),
+      descriptor,
+      reorderable: false,
+      resizeTooltip: handleLabel,
+      onResizeDelta: onDelta,
+      onResizeEnd: onResizeEnd,
+    ),
+  );
 
   Widget _panelCard(
     BuildContext context,
@@ -391,6 +375,9 @@ class _PanelHostState extends State<PanelHost> {
     AiuiTokens tokens,
     AiuiPanelDescriptor panel, {
     required bool reorderable,
+    String? resizeTooltip,
+    ValueChanged<double>? onResizeDelta,
+    VoidCallback? onResizeEnd,
   }) {
     final title = panel.title(l10n);
     final frame = Container(
@@ -414,6 +401,9 @@ class _PanelHostState extends State<PanelHost> {
             panel,
             title,
             reorderable: reorderable,
+            resizeTooltip: resizeTooltip,
+            onResizeDelta: onResizeDelta,
+            onResizeEnd: onResizeEnd,
           ),
           Expanded(child: Builder(builder: panel.builder)),
         ],
@@ -450,8 +440,109 @@ class _PanelHostState extends State<PanelHost> {
     AiuiPanelDescriptor panel,
     String title, {
     required bool reorderable,
+    String? resizeTooltip,
+    ValueChanged<double>? onResizeDelta,
+    VoidCallback? onResizeEnd,
   }) {
     final scheme = Theme.of(context).colorScheme;
+    final close = IconButton(
+      key: Key('panel-hide-${panel.id}'),
+      tooltip: l10n.panelHide(title),
+      visualDensity: VisualDensity.compact,
+      iconSize: 16,
+      constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+      padding: EdgeInsets.zero,
+      onPressed: () => _hide(panel),
+      icon: const Icon(Icons.close),
+    );
+
+    Widget headerContent({required bool showIndicator}) => Row(
+      children: <Widget>[
+        Icon(panel.icon, size: 16, color: scheme.onSurfaceVariant),
+        SizedBox(width: tokens.spacing.extraSmall),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+        ),
+        if (reorderable && showIndicator)
+          Icon(
+            Icons.drag_indicator,
+            key: Key('panel-drag-${panel.id}'),
+            size: 18,
+            color: scheme.onSurfaceVariant,
+          ),
+      ],
+    );
+
+    final Widget grabArea;
+    if (reorderable) {
+      grabArea = Expanded(
+        child: Tooltip(
+          message: l10n.panelDrag(title),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.grab,
+            child: Draggable<String>(
+              data: panel.id,
+              dragAnchorStrategy: pointerDragAnchorStrategy,
+              feedback: Material(
+                type: MaterialType.transparency,
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: tokens.spacing.small,
+                    vertical: tokens.spacing.extraSmall,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(
+                      tokens.geometry.radiusSmall,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(panel.icon, size: 14),
+                      SizedBox(width: tokens.spacing.extraSmall),
+                      Text(title),
+                    ],
+                  ),
+                ),
+              ),
+              childWhenDragging: Opacity(
+                opacity: 0.35,
+                child: headerContent(showIndicator: false),
+              ),
+              child: headerContent(showIndicator: true),
+            ),
+          ),
+        ),
+      );
+    } else {
+      grabArea = Expanded(
+        child: Tooltip(
+          message: resizeTooltip ?? '',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.resizeUpDown,
+            child: Listener(
+              key: Key('panel-resize-${panel.id}'),
+              behavior: HitTestBehavior.opaque,
+              onPointerMove: onResizeDelta == null
+                  ? null
+                  : (event) => onResizeDelta(event.delta.dy),
+              onPointerUp: onResizeEnd == null ? null : (_) => onResizeEnd(),
+              onPointerCancel: onResizeEnd == null
+                  ? null
+                  : (_) => onResizeEnd(),
+              child: headerContent(showIndicator: false),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
       height: 34,
       padding: EdgeInsets.only(left: tokens.spacing.small),
@@ -464,118 +555,7 @@ class _PanelHostState extends State<PanelHost> {
           ),
         ),
       ),
-      child: Row(
-        children: <Widget>[
-          Icon(panel.icon, size: 16, color: scheme.onSurfaceVariant),
-          SizedBox(width: tokens.spacing.extraSmall),
-          Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
-          ),
-          if (reorderable)
-            Tooltip(
-              message: l10n.panelDrag(title),
-              child: Draggable<String>(
-                data: panel.id,
-                dragAnchorStrategy: pointerDragAnchorStrategy,
-                feedback: Material(
-                  type: MaterialType.transparency,
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: tokens.spacing.small,
-                      vertical: tokens.spacing.extraSmall,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(
-                        tokens.geometry.radiusSmall,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Icon(panel.icon, size: 14),
-                        SizedBox(width: tokens.spacing.extraSmall),
-                        Text(title),
-                      ],
-                    ),
-                  ),
-                ),
-                childWhenDragging: Opacity(
-                  opacity: 0.35,
-                  child: Icon(
-                    Icons.drag_indicator,
-                    size: 18,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.grab,
-                  child: Icon(
-                    Icons.drag_indicator,
-                    key: Key('panel-drag-${panel.id}'),
-                    size: 18,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ),
-          IconButton(
-            key: Key('panel-hide-${panel.id}'),
-            tooltip: l10n.panelHide(title),
-            visualDensity: VisualDensity.compact,
-            iconSize: 16,
-            constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
-            padding: EdgeInsets.zero,
-            onPressed: () => _hide(panel),
-            icon: const Icon(Icons.close),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Thin horizontal drag strip on a large panel edge.
-class _ResizeHandle extends StatelessWidget {
-  const _ResizeHandle({
-    super.key,
-    required this.tooltip,
-    required this.onDelta,
-    required this.onEnd,
-  });
-
-  final String tooltip;
-  final ValueChanged<double> onDelta;
-  final VoidCallback onEnd;
-
-  @override
-  Widget build(BuildContext context) {
-    final outline = Theme.of(context).colorScheme.outline;
-    return Tooltip(
-      message: tooltip,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onVerticalDragUpdate: (details) => onDelta(details.delta.dy),
-        onVerticalDragEnd: (_) => onEnd(),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.resizeUpDown,
-          child: SizedBox(
-            height: 8,
-            child: Center(
-              child: Container(
-                width: 40,
-                height: 2,
-                color: outline.withValues(alpha: 0.5),
-              ),
-            ),
-          ),
-        ),
-      ),
+      child: Row(children: <Widget>[grabArea, close]),
     );
   }
 }

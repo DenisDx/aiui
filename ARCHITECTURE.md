@@ -497,6 +497,8 @@ Implemented today:
   + `connectionChanges` (`QwenConnectionState`: disconnected/connecting/connected/error) and
   `disconnect()`/`reconnect(session)` — hang-up closes only the provider WS and leaves the mic
   untouched; the session opens lazily on the first captured frame or an explicit reconnect. A
+  provider session end maps to `disconnected` for a graceful close and to `error` only on a
+  `connection_lost` transport drop. A
   diagnostics seam also flows from the adapter to the panel: `serverEvents` (a broadcast stream of
   compact, audio-elided, redacted `QwenServerEvent` summaries — `session.output_audio.delta` is
   coalesced into one `×N (~B bytes)` entry every 500 ms, and no work is done while the stream has no
@@ -718,7 +720,9 @@ Implemented today:
   to the server, forwards `tool.status` (blocking only `tool.call`/`tool.result`), owns
   disconnect/reconnect/dispose through `RouterChatBackend`, and exposes a `AiuiGraphConnectionState`
   (mirroring `QwenConnectionState`) that `RouterChatBackend.connectionState` uses when the graph has no
-  local model (`server_full`). Bootstrap registers the real transport when
+  local model (`server_full`). A server `session.ended` (graceful close — `end_call`/`provider_closed`)
+  reports `disconnected` and suppresses the following socket close from flipping to `error`; a fatal
+  `session.error` or a lost socket reports `error`. Bootstrap registers the real transport when
   a server origin resolves (the token is read at connect time from `accountSession.apiToken ??
   secrets[AIUI_SERVER_API_TOKEN]`); otherwise the node keeps the explicit `aiui_graph_unavailable` error.
 - **`server_config` branch + versioned sync (implemented, `proposal_server_config_sync.md`):** the
