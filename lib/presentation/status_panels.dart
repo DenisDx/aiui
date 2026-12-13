@@ -455,6 +455,11 @@ class _ServerPanelState extends State<ServerPanel> {
           hint: l10n.accountAuthConfirmRegistration,
           titleKey: const Key('server-pending'),
           hintKey: const Key('server-pending-hint'),
+          action: TextButton(
+            key: const Key('server-pending-confirm'),
+            onPressed: () => unawaited(session.refresh()),
+            child: Text(l10n.accountConfirmedRegistration),
+          ),
         );
       case AccountState.error:
       case AccountState.suspended:

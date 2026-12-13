@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
-import 'language_switcher_button.dart';
+import 'dialog_header.dart';
 
 /// Modal that confirms a confirmation e-mail was sent to [email].
 class EmailSentDialog extends StatelessWidget {
@@ -45,26 +45,12 @@ class EmailSentDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      l10n.accountEmailSentTitle,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  if (onSelectLocale != null)
-                    LanguageSwitcherButton(
-                      key: const Key('email-sent-dialog-language'),
-                      onSelectLocale: onSelectLocale,
-                    ),
-                  IconButton(
-                    key: const Key('email-sent-dialog-close-icon'),
-                    tooltip: l10n.actionClose,
-                    icon: const Icon(Icons.close),
-                    onPressed: onClose,
-                  ),
-                ],
+              DialogHeader(
+                title: l10n.accountEmailSentTitle,
+                onSelectLocale: onSelectLocale,
+                languageKey: const Key('email-sent-dialog-language'),
+                closeKey: const Key('email-sent-dialog-close-icon'),
+                onClose: onClose,
               ),
               SizedBox(height: tokens.spacing.medium),
               Text(

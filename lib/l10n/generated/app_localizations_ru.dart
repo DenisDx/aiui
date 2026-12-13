@@ -48,7 +48,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get menuMcp => 'Серверы MCP…';
 
   @override
-  String get menuServer => 'Функции сервера';
+  String get menuServer => 'Операции сервера…';
 
   @override
   String get dialogConfigUnavailableTitle => 'Конфигурация недоступна';
@@ -595,13 +595,60 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverConfigMcpEmpty => 'Внешних MCP-серверов нет.';
 
   @override
-  String get serverConfigUpload => 'Загрузить настройки на сервер';
+  String get serverConfigUpload => 'Обновить настройки сервера';
 
   @override
-  String get serverConfigReset => 'Сбросить конфигурацию сервера к умолчанию';
+  String get serverConfigReset => 'Сбросить настройки сервера к умолчанию';
 
   @override
   String get serverConfigUploaded => 'Конфигурация сервера сохранена.';
+
+  @override
+  String get settingsStoreOnServer => 'Сохранить настройки на сервере';
+
+  @override
+  String get settingsStoreOnServerHint =>
+      'Все настройки сохраняются на сервере и могут быть загружены позже.';
+
+  @override
+  String get settingsRestoreFromServer => 'Восстановить настройки с сервера';
+
+  @override
+  String get settingsRestoreConfirmTitle => 'Восстановить настройки с сервера?';
+
+  @override
+  String get settingsRestoreConfirmBody =>
+      'Текущие настройки на этом устройстве будут заменены копией, сохранённой на сервере.';
+
+  @override
+  String get settingsRestoreConfirmApply => 'Восстановить';
+
+  @override
+  String get settingsStoredOnServer => 'Настройки сохранены на сервере.';
+
+  @override
+  String get settingsStoreFailed =>
+      'Не удалось сохранить настройки на сервере.';
+
+  @override
+  String get settingsRestoredFromServer => 'Настройки восстановлены с сервера.';
+
+  @override
+  String get settingsRestoreFailed =>
+      'Не удалось восстановить настройки с сервера.';
+
+  @override
+  String get settingsRestoreNoFile => 'На сервере нет сохранённых настроек.';
+
+  @override
+  String get settingsLoadFromServerTitle => 'Загрузить настройки с сервера?';
+
+  @override
+  String get settingsLoadFromServerBody =>
+      'Для этой учётной записи найдены настройки на сервере. Заменить текущие настройки ими?';
+
+  @override
+  String get settingsLoadFromServerApply => 'Загрузить настройки';
 
   @override
   String get serverConfigResetDone =>
@@ -1010,6 +1057,12 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get chatReconnect => 'Подключить';
+
+  @override
+  String get headerLowBalance => 'Мало средств';
+
+  @override
+  String get headerBalanceEmpty => 'Пусто';
 
   @override
   String chatHeard(String text) {
@@ -1559,6 +1612,9 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get accountAuthRegistrationRequired =>
       'Для регистрации этого ключа требуется адрес e-mail.';
+
+  @override
+  String get accountConfirmedRegistration => 'Я подтвердил регистрацию';
 
   @override
   String get accountAuthConfirmRegistration =>

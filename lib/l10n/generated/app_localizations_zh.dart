@@ -48,7 +48,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get menuMcp => 'MCP 服务器…';
 
   @override
-  String get menuServer => '伺服器功能';
+  String get menuServer => '伺服器操作…';
 
   @override
   String get dialogConfigUnavailableTitle => '配置不可用';
@@ -564,13 +564,55 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverConfigMcpEmpty => '沒有外部 MCP 伺服器。';
 
   @override
-  String get serverConfigUpload => '上傳設定到伺服器';
+  String get serverConfigUpload => '更新伺服器設定';
 
   @override
   String get serverConfigReset => '將伺服器設定重設為預設';
 
   @override
   String get serverConfigUploaded => '伺服器設定已儲存。';
+
+  @override
+  String get settingsStoreOnServer => '將設定儲存到伺服器';
+
+  @override
+  String get settingsStoreOnServerHint => '所有設定都會儲存到伺服器，日後可以載入。';
+
+  @override
+  String get settingsRestoreFromServer => '從伺服器還原設定';
+
+  @override
+  String get settingsRestoreConfirmTitle => '要從伺服器還原設定嗎？';
+
+  @override
+  String get settingsRestoreConfirmBody => '此裝置目前的設定將被伺服器上儲存的副本取代。';
+
+  @override
+  String get settingsRestoreConfirmApply => '還原';
+
+  @override
+  String get settingsStoredOnServer => '設定已儲存到伺服器。';
+
+  @override
+  String get settingsStoreFailed => '無法將設定儲存到伺服器。';
+
+  @override
+  String get settingsRestoredFromServer => '設定已從伺服器還原。';
+
+  @override
+  String get settingsRestoreFailed => '無法從伺服器還原設定。';
+
+  @override
+  String get settingsRestoreNoFile => '伺服器上沒有已儲存的設定。';
+
+  @override
+  String get settingsLoadFromServerTitle => '要從伺服器載入設定嗎？';
+
+  @override
+  String get settingsLoadFromServerBody => '找到此帳戶儲存在伺服器上的設定。要以它們取代目前的設定嗎？';
+
+  @override
+  String get settingsLoadFromServerApply => '載入設定';
 
   @override
   String get serverConfigResetDone => '伺服器設定已重設為預設。';
@@ -964,6 +1006,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatReconnect => '连接';
+
+  @override
+  String get headerLowBalance => '余额不足';
+
+  @override
+  String get headerBalanceEmpty => '无余额';
 
   @override
   String chatHeard(String text) {
@@ -1487,6 +1535,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountAuthRegistrationRequired => '註冊此金鑰需要 e-mail 地址。';
 
   @override
+  String get accountConfirmedRegistration => '我已完成確認';
+
+  @override
   String get accountAuthConfirmRegistration => '此復原金鑰已在等待確認。請檢查你的 e-mail。';
 
   @override
@@ -1780,7 +1831,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get menuMcp => 'MCP 服务器…';
 
   @override
-  String get menuServer => '服务器功能';
+  String get menuServer => '服务器操作…';
 
   @override
   String get dialogConfigUnavailableTitle => '配置不可用';
@@ -2296,13 +2347,55 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get serverConfigMcpEmpty => '没有外部 MCP 服务器。';
 
   @override
-  String get serverConfigUpload => '上传设置到服务器';
+  String get serverConfigUpload => '更新服务器设置';
 
   @override
-  String get serverConfigReset => '将服务器配置重置为默认值';
+  String get serverConfigReset => '将服务器设置重置为默认值';
 
   @override
   String get serverConfigUploaded => '服务器配置已保存。';
+
+  @override
+  String get settingsStoreOnServer => '将设置存储到服务器';
+
+  @override
+  String get settingsStoreOnServerHint => '所有设置都会存储到服务器，之后可以加载。';
+
+  @override
+  String get settingsRestoreFromServer => '从服务器恢复设置';
+
+  @override
+  String get settingsRestoreConfirmTitle => '要从服务器恢复设置吗？';
+
+  @override
+  String get settingsRestoreConfirmBody => '此设备上的当前设置将被服务器上存储的副本替换。';
+
+  @override
+  String get settingsRestoreConfirmApply => '恢复';
+
+  @override
+  String get settingsStoredOnServer => '设置已存储到服务器。';
+
+  @override
+  String get settingsStoreFailed => '无法将设置存储到服务器。';
+
+  @override
+  String get settingsRestoredFromServer => '设置已从服务器恢复。';
+
+  @override
+  String get settingsRestoreFailed => '无法从服务器恢复设置。';
+
+  @override
+  String get settingsRestoreNoFile => '服务器上没有已存储的设置。';
+
+  @override
+  String get settingsLoadFromServerTitle => '要从服务器加载设置吗？';
+
+  @override
+  String get settingsLoadFromServerBody => '找到此账户存储在服务器上的设置。要用它们替换当前设置吗？';
+
+  @override
+  String get settingsLoadFromServerApply => '加载设置';
 
   @override
   String get serverConfigResetDone => '服务器配置已重置为默认值。';
@@ -2696,6 +2789,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get chatReconnect => '连接';
+
+  @override
+  String get headerLowBalance => '余额不足';
+
+  @override
+  String get headerBalanceEmpty => '无余额';
 
   @override
   String chatHeard(String text) {
@@ -3217,6 +3316,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get accountAuthRegistrationRequired => '注册此密钥需要 e-mail 地址。';
+
+  @override
+  String get accountConfirmedRegistration => '我已确认注册';
 
   @override
   String get accountAuthConfirmRegistration => '此恢复密钥已在等待确认。请检查你的 e-mail。';

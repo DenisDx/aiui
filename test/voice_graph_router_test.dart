@@ -4,8 +4,6 @@
 library;
 
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:aiui/audio/pcm_converter.dart';
 import 'package:aiui/nodes/node_context_builder.dart';
 import 'package:aiui/nodes/node_screen_chat.dart';
@@ -19,6 +17,7 @@ import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'voice_graph_qwen_fixture.dart';
 import 'sound_device_fakes.dart' show FakePlatformAudioBackend;
 import 'qwen_fakes.dart'
     show FakeQwenServer, ManualQwenTimerScheduler, pumpUntil;
@@ -82,7 +81,7 @@ void main() {
       'context_builder': _descriptor(context),
       'tool_caller': _descriptor(tools),
     };
-    final source = File('assets/voice_graph.json5').readAsStringSync();
+    final source = directQwenVoiceGraphJson5;
     final loaded = loadGraphFromJson5(
       source,
       kinds: kinds,

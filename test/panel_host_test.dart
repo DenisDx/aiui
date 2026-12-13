@@ -42,11 +42,17 @@ class _Harness extends StatefulWidget {
     required this.panels,
     required this.order,
     this.theme,
+    this.initialTopHeight,
+    this.initialBottomHeight,
+    this.onHeightsChanged,
   });
 
   final List<AiuiPanelDescriptor> panels;
   final List<String> order;
   final ThemeData? theme;
+  final double? initialTopHeight;
+  final double? initialBottomHeight;
+  final void Function(double? top, double? bottom)? onHeightsChanged;
 
   @override
   State<_Harness> createState() => _HarnessState();
@@ -71,6 +77,9 @@ class _HarnessState extends State<_Harness> {
             setState(() => order = next);
           },
           onHiddenChange: (next) => setState(() => hidden = next),
+          initialTopHeight: widget.initialTopHeight,
+          initialBottomHeight: widget.initialBottomHeight,
+          onHeightsChanged: widget.onHeightsChanged,
         ),
       ),
     );
@@ -260,6 +269,8 @@ void main() {
     tester,
   ) async {
     await _setSize(tester, const Size(1000, 800));
+    double? savedTop;
+    double? savedBottom;
     await tester.pumpWidget(
       _Harness(
         panels: <AiuiPanelDescriptor>[
@@ -269,6 +280,10 @@ void main() {
           _large('chat', AiuiPanelAnchor.bottom),
         ],
         order: const <String>['a', 'b'],
+        onHeightsChanged: (top, bottom) {
+          savedTop = top;
+          savedBottom = bottom;
+        },
       ),
     );
     await tester.pumpAndSettle();
@@ -297,6 +312,7 @@ void main() {
       tester.getSize(find.byKey(const Key('panel-debug'))).height,
       greaterThan(before),
     );
+    expect(savedTop, greaterThan(before));
 
     final chatBefore = tester
         .getSize(find.byKey(const Key('panel-chat')))
@@ -309,6 +325,34 @@ void main() {
     expect(
       tester.getSize(find.byKey(const Key('panel-chat'))).height,
       greaterThan(chatBefore),
+    );
+    expect(savedBottom, greaterThan(chatBefore));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('persisted large-panel heights are restored', (tester) async {
+    await _setSize(tester, const Size(1000, 800));
+    await tester.pumpWidget(
+      _Harness(
+        panels: <AiuiPanelDescriptor>[
+          _standard('a'),
+          _large('debug', AiuiPanelAnchor.top),
+          _large('chat', AiuiPanelAnchor.bottom),
+        ],
+        order: const <String>['a'],
+        initialTopHeight: 260,
+        initialBottomHeight: 220,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getSize(find.byKey(const Key('panel-debug'))).height,
+      closeTo(260, 1),
+    );
+    expect(
+      tester.getSize(find.byKey(const Key('panel-chat'))).height,
+      closeTo(220, 1),
     );
     expect(tester.takeException(), isNull);
   });

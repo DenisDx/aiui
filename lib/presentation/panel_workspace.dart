@@ -46,6 +46,9 @@ class PanelWorkspacePage extends StatefulWidget {
     this.hiddenPanels = const <String>[],
     this.panelRegistry,
     this.onPanelsChanged,
+    this.panelTopHeight,
+    this.panelBottomHeight,
+    this.onPanelHeightsChanged,
   });
 
   /// Injected server account loader.
@@ -92,6 +95,15 @@ class PanelWorkspacePage extends StatefulWidget {
 
   /// Persists a new order and hidden list through `AppConfig`.
   final void Function(List<String> order, List<String> hidden)? onPanelsChanged;
+
+  /// Persisted user height of the top large panel.
+  final double? panelTopHeight;
+
+  /// Persisted user height of the bottom large panel.
+  final double? panelBottomHeight;
+
+  /// Persists resized large-panel heights.
+  final void Function(double? top, double? bottom)? onPanelHeightsChanged;
 
   @override
   State<PanelWorkspacePage> createState() => _PanelWorkspacePageState();
@@ -194,6 +206,9 @@ class _PanelWorkspacePageState extends State<PanelWorkspacePage> {
                     hidden: hidden,
                     onReorder: (next) => _onReorder(next, hidden),
                     onHiddenChange: (next) => _onHiddenChange(order, next),
+                    initialTopHeight: widget.panelTopHeight,
+                    initialBottomHeight: widget.panelBottomHeight,
+                    onHeightsChanged: widget.onPanelHeightsChanged,
                   ),
                 );
                 if (!data.isExpanded) return workspace;

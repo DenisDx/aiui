@@ -284,7 +284,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // The modified-value row lives in the full tree editor.
-      await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+      final advanced = find.byKey(const Key('settings-advanced-mode'));
+      await tester.ensureVisible(advanced);
+      await tester.pumpAndSettle();
+      await tester.tap(advanced);
       await tester.pumpAndSettle();
       // The added Set mode section can push the link below a short viewport.
       await tester.ensureVisible(

@@ -133,16 +133,14 @@ void main() {
   testWidgets('a pending registration explains the e-mail confirmation', (
     tester,
   ) async {
-    final session = sessionForServer(
-      bothAlgorithmServer(
-        proofOutcome: const <String, Object?>{
-          'ok': true,
-          'code': 'CONFIRM_REGISTRATION',
-          'wait_seconds': 30,
-        },
-      ),
-      withReferenceKey: true,
+    final server = bothAlgorithmServer(
+      proofOutcome: const <String, Object?>{
+        'ok': true,
+        'code': 'CONFIRM_REGISTRATION',
+        'wait_seconds': 30,
+      },
     );
+    final session = sessionForServer(server, withReferenceKey: true);
     addTearDown(session.dispose);
     await session.login();
     final controller = ServerStatsController(
@@ -165,6 +163,16 @@ void main() {
       ),
       findsOneWidget,
     );
+
+    // "I've confirmed registration" re-checks the account state.
+    expect(
+      find.text("I've confirmed registration"),
+      findsOneWidget,
+    );
+    final requestsBefore = server.proofBodies.length;
+    await tester.tap(find.byKey(const Key('server-pending-confirm')));
+    await tester.pumpAndSettle();
+    expect(server.proofBodies.length, requestsBefore + 1);
   });
 
   testWidgets('a failed account exchange shows the mapped failure', (

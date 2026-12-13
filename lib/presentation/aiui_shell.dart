@@ -25,7 +25,10 @@ import '../audio/platform_audio_backend.dart';
 import '../auth/account_session.dart';
 import '../nodes/node_sound_device.dart';
 import '../auth/recovery_key_store.dart';
+import '../server/aiui_server_client.dart';
 import '../server/server_config_sync.dart';
+import '../server/server_models.dart'
+    show AiuiServerException, ServerFileDocument;
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/debug_config.dart';
@@ -45,6 +48,9 @@ import 'settings_page.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
 import 'voice_chat_page.dart';
+
+/// Fixed file-store key of the whole client configuration.
+const String _settingsFileName = 'app_settings';
 
 /// The application shell widget.
 class AiuiShell extends StatefulWidget {
@@ -66,6 +72,8 @@ class _AiuiShellState extends State<AiuiShell> {
   ServerConfigSync? _boundServerConfigSync;
   bool _startScreenScheduled = false;
   bool _conflictDialogVisible = false;
+  bool _settingsRestoreChecked = false;
+  bool _settingsRestoreDialogVisible = false;
 
   @override
   void initState() {
@@ -103,12 +111,112 @@ class _AiuiShellState extends State<AiuiShell> {
     if (session == null) return;
     _boundSession = session;
     session.addListener(_syncServerToken);
+    session.addListener(_maybeOfferSettingsRestore);
     _syncServerToken();
+    unawaited(_checkSettingsRestore());
   }
 
   void _unbindAccountServices() {
     _boundSession?.removeListener(_syncServerToken);
+    _boundSession?.removeListener(_maybeOfferSettingsRestore);
     _boundSession = null;
+  }
+
+  void _maybeOfferSettingsRestore() {
+    unawaited(_checkSettingsRestore());
+  }
+
+  /// Offers to load stored settings once after a fresh sign-in.
+  Future<void> _checkSettingsRestore() async {
+    final runtime = _runtime;
+    final session = runtime?.accountSession;
+    if (runtime == null || session == null) return;
+    if (session.state != AccountState.active || session.apiToken == null) {
+      _settingsRestoreChecked = false;
+      return;
+    }
+    if (_settingsRestoreChecked || _settingsRestoreDialogVisible) return;
+    _settingsRestoreChecked = true;
+    final client = _serverFilesClient(runtime);
+    if (client == null) return;
+    try {
+      final file = await client.fetchFile(_settingsFileName);
+      if (!mounted) return;
+      await _offerSettingsRestore(runtime, file);
+    } on AiuiServerException {
+      // No stored settings (FILE_EMPTY/404) or an unreachable server: no offer.
+    } on Object {
+      // A failed probe never blocks the workspace.
+    }
+  }
+
+  AiuiServerClient? _serverFilesClient(AiuiRuntime runtime) {
+    final origin = _resolveServerOrigin(runtime);
+    final token = runtime.accountSession?.apiToken?.trim();
+    if (origin == null || token == null || token.isEmpty) return null;
+    try {
+      return AiuiServerClient(
+        origin: origin,
+        apiToken: token,
+        httpClient: runtime.httpClient,
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  /// Asks whether to replace the current settings with the server copy.
+  Future<void> _offerSettingsRestore(
+    AiuiRuntime runtime,
+    ServerFileDocument file,
+  ) async {
+    if (_settingsRestoreDialogVisible || !mounted) return;
+    _settingsRestoreDialogVisible = true;
+    final l10n = aiuiL10n(context);
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('settings-restore-offer'),
+        title: Text(l10n.settingsLoadFromServerTitle),
+        content: Text(l10n.settingsLoadFromServerBody),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('settings-restore-offer-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.serverConfigResetConfirmCancel),
+          ),
+          FilledButton(
+            key: const Key('settings-restore-offer-apply'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.settingsLoadFromServerApply),
+          ),
+        ],
+      ),
+    );
+    _settingsRestoreDialogVisible = false;
+    if (accepted != true || !mounted) return;
+    final controller = runtime.appConfig.controller;
+    if (controller == null) return;
+    try {
+      final text = utf8.decode(base64Decode(file.source));
+      final result = await controller.loadText(text);
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            result.stored
+                ? l10n.settingsRestoredFromServer
+                : (result.failureMessage ?? l10n.settingsRestoreFailed),
+          ),
+        ),
+      );
+      if (result.stored) unawaited(runtime.rebuildVoiceGraph());
+    } on Object {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(l10n.settingsRestoreFailed)),
+      );
+    }
   }
 
   /// Follows the one `AppConfig` so a server-address edit re-points the live
@@ -439,6 +547,10 @@ class _AiuiShellState extends State<AiuiShell> {
           accountSession: runtime.accountSession,
           recoveryKeyStore: runtime.recoveryKeyStore,
           serverConfigSync: runtime.serverConfigSync,
+          resolveServerOrigin: () => _resolveServerOrigin(runtime),
+          resolveApiToken: () => runtime.accountSession?.apiToken,
+          httpClient: runtime.httpClient,
+          onSettingsRestored: () => unawaited(runtime.rebuildVoiceGraph()),
           onDeleteAll: () => _deleteAllLocalData(runtime),
           onSaveConfiguration: () => _saveConfiguration(runtime),
           onLoadConfiguration: () => _loadConfiguration(runtime),
@@ -990,6 +1102,56 @@ class _AiuiShellState extends State<AiuiShell> {
     }
   }
 
+  /// Persists user-resized large-panel heights.
+  Future<void> _savePanelHeights(
+    AiuiRuntime runtime,
+    double? top,
+    double? bottom,
+  ) async {
+    if (top == null && bottom == null) return;
+    final controller = runtime.appConfig.controller;
+    if (controller == null) return;
+    try {
+      final storedTree =
+          controller.editor.snapshot?.storedTree ??
+          (await controller.editor.load()).storedTree;
+      final operations = <AisetOperation>[];
+      for (final ancestor in const <String>['/ui', '/ui/panels']) {
+        if (!_pointerExists(storedTree, ancestor)) {
+          operations.add(
+            AisetOperation(
+              kind: AisetOperationKind.set,
+              path: ancestor,
+              valueText: '{}',
+            ),
+          );
+        }
+      }
+      if (top != null) {
+        operations.add(
+          AisetOperation(
+            kind: AisetOperationKind.set,
+            path: '/ui/panels/top_height',
+            valueText: jsonEncode(top),
+          ),
+        );
+      }
+      if (bottom != null) {
+        operations.add(
+          AisetOperation(
+            kind: AisetOperationKind.set,
+            path: '/ui/panels/bottom_height',
+            valueText: jsonEncode(bottom),
+          ),
+        );
+      }
+      await controller.editor.stageOperations(operations);
+      await controller.editor.applyPending();
+    } on Object {
+      // A later resize retries the write; the layout stays usable.
+    }
+  }
+
   /// Navigation shown alongside the dialog in the expanded layout.
   Widget _shellNavigation(AiuiRuntime runtime) {
     final l10n = aiuiL10n(context);
@@ -1074,6 +1236,10 @@ class _AiuiShellState extends State<AiuiShell> {
         panelOrder: runtime.appConfig.values.uiPanelOrder,
         hiddenPanels: runtime.appConfig.values.uiHiddenPanels,
         panelRegistry: runtime.panelRegistry,
+        panelTopHeight: runtime.appConfig.values.uiPanelTopHeight,
+        panelBottomHeight: runtime.appConfig.values.uiPanelBottomHeight,
+        onPanelHeightsChanged: (top, bottom) =>
+            unawaited(_savePanelHeights(runtime, top, bottom)),
         serverStats: runtime.serverStats,
         mcpStatus: runtime.mcpStatus,
         mcpProvider: runtime.mcpProvider,
@@ -1081,6 +1247,7 @@ class _AiuiShellState extends State<AiuiShell> {
         onSoundSettingsClosed: () => unawaited(runtime.rebuildVoiceGraph()),
         accountSession: runtime.accountSession,
         serverConfigured: serverConfigured,
+        serverGraphMode: voice.aiuiGraph != null,
         onSetupServer: _openSettingsFromAccount,
         onGenerateKey: () => _createRecoveryKey(runtime),
         onRegister: () => _registerAccount(runtime),
@@ -1106,6 +1273,10 @@ class _AiuiShellState extends State<AiuiShell> {
       panelOrder: runtime.appConfig.values.uiPanelOrder,
       hiddenPanels: runtime.appConfig.values.uiHiddenPanels,
       panelRegistry: runtime.panelRegistry,
+      panelTopHeight: runtime.appConfig.values.uiPanelTopHeight,
+      panelBottomHeight: runtime.appConfig.values.uiPanelBottomHeight,
+      onPanelHeightsChanged: (top, bottom) =>
+          unawaited(_savePanelHeights(runtime, top, bottom)),
       onPanelsChanged: (order, hidden) =>
           unawaited(_savePanels(runtime, order, hidden)),
     );

@@ -16,7 +16,7 @@ const String demoArbNamespace = 'demo';
 const Map<String, Map<String, String>>
 _demoMessages = <String, Map<String, String>>{
   'en': <String, String>{
-    'menuTitle': 'Demo codices',
+    'menuTitle': 'Demo codices…',
     'screenTitle': 'Demo codices',
     'addCodex': 'Add codex',
     'editCodex': 'Edit codex',
@@ -35,7 +35,7 @@ _demoMessages = <String, Map<String, String>>{
     'themePreset': 'Demo',
   },
   'ru': <String, String>{
-    'menuTitle': 'Демо-кодексы',
+    'menuTitle': 'Демо-кодексы…',
     'screenTitle': 'Демо-кодексы',
     'addCodex': 'Добавить кодекс',
     'editCodex': 'Изменить кодекс',
@@ -55,7 +55,7 @@ _demoMessages = <String, Map<String, String>>{
     'themePreset': 'Демо',
   },
   'zh_Hans': <String, String>{
-    'menuTitle': '演示代码集',
+    'menuTitle': '演示代码集…',
     'screenTitle': '演示代码集',
     'addCodex': '添加代码集',
     'editCodex': '编辑代码集',
@@ -74,7 +74,7 @@ _demoMessages = <String, Map<String, String>>{
     'themePreset': '演示',
   },
   'yue': <String, String>{
-    'menuTitle': '示範法典',
+    'menuTitle': '示範法典…',
     'screenTitle': '示範法典',
     'addCodex': '新增法典',
     'editCodex': '編輯法典',

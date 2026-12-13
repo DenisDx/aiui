@@ -19,8 +19,7 @@ import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
-import 'help_button.dart';
-import 'language_switcher_button.dart';
+import 'dialog_header.dart';
 
 /// Modal word-by-word recovery-key entry.
 class RecoveryKeyEntry extends StatefulWidget {
@@ -183,31 +182,15 @@ class _RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            l10n.accountRecoveryEntryTitle,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        if (widget.onSelectLocale != null)
-                          LanguageSwitcherButton(
-                            key: const Key('recovery-key-entry-language'),
-                            onSelectLocale: widget.onSelectLocale,
-                          ),
-                        HelpButton(
-                          key: const Key('recovery-key-entry-help'),
-                          title: l10n.helpRecoveryKeyTitle,
-                          body: l10n.helpRecoveryKeyBody,
-                        ),
-                        IconButton(
-                          key: const Key('recovery-key-entry-close-icon'),
-                          tooltip: l10n.actionClose,
-                          icon: const Icon(Icons.close),
-                          onPressed: widget.onClose,
-                        ),
-                      ],
+                    DialogHeader(
+                      title: l10n.accountRecoveryEntryTitle,
+                      onSelectLocale: widget.onSelectLocale,
+                      helpTitle: l10n.helpRecoveryKeyTitle,
+                      helpBody: l10n.helpRecoveryKeyBody,
+                      languageKey: const Key('recovery-key-entry-language'),
+                      helpKey: const Key('recovery-key-entry-help'),
+                      closeKey: const Key('recovery-key-entry-close-icon'),
+                      onClose: widget.onClose,
                     ),
                     SizedBox(height: tokens.spacing.medium),
                     Text(l10n.accountRecoveryEntryHint),

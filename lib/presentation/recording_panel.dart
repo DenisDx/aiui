@@ -11,6 +11,8 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
+
 // aiset_flutter uses the same Material library; keep type compatibility.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -21,6 +23,7 @@ import '../nodes/node_qwen_live_sound_llm.dart';
 import 'connection_badge.dart';
 import 'l10n/l10n.dart';
 import 'live_audio_indicators.dart';
+import 'session_duration.dart';
 import 'theme/aiui_tokens.dart';
 
 /// Voice-session control panel.
@@ -30,8 +33,9 @@ class RecordingPanel extends StatefulWidget {
   /// [state] is the node's capture state, [pcmStream] its live samples, and
   /// [onToggle] the microphone start/stop command. [connectionState] and
   /// [connectionChanges] describe the model session; [onHangUp] closes it and
-  /// [onReconnect] opens a fresh one. [inputTranscripts] carries what the model
-  /// heard from the user. [busy] disables the microphone toggle while a start
+  /// [onReconnect] opens a fresh one. [sessionDuration] is the shared
+  /// connected-session clock shown next to the badge, when provided.
+  /// [inputTranscripts] carries what the model heard from the user. [busy] disables the microphone toggle while a start
   /// or stop is in flight; [sessionBusy] does the same for hang-up/reconnect.
   const RecordingPanel({
     super.key,
@@ -40,6 +44,7 @@ class RecordingPanel extends StatefulWidget {
     required this.onToggle,
     this.connectionState = QwenConnectionState.disconnected,
     this.connectionChanges = const Stream<QwenConnectionState>.empty(),
+    this.sessionDuration,
     this.inputTranscripts = const Stream<String>.empty(),
     this.onHangUp,
     this.onReconnect,
@@ -63,6 +68,9 @@ class RecordingPanel extends StatefulWidget {
 
   /// Model-connection transitions.
   final Stream<QwenConnectionState> connectionChanges;
+
+  /// Shared connected-session duration; `null` hides the digits.
+  final ValueListenable<Duration>? sessionDuration;
 
   /// User input transcripts (what the model heard), oldest to newest.
   final Stream<String> inputTranscripts;
@@ -299,6 +307,22 @@ class _RecordingPanelState extends State<RecordingPanel> {
                       ),
                     ),
                     SizedBox(width: tokens.spacing.extraSmall),
+                    if (widget.sessionDuration != null &&
+                        _connection == QwenConnectionState.connected)
+                      ValueListenableBuilder<Duration>(
+                        valueListenable: widget.sessionDuration!,
+                        builder: (context, duration, _) => Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            end: tokens.spacing.extraSmall,
+                          ),
+                          child: Text(
+                            formatSessionDuration(duration),
+                            key: const Key('recording-session-duration'),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                        ),
+                      ),
                     Flexible(
                       child: QwenConnectionBadge(
                         state: _connection,

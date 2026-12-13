@@ -65,6 +65,7 @@ final class ServerInfo {
     this.apiVersions = const <String>[],
     this.modes = const <String>[],
     this.supportedAuthAlgorithms = const <String>[],
+    this.lowBalanceThresholdMicro,
   });
 
   /// Server name shown to the user.
@@ -84,6 +85,9 @@ final class ServerInfo {
 
   /// Authentication algorithms the server currently accepts.
   final List<String> supportedAuthAlgorithms;
+
+  /// Server-published low-balance threshold in micro-points, when present.
+  final int? lowBalanceThresholdMicro;
 }
 
 /// Account state and balance from the authenticated `GET /api/v1/account`.
@@ -271,6 +275,50 @@ final class McpSourceStatus {
   bool get hidden => status == 'disabled' || status == 'unconfigured';
 }
 
+/// Metadata for one encrypted file in the account's file store.
+@immutable
+final class ServerFileInfo {
+  /// Creates file metadata.
+  const ServerFileInfo({
+    required this.key,
+    required this.revision,
+    required this.size,
+    this.updatedAt,
+  });
+
+  /// File key (a safe file name).
+  final String key;
+
+  /// Stored revision (the SHA-256 of the decoded bytes).
+  final String revision;
+
+  /// Decoded byte count.
+  final int size;
+
+  /// Server-side last-modified time in ms, when reported.
+  final int? updatedAt;
+}
+
+/// One file from `GET /api/v1/files/{key}`.
+@immutable
+final class ServerFileDocument {
+  /// Creates a file document.
+  const ServerFileDocument({
+    required this.key,
+    required this.source,
+    required this.revision,
+  });
+
+  /// File key.
+  final String key;
+
+  /// Standard base64 of the raw file bytes.
+  final String source;
+
+  /// Stored revision (the SHA-256 of the decoded bytes).
+  final String revision;
+}
+
 /// One Xiaozhi voice device bound to the current account.
 ///
 /// [mac] is the normalized (`xx:xx:xx:xx:xx:xx`) device address; [clientId] is
@@ -369,6 +417,7 @@ final class ServerAccountSnapshot {
     this.serverName,
     this.serverVersion,
     this.ledger,
+    this.lowBalanceThresholdMicro,
   });
 
   /// Legacy numeric balance for prepared/embedding states.
@@ -397,6 +446,9 @@ final class ServerAccountSnapshot {
 
   /// Compact first-page ledger summary.
   final ServerLedgerSummary? ledger;
+
+  /// Server-published low-balance threshold in micro-points, when present.
+  final int? lowBalanceThresholdMicro;
 }
 
 /// Formats an exact micro-point integer string as exact decimal points.

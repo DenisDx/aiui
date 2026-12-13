@@ -12,8 +12,7 @@ import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_warning.dart';
-import 'help_button.dart';
-import 'language_switcher_button.dart';
+import 'dialog_header.dart';
 import 'mnemonic_words_view.dart';
 
 /// Modal that displays the stored 12-word recovery key.
@@ -97,31 +96,15 @@ class _RecoveryKeyDisplayDialogState extends State<RecoveryKeyDisplayDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      l10n.accountSettingsShowKeyTitle,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  if (widget.onSelectLocale != null)
-                    LanguageSwitcherButton(
-                      key: const Key('recovery-key-display-language'),
-                      onSelectLocale: widget.onSelectLocale,
-                    ),
-                  HelpButton(
-                    key: const Key('recovery-key-display-help'),
-                    title: l10n.helpRecoveryKeyTitle,
-                    body: l10n.helpRecoveryKeyBody,
-                  ),
-                  IconButton(
-                    key: const Key('recovery-key-display-close-icon'),
-                    tooltip: l10n.actionClose,
-                    icon: const Icon(Icons.close),
-                    onPressed: widget.onClose,
-                  ),
-                ],
+              DialogHeader(
+                title: l10n.accountSettingsShowKeyTitle,
+                onSelectLocale: widget.onSelectLocale,
+                helpTitle: l10n.helpRecoveryKeyTitle,
+                helpBody: l10n.helpRecoveryKeyBody,
+                languageKey: const Key('recovery-key-display-language'),
+                helpKey: const Key('recovery-key-display-help'),
+                closeKey: const Key('recovery-key-display-close-icon'),
+                onClose: widget.onClose,
               ),
               SizedBox(height: tokens.spacing.medium),
               if (_loading)

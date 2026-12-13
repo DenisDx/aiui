@@ -78,9 +78,15 @@ Future<void> _openAppearance(WidgetTester tester) async {
 
 /// Switches the settings screen to the full tree editor through the warning.
 Future<void> _openFullMode(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+  final advanced = find.byKey(const Key('settings-advanced-mode'));
+  await tester.ensureVisible(advanced);
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('settings-all-settings')));
+  await tester.tap(advanced);
+  await tester.pumpAndSettle();
+  final all = find.byKey(const Key('settings-all-settings'));
+  await tester.ensureVisible(all);
+  await tester.pumpAndSettle();
+  await tester.tap(all);
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('settings-advanced-warning-confirm')));
   await tester.pumpAndSettle();

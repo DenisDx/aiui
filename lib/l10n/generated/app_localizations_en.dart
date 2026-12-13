@@ -48,7 +48,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get menuMcp => 'MCP servers…';
 
   @override
-  String get menuServer => 'Server';
+  String get menuServer => 'Server operations…';
 
   @override
   String get dialogConfigUnavailableTitle => 'Configuration unavailable';
@@ -593,13 +593,61 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverConfigMcpEmpty => 'No external MCP servers.';
 
   @override
-  String get serverConfigUpload => 'Upload settings to server';
+  String get serverConfigUpload => 'Update server settings';
 
   @override
-  String get serverConfigReset => 'Reset server config to default';
+  String get serverConfigReset => 'Reset server settings to default';
 
   @override
   String get serverConfigUploaded => 'Server configuration saved.';
+
+  @override
+  String get settingsStoreOnServer => 'Store settings on server';
+
+  @override
+  String get settingsStoreOnServerHint =>
+      'All settings are saved to the server and can be loaded later.';
+
+  @override
+  String get settingsRestoreFromServer => 'Restore settings from server';
+
+  @override
+  String get settingsRestoreConfirmTitle => 'Restore settings from server?';
+
+  @override
+  String get settingsRestoreConfirmBody =>
+      'The current settings on this device will be replaced by the copy saved on the server.';
+
+  @override
+  String get settingsRestoreConfirmApply => 'Restore';
+
+  @override
+  String get settingsStoredOnServer => 'Settings stored on the server.';
+
+  @override
+  String get settingsStoreFailed =>
+      'Could not store the settings on the server.';
+
+  @override
+  String get settingsRestoredFromServer => 'Settings restored from the server.';
+
+  @override
+  String get settingsRestoreFailed =>
+      'Could not restore the settings from the server.';
+
+  @override
+  String get settingsRestoreNoFile =>
+      'No stored settings were found on the server.';
+
+  @override
+  String get settingsLoadFromServerTitle => 'Load settings from server?';
+
+  @override
+  String get settingsLoadFromServerBody =>
+      'Settings saved on the server were found for this account. Replace the current settings with them?';
+
+  @override
+  String get settingsLoadFromServerApply => 'Load settings';
 
   @override
   String get serverConfigResetDone => 'Server configuration reset to default.';
@@ -1006,6 +1054,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatReconnect => 'Connect';
+
+  @override
+  String get headerLowBalance => 'Low balance';
+
+  @override
+  String get headerBalanceEmpty => 'Empty';
 
   @override
   String chatHeard(String text) {
@@ -1550,6 +1604,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get accountAuthRegistrationRequired =>
       'An e-mail address is required to register this key.';
+
+  @override
+  String get accountConfirmedRegistration => 'I\'ve confirmed registration';
 
   @override
   String get accountAuthConfirmRegistration =>

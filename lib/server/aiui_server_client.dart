@@ -11,6 +11,8 @@
 ///   user layer to the default template;
 /// - `GET /api/v1/mcp/status` — bearer-authenticated MCP source connection
 ///   states;
+/// - `GET/PUT /api/v1/files` — bearer-authenticated encrypted per-account file
+///   store (`source` is standard base64 of the raw bytes);
 /// - `POST /api/v1/xiaozhi/bind`, `GET /api/v1/xiaozhi/devices` and
 ///   `DELETE /api/v1/xiaozhi/devices/{mac}` — bearer-authenticated Xiaozhi
 ///   voice-device management.
@@ -150,6 +152,75 @@ final class AiuiServerClient {
       revision: _requiredString(body, 'revision'),
       updatedAt: _optionalInt(body['updated_at']),
     );
+  }
+
+  /// Fetches `GET /api/v1/files` (the account's encrypted file metadata).
+  Future<List<ServerFileInfo>> fetchFiles() async {
+    final body = await _send(
+      'GET',
+      _endpoint('/api/v1/files'),
+      authenticated: true,
+    );
+    final raw = body['files'];
+    if (raw is! List) {
+      throw _protocol('the files response has no files list');
+    }
+    final files = <ServerFileInfo>[];
+    for (final item in raw) {
+      final file = _object(item);
+      if (file == null) throw _protocol('a file entry is not an object');
+      files.add(
+        ServerFileInfo(
+          key: _requiredString(file, 'key'),
+          revision: _requiredString(file, 'revision'),
+          size: _requiredInt(file, 'size'),
+          updatedAt: _optionalInt(file['updated_at']),
+        ),
+      );
+    }
+    return List<ServerFileInfo>.unmodifiable(files);
+  }
+
+  /// Fetches `GET /api/v1/files/{key}` (base64 source and revision).
+  ///
+  /// An absent key answers `FILE_EMPTY` (404), surfaced as a typed
+  /// [AiuiServerException] with that code.
+  Future<ServerFileDocument> fetchFile(String key) async {
+    final body = await _send(
+      'GET',
+      _endpoint('/api/v1/files/${Uri.encodeComponent(key)}'),
+      authenticated: true,
+    );
+    final source = body['source'];
+    if (source is! String) {
+      throw _protocol('the file response has no source string');
+    }
+    return ServerFileDocument(
+      key: _requiredString(body, 'key'),
+      source: source,
+      revision: _requiredString(body, 'revision'),
+    );
+  }
+
+  /// Writes `PUT /api/v1/files/{key}` and returns the new revision.
+  ///
+  /// [source] is standard base64 of the raw bytes. [expectedRevision] `null`
+  /// creates the file exclusively; a string performs compare-and-swap.
+  Future<String> putFile(
+    String key,
+    String source, {
+    String? expectedRevision,
+  }) async {
+    final body = await _send(
+      'PUT',
+      _endpoint('/api/v1/files/${Uri.encodeComponent(key)}'),
+      authenticated: true,
+      jsonBody: <String, Object?>{
+        'source': source,
+        'expected_revision': expectedRevision,
+      },
+    );
+    return _requiredString(body, 'revision');
   }
 
   /// Fetches `GET /api/v1/mcp/status` (the account's MCP source states).
@@ -407,6 +478,7 @@ final class AiuiServerClient {
   static ServerInfo _serverInfo(Map<String, Object?> body) {
     final server = _object(body['server']);
     final capabilities = _object(body['capabilities']);
+    final limits = _object(body['limits']);
     return ServerInfo(
       name: _requiredString(server, 'name'),
       version: _nonEmptyString(server?['version']),
@@ -415,6 +487,9 @@ final class AiuiServerClient {
       modes: _stringList(capabilities?['modes']),
       supportedAuthAlgorithms: _stringList(
         capabilities?['supported_auth_algorithms'],
+      ),
+      lowBalanceThresholdMicro: _optionalInt(
+        limits?['low_balance_threshold_micro'],
       ),
     );
   }

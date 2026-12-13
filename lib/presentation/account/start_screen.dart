@@ -17,8 +17,7 @@ import '../../auth/account_session.dart';
 import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
-import 'help_button.dart';
-import 'language_switcher_button.dart';
+import 'dialog_header.dart';
 
 /// Modal start screen shown when no recovery key is configured.
 class StartScreen extends StatefulWidget {
@@ -128,31 +127,15 @@ class _StartScreenState extends State<StartScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      l10n.accountStartTitle,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  if (widget.onSelectLocale != null)
-                    LanguageSwitcherButton(
-                      key: const Key('start-screen-language'),
-                      onSelectLocale: widget.onSelectLocale,
-                    ),
-                  HelpButton(
-                    key: const Key('start-screen-help'),
-                    title: l10n.helpNewUserTitle,
-                    body: l10n.helpRecoveryKeyBody,
-                  ),
-                  IconButton(
-                    key: const Key('start-screen-close'),
-                    tooltip: l10n.actionClose,
-                    icon: const Icon(Icons.close),
-                    onPressed: widget.onClose,
-                  ),
-                ],
+              DialogHeader(
+                title: l10n.accountStartTitle,
+                onSelectLocale: widget.onSelectLocale,
+                helpTitle: l10n.helpNewUserTitle,
+                helpBody: l10n.helpRecoveryKeyBody,
+                languageKey: const Key('start-screen-language'),
+                helpKey: const Key('start-screen-help'),
+                closeKey: const Key('start-screen-close'),
+                onClose: widget.onClose,
               ),
               gap,
               Text(l10n.accountStartNewDeviceMessage),

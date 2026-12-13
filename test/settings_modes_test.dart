@@ -50,7 +50,10 @@ Future<void> _pump(
 }
 
 Future<void> _enterAdvanced(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+  final advanced = find.byKey(const Key('settings-advanced-mode'));
+  await tester.ensureVisible(advanced);
+  await tester.pumpAndSettle();
+  await tester.tap(advanced);
   await tester.pumpAndSettle();
 }
 
@@ -235,9 +238,15 @@ void main() {
     );
     await _enterAdvanced(tester);
 
-    await tester.tap(find.byKey(const Key('settings-save-config')));
+    final save = find.byKey(const Key('settings-save-config'));
+    await tester.ensureVisible(save);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('settings-load-config')));
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final load = find.byKey(const Key('settings-load-config'));
+    await tester.ensureVisible(load);
+    await tester.pumpAndSettle();
+    await tester.tap(load);
     await tester.pumpAndSettle();
 
     expect(saves, 1);

@@ -18,9 +18,8 @@ import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_warning.dart';
+import 'dialog_header.dart';
 import 'email_sent_dialog.dart';
-import 'help_button.dart';
-import 'language_switcher_button.dart';
 import 'mnemonic_words_view.dart';
 import 'no_server_notice_dialog.dart';
 import 'registration_dialog.dart';
@@ -132,7 +131,12 @@ class _NewUserFlowState extends State<NewUserFlow> {
             context: context,
             builder: (emailContext) => EmailSentDialog(
               email: email,
-              onClose: () => Navigator.of(emailContext).pop(),
+              // Closing the sent notice also completes the parent flow; the
+              // registration itself already succeeded.
+              onClose: () {
+                Navigator.of(emailContext).pop();
+                widget.onClose();
+              },
               onSelectLocale: widget.onSelectLocale,
             ),
           ),
@@ -171,31 +175,15 @@ class _NewUserFlowState extends State<NewUserFlow> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      l10n.accountNewUserTitle,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  if (widget.onSelectLocale != null)
-                    LanguageSwitcherButton(
-                      key: const Key('new-user-language'),
-                      onSelectLocale: widget.onSelectLocale,
-                    ),
-                  HelpButton(
-                    key: const Key('new-user-help'),
-                    title: l10n.helpNewUserTitle,
-                    body: l10n.helpRecoveryKeyBody,
-                  ),
-                  IconButton(
-                    key: const Key('new-user-close'),
-                    tooltip: l10n.actionClose,
-                    icon: const Icon(Icons.close),
-                    onPressed: widget.onClose,
-                  ),
-                ],
+              DialogHeader(
+                title: l10n.accountNewUserTitle,
+                onSelectLocale: widget.onSelectLocale,
+                helpTitle: l10n.helpNewUserTitle,
+                helpBody: l10n.helpRecoveryKeyBody,
+                languageKey: const Key('new-user-language'),
+                helpKey: const Key('new-user-help'),
+                closeKey: const Key('new-user-close'),
+                onClose: widget.onClose,
               ),
               SizedBox(height: tokens.spacing.medium),
               Text(l10n.accountNewUserIntro),

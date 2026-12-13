@@ -19,8 +19,7 @@ import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
 import 'account_warning.dart';
-import 'help_button.dart';
-import 'language_switcher_button.dart';
+import 'dialog_header.dart';
 
 /// Modal e-mail registration dialog.
 class RegistrationDialog extends StatefulWidget {
@@ -136,31 +135,15 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          l10n.accountRegisterTitle,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                      ),
-                      if (widget.onSelectLocale != null)
-                        LanguageSwitcherButton(
-                          key: const Key('registration-dialog-language'),
-                          onSelectLocale: widget.onSelectLocale,
-                        ),
-                      HelpButton(
-                        key: const Key('registration-dialog-help'),
-                        title: l10n.helpRegisterTitle,
-                        body: l10n.helpRegisterBody,
-                      ),
-                      IconButton(
-                        key: const Key('registration-dialog-close-icon'),
-                        tooltip: l10n.actionClose,
-                        icon: const Icon(Icons.close),
-                        onPressed: widget.onClose,
-                      ),
-                    ],
+                  DialogHeader(
+                    title: l10n.accountRegisterTitle,
+                    onSelectLocale: widget.onSelectLocale,
+                    helpTitle: l10n.helpRegisterTitle,
+                    helpBody: l10n.helpRegisterBody,
+                    languageKey: const Key('registration-dialog-language'),
+                    helpKey: const Key('registration-dialog-help'),
+                    closeKey: const Key('registration-dialog-close-icon'),
+                    onClose: widget.onClose,
                   ),
                   SizedBox(height: tokens.spacing.medium),
                   Text(l10n.accountRegisterExplanation),

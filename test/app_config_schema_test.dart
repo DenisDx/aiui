@@ -227,13 +227,7 @@ void main() {
       expect(defaults['nodes'], isA<Map<String, Object?>>());
       expect(
         (defaults['nodes']! as Map<String, Object?>).keys,
-        containsAll(<String>[
-          'sound_device',
-          'qwen_live_sound_llm',
-          'screen_chat',
-          'context_builder',
-          'tool_caller1',
-        ]),
+        containsAll(<String>['aiui_graph', 'sound_device', 'screen_chat']),
       );
     });
 

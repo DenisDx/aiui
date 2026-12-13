@@ -14,7 +14,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_warning.dart';
-import 'language_switcher_button.dart';
+import 'dialog_header.dart';
 
 /// Modal warning for re-registering the active account with another e-mail.
 class ReRegisterWarningDialog extends StatelessWidget {
@@ -57,26 +57,12 @@ class ReRegisterWarningDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      l10n.accountReRegisterTitle,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  if (onSelectLocale != null)
-                    LanguageSwitcherButton(
-                      key: const Key('re-register-warning-language'),
-                      onSelectLocale: onSelectLocale,
-                    ),
-                  IconButton(
-                    key: const Key('re-register-warning-close-icon'),
-                    tooltip: l10n.actionClose,
-                    icon: const Icon(Icons.close),
-                    onPressed: onClose,
-                  ),
-                ],
+              DialogHeader(
+                title: l10n.accountReRegisterTitle,
+                onSelectLocale: onSelectLocale,
+                languageKey: const Key('re-register-warning-language'),
+                closeKey: const Key('re-register-warning-close-icon'),
+                onClose: onClose,
               ),
               SizedBox(height: tokens.spacing.medium),
               AccountWarningBox.custom(

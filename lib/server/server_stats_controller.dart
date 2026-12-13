@@ -234,6 +234,7 @@ final class ServerStatsController extends ChangeNotifier {
       serverName: info?.name,
       serverVersion: info?.version,
       ledger: ledger == null ? null : _summaryOf(ledger),
+      lowBalanceThresholdMicro: info?.lowBalanceThresholdMicro,
     );
   }
 

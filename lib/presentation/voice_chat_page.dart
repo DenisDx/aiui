@@ -41,9 +41,11 @@ import 'panel_model.dart';
 import 'panel_usage.dart';
 import 'recording_panel.dart';
 import 'router_chat_backend.dart';
+import 'session_duration.dart';
 import 'settings_page.dart' show applyAppConfigValues;
 import 'sound_config_view.dart';
 import 'status_panels.dart';
+import 'theme/aiui_tokens.dart';
 
 /// A chat page backed by the real router and voice graph.
 class VoiceChatPage extends StatefulWidget {
@@ -65,6 +67,9 @@ class VoiceChatPage extends StatefulWidget {
     this.hiddenPanels = const <String>[],
     this.panelRegistry,
     this.onPanelsChanged,
+    this.panelTopHeight,
+    this.panelBottomHeight,
+    this.onPanelHeightsChanged,
     this.serverStats,
     this.mcpStatus,
     this.mcpProvider,
@@ -72,6 +77,7 @@ class VoiceChatPage extends StatefulWidget {
     this.onSoundSettingsClosed,
     this.accountSession,
     this.serverConfigured = true,
+    this.serverGraphMode = false,
     this.onSetupServer,
     this.onGenerateKey,
     this.onRegister,
@@ -123,6 +129,15 @@ class VoiceChatPage extends StatefulWidget {
   /// Persists a new order and hidden list through `AppConfig`.
   final void Function(List<String> order, List<String> hidden)? onPanelsChanged;
 
+  /// Persisted user height of the top large panel.
+  final double? panelTopHeight;
+
+  /// Persisted user height of the bottom large panel.
+  final double? panelBottomHeight;
+
+  /// Persists resized large-panel heights.
+  final void Function(double? top, double? bottom)? onPanelHeightsChanged;
+
   /// Injected server account loader (the shell passes the resolved secrets and
   /// origin here). When absent the page builds one from the Qwen proxy origin
   /// (or the Web load origin) and the platform secret source; a missing token
@@ -159,6 +174,11 @@ class VoiceChatPage extends StatefulWidget {
   /// change.
   final bool serverConfigured;
 
+  /// Whether the active graph runs all processing on the server.
+  ///
+  /// Gates the low-balance header tag and the "cannot connect" handset state.
+  final bool serverGraphMode;
+
   /// Opens the server configuration (the setup prompt action).
   final VoidCallback? onSetupServer;
 
@@ -182,6 +202,12 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   final TextEditingController _chatInput = TextEditingController();
   StreamSubscription<LocalSoundState>? _stateSubscription;
   StreamSubscription<QwenUsageTotals>? _usageSubscription;
+  StreamSubscription<QwenConnectionState>? _connectionSubscription;
+  Timer? _sessionTimer;
+  final ValueNotifier<Duration> _sessionDuration = ValueNotifier<Duration>(
+    Duration.zero,
+  );
+  QwenConnectionState _connection = QwenConnectionState.disconnected;
   ServerStatsController? _serverStats;
   bool _ownsServerStats = false;
   bool _starting = false;
@@ -250,6 +276,11 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       if (mounted) setState(() {});
     });
     _usageSubscription = _backend!.usageChanges.listen(_usage.update);
+    _connection = _backend!.connectionState;
+    _connectionSubscription = _backend!.connectionChanges.listen(
+      _onConnectionChanged,
+    );
+    if (_connection == QwenConnectionState.connected) _startSessionTimer();
   }
 
   @override
@@ -271,6 +302,9 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     _model?.removeListener(_onConversationChanged);
     _stateSubscription?.cancel();
     _usageSubscription?.cancel();
+    _connectionSubscription?.cancel();
+    _sessionTimer?.cancel();
+    _sessionDuration.dispose();
     _usage.dispose();
     _chatInput.dispose();
     _model?.dispose();
@@ -313,6 +347,145 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   bool get _isRecording {
     final state = widget.sound.state;
     return state == LocalSoundState.listening || state == LocalSoundState.active;
+  }
+
+  /// Current connected-session duration.
+  Duration get sessionDuration => _sessionDuration.value;
+
+  /// Starts or resets the session clock with the model connection.
+  void _onConnectionChanged(QwenConnectionState state) {
+    if (!mounted) return;
+    if (state == QwenConnectionState.connected) {
+      _startSessionTimer();
+    } else if (state == QwenConnectionState.disconnected ||
+        state == QwenConnectionState.error) {
+      _stopSessionTimer();
+    }
+    setState(() => _connection = state);
+  }
+
+  void _startSessionTimer() {
+    _sessionTimer?.cancel();
+    _sessionDuration.value = Duration.zero;
+    _sessionTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _sessionDuration.value += const Duration(seconds: 1);
+    });
+  }
+
+  void _stopSessionTimer() {
+    _sessionTimer?.cancel();
+    _sessionTimer = null;
+    _sessionDuration.value = Duration.zero;
+  }
+
+  /// Fallback threshold when neither the config nor the server publishes one.
+  static const int _defaultLowBalanceThresholdMicro = 500000;
+
+  /// Header actions: balance tag, call/hang-up and the host actions.
+  List<Widget> _appBarActions(BuildContext context) {
+    return <Widget>[
+      if (_serverStats != null)
+        ListenableBuilder(
+          listenable: _serverStats!,
+          builder: (context, _) {
+            final banner = _balanceBanner(context);
+            return banner ?? const SizedBox.shrink();
+          },
+        ),
+      _callButton(context),
+      ...widget.actions,
+    ];
+  }
+
+  /// Compact low-balance/empty tag for the server-graph mode.
+  Widget? _balanceBanner(BuildContext context) {
+    if (!widget.serverGraphMode) return null;
+    final snapshot = _serverStats?.snapshot;
+    final raw = snapshot?.balanceMicro;
+    if (raw == null) return null;
+    final balance = BigInt.tryParse(raw.trim());
+    if (balance == null) return null;
+    final threshold =
+        widget.appConfig?.values.lowBalanceThresholdMicro ??
+        snapshot?.lowBalanceThresholdMicro ??
+        _defaultLowBalanceThresholdMicro;
+    final empty = balance <= BigInt.zero;
+    if (!empty && balance >= BigInt.from(threshold)) return null;
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final background = empty
+        ? Theme.of(context).colorScheme.error
+        : tokens.palette.warning;
+    final foreground =
+        ThemeData.estimateBrightnessForColor(background) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
+    return Center(
+      child: Container(
+        key: const Key('header-balance-banner'),
+        margin: EdgeInsetsDirectional.only(end: tokens.spacing.extraSmall),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          empty ? l10n.headerBalanceEmpty : l10n.headerLowBalance,
+          maxLines: 1,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: foreground,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Always-visible handset with the live session duration.
+  Widget _callButton(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final connected =
+        _connection == QwenConnectionState.connected ||
+        _connection == QwenConnectionState.connecting;
+    final canConnect = !widget.serverGraphMode || widget.serverConfigured;
+    final color = connected ? scheme.error : tokens.palette.success;
+    return Padding(
+      padding: EdgeInsetsDirectional.only(end: tokens.spacing.extraSmall),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          IconButton(
+            key: const Key('header-call'),
+            tooltip: connected ? l10n.chatHangUp : l10n.chatReconnect,
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 32),
+            onPressed: canConnect
+                ? () => unawaited(connected ? _hangUp() : _reconnect())
+                : null,
+            icon: Icon(
+              connected ? Icons.call_end : Icons.call,
+              color: canConnect ? color : null,
+            ),
+          ),
+          if (connected)
+            ValueListenableBuilder<Duration>(
+              valueListenable: _sessionDuration,
+              builder: (context, duration, _) => Text(
+                formatSessionDuration(duration),
+                key: const Key('header-session-duration'),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: color,
+                  fontSize: 10,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _toggleVoice() async {
@@ -434,6 +607,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
             onToggle: _toggleVoice,
             connectionState: backend.connectionState,
             connectionChanges: backend.connectionChanges,
+            sessionDuration: _sessionDuration,
             inputTranscripts: backend.inputTranscripts,
             onHangUp: _hangUp,
             onReconnect: _reconnect,
@@ -537,7 +711,10 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       usageChanges: backend.usageChanges,
     );
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.appTitle), actions: widget.actions),
+      appBar: AppBar(
+        title: Text(l10n.appTitle),
+        actions: _appBarActions(context),
+      ),
       body: SafeArea(
         child: ListenableBuilder(
           // The non-voice set (server account prompt) follows the account
@@ -568,6 +745,9 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
                     hidden: hidden,
                     onReorder: (next) => _onReorder(next, hidden),
                     onHiddenChange: (next) => _onHiddenChange(order, next),
+                    initialTopHeight: widget.panelTopHeight,
+                    initialBottomHeight: widget.panelBottomHeight,
+                    onHeightsChanged: widget.onPanelHeightsChanged,
                   ),
                 );
                 if (!data.isExpanded) return workspace;

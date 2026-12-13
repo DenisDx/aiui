@@ -30,6 +30,9 @@ class PanelHost extends StatefulWidget {
     required this.hidden,
     required this.onReorder,
     required this.onHiddenChange,
+    this.initialTopHeight,
+    this.initialBottomHeight,
+    this.onHeightsChanged,
   });
 
   /// Registered panel descriptors (standard and large).
@@ -47,6 +50,15 @@ class PanelHost extends StatefulWidget {
   /// Called with the new hidden-id list after a hide or reopen.
   final ValueChanged<List<String>> onHiddenChange;
 
+  /// Persisted user height of the top large panel.
+  final double? initialTopHeight;
+
+  /// Persisted user height of the bottom large panel.
+  final double? initialBottomHeight;
+
+  /// Called after a resize with the current top/bottom user heights.
+  final void Function(double? top, double? bottom)? onHeightsChanged;
+
   @override
   State<PanelHost> createState() => _PanelHostState();
 }
@@ -59,6 +71,13 @@ class _PanelHostState extends State<PanelHost> {
   double? _bottomHeight;
 
   static const double _handleHeight = 8;
+
+  @override
+  void initState() {
+    super.initState();
+    _topHeight = widget.initialTopHeight;
+    _bottomHeight = widget.initialBottomHeight;
+  }
 
   List<AiuiPanelDescriptor> get _standard {
     final byId = <String, AiuiPanelDescriptor>{
@@ -170,11 +189,16 @@ class _PanelHostState extends State<PanelHost> {
           final bottomFloor = bottomMax < aiuiLargePanelMinHeight
               ? bottomMax
               : aiuiLargePanelMinHeight;
-          final bottomDefault =
+          final fillRemaining =
               (availableHeight - topHeight - handles - gridNatural).clamp(
                 bottomFloor,
                 bottomMax,
               );
+          // A phone keeps the conversation at half the viewport so the panel
+          // grid remains reachable; the multi-column layout fills the rest.
+          final bottomDefault = metrics.columns <= 1
+              ? (availableHeight * 0.5).clamp(bottomFloor, bottomMax)
+              : fillRemaining;
           final bottomHeight = bottomVisible
               ? (_bottomHeight ?? bottomDefault).clamp(bottomFloor, bottomMax)
               : 0.0;
@@ -193,13 +217,16 @@ class _PanelHostState extends State<PanelHost> {
                   height: topHeight,
                   handleAtTop: false,
                   handleLabel: l10n.panelResize(topLarge.title(l10n)),
-                  onDelta: (delta) => setState(() {
-                    final base = _topHeight ?? topHeight;
-                    _topHeight = (base + delta).clamp(
-                      aiuiLargePanelMinHeight,
-                      topLimit,
-                    );
-                  }),
+                  onDelta: (delta) {
+                    setState(() {
+                      final base = _topHeight ?? topHeight;
+                      _topHeight = (base + delta).clamp(
+                        aiuiLargePanelMinHeight,
+                        topLimit,
+                      );
+                    });
+                    widget.onHeightsChanged?.call(_topHeight, _bottomHeight);
+                  },
                 ),
               SizedBox(
                 height: gridHeight,
@@ -219,13 +246,16 @@ class _PanelHostState extends State<PanelHost> {
                   height: bottomHeight,
                   handleAtTop: true,
                   handleLabel: l10n.panelResize(bottomLarge.title(l10n)),
-                  onDelta: (delta) => setState(() {
-                    final base = _bottomHeight ?? bottomHeight;
-                    _bottomHeight = (base - delta).clamp(
-                      bottomFloor,
-                      bottomMax,
-                    );
-                  }),
+                  onDelta: (delta) {
+                    setState(() {
+                      final base = _bottomHeight ?? bottomHeight;
+                      _bottomHeight = (base - delta).clamp(
+                        bottomFloor,
+                        bottomMax,
+                      );
+                    });
+                    widget.onHeightsChanged?.call(_topHeight, _bottomHeight);
+                  },
                 ),
             ],
           );

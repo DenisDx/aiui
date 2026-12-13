@@ -48,7 +48,7 @@ class AppLocalizationsYue extends AppLocalizations {
   String get menuMcp => 'MCP 伺服器…';
 
   @override
-  String get menuServer => '伺服器功能';
+  String get menuServer => '伺服器操作…';
 
   @override
   String get dialogConfigUnavailableTitle => '設定不可用';
@@ -564,13 +564,55 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverConfigMcpEmpty => '冇外部 MCP 伺服器。';
 
   @override
-  String get serverConfigUpload => '上傳設定到伺服器';
+  String get serverConfigUpload => '更新伺服器設定';
 
   @override
   String get serverConfigReset => '將伺服器設定重設為預設';
 
   @override
   String get serverConfigUploaded => '伺服器設定已儲存。';
+
+  @override
+  String get settingsStoreOnServer => '將設定儲存到伺服器';
+
+  @override
+  String get settingsStoreOnServerHint => '所有設定都會儲存到伺服器，之後可以載入。';
+
+  @override
+  String get settingsRestoreFromServer => '從伺服器還原設定';
+
+  @override
+  String get settingsRestoreConfirmTitle => '要從伺服器還原設定嗎？';
+
+  @override
+  String get settingsRestoreConfirmBody => '呢部裝置而家嘅設定會被伺服器上儲存嘅副本取代。';
+
+  @override
+  String get settingsRestoreConfirmApply => '還原';
+
+  @override
+  String get settingsStoredOnServer => '設定已儲存到伺服器。';
+
+  @override
+  String get settingsStoreFailed => '儲存唔到設定到伺服器。';
+
+  @override
+  String get settingsRestoredFromServer => '設定已從伺服器還原。';
+
+  @override
+  String get settingsRestoreFailed => '還原唔到伺服器上嘅設定。';
+
+  @override
+  String get settingsRestoreNoFile => '伺服器上冇已儲存嘅設定。';
+
+  @override
+  String get settingsLoadFromServerTitle => '要從伺服器載入設定嗎？';
+
+  @override
+  String get settingsLoadFromServerBody => '喺伺服器搵到呢個帳戶儲存嘅設定。要用佢哋取代而家嘅設定嗎？';
+
+  @override
+  String get settingsLoadFromServerApply => '載入設定';
 
   @override
   String get serverConfigResetDone => '伺服器設定已重設為預設。';
@@ -963,6 +1005,12 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get chatReconnect => '連接';
+
+  @override
+  String get headerLowBalance => '餘額不足';
+
+  @override
+  String get headerBalanceEmpty => '無餘額';
 
   @override
   String chatHeard(String text) {
@@ -1485,6 +1533,9 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get accountAuthRegistrationRequired => '登記呢條鎖匙需要 e-mail 地址。';
+
+  @override
+  String get accountConfirmedRegistration => '我確認咗註冊';
 
   @override
   String get accountAuthConfirmRegistration => '呢條復原鎖匙已經等緊確認。請檢查你嘅 e-mail。';

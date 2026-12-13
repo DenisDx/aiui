@@ -164,6 +164,9 @@ void main() {
     expect(record.width, closeTo(360 - 8, 1));
     expect(tokens.width, closeTo(360 - 8, 1));
     expect(tokens.top, greaterThan(record.bottom));
+    // The conversation takes about half the phone viewport, not the rest.
+    final chat = tester.getRect(find.byKey(const Key('panel-chat')));
+    expect(chat.height, closeTo((720 - 56) / 2, 40));
     expect(tester.takeException(), isNull);
   });
 
@@ -221,6 +224,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.getSize(find.byKey(const Key('panel-debug'))).height,
+      greaterThan(debug.height),
+    );
+    // A manual resize is persisted through the one AppConfig.
+    expect(
+      runtime.appConfig.values.uiPanelTopHeight,
       greaterThan(debug.height),
     );
 

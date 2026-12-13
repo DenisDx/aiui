@@ -261,6 +261,10 @@ void main() {
     await tester.tap(find.byKey(const Key('aiui-menu-settings')));
     await tester.pumpAndSettle();
 
+    // The Account section is collapsed by default in every mode.
+    expect(find.byKey(const Key('account-settings-section')), findsNothing);
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('account-settings-section')), findsOneWidget);
     final signIn = find.byKey(const Key('account-settings-sign-in'));
     expect(signIn, findsOneWidget);

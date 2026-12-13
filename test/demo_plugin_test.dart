@@ -613,7 +613,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('aiui-menu')));
       await tester.pumpAndSettle();
-      expect(find.text('Демо-кодексы'), findsOneWidget);
+      expect(find.text('Демо-кодексы…'), findsOneWidget);
       await tester.tap(find.byKey(const Key('aiui-menu-demo.codices')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('demo-screen-title')), findsOneWidget);
@@ -633,7 +633,7 @@ void main() {
       await _dismissPreparedDialog(tester);
       await tester.tap(find.byKey(const Key('aiui-menu')));
       await tester.pumpAndSettle();
-      expect(find.text('演示代码集'), findsOneWidget);
+      expect(find.text('演示代码集…'), findsOneWidget);
     });
   });
 }

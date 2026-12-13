@@ -3,8 +3,6 @@
 library;
 
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/audio/pcm_converter.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
@@ -18,6 +16,7 @@ import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'voice_graph_qwen_fixture.dart';
 import 'sound_device_fakes.dart' show FakePlatformAudioBackend;
 import 'qwen_fakes.dart' show FakeQwenServer, pumpUntil;
 
@@ -33,7 +32,7 @@ void main() {
         playbackFormat: PcmFormat(sampleRate: 16000),
       );
       final server = FakeQwenServer();
-      final source = File('assets/voice_graph.json5').readAsStringSync();
+      final source = directQwenVoiceGraphJson5;
       final runtime = await bootstrapAiui(
         appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
@@ -163,7 +162,7 @@ void main() {
       playbackFormat: PcmFormat(sampleRate: 16000),
     );
     final server = FakeQwenServer();
-    final source = File('assets/voice_graph.json5').readAsStringSync();
+    final source = directQwenVoiceGraphJson5;
     final runtime = await bootstrapAiui(
       appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',

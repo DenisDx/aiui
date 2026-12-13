@@ -7,8 +7,6 @@
 library;
 
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/main.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
@@ -24,9 +22,10 @@ import 'package:aiui_core/aiui_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'voice_graph_qwen_fixture.dart';
 import 'sound_device_fakes.dart' show FakePlatformAudioBackend;
 
-final String _assetGraph = File('assets/voice_graph.json5').readAsStringSync();
+final String _assetGraph = directQwenVoiceGraphJson5;
 
 const String _qwenConfiguration = '''
 { schema_version: 1,

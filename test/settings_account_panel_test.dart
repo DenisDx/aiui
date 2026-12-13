@@ -81,7 +81,7 @@ Finder _accountToggle() =>
 Finder _accountContent() => find.byKey(const Key('account-settings-section'));
 
 void main() {
-  testWidgets('basic mode keeps Account open without a collapse control', (
+  testWidgets('basic mode keeps Account collapsible and collapsed', (
     tester,
   ) async {
     final runtime = await _bootstrap();
@@ -96,17 +96,18 @@ void main() {
     );
 
     expect(_accountPanel(), findsOneWidget);
+    // The section starts collapsed in every mode.
+    expect(_accountToggle(), findsOneWidget);
+    expect(_accountContent(), findsNothing);
+    expect(find.text('Account'), findsOneWidget);
+
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
     expect(_accountContent(), findsOneWidget);
     expect(find.byKey(const Key('account-settings-state')), findsOneWidget);
-    // The panel header is the only "Account" title.
-    expect(find.text('Account'), findsOneWidget);
-    // No collapse control: the panel is a plain always-open block.
-    expect(_accountToggle(), findsNothing);
   });
 
-  testWidgets('the Account panel header carries a help button', (
-    tester,
-  ) async {
+  testWidgets('the Account panel header carries a help button', (tester) async {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);
     final session = sessionWithReferenceKey();
@@ -147,17 +148,17 @@ void main() {
     await _enterAdvanced(tester);
 
     expect(_accountToggle(), findsOneWidget);
-    // Defaults expanded, so the content is present and can then collapse.
-    expect(_accountContent(), findsOneWidget);
-
-    await tester.tap(find.text('Account'));
-    await tester.pumpAndSettle();
+    // Defaults collapsed, then opens on the first tap.
     expect(_accountContent(), findsNothing);
 
     await tester.tap(find.text('Account'));
     await tester.pumpAndSettle();
     expect(_accountContent(), findsOneWidget);
     expect(find.byKey(const Key('account-settings-state')), findsOneWidget);
+
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+    expect(_accountContent(), findsNothing);
   });
 
   testWidgets('full mode keeps the Account panel collapsible and collapsed', (

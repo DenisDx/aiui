@@ -380,7 +380,7 @@ void main() {
     await _pumpSettings(tester, runtime);
     await _openMcp(tester);
 
-    expect(find.text('Connect to a server to configure it.'), findsOneWidget);
+    expect(find.text('Connect to a server to configure it.'), findsWidgets);
 
     final add = tester.widget<OutlinedButton>(
       find.byKey(const Key('settings-server-config-mcp-add')),

@@ -108,9 +108,15 @@ void main() {
       onLoad: () async {},
     );
 
-    await tester.tap(find.byKey(const Key('settings-advanced-mode')));
+    final advanced = find.byKey(const Key('settings-advanced-mode'));
+    await tester.ensureVisible(advanced);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('settings-all-settings')));
+    await tester.tap(advanced);
+    await tester.pumpAndSettle();
+    final all = find.byKey(const Key('settings-all-settings'));
+    await tester.ensureVisible(all);
+    await tester.pumpAndSettle();
+    await tester.tap(all);
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const Key('settings-advanced-warning-confirm')),

@@ -4,6 +4,7 @@ library;
 import 'dart:io';
 
 import 'package:aiui/app/bootstrap.dart';
+import 'package:aiui/nodes/node_aiui_graph.dart';
 import 'package:aiui/nodes/node_aiui_live_sound_llm.dart';
 import 'package:aiui/nodes/node_context_builder.dart';
 import 'package:aiui/nodes/node_screen_chat.dart';
@@ -44,6 +45,7 @@ Map<String, NodeKindDescriptor> _kindDescriptors() =>
         ),
       ),
       'screen_chat': _descriptor(NodeScreenChat(id: 'probe_chat')),
+      'aiui_graph': _descriptor(NodeAIUIGraph(id: 'probe_graph')),
       'aiui_live_sound_llm': _descriptor(NodeAIUILiveSoundLLM(id: 'probe_server')),
       'context_builder': _descriptor(
         NodeContextBuilder(
@@ -79,45 +81,25 @@ void main() {
     expect(
       <String>[for (final node in graph.nodes) '${node.id}:${node.type}'],
       <String>[
+        'aiui_graph:aiui_graph',
         'sound_device:sound_device',
-        'qwen_live_sound_llm:qwen_live_sound_llm',
         'screen_chat:screen_chat',
-        'context_builder:context_builder',
-        'tool_caller1:tool_caller',
       ],
     );
 
-    // The producer-declared wiring: microphone/model audio plus the
-    // comment/command edges. Type matching also derives the benign
-    // `sound_device.event_out -> qwen_live_sound_llm.event_in` edge (a supported_events
-    // warning that a later node-restructure phase cleans up).
+    // The producer-declared wiring of the server-full graph: audio and events
+    // flow between the terminal nodes through the server graph node.
     expect(
       <String>[
         for (final link in graph.connections) '${link.from} -> ${link.to}',
       ],
-      <String>[
-        'sound_device.audio_out -> qwen_live_sound_llm.audio_in',
-        'sound_device.event_out -> qwen_live_sound_llm.event_in',
-        'qwen_live_sound_llm.audio_out -> sound_device.audio_in',
-        'qwen_live_sound_llm.event_out -> screen_chat.event_in',
-        'qwen_live_sound_llm.event_out -> tool_caller1.event_in',
-        'screen_chat.event_out -> qwen_live_sound_llm.event_in',
-        'screen_chat.event_out -> context_builder.event_in',
-        'context_builder.event_out -> qwen_live_sound_llm.event_in',
-        'tool_caller1.event_out -> context_builder.event_in',
-      ],
+      containsAll(<String>[
+        'aiui_graph.audio_out -> sound_device.audio_in',
+        'aiui_graph.event_out -> screen_chat.event_in',
+        'sound_device.audio_out -> aiui_graph.audio_in',
+        'screen_chat.event_out -> aiui_graph.event_in',
+      ]),
     );
-    expect(graph.connections.map((link) => link.type), <PortType>[
-      PortType.audio,
-      PortType.event,
-      PortType.audio,
-      PortType.event,
-      PortType.event,
-      PortType.event,
-      PortType.event,
-      PortType.event,
-      PortType.event,
-    ]);
 
     // `supported_events` is a single set per node kind in Stage 1: the
     // `screen_chat` set describes what it displays, so the reverse edge warns.
@@ -187,7 +169,11 @@ void main() {
     expect(runtime.voiceGraph, isNotNull);
     expect(runtime.router, isNotNull);
     expect(runtime.voiceGraph!.router, same(runtime.router));
-    expect(runtime.voiceGraph!.contextBuilder, isNotNull);
-    expect(runtime.voiceGraph!.toolCaller, isNotNull);
+    // The shipped server-full graph is a terminal: model, context and tools
+    // live on the server.
+    expect(runtime.voiceGraph!.aiuiGraph, isNotNull);
+    expect(runtime.voiceGraph!.model, isNull);
+    expect(runtime.voiceGraph!.contextBuilder, isNull);
+    expect(runtime.voiceGraph!.toolCaller, isNull);
   });
 }

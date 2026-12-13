@@ -28,10 +28,13 @@ import '../auth/account_session.dart';
 import '../auth/recovery_key_store.dart';
 import '../nodes/qwen/qwen_config.dart'
     show qwenBeijingRegion, qwenDefaultModel, qwenDefaultRegion;
+import '../server/aiui_server_client.dart';
 import '../server/server_config_sync.dart';
+import '../server/server_models.dart' show AiuiServerException;
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/settings_file_picker.dart';
+import '../tools/http_client.dart';
 import 'account/account_settings_section.dart';
 import 'account/delete_all_section.dart';
 import 'account/email_sent_dialog.dart';
@@ -52,6 +55,9 @@ import 'ui_content.dart';
 /// narrower form; on a phone the cap is inactive and the same widgets use the
 /// full viewport (SPEC §16.4 adaptivity).
 const double _kSettingsFormMaxWidth = 840;
+
+/// Fixed server file-store key of the whole client configuration.
+const String _settingsFileName = 'app_settings';
 
 /// Progressive-disclosure level of the settings screen.
 ///
@@ -114,6 +120,10 @@ class SettingsScreen extends StatefulWidget {
     this.accountSession,
     this.recoveryKeyStore,
     this.serverConfigSync,
+    this.resolveServerOrigin,
+    this.resolveApiToken,
+    this.httpClient,
+    this.onSettingsRestored,
     this.onDeleteAll,
     this.onSaveConfiguration,
     this.onLoadConfiguration,
@@ -143,6 +153,18 @@ class SettingsScreen extends StatefulWidget {
   /// `null` keeps the section read-only: without a syncer the upload and reset
   /// actions stay disabled.
   final ServerConfigSync? serverConfigSync;
+
+  /// Resolves the account server origin for the settings file store.
+  final Uri? Function()? resolveServerOrigin;
+
+  /// Resolves the account API token for the settings file store.
+  final String? Function()? resolveApiToken;
+
+  /// Transport used by the settings file store.
+  final HttpClientPort? httpClient;
+
+  /// Called after a successful restore-from-server so the host can rebuild.
+  final VoidCallback? onSettingsRestored;
 
   /// Host wipe callback for the danger zone; `null` hides the section.
   ///
@@ -219,9 +241,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         : _AccountPanel(
             session: session,
             store: store,
-            mode: _mode,
             initiallyExpanded:
-                _expandedSections?.contains(_sectionAccount) ?? true,
+                _expandedSections?.contains(_sectionAccount) ?? false,
           );
     final onDeleteAll = widget.onDeleteAll;
     // The danger zone lives below the ordinary settings: the appearance header
@@ -263,6 +284,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         localizationBundles: widget.registry.localizationBundles,
         accountSession: session,
         serverConfigSync: widget.serverConfigSync,
+        resolveServerOrigin: widget.resolveServerOrigin,
+        resolveApiToken: widget.resolveApiToken,
+        httpClient: widget.httpClient,
         footer: dangerSection,
       ),
       debugLabel: SlotNames.settingsPage,
@@ -285,6 +309,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             accountSection: accountSection,
             accountSession: session,
             serverConfigSync: widget.serverConfigSync,
+            resolveServerOrigin: widget.resolveServerOrigin,
+            resolveApiToken: widget.resolveApiToken,
+            httpClient: widget.httpClient,
+            onSettingsRestored: widget.onSettingsRestored,
             audioBackend: widget.audioBackend,
             microphoneFrames: widget.microphoneFrames,
             expandServer: widget.expandServer,
@@ -396,6 +424,10 @@ class _CompactSettingsBody extends StatefulWidget {
     required this.accountSection,
     required this.accountSession,
     required this.serverConfigSync,
+    required this.resolveServerOrigin,
+    required this.resolveApiToken,
+    required this.httpClient,
+    required this.onSettingsRestored,
     required this.audioBackend,
     required this.microphoneFrames,
     required this.expandServer,
@@ -443,6 +475,18 @@ class _CompactSettingsBody extends StatefulWidget {
   /// The `server_config` sync for the "Server configuration" section; `null`
   /// keeps the MCP editor and the upload/reset actions disabled.
   final ServerConfigSync? serverConfigSync;
+
+  /// Resolves the account server origin for the settings file store.
+  final Uri? Function()? resolveServerOrigin;
+
+  /// Resolves the account API token for the settings file store.
+  final String? Function()? resolveApiToken;
+
+  /// Transport used by the settings file store.
+  final HttpClientPort? httpClient;
+
+  /// Called after a successful restore-from-server.
+  final VoidCallback? onSettingsRestored;
 
   /// Audio backend for the "Sound" section; `null` hides the section.
   final PlatformAudioBackend? audioBackend;
@@ -494,6 +538,9 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
   /// A transition to clean means the draft was discarded, so the refusal
   /// snackbar that describes it must disappear with it.
   bool _wasDirty = false;
+
+  /// Whether a store/restore exchange with the server is in flight.
+  bool _settingsFileBusy = false;
 
   @override
   void initState() {
@@ -559,6 +606,133 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     setState(() {});
   }
 
+  /// The account file-store client, or `null` when credentials are missing.
+  AiuiServerClient? _settingsFileClient() {
+    final origin = widget.resolveServerOrigin?.call();
+    final token = widget.resolveApiToken?.call()?.trim();
+    final http = widget.httpClient;
+    if (origin == null || token == null || token.isEmpty || http == null) {
+      return null;
+    }
+    try {
+      return AiuiServerClient(
+        origin: origin,
+        apiToken: token,
+        httpClient: http,
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  void _showSettingsFileMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  /// Serializes the whole configuration and stores it on the server.
+  Future<void> _storeSettingsOnServer() async {
+    final client = _settingsFileClient();
+    final controller = settingsController;
+    if (client == null || controller == null || _settingsFileBusy) return;
+    final l10n = aiuiL10n(context);
+    setState(() => _settingsFileBusy = true);
+    try {
+      final export = await controller.export();
+      final text = export.sourceText;
+      if (text == null) {
+        _showSettingsFileMessage(
+          export.failureMessage ?? l10n.settingsStoreFailed,
+        );
+        return;
+      }
+      // Overwrite an existing copy by passing its revision; an absent file
+      // uses the create-exclusive null revision.
+      String? expectedRevision;
+      try {
+        expectedRevision = (await client.fetchFile(_settingsFileName)).revision;
+      } on AiuiServerException catch (error) {
+        if (error.code == 'FILE_EMPTY' || error.statusCode == 404) {
+          expectedRevision = null;
+        } else {
+          rethrow;
+        }
+      }
+      await client.putFile(
+        _settingsFileName,
+        base64Encode(utf8.encode(text)),
+        expectedRevision: expectedRevision,
+      );
+      _showSettingsFileMessage(l10n.settingsStoredOnServer);
+    } on AiuiServerException catch (error) {
+      _showSettingsFileMessage('${l10n.settingsStoreFailed} ${error.message}');
+    } on Object {
+      _showSettingsFileMessage(l10n.settingsStoreFailed);
+    } finally {
+      if (mounted) setState(() => _settingsFileBusy = false);
+    }
+  }
+
+  /// Replaces the current configuration with the server copy after a warning.
+  Future<void> _restoreSettingsFromServer() async {
+    final client = _settingsFileClient();
+    final controller = settingsController;
+    if (client == null || controller == null || _settingsFileBusy) return;
+    final l10n = aiuiL10n(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('settings-restore-confirm'),
+        title: Text(l10n.settingsRestoreConfirmTitle),
+        content: Text(l10n.settingsRestoreConfirmBody),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('settings-restore-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.serverConfigResetConfirmCancel),
+          ),
+          FilledButton(
+            key: const Key('settings-restore-apply'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.settingsRestoreConfirmApply),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _settingsFileBusy = true);
+    try {
+      final file = await client.fetchFile(_settingsFileName);
+      final text = utf8.decode(base64Decode(file.source));
+      final result = await controller.loadText(text);
+      if (!mounted) return;
+      if (!result.stored) {
+        _showSettingsFileMessage(
+          result.failureMessage ?? l10n.settingsRestoreFailed,
+        );
+        return;
+      }
+      widget.onSettingsRestored?.call();
+      _showSettingsFileMessage(l10n.settingsRestoredFromServer);
+    } on AiuiServerException catch (error) {
+      if (error.code == 'FILE_EMPTY' || error.statusCode == 404) {
+        _showSettingsFileMessage(l10n.settingsRestoreNoFile);
+      } else {
+        _showSettingsFileMessage(
+          '${l10n.settingsRestoreFailed} ${error.message}',
+        );
+      }
+    } on FormatException {
+      _showSettingsFileMessage(l10n.settingsRestoreFailed);
+    } on Object {
+      _showSettingsFileMessage(l10n.settingsRestoreFailed);
+    } finally {
+      if (mounted) setState(() => _settingsFileBusy = false);
+    }
+  }
+
   @override
   AppConfigRuntime get settingsRuntime => widget.appConfig;
 
@@ -568,6 +742,7 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     final l10n = aiuiL10n(context);
     final isAdvanced = widget.mode != SettingsMode.basic;
     final isFull = widget.mode == SettingsMode.full;
+    final serverFilesAvailable = _settingsFileClient() != null;
     final expanded = widget.expandedSections;
     bool? forced(String id) => expanded?.contains(id);
     final controller = settingsController;
@@ -680,6 +855,49 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                 ),
               ),
             ),
+            _formWidth(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    FilledButton.icon(
+                      key: const Key('settings-store-server'),
+                      onPressed: serverFilesAvailable && !_settingsFileBusy
+                          ? () => unawaited(_storeSettingsOnServer())
+                          : null,
+                      icon: const Icon(Icons.cloud_upload_outlined),
+                      label: Text(l10n.settingsStoreOnServer),
+                    ),
+                    SizedBox(height: tokens.spacing.extraSmall),
+                    Text(
+                      l10n.settingsStoreOnServerHint,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: tokens.palette.onSurfaceVariant,
+                      ),
+                    ),
+                    SizedBox(height: tokens.spacing.small),
+                    OutlinedButton.icon(
+                      key: const Key('settings-restore-server'),
+                      onPressed: serverFilesAvailable && !_settingsFileBusy
+                          ? () => unawaited(_restoreSettingsFromServer())
+                          : null,
+                      icon: const Icon(Icons.cloud_download_outlined),
+                      label: Text(l10n.settingsRestoreFromServer),
+                    ),
+                    if (!serverFilesAvailable) ...<Widget>[
+                      SizedBox(height: tokens.spacing.extraSmall),
+                      Text(
+                        l10n.settingsServerConfigNotConnected,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: tokens.palette.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
             if (isAdvanced) ...<Widget>[
               _formWidth(
                 Padding(
@@ -726,15 +944,13 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
 
 /// The Account section of the settings screen.
 ///
-/// In the basic mode it is a plain, always-open panel without a collapse
-/// control; the advanced and full modes render a normal [ExpansionTile] that
-/// follows the shared section-expansion state. The panel header carries the
-/// single "Account" title, so [AccountSettingsSection] paints only its content.
+/// Every mode renders the same collapsible [ExpansionTile], collapsed by
+/// default. The panel header carries the single "Account" title, so
+/// [AccountSettingsSection] paints only its content.
 class _AccountPanel extends StatelessWidget {
   const _AccountPanel({
     required this.session,
     required this.store,
-    required this.mode,
     required this.initiallyExpanded,
   });
 
@@ -744,10 +960,7 @@ class _AccountPanel extends StatelessWidget {
   /// Recovery-key store used by the show/enter flows.
   final RecoveryKeyStore store;
 
-  /// The disclosure level driving whether the panel can collapse.
-  final SettingsMode mode;
-
-  /// Whether the open panel starts expanded; basic mode ignores it.
+  /// Whether the open panel starts expanded.
   final bool initiallyExpanded;
 
   @override
@@ -757,73 +970,32 @@ class _AccountPanel extends StatelessWidget {
     final content = AccountSettingsSection(session: session, store: store);
     return KeyedSubtree(
       key: const Key('settings-account'),
-      child: mode == SettingsMode.basic
-          // The basic mode must not offer a collapse control: a plain header
-          // and the content, always open.
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: tokens.spacing.medium,
-                    vertical: tokens.spacing.small,
-                  ),
-                  // The help button sits in the panel header, like every other
-                  // settings panel; the title takes the remaining width.
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          l10n.accountSettingsTitle,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                      HelpButton(
-                        title: l10n.settingsHelpAccount,
-                        body: l10n.settingsHelpAccountBody,
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    tokens.spacing.medium,
-                    0,
-                    tokens.spacing.medium,
-                    tokens.spacing.medium,
-                  ),
-                  child: content,
-                ),
-              ],
-            )
-          : ExpansionTile(
-              initiallyExpanded: initiallyExpanded,
-              title: Row(
-                children: <Widget>[
-                  Expanded(child: Text(l10n.accountSettingsTitle)),
-                  HelpButton(
-                    title: l10n.settingsHelpAccount,
-                    body: l10n.settingsHelpAccountBody,
-                  ),
-                ],
-              ),
-              tilePadding: EdgeInsets.symmetric(
-                horizontal: tokens.spacing.medium,
-                vertical: tokens.spacing.small,
-              ),
-              childrenPadding: EdgeInsets.fromLTRB(
-                tokens.spacing.medium,
-                tokens.spacing.small,
-                tokens.spacing.medium,
-                tokens.spacing.medium,
-              ),
-              // Stretch the account content: the ExpansionTile children column
-              // centers a shrink-wrapped child, which indented the panel in the
-              // advanced/full modes versus the basic mode's left edge.
-              children: <Widget>[
-                SizedBox(width: double.infinity, child: content),
-              ],
+      child: ExpansionTile(
+        initiallyExpanded: initiallyExpanded,
+        title: Row(
+          children: <Widget>[
+            Expanded(child: Text(l10n.accountSettingsTitle)),
+            HelpButton(
+              title: l10n.settingsHelpAccount,
+              body: l10n.settingsHelpAccountBody,
             ),
+          ],
+        ),
+        tilePadding: EdgeInsets.symmetric(
+          horizontal: tokens.spacing.medium,
+          vertical: tokens.spacing.small,
+        ),
+        childrenPadding: EdgeInsets.fromLTRB(
+          tokens.spacing.medium,
+          tokens.spacing.small,
+          tokens.spacing.medium,
+          tokens.spacing.medium,
+        ),
+        // Stretch the account content so the panel shares the form width.
+        children: <Widget>[
+          SizedBox(width: double.infinity, child: content),
+        ],
+      ),
     );
   }
 }
@@ -2658,6 +2830,9 @@ class SettingsEditorView extends StatefulWidget {
     this.localizationBundles = const <ArbBundle>[],
     this.accountSession,
     this.serverConfigSync,
+    this.resolveServerOrigin,
+    this.resolveApiToken,
+    this.httpClient,
     this.footer,
   });
 
@@ -2680,6 +2855,15 @@ class SettingsEditorView extends StatefulWidget {
   /// The `server_config` sync for the full editor's server panel; `null`
   /// disables the MCP editor and the upload/reset actions.
   final ServerConfigSync? serverConfigSync;
+
+  /// Resolves the account server origin for a host-driven settings store.
+  final Uri? Function()? resolveServerOrigin;
+
+  /// Resolves the account API token for a host-driven settings store.
+  final String? Function()? resolveApiToken;
+
+  /// Transport used by a host-driven settings store.
+  final HttpClientPort? httpClient;
 
   /// Optional trailing content (the danger zone) below the tree.
   ///

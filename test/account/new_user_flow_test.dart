@@ -133,6 +133,72 @@ void main() {
       expect(find.byKey(const Key('registration-dialog')), findsOneWidget);
     });
 
+    testWidgets('closing the e-mail notice also closes the flow', (
+      tester,
+    ) async {
+      final server = bothAlgorithmServer();
+      final session = sessionForServer(server);
+      addTearDown(session.dispose);
+      var closed = 0;
+
+      await pumpAccountWidget(
+        tester,
+        NewUserFlow(
+          session: session,
+          store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+          onClose: () => closed++,
+          generateWords: () => referenceWords,
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('new-user-register')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('registration-dialog')), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('registration-dialog-email')),
+        'user@example.com',
+      );
+      await tester.tap(find.byKey(const Key('registration-dialog-submit')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('email-sent-dialog')), findsOneWidget);
+      expect(find.byKey(const Key('new-user-flow')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('email-sent-dialog-close')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('email-sent-dialog')), findsNothing);
+      expect(closed, 1);
+    });
+
+    testWidgets('cancelling registration keeps the flow open', (tester) async {
+      final server = bothAlgorithmServer();
+      final session = sessionForServer(server);
+      addTearDown(session.dispose);
+      var closed = 0;
+
+      await pumpAccountWidget(
+        tester,
+        NewUserFlow(
+          session: session,
+          store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+          onClose: () => closed++,
+          generateWords: () => referenceWords,
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('new-user-register')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('registration-dialog-close-icon')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('registration-dialog')), findsNothing);
+      expect(find.byKey(const Key('new-user-flow')), findsOneWidget);
+      expect(closed, 0);
+    });
+
     testWidgets('continue without registration shows the no-server notice', (
       tester,
     ) async {

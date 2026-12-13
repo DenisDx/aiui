@@ -179,7 +179,7 @@ abstract class AppLocalizations {
   /// No description provided for @menuServer.
   ///
   /// In en, this message translates to:
-  /// **'Server'**
+  /// **'Server operations…'**
   String get menuServer;
 
   /// No description provided for @dialogConfigUnavailableTitle.
@@ -1127,13 +1127,13 @@ abstract class AppLocalizations {
   /// No description provided for @serverConfigUpload.
   ///
   /// In en, this message translates to:
-  /// **'Upload settings to server'**
+  /// **'Update server settings'**
   String get serverConfigUpload;
 
   /// No description provided for @serverConfigReset.
   ///
   /// In en, this message translates to:
-  /// **'Reset server config to default'**
+  /// **'Reset server settings to default'**
   String get serverConfigReset;
 
   /// No description provided for @serverConfigUploaded.
@@ -1141,6 +1141,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Server configuration saved.'**
   String get serverConfigUploaded;
+
+  /// No description provided for @settingsStoreOnServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Store settings on server'**
+  String get settingsStoreOnServer;
+
+  /// No description provided for @settingsStoreOnServerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'All settings are saved to the server and can be loaded later.'**
+  String get settingsStoreOnServerHint;
+
+  /// No description provided for @settingsRestoreFromServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore settings from server'**
+  String get settingsRestoreFromServer;
+
+  /// No description provided for @settingsRestoreConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore settings from server?'**
+  String get settingsRestoreConfirmTitle;
+
+  /// No description provided for @settingsRestoreConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The current settings on this device will be replaced by the copy saved on the server.'**
+  String get settingsRestoreConfirmBody;
+
+  /// No description provided for @settingsRestoreConfirmApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get settingsRestoreConfirmApply;
+
+  /// No description provided for @settingsStoredOnServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings stored on the server.'**
+  String get settingsStoredOnServer;
+
+  /// No description provided for @settingsStoreFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not store the settings on the server.'**
+  String get settingsStoreFailed;
+
+  /// No description provided for @settingsRestoredFromServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings restored from the server.'**
+  String get settingsRestoredFromServer;
+
+  /// No description provided for @settingsRestoreFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not restore the settings from the server.'**
+  String get settingsRestoreFailed;
+
+  /// No description provided for @settingsRestoreNoFile.
+  ///
+  /// In en, this message translates to:
+  /// **'No stored settings were found on the server.'**
+  String get settingsRestoreNoFile;
+
+  /// No description provided for @settingsLoadFromServerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Load settings from server?'**
+  String get settingsLoadFromServerTitle;
+
+  /// No description provided for @settingsLoadFromServerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings saved on the server were found for this account. Replace the current settings with them?'**
+  String get settingsLoadFromServerBody;
+
+  /// No description provided for @settingsLoadFromServerApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Load settings'**
+  String get settingsLoadFromServerApply;
 
   /// No description provided for @serverConfigResetDone.
   ///
@@ -1786,6 +1870,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect'**
   String get chatReconnect;
+
+  /// No description provided for @headerLowBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Low balance'**
+  String get headerLowBalance;
+
+  /// No description provided for @headerBalanceEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty'**
+  String get headerBalanceEmpty;
 
   /// No description provided for @chatHeard.
   ///
@@ -2716,6 +2812,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'An e-mail address is required to register this key.'**
   String get accountAuthRegistrationRequired;
+
+  /// No description provided for @accountConfirmedRegistration.
+  ///
+  /// In en, this message translates to:
+  /// **'I\'ve confirmed registration'**
+  String get accountConfirmedRegistration;
 
   /// No description provided for @accountAuthConfirmRegistration.
   ///

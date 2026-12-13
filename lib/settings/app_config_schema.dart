@@ -383,6 +383,12 @@ final class AppConfigValues {
   /// `ui.panels.hidden`: currently hidden panel ids.
   List<String> get uiHiddenPanels => _stringList(uiPanels['hidden']);
 
+  /// `ui.panels.top_height`: user-resized top large-panel height, or `null`.
+  double? get uiPanelTopHeight => _asDouble(uiPanels['top_height']);
+
+  /// `ui.panels.bottom_height`: user-resized bottom large-panel height.
+  double? get uiPanelBottomHeight => _asDouble(uiPanels['bottom_height']);
+
   /// `ui.conversation` display flags.
   Map<String, Object?> get uiConversation =>
       _asMap(rawUi['conversation']) ?? const <String, Object?>{};
@@ -461,6 +467,13 @@ final class AppConfigValues {
     final value = _asNonEmptyStringOrNull(_asMap(root['server'])?['endpoint']);
     return value?.trim();
   }
+
+  /// `server.low_balance_threshold_micro`, or `null` when unset.
+  ///
+  /// Client override for the server-published low-balance threshold
+  /// (micro-points). `null` means "use the server's `/info` value".
+  int? get lowBalanceThresholdMicro =>
+      _asInt(_asMap(root['server'])?['low_balance_threshold_micro']);
 
   /// `diagnostics.model_events_log`, default `false`.
   ///
@@ -1310,6 +1323,14 @@ Map<String, Object?> _descriptorMap({
                 'The default is https://aiui.services; leave empty to use the '
                 'origin the app was loaded from.',
           ),
+          'low_balance_threshold_micro': _intNode(
+            minimum: 0,
+            apply: 'live',
+            title: 'Low balance threshold (micro-points)',
+            description:
+                'Client override for the low-balance header tag. Leave unset '
+                'to use the threshold published by the server in /info.',
+          ),
         },
         title: 'Server',
         apply: 'restart',
@@ -1536,6 +1557,18 @@ Map<String, Object?> _descriptorMap({
               'hidden': _arrayNode(
                 _stringNode(minLength: 1, maxLength: 128),
                 title: 'Hidden panels',
+              ),
+              'top_height': _numberNode(
+                minimum: 0,
+                maximum: 2000,
+                apply: 'live',
+                title: 'Top panel height',
+              ),
+              'bottom_height': _numberNode(
+                minimum: 0,
+                maximum: 2000,
+                apply: 'live',
+                title: 'Bottom panel height',
               ),
             },
             title: 'Panels',
@@ -2469,21 +2502,14 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
     // branch and falls back to the asset when the document declares none, so a
     // bare document still gets the shipped graph without a second copy of it.
     'nodes': <String, Object?>{
-      'sound_device': <String, Object?>{
-        'outputs': <Object?>['qwen_live_sound_llm'],
+      'aiui_graph': <String, Object?>{
+        'outputs': <Object?>['sound_device', 'screen_chat'],
       },
-      'qwen_live_sound_llm': <String, Object?>{
-        'outputs': <Object?>['sound_device', 'screen_chat', 'tool_caller1'],
+      'sound_device': <String, Object?>{
+        'outputs': <Object?>['aiui_graph'],
       },
       'screen_chat': <String, Object?>{
-        'outputs': <Object?>['qwen_live_sound_llm', 'context_builder'],
-      },
-      'context_builder': <String, Object?>{
-        'outputs': <Object?>['qwen_live_sound_llm'],
-      },
-      'tool_caller1': <String, Object?>{
-        'type': 'tool_caller',
-        'outputs': <Object?>['context_builder'],
+        'outputs': <Object?>['aiui_graph'],
       },
     },
     'ui': <String, Object?>{
@@ -2705,6 +2731,8 @@ int? _asInt(Object? value) {
   if (value is num) return value.toInt();
   return null;
 }
+
+double? _asDouble(Object? value) => value is num ? value.toDouble() : null;
 
 bool? _asBool(Object? value) => value is bool ? value : null;
 
