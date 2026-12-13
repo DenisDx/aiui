@@ -3511,7 +3511,9 @@ class _ServerPanelState extends State<_ServerPanel> {
               ),
             ],
           ),
-          childrenPadding: EdgeInsets.zero,
+          // Top inset clears the floating label of the first field, which is
+          // otherwise clipped by the zero-padding section header.
+          childrenPadding: EdgeInsets.only(top: tokens.spacing.small),
           children: <Widget>[
             if (_drafts.isEmpty)
               Align(
