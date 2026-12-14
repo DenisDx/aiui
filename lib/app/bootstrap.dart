@@ -224,7 +224,7 @@ final class VoiceGraphBuilder {
   /// selects the fixed client-side thin-client graph instead, because the
   /// server's `nodes` describes the server's internal graph and is opaque to
   /// the client; an empty or absent branch falls back to the bundled graph
-  /// asset when the Qwen provider is configured. Records the configuration
+  /// asset (the server-full default). Records the configuration
   /// signature of the attempt even when no graph is produced, so an unchanged
   /// configuration is not retried.
   Future<Graph?> loadGraph() async {
@@ -262,7 +262,9 @@ final class VoiceGraphBuilder {
           ),
         );
       }
-    } else if (qwen != null) {
+    } else {
+      // The bundled default is the server-full graph, which needs no local
+      // Qwen provider, so it is read for any absent `nodes` branch.
       try {
         source = await _readVoiceGraphSource(voiceGraphJson5);
         origin = voiceGraphJson5 == null

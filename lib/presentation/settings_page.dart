@@ -1326,6 +1326,9 @@ enum _WorkingMode { offline, localModelServer, serverFull }
 /// `local_model_server` needs a live server model that the sound device can
 /// reach; everything else is `offline`.
 _WorkingMode _detectWorkingMode(Map<String, Object?> nodes) {
+  // An absent `nodes` branch means the shipped default (server-full), so the
+  // "All processing on the server" preset is the active one.
+  if (nodes.isEmpty) return _WorkingMode.serverFull;
   final graph = _nodeSettings(nodes, 'aiui_graph');
   if (graph != null &&
       _nodeEnabled(graph) &&

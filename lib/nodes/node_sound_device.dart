@@ -135,7 +135,7 @@ final class LocalSoundConfig {
     this.minSpeech = const Duration(milliseconds: 120),
     this.minSilence = const Duration(milliseconds: 300),
     this.vadThreshold = 0.02,
-    this.maxPlaybackBufferMs = 30000,
+    this.maxPlaybackBufferMs = 300000,
     this.captureDeviceId = '',
     this.playbackDeviceId = '',
   });
