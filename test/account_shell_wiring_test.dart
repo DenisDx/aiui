@@ -215,6 +215,48 @@ void main() {
     expect(runtime.accountSession!.hasRecoveryKey, isFalse);
   });
 
+  testWidgets('a saved key closes the entry dialog and reports it', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final runtime = await _bootstrap(store: RecoveryKeyStore(backend));
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await _dismissPreparedConfirmation(tester);
+    await tester.tap(find.byKey(const Key('start-screen-enter-key')));
+    await tester.pumpAndSettle();
+
+    for (var i = 0; i < referenceWords.length; i++) {
+      await tester.enterText(
+        find.byKey(ValueKey<String>('recovery-key-word-$i')),
+        referenceWords[i],
+      );
+    }
+    await tester.pumpAndSettle();
+    // Clear "has account" so the save does not contact a server.
+    await tester.ensureVisible(
+      find.byKey(const Key('recovery-key-entry-has-account')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('recovery-key-entry-has-account')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('recovery-key-entry-save')));
+    await tester.pumpAndSettle();
+
+    expect(backend.writes, 1);
+    expect(runtime.accountSession!.hasRecoveryKey, isTrue);
+    // The host closed the entry window and the start screen, then surfaced
+    // the local-save confirmation as a snack bar.
+    expect(find.byKey(const Key('recovery-key-entry')), findsNothing);
+    expect(find.byKey(const Key('start-screen')), findsNothing);
+    expect(
+      find.text('The recovery key was saved on this device.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Load config starts the existing import flow', (tester) async {
     final backend = FakeRecoveryKeyBackend();
     final picker = _RecordingConfigPicker();

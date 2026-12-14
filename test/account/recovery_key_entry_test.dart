@@ -115,6 +115,8 @@ void main() {
       );
       final session = sessionForServer(server);
       addTearDown(session.dispose);
+      String? completedMessage;
+      var completed = false;
 
       await pumpAccountWidget(
         tester,
@@ -122,6 +124,10 @@ void main() {
           session: session,
           store: RecoveryKeyStore(backend),
           onClose: () {},
+          onCompleted: (message) {
+            completed = true;
+            completedMessage = message;
+          },
         ),
       );
 
@@ -149,10 +155,10 @@ void main() {
       expect(backend.writes, 1);
       expect(session.hasRecoveryKey, isTrue);
       expect(server.challengeCount, 0);
-      expect(
-        find.text('The recovery key was saved on this device.'),
-        findsOneWidget,
-      );
+      // The host receives the local-save confirmation and closes the window.
+      expect(completed, isTrue);
+      expect(completedMessage, 'The recovery key was saved on this device.');
+      expect(find.byKey(const Key('recovery-key-entry-saved')), findsNothing);
     });
 
     testWidgets('logs in and verifies the account when the box is checked', (
@@ -169,6 +175,8 @@ void main() {
       );
       final session = sessionForServer(server);
       addTearDown(session.dispose);
+      String? completedMessage;
+      var completed = false;
 
       await pumpAccountWidget(
         tester,
@@ -176,6 +184,10 @@ void main() {
           session: session,
           store: RecoveryKeyStore(backend),
           onClose: () {},
+          onCompleted: (message) {
+            completed = true;
+            completedMessage = message;
+          },
         ),
       );
 
@@ -186,7 +198,47 @@ void main() {
       expect(backend.writes, 1);
       expect(server.challengeCount, 1);
       expect(session.state, AccountState.active);
-      expect(find.text('Signed in to the server.'), findsOneWidget);
+      // The login result travels to the host; nothing is shown inline.
+      expect(completed, isTrue);
+      expect(completedMessage, 'Signed in to the server.');
+      expect(find.byKey(const Key('recovery-key-entry-status')), findsNothing);
+    });
+
+    testWidgets('reports an unknown key after a registration-required login', (
+      tester,
+    ) async {
+      final backend = FakeRecoveryKeyBackend();
+      final server = bothAlgorithmServer(
+        proofOutcome: const <String, Object?>{
+          'ok': true,
+          'code': 'REGISTRATION_REQUIRED',
+        },
+      );
+      final session = sessionForServer(server);
+      addTearDown(session.dispose);
+      String? completedMessage;
+
+      await pumpAccountWidget(
+        tester,
+        RecoveryKeyEntry(
+          session: session,
+          store: RecoveryKeyStore(backend),
+          onClose: () {},
+          onCompleted: (message) => completedMessage = message,
+        ),
+      );
+
+      await _fillWords(tester, referenceWords);
+      await tester.tap(find.byKey(const Key('recovery-key-entry-save')));
+      await tester.pumpAndSettle();
+
+      expect(server.challengeCount, 1);
+      expect(session.state, AccountState.unregistered);
+      expect(
+        completedMessage,
+        'The server does not know this recovery key. '
+        'You can register it as a new user.',
+      );
     });
 
     testWidgets('confirms the local save when the server is unreachable', (
@@ -203,6 +255,7 @@ void main() {
         ),
       );
       addTearDown(offline.dispose);
+      String? completedMessage;
 
       await pumpAccountWidget(
         tester,
@@ -210,6 +263,7 @@ void main() {
           session: offline,
           store: RecoveryKeyStore(backend),
           onClose: () {},
+          onCompleted: (message) => completedMessage = message,
         ),
       );
 
@@ -219,19 +273,14 @@ void main() {
 
       expect(backend.writes, 1);
       expect(offline.hasRecoveryKey, isTrue);
-      // The key was saved locally, so both facts are stated.
+      // The key was saved locally; the host shows why the login failed.
       expect(
-        find.text('The recovery key was saved on this device.'),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          'The server https://server.test could not be reached. '
-          'Check the connection and try again.',
-        ),
-        findsOneWidget,
+        completedMessage,
+        'The server https://server.test could not be reached. '
+        'Check the connection and try again.',
       );
       expect(offline.state, AccountState.error);
+      expect(find.byKey(const Key('recovery-key-entry-status')), findsNothing);
     });
 
     testWidgets('marks an unknown word invalid for assistive technology', (

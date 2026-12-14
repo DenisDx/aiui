@@ -84,6 +84,14 @@ class AccountSettingsSection extends StatelessWidget {
       session: session,
       store: store,
       onClose: () => Navigator.of(dialogContext).pop(),
+      onCompleted: (message) {
+        Navigator.of(dialogContext).pop();
+        if (message != null && message.isNotEmpty) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text(message)),
+          );
+        }
+      },
     ),
   );
 

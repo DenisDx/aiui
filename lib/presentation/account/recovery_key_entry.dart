@@ -4,8 +4,8 @@
 /// dictionary is flagged in red. On continue the checksum is verified, the
 /// phrase is saved through [RecoveryKeyStore] and installed into
 /// [AccountSession]. With the "I have an account on the server" checkbox set
-/// (the default) the session then calls `login()` so the account is verified
-/// and the outcome is shown in place.
+/// (the default) the session then calls `login()`; the outcome is handed to
+/// [RecoveryKeyEntry.onCompleted] so the host can close the window and show it.
 library;
 
 // ignore: deprecated_member_use
@@ -43,8 +43,12 @@ class RecoveryKeyEntry extends StatefulWidget {
   /// Closes the flow.
   final VoidCallback onClose;
 
-  /// Called after a successful save (and optional login check).
-  final VoidCallback? onCompleted;
+  /// Called once the key is saved and any login check has finished.
+  ///
+  /// [message] is a user-facing summary (the login outcome or the local-save
+  /// confirmation), or `null` when there is nothing to report. The host closes
+  /// the window and may surface the message, typically as a snack bar.
+  final void Function(String? message)? onCompleted;
 
   /// Receives a selected UI language tag; `null` hides the switcher.
   final ValueChanged<String>? onSelectLocale;
@@ -68,7 +72,6 @@ class RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
   );
   bool _hasAccount = true;
   bool _busy = false;
-  bool _savedLocally = false;
   String? _status;
   bool _statusIsError = false;
 
@@ -107,7 +110,6 @@ class RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
       }
       _status = null;
       _statusIsError = false;
-      _savedLocally = false;
     });
   }
 
@@ -160,17 +162,16 @@ class RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
     if (!_hasAccount) {
       setState(() {
         _busy = false;
-        _savedLocally = true;
         _status = null;
         _statusIsError = false;
       });
-      widget.onCompleted?.call();
+      // The host closes the window and surfaces the confirmation.
+      widget.onCompleted?.call(l10n.accountKeySaved);
       return;
     }
 
     setState(() {
       _busy = false;
-      _savedLocally = true;
       _status = l10n.accountRecoveryEntryChecking;
       _statusIsError = false;
     });
@@ -178,14 +179,15 @@ class RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
     if (!mounted) return;
     final registrable =
         widget.session.lastOutcomeCode == AuthOutcomeCode.registrationRequired;
+    final message = registrable
+        ? l10n.accountRecoveryEntryUnknownKey
+        : accountExchangeMessage(l10n, widget.session);
     setState(() {
       _busy = false;
-      _status = registrable
-          ? l10n.accountRecoveryEntryUnknownKey
-          : accountExchangeMessage(l10n, widget.session);
-      _statusIsError = accountExchangeFailed(widget.session);
+      _status = null;
+      _statusIsError = false;
     });
-    widget.onCompleted?.call();
+    widget.onCompleted?.call(message);
   }
 
   @override
@@ -246,14 +248,6 @@ class RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
                       controlAffinity: ListTileControlAffinity.leading,
                       title: Text(l10n.accountRecoveryEntryHasAccount),
                     ),
-                    if (_savedLocally) ...<Widget>[
-                      SizedBox(height: tokens.spacing.small),
-                      Text(
-                        l10n.accountKeySaved,
-                        key: const Key('recovery-key-entry-saved'),
-                        style: TextStyle(color: tokens.palette.success),
-                      ),
-                    ],
                     if (_status != null) ...<Widget>[
                       SizedBox(height: tokens.spacing.small),
                       Semantics(

@@ -467,6 +467,10 @@ class _AiuiShellState extends State<AiuiShell> {
       store: store,
       onClose: () => Navigator.of(dialogContext).pop(),
       onSelectLocale: _setLocale,
+      onCompleted: (message) {
+        Navigator.of(dialogContext).pop();
+        if (message != null && message.isNotEmpty) _showSnack(message);
+      },
     ),
   );
 

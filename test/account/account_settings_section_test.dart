@@ -307,6 +307,49 @@ void main() {
       expect(find.byKey(const Key('recovery-key-entry')), findsOneWidget);
     });
 
+    testWidgets('a completed entry closes the dialog and shows the result', (
+      tester,
+    ) async {
+      final backend = FakeRecoveryKeyBackend();
+      final session = sessionWithReferenceKey();
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        AccountSettingsSection(
+          session: session,
+          store: RecoveryKeyStore(backend),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('account-settings-enter-key')));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < referenceWords.length; i++) {
+        await tester.enterText(
+          find.byKey(ValueKey<String>('recovery-key-word-$i')),
+          referenceWords[i],
+        );
+      }
+      await tester.pumpAndSettle();
+      // Clear "has account" so the save does not contact a server.
+      await tester.ensureVisible(
+        find.byKey(const Key('recovery-key-entry-has-account')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recovery-key-entry-has-account')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('recovery-key-entry-save')));
+      await tester.pumpAndSettle();
+
+      expect(backend.writes, 1);
+      expect(find.byKey(const Key('recovery-key-entry')), findsNothing);
+      final snack = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(
+        (snack.content as Text).data,
+        'The recovery key was saved on this device.',
+      );
+    });
+
     testWidgets('surfaces the last exchange error in the section state', (
       tester,
     ) async {
