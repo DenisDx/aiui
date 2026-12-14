@@ -56,6 +56,11 @@ dependencies:
   flutter_markdown_plus: ^1.1.0
   markdown_toolbar: ^0.5.0
 
+  # Recovery-key QR transfer: pure-Dart QR rendering (Web + native) and
+  # camera-based scanning (Android/iOS/Web).
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^7.5.1
+
   # Plugin path dependencies inserted here by tool/aiui.py.
   # aiui:plugin-dependencies
 

@@ -41,7 +41,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('New user'), findsOneWidget);
-      expect(find.text('Enter recovery key'), findsOneWidget);
+      expect(find.text('Existing user: enter key'), findsOneWidget);
       expect(find.text('Load configuration from file…'), findsOneWidget);
 
       final recover = tester.widget<Text>(
@@ -144,7 +144,62 @@ void main() {
       );
 
       expect(find.text('Новый пользователь'), findsOneWidget);
-      expect(find.text('Ввести ключ восстановления'), findsOneWidget);
+      expect(find.text('Существующий пользователь: ввести ключ'), findsOneWidget);
+    });
+
+    testWidgets('shows the scan button beside the key entry button', (
+      tester,
+    ) async {
+      final backend = FakeRecoveryKeyBackend();
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+      var scanned = 0;
+
+      await pumpAccountWidget(
+        tester,
+        StartScreen(
+          session: session,
+          store: RecoveryKeyStore(backend),
+          onClose: () {},
+          onNewUser: () {},
+          onEnterRecoveryKey: () {},
+          onScanQr: () => scanned++,
+        ),
+      );
+
+      final enter = find.byKey(const Key('start-screen-enter-key'));
+      final scan = find.byKey(const Key('start-screen-scan-qr'));
+      expect(enter, findsOneWidget);
+      expect(scan, findsOneWidget);
+
+      final enterRect = tester.getRect(enter);
+      final scanRect = tester.getRect(scan);
+      expect(scanRect.center.dy, closeTo(enterRect.center.dy, 1));
+      expect(scanRect.left, greaterThanOrEqualTo(enterRect.right));
+      expect(tester.widget<IconButton>(scan).tooltip, 'Scan QR code');
+
+      await tester.tap(scan);
+      expect(scanned, 1);
+    });
+
+    testWidgets('hides the scan button without onScanQr', (tester) async {
+      final backend = FakeRecoveryKeyBackend();
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        StartScreen(
+          session: session,
+          store: RecoveryKeyStore(backend),
+          onClose: () {},
+          onNewUser: () {},
+          onEnterRecoveryKey: () {},
+        ),
+      );
+
+      expect(find.byKey(const Key('start-screen-enter-key')), findsOneWidget);
+      expect(find.byKey(const Key('start-screen-scan-qr')), findsNothing);
     });
 
     testWidgets('header language switcher reports the chosen tag', (

@@ -1515,7 +1515,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountStartNewUser => '新使用者';
 
   @override
-  String get accountStartEnterKey => '輸入復原金鑰';
+  String get accountStartEnterKey => '現有用戶：輸入金鑰';
 
   @override
   String get accountStartRecoverFromServer =>
@@ -1922,6 +1922,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsSoundSecureContext => '麥克風需要安全來源（HTTPS 或 localhost）。';
+
+  @override
+  String get recoveryQrShow => '顯示二維碼';
+
+  @override
+  String get recoveryQrTitle => '恢復金鑰二維碼';
+
+  @override
+  String get recoveryQrHint => '在另一部裝置掃描此碼以輸入恢復金鑰。';
+
+  @override
+  String get recoveryQrScan => '掃描二維碼';
+
+  @override
+  String get recoveryQrScanTitle => '掃描恢復金鑰';
+
+  @override
+  String get recoveryQrScanHint => '將相機對準恢復金鑰的二維碼。';
+
+  @override
+  String get recoveryQrInvalid => '此二維碼不是有效的恢復金鑰。';
+
+  @override
+  String get recoveryQrCameraUnavailable => '相機無法使用。';
+
+  @override
+  String get recoveryQrWarning => '此代碼是機密的，可完全存取您的帳戶。只向信任的裝置顯示。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -3432,7 +3459,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get accountStartNewUser => '新用户';
 
   @override
-  String get accountStartEnterKey => '输入恢复密钥';
+  String get accountStartEnterKey => '现有用户：输入密钥';
 
   @override
   String get accountStartRecoverFromServer =>
@@ -3839,4 +3866,31 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsSoundSecureContext => '麦克风需要安全上下文（HTTPS 或 localhost）。';
+
+  @override
+  String get recoveryQrShow => '显示二维码';
+
+  @override
+  String get recoveryQrTitle => '恢复密钥二维码';
+
+  @override
+  String get recoveryQrHint => '在另一台设备上扫描此代码以输入恢复密钥。';
+
+  @override
+  String get recoveryQrScan => '扫描二维码';
+
+  @override
+  String get recoveryQrScanTitle => '扫描恢复密钥';
+
+  @override
+  String get recoveryQrScanHint => '将相机对准恢复密钥的二维码。';
+
+  @override
+  String get recoveryQrInvalid => '此二维码不是有效的恢复密钥。';
+
+  @override
+  String get recoveryQrCameraUnavailable => '相机不可用。';
+
+  @override
+  String get recoveryQrWarning => '此代码是机密的，可完全访问您的账户。只向受信任的设备显示。';
 }

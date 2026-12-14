@@ -7,6 +7,7 @@ library;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
@@ -14,6 +15,7 @@ import '../theme/aiui_tokens.dart';
 import 'account_warning.dart';
 import 'dialog_header.dart';
 import 'mnemonic_words_view.dart';
+import 'recovery_qr.dart';
 
 /// Modal that displays the stored 12-word recovery key.
 class RecoveryKeyDisplayDialog extends StatefulWidget {
@@ -81,6 +83,56 @@ class _RecoveryKeyDisplayDialogState extends State<RecoveryKeyDisplayDialog> {
     }
   }
 
+  /// Shows the recovery phrase as a QR code for another device to scan.
+  ///
+  /// The phrase stays in memory only for the lifetime of the dialog; nothing
+  /// is logged or persisted.
+  Future<void> _showQr(BuildContext context, List<String> words) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final l10n = aiuiL10n(dialogContext);
+        final tokens = AiuiTokens.of(dialogContext);
+        return AlertDialog(
+          key: const Key('recovery-key-qr-dialog'),
+          title: Text(l10n.recoveryQrTitle),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 320,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  AccountWarningBox(message: l10n.recoveryQrWarning),
+                  SizedBox(height: tokens.spacing.small),
+                  QrImageView(
+                    key: const Key('recovery-key-qr-image'),
+                    data: recoveryQrData(words),
+                    size: 280,
+                    backgroundColor: const Color(0xFFFFFFFF),
+                    errorCorrectionLevel: QrErrorCorrectLevel.M,
+                  ),
+                  SizedBox(height: tokens.spacing.small),
+                  Text(
+                    l10n.recoveryQrHint,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: tokens.palette.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              key: const Key('recovery-key-qr-close'),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.actionClose),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = aiuiL10n(context);
@@ -126,15 +178,23 @@ class _RecoveryKeyDisplayDialogState extends State<RecoveryKeyDisplayDialog> {
                 SizedBox(height: tokens.spacing.medium),
                 MnemonicWordsView(words: words),
                 SizedBox(height: tokens.spacing.small),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    key: const Key('recovery-key-display-copy'),
-                    onPressed: () =>
-                        copyMnemonicPhrase(context, words.join(' ')),
-                    icon: const Icon(Icons.copy_outlined),
-                    label: Text(l10n.accountCopy),
-                  ),
+                Row(
+                  children: <Widget>[
+                    TextButton.icon(
+                      key: const Key('recovery-key-display-copy'),
+                      onPressed: () =>
+                          copyMnemonicPhrase(context, recoveryQrData(words)),
+                      icon: const Icon(Icons.copy_outlined),
+                      label: Text(l10n.accountCopy),
+                    ),
+                    SizedBox(width: tokens.spacing.small),
+                    IconButton.filled(
+                      key: const Key('recovery-key-display-qr'),
+                      tooltip: l10n.recoveryQrShow,
+                      onPressed: () => _showQr(context, words),
+                      icon: const Icon(Icons.qr_code_2),
+                    ),
+                  ],
                 ),
               ],
               SizedBox(height: tokens.spacing.large),

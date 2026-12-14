@@ -1577,7 +1577,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountStartNewUser => 'New user';
 
   @override
-  String get accountStartEnterKey => 'Enter recovery key';
+  String get accountStartEnterKey => 'Existing user: enter key';
 
   @override
   String get accountStartRecoverFromServer =>
@@ -2016,4 +2016,34 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsSoundSecureContext =>
       'The microphone requires a secure context (HTTPS or localhost).';
+
+  @override
+  String get recoveryQrShow => 'Show QR code';
+
+  @override
+  String get recoveryQrTitle => 'Recovery key QR code';
+
+  @override
+  String get recoveryQrHint =>
+      'Scan this code on another device to enter the recovery key.';
+
+  @override
+  String get recoveryQrScan => 'Scan QR code';
+
+  @override
+  String get recoveryQrScanTitle => 'Scan recovery key';
+
+  @override
+  String get recoveryQrScanHint =>
+      'Point the camera at the recovery key QR code.';
+
+  @override
+  String get recoveryQrInvalid => 'This QR code is not a valid recovery key.';
+
+  @override
+  String get recoveryQrCameraUnavailable => 'The camera is not available.';
+
+  @override
+  String get recoveryQrWarning =>
+      'This code is secret and gives full access to your account. Only show it to a trusted device.';
 }

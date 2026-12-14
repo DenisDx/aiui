@@ -878,7 +878,7 @@
   "accountStartTitle": "帳戶設定",
   "accountStartNewDeviceMessage": "呢個係新裝置，或者你嘅資料已經被移除。",
   "accountStartNewUser": "新用戶",
-  "accountStartEnterKey": "輸入復原鎖匙",
+  "accountStartEnterKey": "現有用戶：輸入金鑰",
   "accountStartRecoverFromServer": "我唔記得咗復原鎖匙，又冇登記過嘅裝置——由伺服器復原帳戶，並刪除所有舊裝置上嘅資料。",
   "accountStartRecoverFromServerUnavailable": "暫時未有。",
   "accountStartLoadConfig": "由檔案載入設定…",
@@ -1074,5 +1074,14 @@
   "settingsSoundTestFailed": "聲音測試失敗。",
   "settingsSoundChangeFailed": "聲音設定未儲存。",
   "settingsNoDevices": "搵唔到裝置",
-  "settingsSoundSecureContext": "麥克風要安全來源（HTTPS 或 localhost）。"
+  "settingsSoundSecureContext": "麥克風要安全來源（HTTPS 或 localhost）。",
+  "recoveryQrShow": "顯示二維碼",
+  "recoveryQrTitle": "恢復金鑰二維碼",
+  "recoveryQrHint": "喺另一部裝置掃描呢個碼嚟輸入恢復金鑰。",
+  "recoveryQrScan": "掃描二維碼",
+  "recoveryQrScanTitle": "掃描恢復金鑰",
+  "recoveryQrScanHint": "將鏡頭對準恢復金鑰嘅二維碼。",
+  "recoveryQrInvalid": "呢個二維碼唔係有效嘅恢復金鑰。",
+  "recoveryQrCameraUnavailable": "鏡頭用唔到。",
+  "recoveryQrWarning": "呢個碼係機密，可以完全存取你嘅帳戶。只向信任嘅裝置顯示。"
 }

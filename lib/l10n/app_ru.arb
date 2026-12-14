@@ -884,7 +884,7 @@
   "accountStartTitle": "Настройка аккаунта",
   "accountStartNewDeviceMessage": "Это новое устройство, или ваши данные были удалены.",
   "accountStartNewUser": "Новый пользователь",
-  "accountStartEnterKey": "Ввести ключ восстановления",
+  "accountStartEnterKey": "Существующий пользователь: ввести ключ",
   "accountStartRecoverFromServer": "Я забыл(а) ключ восстановления, и у меня нет зарегистрированного устройства — восстановить аккаунт с сервера, удалив данные на всех старых устройствах.",
   "accountStartRecoverFromServerUnavailable": "Пока недоступно.",
   "accountStartLoadConfig": "Загрузить конфигурацию из файла…",
@@ -1080,5 +1080,14 @@
   "settingsSoundTestFailed": "Не удалось выполнить тест звука.",
   "settingsSoundChangeFailed": "Настройка звука не сохранена.",
   "settingsNoDevices": "Устройства не найдены",
-  "settingsSoundSecureContext": "Для микрофона нужен защищённый контекст (HTTPS или localhost)."
+  "settingsSoundSecureContext": "Для микрофона нужен защищённый контекст (HTTPS или localhost).",
+  "recoveryQrShow": "Показать QR-код",
+  "recoveryQrTitle": "QR-код ключа восстановления",
+  "recoveryQrHint": "Отсканируйте этот код на другом устройстве, чтобы ввести ключ восстановления.",
+  "recoveryQrScan": "Сканировать QR-код",
+  "recoveryQrScanTitle": "Сканирование ключа восстановления",
+  "recoveryQrScanHint": "Наведите камеру на QR-код ключа восстановления.",
+  "recoveryQrInvalid": "Этот QR-код не является действительным ключом восстановления.",
+  "recoveryQrCameraUnavailable": "Камера недоступна.",
+  "recoveryQrWarning": "Этот код секретный и даёт полный доступ к вашему аккаунту. Показывайте его только доверенному устройству."
 }

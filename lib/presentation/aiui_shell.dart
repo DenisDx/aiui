@@ -23,6 +23,7 @@ import 'package:aiset_core/aiset_core.dart'
 import '../app/bootstrap.dart';
 import '../audio/platform_audio_backend.dart';
 import '../auth/account_session.dart';
+import '../auth/mnemonic.dart';
 import '../nodes/node_sound_device.dart';
 import '../auth/recovery_key_store.dart';
 import '../server/aiui_server_client.dart';
@@ -37,6 +38,7 @@ import '../tools/secrets.dart';
 import 'account/email_sent_dialog.dart';
 import 'account/new_user_flow.dart';
 import 'account/recovery_key_entry.dart';
+import 'account/recovery_qr_scanner_page.dart';
 import 'account/registration_dialog.dart';
 import 'account/start_screen.dart';
 import 'chat_demo.dart';
@@ -427,6 +429,9 @@ class _AiuiShellState extends State<AiuiShell> {
           onEnterRecoveryKey: () => unawaited(
             _openRecoveryKeyEntry(session, runtime.recoveryKeyStore),
           ),
+          onScanQr: () => unawaited(
+            _openRecoveryQrScan(session, runtime.recoveryKeyStore),
+          ),
           onLoadConfig: () => unawaited(_loadConfiguration(runtime)),
         );
       },
@@ -464,6 +469,37 @@ class _AiuiShellState extends State<AiuiShell> {
       onSelectLocale: _setLocale,
     ),
   );
+
+  /// Scans a recovery-key QR code and signs in with the decoded phrase.
+  ///
+  /// Unlike the 12-word flow this installs the key immediately: the start
+  /// screen hides itself once the session has a key, and the login only
+  /// verifies the account (best effort, no blocking UI).
+  Future<void> _openRecoveryQrScan(
+    AccountSession session,
+    RecoveryKeyStore store,
+  ) async {
+    final words = await scanRecoveryQrCode(context);
+    if (words == null || !mounted) return;
+    try {
+      await store.save(words);
+    } on Object {
+      if (!mounted) return;
+      _showSnack(aiuiL10n(context).accountKeySaveFailed);
+      return;
+    }
+    session.useMnemonic(mnemonicToString(words));
+    // The start screen hides itself once the session has a key; logging in
+    // verifies the account (mirror RecoveryKeyEntry._submit's checked box).
+    await session.login();
+  }
+
+  /// Shows [message] as a snack bar on the shell's scaffold, if there is one.
+  void _showSnack(String message) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   /// Persists a manual UI-language choice through the one `AppConfig`.
   ///

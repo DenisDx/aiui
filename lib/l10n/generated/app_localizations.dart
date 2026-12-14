@@ -2780,7 +2780,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountStartEnterKey.
   ///
   /// In en, this message translates to:
-  /// **'Enter recovery key'**
+  /// **'Existing user: enter key'**
   String get accountStartEnterKey;
 
   /// No description provided for @accountStartRecoverFromServer.
@@ -3538,6 +3538,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The microphone requires a secure context (HTTPS or localhost).'**
   String get settingsSoundSecureContext;
+
+  /// No description provided for @recoveryQrShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show QR code'**
+  String get recoveryQrShow;
+
+  /// No description provided for @recoveryQrTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery key QR code'**
+  String get recoveryQrTitle;
+
+  /// No description provided for @recoveryQrHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan this code on another device to enter the recovery key.'**
+  String get recoveryQrHint;
+
+  /// No description provided for @recoveryQrScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan QR code'**
+  String get recoveryQrScan;
+
+  /// No description provided for @recoveryQrScanTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan recovery key'**
+  String get recoveryQrScanTitle;
+
+  /// No description provided for @recoveryQrScanHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Point the camera at the recovery key QR code.'**
+  String get recoveryQrScanHint;
+
+  /// No description provided for @recoveryQrInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This QR code is not a valid recovery key.'**
+  String get recoveryQrInvalid;
+
+  /// No description provided for @recoveryQrCameraUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is not available.'**
+  String get recoveryQrCameraUnavailable;
+
+  /// No description provided for @recoveryQrWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This code is secret and gives full access to your account. Only show it to a trusted device.'**
+  String get recoveryQrWarning;
 }
 
 class _AppLocalizationsDelegate

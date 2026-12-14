@@ -1515,7 +1515,7 @@ class AppLocalizationsYue extends AppLocalizations {
   String get accountStartNewUser => '新用戶';
 
   @override
-  String get accountStartEnterKey => '輸入復原鎖匙';
+  String get accountStartEnterKey => '現有用戶：輸入金鑰';
 
   @override
   String get accountStartRecoverFromServer =>
@@ -1922,4 +1922,31 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get settingsSoundSecureContext => '麥克風要安全來源（HTTPS 或 localhost）。';
+
+  @override
+  String get recoveryQrShow => '顯示二維碼';
+
+  @override
+  String get recoveryQrTitle => '恢復金鑰二維碼';
+
+  @override
+  String get recoveryQrHint => '喺另一部裝置掃描呢個碼嚟輸入恢復金鑰。';
+
+  @override
+  String get recoveryQrScan => '掃描二維碼';
+
+  @override
+  String get recoveryQrScanTitle => '掃描恢復金鑰';
+
+  @override
+  String get recoveryQrScanHint => '將鏡頭對準恢復金鑰嘅二維碼。';
+
+  @override
+  String get recoveryQrInvalid => '呢個二維碼唔係有效嘅恢復金鑰。';
+
+  @override
+  String get recoveryQrCameraUnavailable => '鏡頭用唔到。';
+
+  @override
+  String get recoveryQrWarning => '呢個碼係機密，可以完全存取你嘅帳戶。只向信任嘅裝置顯示。';
 }

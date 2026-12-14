@@ -322,5 +322,88 @@ void main() {
         actionTop,
       );
     });
+
+    testWidgets('offers a QR scan button near the word grid', (tester) async {
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        RecoveryKeyEntry(
+          session: session,
+          store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+          onClose: () {},
+        ),
+      );
+
+      expect(find.byKey(const Key('recovery-key-entry-scan')), findsOneWidget);
+      expect(find.text('Scan QR code'), findsOneWidget);
+    });
+
+    testWidgets('fillWords installs scanned words in the fields', (
+      tester,
+    ) async {
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        RecoveryKeyEntry(
+          session: session,
+          store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+          onClose: () {},
+        ),
+      );
+
+      final state = tester.state<RecoveryKeyEntryState>(
+        find.byType(RecoveryKeyEntry),
+      );
+      state.fillWords(referenceWords);
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < referenceWords.length; i++) {
+        final field = tester.widget<TextField>(
+          find.byKey(ValueKey<String>('recovery-key-word-$i')),
+        );
+        expect(field.controller!.text, referenceWords[i]);
+      }
+
+      // A list of the wrong length is ignored.
+      state.fillWords(const <String>['abandon']);
+      await tester.pumpAndSettle();
+      final first = tester.widget<TextField>(
+        find.byKey(const ValueKey<String>('recovery-key-word-0')),
+      );
+      expect(first.controller!.text, referenceWords.first);
+    });
+
+    testWidgets('pasting the whole phrase into one field spreads the words', (
+      tester,
+    ) async {
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        RecoveryKeyEntry(
+          session: session,
+          store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+          onClose: () {},
+        ),
+      );
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('recovery-key-word-0')),
+        referenceWords.join(' '),
+      );
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < referenceWords.length; i++) {
+        final field = tester.widget<TextField>(
+          find.byKey(ValueKey<String>('recovery-key-word-$i')),
+        );
+        expect(field.controller!.text, referenceWords[i]);
+      }
+    });
   });
 }

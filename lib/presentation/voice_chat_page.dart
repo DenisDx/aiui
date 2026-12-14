@@ -209,6 +209,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   ChatPresentationModel? _model;
   final PanelUsageController _usage = PanelUsageController();
   final TextEditingController _chatInput = TextEditingController();
+  final GlobalKey _composerKey = GlobalKey();
   StreamSubscription<LocalSoundState>? _stateSubscription;
   StreamSubscription<QwenUsageTotals>? _usageSubscription;
   StreamSubscription<QwenConnectionState>? _connectionSubscription;
@@ -718,8 +719,21 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
 
   void _showMessage(String message) {
     if (!mounted) return;
+    final tokens = AiuiTokens.of(context);
+    // The composer sits at the very bottom, so lift the toast above it instead
+    // of covering the input row and its buttons.
+    final composerHeight = _composerKey.currentContext?.size?.height ?? 0.0;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        margin: EdgeInsets.fromLTRB(
+          tokens.spacing.medium,
+          0,
+          tokens.spacing.medium,
+          composerHeight + tokens.spacing.small,
+        ),
+      ),
     );
   }
 
@@ -861,6 +875,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       codexChoices: _codexChoices(),
       selectedCodexId: widget.serverGraphMode ? _serverCodexId : null,
       onCodexSelected: _selectCodex,
+      composerKey: _composerKey,
     );
     final debug = ModelEventsPanel(
       modelEvents: backend.modelEvents,

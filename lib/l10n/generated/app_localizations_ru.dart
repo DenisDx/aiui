@@ -1584,7 +1584,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get accountStartNewUser => 'Новый пользователь';
 
   @override
-  String get accountStartEnterKey => 'Ввести ключ восстановления';
+  String get accountStartEnterKey => 'Существующий пользователь: ввести ключ';
 
   @override
   String get accountStartRecoverFromServer =>
@@ -2023,4 +2023,35 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get settingsSoundSecureContext =>
       'Для микрофона нужен защищённый контекст (HTTPS или localhost).';
+
+  @override
+  String get recoveryQrShow => 'Показать QR-код';
+
+  @override
+  String get recoveryQrTitle => 'QR-код ключа восстановления';
+
+  @override
+  String get recoveryQrHint =>
+      'Отсканируйте этот код на другом устройстве, чтобы ввести ключ восстановления.';
+
+  @override
+  String get recoveryQrScan => 'Сканировать QR-код';
+
+  @override
+  String get recoveryQrScanTitle => 'Сканирование ключа восстановления';
+
+  @override
+  String get recoveryQrScanHint =>
+      'Наведите камеру на QR-код ключа восстановления.';
+
+  @override
+  String get recoveryQrInvalid =>
+      'Этот QR-код не является действительным ключом восстановления.';
+
+  @override
+  String get recoveryQrCameraUnavailable => 'Камера недоступна.';
+
+  @override
+  String get recoveryQrWarning =>
+      'Этот код секретный и даёт полный доступ к вашему аккаунту. Показывайте его только доверенному устройству.';
 }

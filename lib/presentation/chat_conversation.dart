@@ -41,6 +41,7 @@ class ChatConversation extends StatefulWidget {
     this.codexChoices = const <({String id, String description})>[],
     this.selectedCodexId,
     this.onCodexSelected,
+    this.composerKey,
   });
 
   /// Presentation state and commands.
@@ -57,6 +58,10 @@ class ChatConversation extends StatefulWidget {
 
   /// Switches the live sessions to the selected codex; `null` hides the menu.
   final Future<void> Function(String codexId)? onCodexSelected;
+
+  /// Key the host attaches to the composer so it can position a SnackBar above
+  /// the input row (which otherwise sits at the very bottom).
+  final GlobalKey? composerKey;
 
   /// Pixel threshold of the adaptive working area (SPEC §16.4).
   final int maxWidthPx;
@@ -338,6 +343,7 @@ class _ChatConversationState extends State<ChatConversation> {
         ? BoxConstraints(maxHeight: autoLimit)
         : BoxConstraints.tightFor(height: manual.clamp(0.0, maxDrag));
     return DecoratedBox(
+      key: widget.composerKey,
       decoration: BoxDecoration(
         color: tokens.palette.surface,
         border: BorderDirectional(

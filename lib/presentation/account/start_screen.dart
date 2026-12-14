@@ -29,6 +29,7 @@ class StartScreen extends StatefulWidget {
     required this.onClose,
     this.onNewUser,
     this.onEnterRecoveryKey,
+    this.onScanQr,
     this.onLoadConfig,
     this.onHidden,
     this.onSelectLocale,
@@ -48,6 +49,9 @@ class StartScreen extends StatefulWidget {
 
   /// Opens the 12-word entry flow.
   final VoidCallback? onEnterRecoveryKey;
+
+  /// Scans a recovery-key QR code; `null` hides the scan button.
+  final VoidCallback? onScanQr;
 
   /// Opens the saved-configuration file dialog (wired by the host).
   final VoidCallback? onLoadConfig;
@@ -146,10 +150,25 @@ class _StartScreenState extends State<StartScreen> {
                 child: Text(l10n.accountStartNewUser),
               ),
               SizedBox(height: tokens.spacing.small),
-              FilledButton.tonal(
-                key: const Key('start-screen-enter-key'),
-                onPressed: widget.onEnterRecoveryKey,
-                child: Text(l10n.accountStartEnterKey),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: FilledButton.tonal(
+                      key: const Key('start-screen-enter-key'),
+                      onPressed: widget.onEnterRecoveryKey,
+                      child: Text(l10n.accountStartEnterKey),
+                    ),
+                  ),
+                  if (widget.onScanQr != null) ...<Widget>[
+                    SizedBox(width: tokens.spacing.small),
+                    IconButton.filled(
+                      key: const Key('start-screen-scan-qr'),
+                      tooltip: l10n.recoveryQrScan,
+                      onPressed: widget.onScanQr,
+                      icon: const Icon(Icons.qr_code_scanner),
+                    ),
+                  ],
+                ],
               ),
               if (widget.onLoadConfig != null) ...<Widget>[
                 SizedBox(height: tokens.spacing.small),

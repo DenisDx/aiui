@@ -884,7 +884,7 @@
   "accountStartTitle": "Account setup",
   "accountStartNewDeviceMessage": "This is a new device, or your data was removed.",
   "accountStartNewUser": "New user",
-  "accountStartEnterKey": "Enter recovery key",
+  "accountStartEnterKey": "Existing user: enter key",
   "accountStartRecoverFromServer": "I forgot my recovery key and have no registered device — recover the account from the server, deleting data on all old devices.",
   "accountStartRecoverFromServerUnavailable": "Not available yet.",
   "accountStartLoadConfig": "Load configuration from file…",
@@ -1080,5 +1080,14 @@
   "settingsSoundTestFailed": "The sound test failed.",
   "settingsSoundChangeFailed": "The sound setting was not saved.",
   "settingsNoDevices": "No devices found",
-  "settingsSoundSecureContext": "The microphone requires a secure context (HTTPS or localhost)."
+  "settingsSoundSecureContext": "The microphone requires a secure context (HTTPS or localhost).",
+  "recoveryQrShow": "Show QR code",
+  "recoveryQrTitle": "Recovery key QR code",
+  "recoveryQrHint": "Scan this code on another device to enter the recovery key.",
+  "recoveryQrScan": "Scan QR code",
+  "recoveryQrScanTitle": "Scan recovery key",
+  "recoveryQrScanHint": "Point the camera at the recovery key QR code.",
+  "recoveryQrInvalid": "This QR code is not a valid recovery key.",
+  "recoveryQrCameraUnavailable": "The camera is not available.",
+  "recoveryQrWarning": "This code is secret and gives full access to your account. Only show it to a trusted device."
 }

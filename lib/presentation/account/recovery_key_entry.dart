@@ -20,6 +20,7 @@ import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
 import 'dialog_header.dart';
+import 'recovery_qr_scanner_page.dart';
 
 /// Modal word-by-word recovery-key entry.
 class RecoveryKeyEntry extends StatefulWidget {
@@ -49,10 +50,10 @@ class RecoveryKeyEntry extends StatefulWidget {
   final ValueChanged<String>? onSelectLocale;
 
   @override
-  State<RecoveryKeyEntry> createState() => _RecoveryKeyEntryState();
+  State<RecoveryKeyEntry> createState() => RecoveryKeyEntryState();
 }
 
-class _RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
+class RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
   /// Minimum width of one word field before the grid drops a column.
   static const double _minFieldWidth = 130;
 
@@ -85,6 +86,30 @@ class _RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
   List<String> get _normalizedWords => <String>[
     for (final controller in _words) controller.text.trim().toLowerCase(),
   ];
+
+  /// Opens the camera scanner and fills the fields with a valid scanned key.
+  Future<void> _scanQr() async {
+    final words = await scanRecoveryQrCode(context);
+    if (!mounted || words == null) return;
+    fillWords(words);
+  }
+
+  /// Fills the 12 word fields with [words] and clears stale status text.
+  ///
+  /// Ignores lists of the wrong length. Exposed for tests of the scan-fill
+  /// path, which cannot start a camera in CI.
+  @visibleForTesting
+  void fillWords(List<String> words) {
+    if (words.length != mnemonicWordCount) return;
+    setState(() {
+      for (var i = 0; i < mnemonicWordCount; i++) {
+        _words[i].text = words[i];
+      }
+      _status = null;
+      _statusIsError = false;
+      _savedLocally = false;
+    });
+  }
 
   Future<void> _submit() async {
     final l10n = aiuiL10n(context);
@@ -196,6 +221,19 @@ class _RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
                     Text(l10n.accountRecoveryEntryHint),
                     SizedBox(height: tokens.spacing.medium),
                     _wordGrid(context, tokens, validation),
+                    SizedBox(height: tokens.spacing.small),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Tooltip(
+                        message: l10n.recoveryQrScan,
+                        child: OutlinedButton.icon(
+                          key: const Key('recovery-key-entry-scan'),
+                          onPressed: _busy ? null : _scanQr,
+                          icon: const Icon(Icons.qr_code_scanner),
+                          label: Text(l10n.recoveryQrScan),
+                        ),
+                      ),
+                    ),
                     SizedBox(height: tokens.spacing.small),
                     CheckboxListTile(
                       key: const Key('recovery-key-entry-has-account'),
@@ -310,6 +348,25 @@ class _RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
     );
   }
 
+  /// Splits a pasted multi-word phrase across the fields starting at [index].
+  ///
+  /// Pasting all 12 words at once into one field spreads them across the cells
+  /// instead of leaving the whole phrase in the first field.
+  void _onWordChanged(int index) {
+    final text = _words[index].text;
+    if (!text.contains(RegExp(r'\s'))) {
+      setState(() {});
+      return;
+    }
+    final parts = text.trim().split(RegExp(r'\s+'));
+    var part = 0;
+    for (var i = index; i < mnemonicWordCount; i++) {
+      _words[i].text = part < parts.length ? parts[part].toLowerCase() : '';
+      part++;
+    }
+    setState(() {});
+  }
+
   /// One word input with a reserved helper line and an ARIA-invalid state.
   Widget _wordField(
     BuildContext context,
@@ -334,7 +391,7 @@ class _RecoveryKeyEntryState extends State<RecoveryKeyEntry> {
         textInputAction: index == mnemonicWordCount - 1
             ? TextInputAction.done
             : TextInputAction.next,
-        onChanged: (_) => setState(() {}),
+        onChanged: (_) => _onWordChanged(index),
         onSubmitted: (_) {
           if (index == mnemonicWordCount - 1) {
             if (!_busy) _submit();

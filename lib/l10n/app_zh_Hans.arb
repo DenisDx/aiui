@@ -878,7 +878,7 @@
   "accountStartTitle": "账户设置",
   "accountStartNewDeviceMessage": "这是新设备，或者你的数据已被移除。",
   "accountStartNewUser": "新用户",
-  "accountStartEnterKey": "输入恢复密钥",
+  "accountStartEnterKey": "现有用户：输入密钥",
   "accountStartRecoverFromServer": "我忘记了恢复密钥，并且没有已注册的设备——从服务器恢复账户，并删除所有旧设备上的数据。",
   "accountStartRecoverFromServerUnavailable": "暂不可用。",
   "accountStartLoadConfig": "从文件加载配置…",
@@ -1074,5 +1074,14 @@
   "settingsSoundTestFailed": "声音测试失败。",
   "settingsSoundChangeFailed": "声音设置未保存。",
   "settingsNoDevices": "未找到设备",
-  "settingsSoundSecureContext": "麦克风需要安全上下文（HTTPS 或 localhost）。"
+  "settingsSoundSecureContext": "麦克风需要安全上下文（HTTPS 或 localhost）。",
+  "recoveryQrShow": "显示二维码",
+  "recoveryQrTitle": "恢复密钥二维码",
+  "recoveryQrHint": "在另一台设备上扫描此代码以输入恢复密钥。",
+  "recoveryQrScan": "扫描二维码",
+  "recoveryQrScanTitle": "扫描恢复密钥",
+  "recoveryQrScanHint": "将相机对准恢复密钥的二维码。",
+  "recoveryQrInvalid": "此二维码不是有效的恢复密钥。",
+  "recoveryQrCameraUnavailable": "相机不可用。",
+  "recoveryQrWarning": "此代码是机密的，可完全访问您的账户。只向受信任的设备显示。"
 }
