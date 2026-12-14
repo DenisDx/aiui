@@ -704,6 +704,23 @@ final class ChatPresentationModel extends ChangeNotifier {
 
   DateTime _now() => DateTime.now();
 
+  /// Clears the displayed conversation when a fresh connection starts.
+  ///
+  /// The server restarts its per-connection transcript `segment_id` counter on
+  /// reconnect, so the index maps must be cleared too or a new transcript
+  /// would merge into a stale item (the "transcript in the wrong place" bug).
+  /// Hang-up deliberately does NOT clear, so the history stays visible.
+  void clearConversation() {
+    _items.clear();
+    _transcriptIndex.clear();
+    _assistantIndex.clear();
+    _toolIndex.clear();
+    _taskIndex.clear();
+    _activeResponseId = null;
+    _streaming = false;
+    notifyListeners();
+  }
+
   @override
   void dispose() {
     unawaited(_subscription.cancel());

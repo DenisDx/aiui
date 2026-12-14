@@ -944,6 +944,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatStopAnswer => 'Stop the current answer';
 
   @override
+  String get chatChangeCodex => 'Change codex';
+
+  @override
+  String get chatCodexSwitched => 'Codex switched.';
+
+  @override
+  String get chatCodexSwitchFailed => 'Could not switch codex.';
+
+  @override
+  String get chatCodexServerOnly =>
+      'Changing the codex is only available with a server connection.';
+
+  @override
   String get chatStartVoice => 'Start voice input';
 
   @override

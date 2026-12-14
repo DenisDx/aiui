@@ -236,6 +236,37 @@ void main() {
     expect(item.isFinal, isTrue);
   });
 
+  test('clearConversation drops history so a reused segment id starts fresh',
+      () async {
+    backend.push(
+      _event(
+        EventKinds.transcriptFinal,
+        segmentId: 'seg1',
+        payload: const <String, Object?>{'text': 'old'},
+      ),
+    );
+    await pumpEventQueue();
+    expect(model.items.whereType<ChatTranscriptItem>().single.text, 'old');
+
+    model.clearConversation();
+    expect(model.items, isEmpty);
+
+    // The server restarts its per-connection segment id on reconnect, so the
+    // same id must now become a new item instead of merging into the old one.
+    backend.push(
+      _event(
+        EventKinds.transcriptFinal,
+        segmentId: 'seg1',
+        payload: const <String, Object?>{'text': 'new'},
+      ),
+    );
+    await pumpEventQueue();
+
+    final items = model.items.whereType<ChatTranscriptItem>().toList();
+    expect(items, hasLength(1));
+    expect(items.single.text, 'new');
+  });
+
   test('tool, task and error statuses are typed items', () async {
     backend.push(
       _event(

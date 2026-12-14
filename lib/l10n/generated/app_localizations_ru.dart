@@ -947,6 +947,19 @@ class AppLocalizationsRu extends AppLocalizations {
   String get chatStopAnswer => 'Остановить текущий ответ';
 
   @override
+  String get chatChangeCodex => 'Сменить кодекс';
+
+  @override
+  String get chatCodexSwitched => 'Кодекс переключён.';
+
+  @override
+  String get chatCodexSwitchFailed => 'Не удалось переключить кодекс.';
+
+  @override
+  String get chatCodexServerOnly =>
+      'Смена кодекса доступна только при подключении к серверу.';
+
+  @override
   String get chatStartVoice => 'Начать голосовой ввод';
 
   @override

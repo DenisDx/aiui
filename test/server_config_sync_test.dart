@@ -692,5 +692,82 @@ void main() {
       );
       expect(remote.http.requests, isEmpty);
     });
+
+    test('useCodex posts the ephemeral switch and keeps the branch', () async {
+      final store = _FakeStore(
+        const ServerConfigLocalState(
+          content: <String, Object?>{
+            'selection': <String, Object?>{'codex_id': 'old'},
+          },
+          revision: 'rev-1',
+          savedAt: 5,
+          dirty: true,
+        ),
+      );
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{
+          'ok': true,
+          'codex_id': 'assistant_2',
+          'description': 'Second codex',
+          'switched': true,
+          'pass_context': true,
+          'sessions_switched': 1,
+        }),
+      );
+      final sync = ServerConfigSync(
+        store: store,
+        resolveOrigin: () => Uri.parse('https://server.test'),
+        resolveApiToken: () => _token,
+        httpClient: http,
+      );
+
+      final result = await sync.useCodex('assistant_2');
+
+      expect(result, isNotNull);
+      expect(result!.codexId, 'assistant_2');
+      expect(result.description, 'Second codex');
+      expect(result.sessionsSwitched, 1);
+      expect(http.requests.single.method, 'POST');
+      expect(http.requests.single.url.path, '/api/v1/graph/use_codex');
+      expect(jsonDecode(http.requests.single.body!), <String, Object?>{
+        'codex_id': 'assistant_2',
+        'pass_context': true,
+      });
+      // The switch is ephemeral: the branch, dirty flag and revision stay.
+      expect(store.writeCount, 0);
+      expect(store.state.revision, 'rev-1');
+      expect(store.state.dirty, isTrue);
+    });
+
+    test(
+      'useCodex returns null without a client and throws on error',
+      () async {
+        final store = _FakeStore(const ServerConfigLocalState());
+        expect(
+          await _sync(store, _Remote(), token: null).useCodex('assistant_2'),
+          isNull,
+        );
+
+        final http = FakeHttpClient(
+          (_) => errorResponse('UNKNOWN_CODEX', 'No such codex', status: 404),
+        );
+        final sync = ServerConfigSync(
+          store: store,
+          resolveOrigin: () => Uri.parse('https://server.test'),
+          resolveApiToken: () => _token,
+          httpClient: http,
+        );
+        await expectLater(
+          sync.useCodex('missing'),
+          throwsA(
+            isA<AiuiServerException>().having(
+              (error) => error.code,
+              'code',
+              'UNKNOWN_CODEX',
+            ),
+          ),
+        );
+      },
+    );
   });
 }

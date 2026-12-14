@@ -12,6 +12,8 @@
 /// - `GET /api/v1/graph/templates` and
 ///   `POST /api/v1/graph/templates/{id}/apply` — bearer-authenticated
 ///   operator graph presets;
+/// - `POST /api/v1/graph/use_codex` — bearer-authenticated ephemeral codex
+///   switch of the account's live graph sessions;
 /// - `GET /api/v1/mcp/status` — bearer-authenticated MCP source connection
 ///   states;
 /// - `GET/PUT /api/v1/files` — bearer-authenticated encrypted per-account file
@@ -168,6 +170,33 @@ final class AiuiServerClient {
       jsonBody: const <String, Object?>{},
     );
     return _serverConfigDocument(body);
+  }
+
+  /// Switches the account's live graph sessions to [codexId] (ephemeral).
+  ///
+  /// [passContext] keeps the accumulated conversation (`true`, the server
+  /// default); `false` resets it. The switch never writes
+  /// `selection.codex_id`. `INVALID_ARGUMENTS` (422) and `UNKNOWN_CODEX` (404)
+  /// surface as typed [AiuiServerException]s.
+  Future<ServerCodexSwitch> useCodex(
+    String codexId, {
+    bool passContext = true,
+  }) async {
+    final body = await _send(
+      'POST',
+      _endpoint('/api/v1/graph/use_codex'),
+      authenticated: true,
+      jsonBody: <String, Object?>{
+        'codex_id': codexId,
+        'pass_context': passContext,
+      },
+    );
+    return ServerCodexSwitch(
+      codexId: _requiredString(body, 'codex_id'),
+      description: _optionalString(body['description']),
+      passContext: body['pass_context'] == true,
+      sessionsSwitched: _optionalInt(body['sessions_switched']),
+    );
   }
 
   /// Writes `PUT /api/v1/config` and returns the new revision and server time.
@@ -656,6 +685,9 @@ final class AiuiServerClient {
     if (value == null) throw _protocol('missing server field "$field"');
     return value;
   }
+
+  /// Parses an optional trimmed string field (`null` when absent/empty).
+  static String? _optionalString(Object? value) => _nonEmptyString(value);
 
   /// Parses an optional integer field, tolerating a numeric string and absence.
   static int? _optionalInt(Object? raw) => switch (raw) {

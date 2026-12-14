@@ -1,11 +1,14 @@
 // Header balance tag and handset/duration on the voice workspace.
 
+import 'dart:convert';
+
 import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/audio/pcm_converter.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
 import 'package:aiui/presentation/theme/aiui_tokens.dart';
 import 'package:aiui/presentation/voice_chat_page.dart';
+import 'package:aiui/server/server_config_sync.dart';
 import 'package:aiui/server/server_stats_controller.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/tools/secrets.dart';
@@ -23,6 +26,49 @@ import 'voice_graph_qwen_fixture.dart';
 const String _baseConfig = '''
 { schema_version: 1, server: { endpoint: "" } }
 ''';
+
+const String _serverCodexConfig = '''
+{ schema_version: 1, server: { endpoint: "" },
+  server_config: { revision: "rev-1",
+    selection: { codex_id: "assistant_default" },
+    codices: { "assistant_2": {
+      version: 1, description: "Second codex", system_instructions: "x" } } } }
+''';
+
+/// A fake config + codex-switch server that stores the uploaded config.
+FakeHttpClient _codexServerHttp() {
+  var stored = <String, Object?>{};
+  var revision = 'rev-1';
+  return FakeHttpClient((request) {
+    if (request.method == 'POST' &&
+        request.url.path == '/api/v1/graph/use_codex') {
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'codex_id': 'assistant_2',
+        'description': 'Second codex',
+        'switched': true,
+        'pass_context': true,
+        'sessions_switched': 1,
+      });
+    }
+    if (request.method == 'PUT' && request.url.path == '/api/v1/config') {
+      final body = jsonDecode(request.body!) as Map<String, Object?>;
+      stored = (body['config'] as Map).cast<String, Object?>();
+      revision = 'rev-2';
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'revision': revision,
+        'updated_at': 1,
+      });
+    }
+    return jsonResponse(<String, Object?>{
+      'ok': true,
+      'config': stored,
+      'revision': revision,
+      'updated_at': 1,
+    });
+  });
+}
 
 Future<(AiuiRuntime, FakeQwenServer, FakePlatformAudioBackend)> _bootstrap({
   String initialText = _baseConfig,
@@ -90,6 +136,7 @@ Future<void> _pumpVoice(
   ServerStatsController stats, {
   bool serverGraphMode = true,
   bool serverConfigured = true,
+  ServerConfigSync? serverConfigSync,
 }) async {
   tester.view.physicalSize = const Size(1000, 800);
   tester.view.devicePixelRatio = 1;
@@ -108,6 +155,7 @@ Future<void> _pumpVoice(
         appConfig: runtime.appConfig,
         serverGraphMode: serverGraphMode,
         serverConfigured: serverConfigured,
+        serverConfigSync: serverConfigSync,
         maxWidthPx: 1000,
         widthPercent: 100,
       ),
@@ -296,5 +344,148 @@ void main() {
     }
     expect(headerCall, findsOneWidget);
     expect(find.byKey(const Key('header-session-duration')), findsNothing);
+  });
+
+  testWidgets('selecting a codex persists it for the next session', (
+    tester,
+  ) async {
+    final (runtime, _, _) = await _bootstrap(initialText: _serverCodexConfig);
+    addTearDown(runtime.dispose);
+    final stats = await _stats(600000);
+    addTearDown(stats.dispose);
+    final http = _codexServerHttp();
+    final sync = ServerConfigSync(
+      store: runtime.appConfig.serverConfigStore,
+      resolveOrigin: () => Uri.parse('https://server.test'),
+      resolveApiToken: () => 'test-token',
+      httpClient: http,
+    );
+    addTearDown(sync.dispose);
+
+    Map<String, Object?> selection() =>
+        (runtime.appConfig.serverConfigContent['selection'] as Map)
+            .cast<String, Object?>();
+    expect(selection()['codex_id'], 'assistant_default');
+    await _pumpVoice(tester, runtime, stats, serverConfigSync: sync);
+
+    await tester.tap(find.byKey(const Key('chat-codex')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<CheckedPopupMenuItem<String>>(
+            find.widgetWithText(
+              CheckedPopupMenuItem<String>,
+              'assistant_2 — Second codex',
+            ),
+          )
+          .checked,
+      isFalse,
+    );
+    await tester.tap(
+      find.text('assistant_2 — Second codex'),
+      warnIfMissed: false,
+    );
+    await tester.pumpAndSettle();
+
+    // No live session: the new default is only stored for the next handshake.
+    expect(selection()['codex_id'], 'assistant_2');
+    expect(find.text('Codex switched.'), findsOneWidget);
+    expect(http.requests.map((request) => request.method), <String>[
+      'PUT',
+      'GET',
+    ]);
+    expect(
+      http.requests.any(
+        (request) => request.url.path == '/api/v1/graph/use_codex',
+      ),
+      isFalse,
+    );
+  });
+
+  testWidgets('a live session also switches the server codex', (tester) async {
+    final (runtime, server, audio) = await _bootstrap(
+      initialText: _serverCodexConfig,
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await runtime.dispose();
+      await audio.dispose();
+    });
+    final stats = await _stats(600000);
+    addTearDown(stats.dispose);
+    final http = _codexServerHttp();
+    final sync = ServerConfigSync(
+      store: runtime.appConfig.serverConfigStore,
+      resolveOrigin: () => Uri.parse('https://server.test'),
+      resolveApiToken: () => 'test-token',
+      httpClient: http,
+    );
+    addTearDown(sync.dispose);
+
+    await _pumpVoice(tester, runtime, stats, serverConfigSync: sync);
+    await tester.tap(find.byKey(const Key('chat-start-voice')));
+    await tester.pumpAndSettle();
+    audio.captureTone(sampleCount: 320);
+    for (var attempt = 0; attempt < 100; attempt++) {
+      if (server.transports.isNotEmpty && server.last.connected) break;
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    server.last.serverSend(<String, Object?>{
+      'type': 'session.created',
+      'event_id': 'evt_created',
+      'session': <String, Object?>{'id': 'sess_1'},
+    });
+    server.last.serverSend(<String, Object?>{
+      'type': 'session.updated',
+      'event_id': 'evt_updated',
+      'session': <String, Object?>{'id': 'sess_1'},
+    });
+    for (var attempt = 0; attempt < 100; attempt++) {
+      if (find
+          .byKey(const Key('header-session-duration'))
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('chat-codex')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(
+      find.text('assistant_2 — Second codex'),
+      warnIfMissed: false,
+    );
+    // A live session runs a periodic duration timer, so the tree never settles;
+    // pump until the async persist + switch complete.
+    for (var attempt = 0; attempt < 200; attempt++) {
+      await tester.pump(const Duration(milliseconds: 10));
+      if (find.text('Codex switched.').evaluate().isNotEmpty) break;
+    }
+
+    expect(find.text('Codex switched.'), findsOneWidget);
+    expect(
+      http.requests.any(
+        (request) =>
+            request.method == 'POST' &&
+            request.url.path == '/api/v1/graph/use_codex',
+      ),
+      isTrue,
+    );
+    expect(
+      http.requests
+          .firstWhere((request) => request.method == 'POST')
+          .headers['Authorization'],
+      'Bearer test-token',
+    );
+
+    // Hang up so the teardown does not await a live capture.
+    await tester.tap(find.byKey(const Key('header-call')));
+    for (var attempt = 0; attempt < 100; attempt++) {
+      if (find.byIcon(Icons.call).evaluate().isNotEmpty) break;
+      await tester.pump(const Duration(milliseconds: 10));
+    }
   });
 }

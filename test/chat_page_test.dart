@@ -370,11 +370,21 @@ void main() {
     final autoHeight = tester
         .getSize(find.byKey(const Key('chat-input')))
         .height;
+    // Auto mode grows a line per wrapped line; it does not fill.
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('chat-input'))).expands,
+      isFalse,
+    );
     await tester.drag(
       find.byKey(const Key('chat-composer-resize')),
       const Offset(0, -100),
     );
     await tester.pumpAndSettle();
+    // A manual drag makes the field fill the chosen composer height.
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('chat-input'))).expands,
+      isTrue,
+    );
     final expanded = tester.getSize(find.byKey(const Key('chat-input'))).height;
     expect(expanded, greaterThan(autoHeight));
 

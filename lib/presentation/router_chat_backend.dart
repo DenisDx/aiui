@@ -179,11 +179,14 @@ final class RouterChatBackend implements ChatBackend {
   ///
   /// The router session is reused, so the chat history and typed commands are
   /// preserved; only the provider (and server graph) WebSocket is new.
-  Future<void> reconnect() async {
+  ///
+  /// [codexId] is the codex selected for the next server graph session start
+  /// (`codex_id` query parameter).
+  Future<void> reconnect({String? codexId}) async {
     if (_disposed) return;
     final session = _openSession();
     await model?.reconnect(session);
-    await aiuiGraph?.reconnect(session);
+    await aiuiGraph?.reconnect(session, codexId: codexId);
   }
 
   /// Opens or reopens the router session and binds it to the chat node.

@@ -8,6 +8,7 @@
 /// `chat` large panel of the main workspace.
 library;
 
+import 'dart:async';
 import 'dart:math' as math;
 
 // aiset_flutter still imports package:flutter/material.dart (Flutter 3.47
@@ -26,7 +27,9 @@ class ChatConversation extends StatefulWidget {
   /// Creates the conversation.
   ///
   /// [filePicker] is the application seam for choosing a file; when `null` the
-  /// attach button is disabled.
+  /// attach button is disabled. [codexChoices], [selectedCodexId] and
+  /// [onCodexSelected] add the "change codex" radio menu before the attach
+  /// button; the menu appears when a callback and at least one choice exist.
   const ChatConversation({
     super.key,
     required this.model,
@@ -35,6 +38,9 @@ class ChatConversation extends StatefulWidget {
     this.widthPercent = 100,
     this.applyContentWidth = true,
     this.controller,
+    this.codexChoices = const <({String id, String description})>[],
+    this.selectedCodexId,
+    this.onCodexSelected,
   });
 
   /// Presentation state and commands.
@@ -42,6 +48,15 @@ class ChatConversation extends StatefulWidget {
 
   /// Platform file-selection seam.
   final ChatFilePicker? filePicker;
+
+  /// Codexes offered by the composer's "change codex" menu.
+  final List<({String id, String description})> codexChoices;
+
+  /// The persisted selection shown with a checkmark in the codex menu.
+  final String? selectedCodexId;
+
+  /// Switches the live sessions to the selected codex; `null` hides the menu.
+  final Future<void> Function(String codexId)? onCodexSelected;
 
   /// Pixel threshold of the adaptive working area (SPEC §16.4).
   final int maxWidthPx;
@@ -318,6 +333,7 @@ class _ChatConversationState extends State<ChatConversation> {
       math.min(panelHeight * 0.9, panelHeight - 50),
     );
     final manual = _manualComposerHeight;
+    final expanded = manual != null;
     final constraints = manual == null
         ? BoxConstraints(maxHeight: autoLimit)
         : BoxConstraints.tightFor(height: manual.clamp(0.0, maxDrag));
@@ -345,6 +361,29 @@ class _ChatConversationState extends State<ChatConversation> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
+                if (widget.onCodexSelected != null &&
+                    widget.codexChoices.isNotEmpty)
+                  PopupMenuButton<String>(
+                    key: const Key('chat-codex'),
+                    tooltip: l10n.chatChangeCodex,
+                    icon: const Icon(Icons.person),
+                    onSelected: (id) {
+                      final onSelected = widget.onCodexSelected;
+                      if (onSelected != null) unawaited(onSelected(id));
+                    },
+                    itemBuilder: (context) => <PopupMenuEntry<String>>[
+                      for (final choice in widget.codexChoices)
+                        CheckedPopupMenuItem<String>(
+                          value: choice.id,
+                          checked: choice.id == widget.selectedCodexId,
+                          child: Text(
+                            choice.description.isEmpty
+                                ? choice.id
+                                : '${choice.id} — ${choice.description}',
+                          ),
+                        ),
+                    ],
+                  ),
                 IconButton(
                   key: const Key('chat-attach'),
                   tooltip: l10n.chatAttach,
@@ -359,8 +398,9 @@ class _ChatConversationState extends State<ChatConversation> {
                       child: TextField(
                         key: const Key('chat-input'),
                         controller: _input,
-                        minLines: 1,
+                        minLines: expanded ? null : 1,
                         maxLines: null,
+                        expands: expanded,
                         textInputAction: TextInputAction.newline,
                         decoration: InputDecoration(
                           hintText: l10n.chatTypeMessage,

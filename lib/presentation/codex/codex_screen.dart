@@ -89,6 +89,57 @@ String nextCodexId(Iterable<String> ids) {
   return '${largest + 1}';
 }
 
+/// Reads the local codex definitions from [appConfig]'s `codices` branch.
+///
+/// A pre-rework document stored `title`; it is read as the description.
+/// Entries are sorted by [compareCodexIds].
+List<CodexEntry> localCodexEntries(AppConfigRuntime appConfig) {
+  final codices = appConfig.values.root['codices'];
+  if (codices is! Map) return const <CodexEntry>[];
+  final definitions = codices['definitions'];
+  if (definitions is! List) return const <CodexEntry>[];
+  final entries = <CodexEntry>[];
+  for (final raw in definitions) {
+    if (raw is! Map) continue;
+    final id = _text(raw['id']);
+    if (id == null || id.isEmpty) continue;
+    entries.add(
+      CodexEntry(
+        id: id,
+        // A pre-rework document stored `title`; it is the description.
+        description: _text(raw['description']) ?? _text(raw['title']) ?? '',
+        instructions: _text(raw['instructions']) ?? '',
+        enabled: raw['enabled'] != false,
+      ),
+    );
+  }
+  entries.sort((a, b) => compareCodexIds(a.id, b.id));
+  return entries;
+}
+
+/// Reads the server codexes from the synced `server_config` content.
+///
+/// Entries are sorted by [compareCodexIds].
+List<CodexEntry> serverCodexEntries(Map<String, Object?> serverConfigContent) {
+  final codices = serverConfigContent['codices'];
+  if (codices is! Map) return const <CodexEntry>[];
+  final entries = <CodexEntry>[];
+  for (final entry in codices.entries) {
+    final raw = entry.value;
+    if (raw is! Map) continue;
+    entries.add(
+      CodexEntry(
+        id: '${entry.key}',
+        description: _text(raw['description']) ?? '',
+        instructions: _text(raw['system_instructions']) ?? '',
+        version: _int(raw['version']) ?? 1,
+      ),
+    );
+  }
+  entries.sort((a, b) => compareCodexIds(a.id, b.id));
+  return entries;
+}
+
 /// The codex editor screen.
 class CodexScreen extends StatefulWidget {
   /// Creates the screen.
@@ -386,29 +437,7 @@ class _CodexScreenState extends State<CodexScreen> {
     }
   }
 
-  List<CodexEntry> _localEntries() {
-    final codices = widget.appConfig.values.root['codices'];
-    if (codices is! Map) return const <CodexEntry>[];
-    final definitions = codices['definitions'];
-    if (definitions is! List) return const <CodexEntry>[];
-    final entries = <CodexEntry>[];
-    for (final raw in definitions) {
-      if (raw is! Map) continue;
-      final id = _text(raw['id']);
-      if (id == null || id.isEmpty) continue;
-      entries.add(
-        CodexEntry(
-          id: id,
-          // A pre-rework document stored `title`; it is the description.
-          description: _text(raw['description']) ?? _text(raw['title']) ?? '',
-          instructions: _text(raw['instructions']) ?? '',
-          enabled: raw['enabled'] != false,
-        ),
-      );
-    }
-    entries.sort((a, b) => compareCodexIds(a.id, b.id));
-    return entries;
-  }
+  List<CodexEntry> _localEntries() => localCodexEntries(widget.appConfig);
 
   String _localDefaultId() {
     final codices = widget.appConfig.values.root['codices'];
@@ -425,24 +454,8 @@ class _CodexScreenState extends State<CodexScreen> {
     };
   }
 
-  List<CodexEntry> _serverEntries() {
-    final map = _serverCodexMap();
-    final entries = <CodexEntry>[];
-    for (final entry in map.entries) {
-      final raw = entry.value;
-      if (raw is! Map) continue;
-      entries.add(
-        CodexEntry(
-          id: entry.key,
-          description: _text(raw['description']) ?? '',
-          instructions: _text(raw['system_instructions']) ?? '',
-          version: _int(raw['version']) ?? 1,
-        ),
-      );
-    }
-    entries.sort((a, b) => compareCodexIds(a.id, b.id));
-    return entries;
-  }
+  List<CodexEntry> _serverEntries() =>
+      serverCodexEntries(widget.appConfig.serverConfigContent);
 
   String _serverCodexId() {
     final content = widget.appConfig.serverConfigContent;
@@ -707,8 +720,20 @@ class _CodexScreenState extends State<CodexScreen> {
 
   void _message(String message) {
     if (!mounted) return;
+    final tokens = AiuiTokens.of(context);
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        // Lift the toast above the fixed "Add codex" button (padding + button
+        // height + padding) so it never covers the screen's only action.
+        margin: EdgeInsets.fromLTRB(
+          tokens.spacing.medium,
+          0,
+          tokens.spacing.medium,
+          tokens.spacing.medium * 2 + 48,
+        ),
+      ),
     );
   }
 }

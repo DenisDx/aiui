@@ -1230,6 +1230,7 @@ class _AiuiShellState extends State<AiuiShell> {
       ('settings', 'settings', Icons.settings_outlined, l10n.menuSettings),
       ('save', 'save', Icons.save_outlined, l10n.menuSave),
       ('load', 'load', Icons.folder_open_outlined, l10n.menuLoad),
+      ('codices', 'codices', Icons.menu_book_outlined, l10n.menuCodices),
       ('mcp', 'mcp', Icons.hub_outlined, l10n.menuMcp),
       for (final item in runtime.registry.menuItems)
         (
@@ -1343,6 +1344,7 @@ class _AiuiShellState extends State<AiuiShell> {
         accountSession: runtime.accountSession,
         serverConfigured: serverConfigured,
         serverGraphMode: voice.aiuiGraph != null,
+        serverConfigSync: runtime.serverConfigSync,
         onSetupServer: _openSettingsFromAccount,
         onGenerateKey: () => _createRecoveryKey(runtime),
         onRegister: () => _registerAccount(runtime),

@@ -898,6 +898,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatStopAnswer => '停止当前回答';
 
   @override
+  String get chatChangeCodex => '更换代码集';
+
+  @override
+  String get chatCodexSwitched => '已切换代码集。';
+
+  @override
+  String get chatCodexSwitchFailed => '无法切换代码集。';
+
+  @override
+  String get chatCodexServerOnly => '仅在连接服务器时可以更换代码集。';
+
+  @override
   String get chatStartVoice => '开始语音输入';
 
   @override
@@ -2801,6 +2813,18 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get chatStopAnswer => '停止当前回答';
+
+  @override
+  String get chatChangeCodex => '更换代码集';
+
+  @override
+  String get chatCodexSwitched => '已切换代码集。';
+
+  @override
+  String get chatCodexSwitchFailed => '无法切换代码集。';
+
+  @override
+  String get chatCodexServerOnly => '仅在连接服务器时可以更换代码集。';
 
   @override
   String get chatStartVoice => '开始语音输入';

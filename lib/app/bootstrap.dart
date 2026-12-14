@@ -1673,8 +1673,11 @@ Future<AiuiRuntime> bootstrapAiui({
 
   // MCP startup discovery (SPEC 7.6, MCP-02/03/04). A caller-injected
   // ToolRegistry owns its tool set, so the standard-registry provider is only
-  // populated when bootstrap actually supplies it.
-  if (toolRegistry == null) {
+  // populated when bootstrap actually supplies it. When MCP comes from the
+  // server (`use_aiui`), no local servers (or the Web same-origin preset) are
+  // discovered, so the client never POSTs to a same-origin `/mcp` that the
+  // static host does not serve.
+  if (toolRegistry == null && !resolvedAppConfig.values.useAiuiMcp) {
     var servers = const <McpServerConfig>[];
     try {
       servers = await _resolveMcpServers(

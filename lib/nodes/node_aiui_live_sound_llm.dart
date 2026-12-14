@@ -44,6 +44,7 @@ final class AiuisrvConnectRequest {
     this.endpoint = aiuisrvEndpoint,
     this.origin,
     this.tokenProvider,
+    this.codexId,
   });
 
   /// Session id the server session belongs to.
@@ -60,6 +61,9 @@ final class AiuisrvConnectRequest {
   /// A transport that already holds a provider ignores this field. The value
   /// is never logged.
   final String? Function()? tokenProvider;
+
+  /// Optional codex id sent with the session start (`codex_id` query).
+  final String? codexId;
 }
 
 /// Thrown by a transport when no aiuisrv server can serve the request.

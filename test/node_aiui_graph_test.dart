@@ -69,11 +69,13 @@ final class _FakeTransport implements AiuisrvTransport {
   _FakeTransport(this.session);
 
   final _FakeSession session;
+  final List<AiuisrvConnectRequest> requests = <AiuisrvConnectRequest>[];
   int connects = 0;
 
   @override
   Future<AiuisrvSession> connect(AiuisrvConnectRequest request) async {
     connects++;
+    requests.add(request);
     return session;
   }
 }
@@ -182,6 +184,27 @@ void main() {
 
     await node.dispose();
   });
+
+  test(
+    'reconnect carries the selected codex into the connect request',
+    () async {
+      final fake = _FakeSession();
+      final transport = _FakeTransport(fake);
+      final node = NodeAIUIGraph(
+        id: 'graph',
+        transport: transport,
+        clock: () => 7,
+      )..bindHost(_RecordingHost());
+      final session = _Session('s1');
+
+      await node.reconnect(session, codexId: 'assistant_2');
+
+      expect(transport.requests, hasLength(1));
+      expect(transport.requests.single.sid, 's1');
+      expect(transport.requests.single.codexId, 'assistant_2');
+      await node.dispose();
+    },
+  );
 
   test('reports the server graph connection lifecycle', () async {
     final fake = _FakeSession();

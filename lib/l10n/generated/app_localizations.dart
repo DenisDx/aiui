@@ -1745,6 +1745,30 @@ abstract class AppLocalizations {
   /// **'Stop the current answer'**
   String get chatStopAnswer;
 
+  /// No description provided for @chatChangeCodex.
+  ///
+  /// In en, this message translates to:
+  /// **'Change codex'**
+  String get chatChangeCodex;
+
+  /// No description provided for @chatCodexSwitched.
+  ///
+  /// In en, this message translates to:
+  /// **'Codex switched.'**
+  String get chatCodexSwitched;
+
+  /// No description provided for @chatCodexSwitchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not switch codex.'**
+  String get chatCodexSwitchFailed;
+
+  /// No description provided for @chatCodexServerOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing the codex is only available with a server connection.'**
+  String get chatCodexServerOnly;
+
   /// No description provided for @chatStartVoice.
   ///
   /// In en, this message translates to:

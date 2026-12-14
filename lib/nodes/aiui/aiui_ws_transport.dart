@@ -110,7 +110,7 @@ final class AiuisrvWsTransport implements AiuisrvTransport {
     final backend = _backendFactory();
     try {
       await backend.connect(
-        aiuiGraphUri(origin),
+        aiuiGraphUri(origin, codexId: request.codexId),
         aiuiSubprotocols(token),
         timeout: _handshakeTimeout,
       );

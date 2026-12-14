@@ -897,6 +897,18 @@ class AppLocalizationsYue extends AppLocalizations {
   String get chatStopAnswer => '停止目前回答';
 
   @override
+  String get chatChangeCodex => '轉換法典';
+
+  @override
+  String get chatCodexSwitched => '已轉換法典。';
+
+  @override
+  String get chatCodexSwitchFailed => '轉換法典失敗。';
+
+  @override
+  String get chatCodexServerOnly => '只有連線伺服器時先可以轉換法典。';
+
+  @override
   String get chatStartVoice => '開始語音輸入';
 
   @override

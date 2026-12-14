@@ -140,6 +140,26 @@ void main() {
     expect(backend.closed, isTrue);
   });
 
+  test('sends the selected codex id as a percent-encoded query', () async {
+    final backend = _FakeBackend();
+    final transport = AiuisrvWsTransport(
+      origin: Uri.parse('https://aiui.test'),
+      tokenProvider: () => 'secret-token',
+      backendFactory: () => backend,
+    );
+
+    final session = await transport.connect(
+      const AiuisrvConnectRequest(sid: 'client-1', codexId: 'x y/中文'),
+    );
+
+    expect(backend.url!.path, '/ws/v1/graph');
+    expect(backend.url!.queryParameters, <String, String>{
+      'codex_id': 'x y/中文',
+    });
+    expect(backend.url!.query, contains('%2F%E4%B8%AD%E6%96%87'));
+    await session.close();
+  });
+
   test('refuses to connect without an API token', () async {
     final transport = AiuisrvWsTransport(
       origin: Uri.parse('https://aiui.test'),

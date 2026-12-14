@@ -153,6 +153,7 @@ final class NodeAIUIGraph implements Node, HostedNode {
   bool _unavailableReported = false;
   bool _sendErrorReported = false;
   int _seq = 0;
+  String? _codexId;
   final Set<String> _rejectedServerEvents = <String>{};
   AiuiGraphConnectionState _connection = AiuiGraphConnectionState.disconnected;
   final StreamController<AiuiGraphConnectionState> _connectionChanges =
@@ -219,8 +220,13 @@ final class NodeAIUIGraph implements Node, HostedNode {
   }
 
   /// Closes the current server session and opens a fresh one for [session].
-  Future<void> reconnect(SessionHandle session) async {
+  ///
+  /// [codexId] is the codex selected for the next session start; the latest
+  /// value is kept so the lazy first connect uses it too. An empty value
+  /// clears the override.
+  Future<void> reconnect(SessionHandle session, {String? codexId}) async {
     if (_disposed) return;
+    _codexId = codexId == null || codexId.isEmpty ? null : codexId;
     _gracefulClose = false;
     await disconnect();
     if (_disposed) return;
@@ -298,7 +304,7 @@ final class NodeAIUIGraph implements Node, HostedNode {
     _setConnection(AiuiGraphConnectionState.connecting);
     try {
       final remote = await _transport.connect(
-        AiuisrvConnectRequest(sid: session.sid),
+        AiuisrvConnectRequest(sid: session.sid, codexId: _codexId),
       );
       if (_disposed || _userDisconnected) {
         try {

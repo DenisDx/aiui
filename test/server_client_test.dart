@@ -1,5 +1,7 @@
 // aiui.services client: envelope, model parsing and error mapping.
 
+import 'dart:convert';
+
 import 'package:aiui/server/aiui_server_client.dart';
 import 'package:aiui/server/server_models.dart';
 import 'package:aiui/tools/http_client.dart';
@@ -259,6 +261,83 @@ void main() {
           httpClient: FakeHttpClient((_) => jsonResponse(sampleInfo)),
         ),
         throwsArgumentError,
+      );
+    });
+
+    test('useCodex posts the codex and parses the switch result', () async {
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{
+          'ok': true,
+          'codex_id': 'assistant_2',
+          'description': 'Second codex',
+          'switched': true,
+          'pass_context': true,
+          'sessions_switched': 2,
+        }),
+      );
+      final client = AiuiServerClient(
+        origin: Uri.parse('https://server.test'),
+        apiToken: _token,
+        httpClient: http,
+      );
+
+      final result = await client.useCodex('assistant_2');
+
+      expect(http.requests.single.method, 'POST');
+      expect(http.requests.single.url.path, '/api/v1/graph/use_codex');
+      expect(http.requests.single.headers['Authorization'], 'Bearer $_token');
+      expect(jsonDecode(http.requests.single.body!), <String, Object?>{
+        'codex_id': 'assistant_2',
+        'pass_context': true,
+      });
+      expect(result.codexId, 'assistant_2');
+      expect(result.description, 'Second codex');
+      expect(result.passContext, isTrue);
+      expect(result.sessionsSwitched, 2);
+    });
+
+    test('useCodex sends pass_context false when requested', () async {
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{
+          'ok': true,
+          'codex_id': 'a1',
+          'pass_context': false,
+        }),
+      );
+      final client = AiuiServerClient(
+        origin: Uri.parse('https://server.test'),
+        apiToken: _token,
+        httpClient: http,
+      );
+
+      final result = await client.useCodex('a1', passContext: false);
+
+      expect(jsonDecode(http.requests.single.body!), <String, Object?>{
+        'codex_id': 'a1',
+        'pass_context': false,
+      });
+      expect(result.description, isNull);
+      expect(result.sessionsSwitched, isNull);
+      expect(result.passContext, isFalse);
+    });
+
+    test('useCodex surfaces UNKNOWN_CODEX as a typed failure', () async {
+      final http = FakeHttpClient(
+        (_) => errorResponse('UNKNOWN_CODEX', 'No such codex', status: 404),
+      );
+      final client = AiuiServerClient(
+        origin: Uri.parse('https://server.test'),
+        apiToken: _token,
+        httpClient: http,
+      );
+
+      await expectLater(
+        client.useCodex('missing'),
+        throwsA(
+          isA<AiuiServerException>()
+              .having((error) => error.code, 'code', 'UNKNOWN_CODEX')
+              .having((error) => error.statusCode, 'statusCode', 404),
+        ),
       );
     });
   });

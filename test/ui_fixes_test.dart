@@ -197,6 +197,7 @@ void main() {
       await _dismissPreparedDialog(tester);
 
       expect(find.byKey(const Key('shell-nav-settings')), findsOneWidget);
+      expect(find.byKey(const Key('shell-nav-codices')), findsOneWidget);
       final tileErrors = errors.where(
         (details) => details.exception.toString().contains(
           'ListTile background color or ink splashes may be invisible',

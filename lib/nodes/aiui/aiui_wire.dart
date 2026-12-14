@@ -67,7 +67,11 @@ List<String> aiuiSubprotocols(String token) => <String>[
 ];
 
 /// Returns the graph WebSocket URL for an HTTP(S) server [origin].
-Uri aiuiGraphUri(Uri origin) {
+///
+/// [codexId] is the optional codex selected for the session start; when set it
+/// is sent as the `codex_id` query parameter (the [Uri] constructor
+/// percent-encodes it).
+Uri aiuiGraphUri(Uri origin, {String? codexId}) {
   final scheme = switch (origin.scheme) {
     'https' => 'wss',
     'http' => 'ws',
@@ -78,6 +82,9 @@ Uri aiuiGraphUri(Uri origin) {
     host: origin.host,
     port: origin.hasPort ? origin.port : null,
     path: '/ws/v1/graph',
+    queryParameters: codexId == null || codexId.isEmpty
+        ? null
+        : <String, String>{'codex_id': codexId},
   );
 }
 

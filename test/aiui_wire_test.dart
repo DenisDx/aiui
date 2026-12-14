@@ -63,6 +63,21 @@ void main() {
     );
   });
 
+  test('the graph URI carries an optional percent-encoded codex id', () {
+    final uri = aiuiGraphUri(Uri.parse('https://aiui.test'), codexId: 'x y/中文');
+    expect(uri.path, '/ws/v1/graph');
+    expect(uri.queryParameters, <String, String>{'codex_id': 'x y/中文'});
+    expect(uri.query, contains('%2F%E4%B8%AD%E6%96%87'));
+    expect(
+      aiuiGraphUri(Uri.parse('https://aiui.test'), codexId: ''),
+      Uri.parse('wss://aiui.test/ws/v1/graph'),
+    );
+    expect(
+      aiuiGraphUri(Uri.parse('https://aiui.test')),
+      Uri.parse('wss://aiui.test/ws/v1/graph'),
+    );
+  });
+
   test('audio header has the fixed layout and big-endian fields', () {
     final mapper = StreamIdMapper();
     final frame = encodeAudio(

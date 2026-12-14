@@ -384,6 +384,20 @@ final class ServerConfigSync extends ChangeNotifier {
     return client.fetchGraphTemplates();
   }
 
+  /// Switches the account's live graph sessions to [codexId] (ephemeral).
+  ///
+  /// This is not a sync operation: it does not touch the local branch, the
+  /// dirty flag or the CAS revision. Returns `null` when no server client is
+  /// available; throws [AiuiServerException] on failure.
+  Future<ServerCodexSwitch?> useCodex(
+    String codexId, {
+    bool passContext = true,
+  }) async {
+    final client = _client();
+    if (client == null) return null;
+    return client.useCodex(codexId, passContext: passContext);
+  }
+
   /// Applies graph template [id] and adopts the server's resulting config.
   ///
   /// Reuses [_adopt], so the local `server_config` branch (and the MCP drafts a

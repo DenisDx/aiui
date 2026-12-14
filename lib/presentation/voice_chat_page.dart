@@ -20,6 +20,8 @@ import '../nodes/node_screen_chat.dart';
 import '../nodes/node_sound_device.dart';
 import '../nodes/node_qwen_live_sound_llm.dart';
 import '../server/mcp_status_controller.dart';
+import '../server/server_config_sync.dart';
+import '../server/server_models.dart';
 import '../server/server_stats_controller.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart' show McpServerSettings;
@@ -32,6 +34,7 @@ import 'chat_backend.dart';
 import 'chat_conversation.dart';
 import 'chat_page.dart';
 import 'chat_presentation_model.dart';
+import 'codex/codex_screen.dart';
 import 'l10n/l10n.dart';
 import 'mcp_status_panel.dart';
 import 'model_events_panel.dart';
@@ -78,6 +81,7 @@ class VoiceChatPage extends StatefulWidget {
     this.accountSession,
     this.serverConfigured = true,
     this.serverGraphMode = false,
+    this.serverConfigSync,
     this.onSetupServer,
     this.onGenerateKey,
     this.onRegister,
@@ -178,6 +182,11 @@ class VoiceChatPage extends StatefulWidget {
   ///
   /// Gates the low-balance header tag and the "cannot connect" handset state.
   final bool serverGraphMode;
+
+  /// The syncer used to switch the server's live graph sessions to a codex.
+  ///
+  /// `null` disables the mid-conversation switch in Server mode.
+  final ServerConfigSync? serverConfigSync;
 
   /// Opens the server configuration (the setup prompt action).
   final VoidCallback? onSetupServer;
@@ -548,7 +557,11 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     if (backend == null || _sessionBusy) return;
     setState(() => _sessionBusy = true);
     try {
-      await backend.reconnect();
+      final codexId = widget.serverGraphMode ? _sessionCodexId : null;
+      await backend.reconnect(codexId: codexId);
+      // A fresh connection has a fresh model context: clear the visible
+      // history so the new conversation does not merge into stale items.
+      _model?.clearConversation();
       // Connecting starts the microphone when it is off, so a freshly opened
       // session is immediately listening.
       if (!_isRecording) {
@@ -584,6 +597,130 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     if (!applied) {
       throw StateError('the sound setting was not stored');
     }
+  }
+
+  /// Codexes offered by the composer's "change codex" menu.
+  ///
+  /// Server mode lists the built-in default plus the synced `server_config`
+  /// codexes; local mode lists the client `codices` definitions. Switching only
+  /// exists for the server graph.
+  List<({String id, String description})> _codexChoices() {
+    final appConfig = widget.appConfig;
+    if (appConfig == null) return const <({String id, String description})>[];
+    final entries = widget.serverGraphMode
+        ? serverCodexEntries(appConfig.serverConfigContent)
+        : localCodexEntries(appConfig);
+    return <({String id, String description})>[
+      if (widget.serverGraphMode &&
+          entries.every((entry) => entry.id != serverDefaultCodexId))
+        (
+          id: serverDefaultCodexId,
+          description: aiuiL10n(context).codexServerDefault,
+        ),
+      for (final entry in entries)
+        (id: entry.id, description: entry.description),
+    ];
+  }
+
+  /// The server default codex from `server_config.selection.codex_id`.
+  ///
+  /// `null` when unset; this is also the codex sent at session start.
+  String? get _serverCodexId {
+    final selection = widget.appConfig?.serverConfigContent['selection'];
+    if (selection is! Map) return null;
+    final id = selection['codex_id'];
+    if (id is! String) return null;
+    final text = id.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  /// The `codex_id` query value for the next server session start.
+  ///
+  /// The server default (`assistant_default`) is omitted: the server applies
+  /// it without an explicit query parameter.
+  String? get _sessionCodexId {
+    final id = _serverCodexId;
+    return id == null || id == serverDefaultCodexId ? null : id;
+  }
+
+  /// Persists [codexId] as the server default and switches a live session.
+  ///
+  /// The selection is stored in `server_config.selection.codex_id`, exactly
+  /// like the codex editor's "Default codex" dropdown, so the next session
+  /// starts with it. A live server graph also gets the ephemeral `use_codex`
+  /// switch. A local graph cannot switch mid-conversation, so it only reports
+  /// that the feature is server-only.
+  Future<void> _selectCodex(String codexId) async {
+    final l10n = aiuiL10n(context);
+    if (!widget.serverGraphMode) {
+      _showMessage(l10n.chatCodexServerOnly);
+      return;
+    }
+    final sync = widget.serverConfigSync;
+    final appConfig = widget.appConfig;
+    if (sync == null || appConfig == null) {
+      _showMessage(l10n.chatCodexSwitchFailed);
+      return;
+    }
+    final content = Map<String, Object?>.from(appConfig.serverConfigContent);
+    content['selection'] = <String, Object?>{
+      ...?((content['selection'] is Map)
+          ? <String, Object?>{
+              for (final entry in (content['selection']! as Map).entries)
+                '${entry.key}': entry.value,
+            }
+          : null),
+      'codex_id': codexId,
+    };
+    final ServerConfigSyncResult result;
+    try {
+      result = await sync.saveAndRefresh(content);
+    } on Object {
+      if (!mounted) return;
+      _showMessage(l10n.chatCodexSwitchFailed);
+      return;
+    }
+    if (!mounted) return;
+    switch (result) {
+      case ServerConfigSyncFailed(:final error, :final message):
+        _showMessage(
+          '${l10n.chatCodexSwitchFailed} ${error?.message ?? message}',
+        );
+        return;
+      case ServerConfigSyncSkipped():
+        _showMessage(l10n.chatCodexSwitchFailed);
+        return;
+      case ServerConfigSyncConflict():
+        // The shell's conflict dialog presents both sides.
+        return;
+      case ServerConfigSyncAdopted():
+      case ServerConfigSyncUploaded():
+        setState(() {});
+    }
+    if (_connection != QwenConnectionState.connected) {
+      _showMessage(l10n.chatCodexSwitched);
+      return;
+    }
+    try {
+      final switched = await sync.useCodex(codexId);
+      if (!mounted) return;
+      _showMessage(
+        switched == null ? l10n.chatCodexSwitchFailed : l10n.chatCodexSwitched,
+      );
+    } on AiuiServerException catch (error) {
+      if (!mounted) return;
+      _showMessage('${l10n.chatCodexSwitchFailed} ${error.message}');
+    } on Object {
+      if (!mounted) return;
+      _showMessage(l10n.chatCodexSwitchFailed);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
   }
 
   /// Panel descriptors for this page; built-ins override extra registrations.
@@ -721,6 +858,9 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       widthPercent: widget.widthPercent,
       applyContentWidth: false,
       controller: _chatInput,
+      codexChoices: _codexChoices(),
+      selectedCodexId: widget.serverGraphMode ? _serverCodexId : null,
+      onCodexSelected: _selectCodex,
     );
     final debug = ModelEventsPanel(
       modelEvents: backend.modelEvents,

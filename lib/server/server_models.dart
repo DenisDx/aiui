@@ -227,6 +227,35 @@ final class GraphTemplate {
   final String description;
 }
 
+/// The result of `POST /api/v1/graph/use_codex`.
+///
+/// The switch is ephemeral: it changes the live graph sessions' context and
+/// never writes `selection.codex_id`. [passContext] reports whether the
+/// accumulated conversation was kept; [sessionsSwitched] is the number of live
+/// sessions the server switched (`null` when not reported).
+@immutable
+final class ServerCodexSwitch {
+  /// Creates a codex-switch result.
+  const ServerCodexSwitch({
+    required this.codexId,
+    this.description,
+    this.passContext = true,
+    this.sessionsSwitched,
+  });
+
+  /// The codex id the live sessions now use.
+  final String codexId;
+
+  /// Short human-readable description of that codex, when published.
+  final String? description;
+
+  /// Whether the accumulated conversation was kept.
+  final bool passContext;
+
+  /// Number of live sessions switched, when the server reports it.
+  final int? sessionsSwitched;
+}
+
 /// A structured failure reported for one MCP tool source.
 ///
 /// [code] is the stable machine identifier, [message] the server-provided
