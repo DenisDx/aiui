@@ -63,6 +63,12 @@ final class AccountSession extends ChangeNotifier {
   /// The typed auth client.
   final AuthClient client;
 
+  /// Minimum interval between automatic re-authentication attempts.
+  ///
+  /// [refreshForRetry] refuses a refresh inside this window so a failing
+  /// exchange is not retried for every rejected server request.
+  static const Duration autoRefreshCooldown = Duration(seconds: 30);
+
   AuthKeySet? _keys;
   String? _identifier;
   String? _algorithm;
@@ -75,6 +81,7 @@ final class AccountSession extends ChangeNotifier {
   int? _waitSeconds;
   bool _busy = false;
   bool _disposed = false;
+  DateTime? _lastExchangeAt;
 
   /// Current account state.
   AccountState get state => _state;
@@ -177,6 +184,20 @@ final class AccountSession extends ChangeNotifier {
   /// replaced without storing anything durable.
   Future<void> refresh() => _authenticate(AuthIntent.token);
 
+  /// Re-challenges to replace an expired token, honoring a cooldown. Returns
+  /// the fresh token, or `null` when the cooldown has not elapsed, an exchange
+  /// is already running, or the refresh did not produce an active token.
+  Future<String?> refreshForRetry() async {
+    if (_busy) return null;
+    final last = _lastExchangeAt;
+    if (last != null &&
+        DateTime.now().difference(last) < autoRefreshCooldown) {
+      return null;
+    }
+    await refresh();
+    return _state == AccountState.active ? _apiToken : null;
+  }
+
   /// Forgets the held token without touching the recovery key.
   void signOut() {
     _apiToken = null;
@@ -193,6 +214,7 @@ final class AccountSession extends ChangeNotifier {
 
   Future<void> _authenticate(AuthIntent intent, {String? email}) async {
     if (_busy) return;
+    _lastExchangeAt = DateTime.now();
     final keys = _keys;
     if (keys == null) {
       _lastError = const AuthClientException(

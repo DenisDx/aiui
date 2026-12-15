@@ -127,6 +127,36 @@ void main() {
       expect(server.challengeCount, greaterThan(challengesAfterLogin));
     });
 
+    test('refreshForRetry returns the fresh token', () async {
+      final server = FakeAuthServer(
+        supportedAlgorithms: <String>[authAlgEcdsaP384],
+      );
+      final session = _session(server);
+      addTearDown(session.dispose);
+
+      final token = await session.refreshForRetry();
+
+      expect(token, 'issued-api-token');
+      expect(session.apiToken, 'issued-api-token');
+      expect(session.state, AccountState.active);
+      expect(server.challengeCount, 1);
+    });
+
+    test('refreshForRetry stays within the cooldown', () async {
+      final server = FakeAuthServer(
+        supportedAlgorithms: <String>[authAlgEcdsaP384],
+      );
+      final session = _session(server);
+      addTearDown(session.dispose);
+
+      expect(await session.refreshForRetry(), 'issued-api-token');
+      final challenges = server.challengeCount;
+
+      // A second retry inside the cooldown must not reach the server again.
+      expect(await session.refreshForRetry(), isNull);
+      expect(server.challengeCount, challenges);
+    });
+
     test('a rate limit is stored with its retry_after', () async {
       final session = AccountSession(
         client: AuthClient(

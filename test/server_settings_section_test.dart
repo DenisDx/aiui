@@ -212,6 +212,75 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('recovery-key-entry')), findsOneWidget);
+
+    // Closing the entry returns to the registration dialog it was opened from.
+    await tester.tap(find.byKey(const Key('recovery-key-entry-cancel')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('recovery-key-entry')), findsNothing);
+    expect(find.byKey(const Key('registration-dialog')), findsOneWidget);
+  });
+
+  testWidgets('a completed entry closes the dialog and reports on settings', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeRuntime(tester, runtime);
+    final session = _keyOnlySession();
+    addTearDown(session.dispose);
+    final backend = FakeRecoveryKeyBackend();
+    final store = RecoveryKeyStore(backend);
+
+    await _pumpSettings(
+      tester,
+      runtime,
+      session: session,
+      recoveryKeyStore: store,
+    );
+    await _enterAdvanced(tester);
+    await _openServer(tester);
+
+    final register = find.byKey(const Key('settings-server-register'));
+    await tester.ensureVisible(register);
+    await tester.pumpAndSettle();
+    await tester.tap(register);
+    await tester.pumpAndSettle();
+    await tester.tapOnText(
+      find.textRange.ofSubstring('enter your recovery key'),
+    );
+    await tester.pumpAndSettle();
+
+    for (var i = 0; i < referenceWords.length; i++) {
+      await tester.enterText(
+        find.byKey(ValueKey<String>('recovery-key-word-$i')),
+        referenceWords[i],
+      );
+    }
+    await tester.pumpAndSettle();
+    // Clear "has account" so the save does not contact a server.
+    await tester.ensureVisible(
+      find.byKey(const Key('recovery-key-entry-has-account')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('recovery-key-entry-has-account')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('recovery-key-entry-save')));
+    await tester.pumpAndSettle();
+
+    expect(backend.writes, 1);
+    expect(find.byKey(const Key('recovery-key-entry')), findsNothing);
+    // The message belongs to the settings route: the route owns its messenger,
+    // so a lookup from the page state would have reached the root (chat).
+    expect(
+      find.descendant(
+        of: find.byType(SettingsScreen),
+        matching: find.byType(SnackBar),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('The recovery key was saved on this device.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Get token exchanges the key for an API token', (tester) async {

@@ -15,6 +15,12 @@ import '../l10n/l10n.dart';
 /// Supplies the current account API token.
 typedef ServerTokenProvider = String? Function();
 
+/// Requests a fresh account API token for a rejected request.
+///
+/// Returns the new token, or `null` when no refresh is available (for example
+/// while the session's refresh cooldown is active).
+typedef ServerTokenRefresher = Future<String?> Function();
+
 /// Builds a bearer client, or `null` when the origin or token is missing.
 AiuiServerClient? resolveXiaozhiServerClient({
   required Uri? origin,
@@ -31,6 +37,36 @@ AiuiServerClient? resolveXiaozhiServerClient({
   );
 }
 
+/// Runs [request] against [client]; on an `unauthorized` failure refreshes
+/// the token via [tokenRefresher] and retries once against a client for the
+/// new token. Re-throws the original error when there is no refresher or the
+/// refresh returns no token.
+Future<T> xiaozhiRequest<T>({
+  required AiuiServerClient client,
+  required Uri? origin,
+  required ServerTokenRefresher? tokenRefresher,
+  required HttpClientPort httpClient,
+  required Future<T> Function(AiuiServerClient client) request,
+}) async {
+  try {
+    return await request(client);
+  } on AiuiServerException catch (error) {
+    if (error.kind != AiuiServerErrorKind.unauthorized ||
+        tokenRefresher == null) {
+      rethrow;
+    }
+    final token = await tokenRefresher();
+    if (token == null) rethrow;
+    final retry = resolveXiaozhiServerClient(
+      origin: origin,
+      tokenProvider: () => token,
+      httpClient: httpClient,
+    );
+    if (retry == null) rethrow;
+    return await request(retry);
+  }
+}
+
 /// Human-readable title and detail for a failed Xiaozhi request.
 ///
 /// The title follows the existing account-panel categories; the detail repeats
@@ -40,7 +76,9 @@ AiuiServerClient? resolveXiaozhiServerClient({
   AiuiServerException error,
 ) {
   final title = switch (error.kind) {
-    AiuiServerErrorKind.unauthorized => l10n.serverErrorUnauthorized,
+    // 401 here is the user's own sign-in expiring, not the device code — say so
+    // explicitly so it is not misread as "the activation code expired".
+    AiuiServerErrorKind.unauthorized => l10n.serverAuthorizeTokenExpired,
     AiuiServerErrorKind.network => l10n.serverErrorNetwork,
     AiuiServerErrorKind.server => l10n.serverErrorServer,
     AiuiServerErrorKind.protocol => l10n.serverErrorProtocol,

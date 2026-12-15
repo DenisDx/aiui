@@ -857,6 +857,7 @@
   "serverAuthorizeInvalidInput": "Неверный код или MAC",
   "serverAuthorizeNotFound": "Запрос от этого устройства не получен",
   "serverAuthorizeSuccess": "Устройство авторизовано.",
+  "serverAuthorizeTokenExpired": "Сеанс истёк — войдите заново.",
   "serverDevicesEmpty": "Нет подключенных устройств.",
   "serverDevicesNever": "никогда",
   "serverDevicesLastSeen": "Последняя активность: {time}",

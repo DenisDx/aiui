@@ -223,6 +223,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// with the new [_expandedSections], instead of keeping the previous state.
   int _expansionEpoch = 0;
 
+  /// Messenger of this settings route.
+  ///
+  /// [build] installs its own [ScaffoldMessenger] below this widget, so a lookup
+  /// from [State.context] would reach the application's root messenger and put
+  /// a dialog's message on the chat route behind these settings.
+  final GlobalKey<ScaffoldMessengerState> _messengerKey =
+      GlobalKey<ScaffoldMessengerState>();
+
   /// Switches the disclosure mode and the forced section state atomically.
   void _switchMode(SettingsMode mode, {Set<String>? expandedSections}) {
     setState(() {
@@ -329,6 +337,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     // Scope status messages to this route: a snackbar must not outlive a
     // return to the chat and cover its composer.
     return ScaffoldMessenger(
+      key: _messengerKey,
       child: Scaffold(
         appBar: AppBar(title: Text(aiuiL10n(context).settingsTitle)),
         // The compact body renders the account panel with the other sections.
@@ -355,7 +364,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// Opens the recovery-key entry flow from the registration dialog.
   ///
   /// Mirrors the shell: the entry dialog opens on top of the registration
-  /// dialog, and its own close action returns to it.
+  /// dialog, and its own close action returns to it. A completed entry closes
+  /// the dialog and reports the result on this route's messenger
+  /// ([_messengerKey]), not on the chat route behind the settings.
   Future<void> _openRecoveryKeyEntry(
     AccountSession session,
     RecoveryKeyStore store,
@@ -366,6 +377,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
       session: session,
       store: store,
       onClose: () => Navigator.of(dialogContext).pop(),
+      onCompleted: (message) {
+        Navigator.of(dialogContext).pop();
+        if (message != null && message.isNotEmpty) {
+          _messengerKey.currentState?.showSnackBar(
+            SnackBar(content: Text(message)),
+          );
+        }
+      },
     ),
   );
 

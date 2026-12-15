@@ -2699,6 +2699,12 @@ abstract class AppLocalizations {
   /// **'Device authorized.'**
   String get serverAuthorizeSuccess;
 
+  /// No description provided for @serverAuthorizeTokenExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in has expired — sign in again.'**
+  String get serverAuthorizeTokenExpired;
+
   /// No description provided for @serverDevicesEmpty.
   ///
   /// In en, this message translates to:

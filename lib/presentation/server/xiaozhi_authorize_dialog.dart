@@ -30,6 +30,7 @@ Future<void> showXiaozhiAuthorizeDialog(
   required Uri? origin,
   required ServerTokenProvider tokenProvider,
   required HttpClientPort httpClient,
+  ServerTokenRefresher? tokenRefresher,
   VoidCallback? onBound,
 }) => showDialog<void>(
   context: context,
@@ -37,6 +38,7 @@ Future<void> showXiaozhiAuthorizeDialog(
     origin: origin,
     tokenProvider: tokenProvider,
     httpClient: httpClient,
+    tokenRefresher: tokenRefresher,
     onBound: onBound,
   ),
 );
@@ -49,6 +51,7 @@ class XiaozhiAuthorizeDialog extends StatefulWidget {
     required this.origin,
     required this.tokenProvider,
     required this.httpClient,
+    this.tokenRefresher,
     this.onBound,
   });
 
@@ -60,6 +63,9 @@ class XiaozhiAuthorizeDialog extends StatefulWidget {
 
   /// Shared application HTTP transport.
   final HttpClientPort httpClient;
+
+  /// Refreshes an expired API token after an `unauthorized` response.
+  final ServerTokenRefresher? tokenRefresher;
 
   /// Called after a successful bind.
   final VoidCallback? onBound;
@@ -127,9 +133,15 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
       _errorKey = null;
     });
     try {
-      await client.bindDevice(
-        code: byCode ? credential : null,
-        mac: byCode ? null : credential,
+      await xiaozhiRequest<void>(
+        client: client,
+        origin: widget.origin,
+        tokenRefresher: widget.tokenRefresher,
+        httpClient: widget.httpClient,
+        request: (client) => client.bindDevice(
+          code: byCode ? credential : null,
+          mac: byCode ? null : credential,
+        ),
       );
       if (!mounted) return;
       setState(() {

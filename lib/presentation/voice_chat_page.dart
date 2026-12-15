@@ -563,9 +563,16 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       // A fresh connection has a fresh model context: clear the visible
       // history so the new conversation does not merge into stale items.
       _model?.clearConversation();
-      // Connecting starts the microphone when it is off, so a freshly opened
-      // session is immediately listening.
-      if (!_isRecording) {
+      // A successful connect already starts the microphone through the
+      // connection-change handler. On a failed connect (error) the microphone
+      // must stay off, so start it here only when the node actually reached
+      // the connected state.
+      // A successful connect already starts the microphone through the
+      // connection-change handler. On a failed connect (error) the microphone
+      // must stay off, so start it here only when the node actually reached
+      // the connected state.
+      if (backend.connectionState == QwenConnectionState.connected &&
+          !_isRecording) {
         await backend.start();
       }
     } on Object {

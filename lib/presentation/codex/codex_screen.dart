@@ -290,7 +290,7 @@ class _CodexScreenState extends State<CodexScreen> {
       return Padding(
         padding: EdgeInsets.fromLTRB(
           tokens.spacing.medium,
-          tokens.spacing.small,
+          tokens.spacing.medium,
           tokens.spacing.medium,
           0,
         ),
@@ -331,7 +331,7 @@ class _CodexScreenState extends State<CodexScreen> {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         tokens.spacing.medium,
-        tokens.spacing.small,
+        tokens.spacing.medium,
         tokens.spacing.medium,
         0,
       ),

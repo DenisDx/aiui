@@ -1532,6 +1532,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverAuthorizeSuccess => 'Device authorized.';
 
   @override
+  String get serverAuthorizeTokenExpired =>
+      'Your sign-in has expired — sign in again.';
+
+  @override
   String get serverDevicesEmpty => 'No connected devices.';
 
   @override

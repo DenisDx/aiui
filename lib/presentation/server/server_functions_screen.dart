@@ -26,6 +26,7 @@ class ServerFunctionsScreen extends StatefulWidget {
     required this.origin,
     required this.tokenProvider,
     required this.httpClient,
+    this.tokenRefresher,
   });
 
   /// Resolved server origin, or `null` when no server is configured.
@@ -36,6 +37,9 @@ class ServerFunctionsScreen extends StatefulWidget {
 
   /// Shared application HTTP transport.
   final HttpClientPort httpClient;
+
+  /// Refreshes an expired API token after an `unauthorized` response.
+  final ServerTokenRefresher? tokenRefresher;
 
   @override
   State<ServerFunctionsScreen> createState() => _ServerFunctionsScreenState();
@@ -57,6 +61,7 @@ class _ServerFunctionsScreenState extends State<ServerFunctionsScreen> {
         origin: widget.origin,
         tokenProvider: widget.tokenProvider,
         httpClient: widget.httpClient,
+        tokenRefresher: widget.tokenRefresher,
         refreshSignal: _devicesRevision,
       ),
     ),
@@ -67,6 +72,7 @@ class _ServerFunctionsScreenState extends State<ServerFunctionsScreen> {
     origin: widget.origin,
     tokenProvider: widget.tokenProvider,
     httpClient: widget.httpClient,
+    tokenRefresher: widget.tokenRefresher,
     onBound: () => _devicesRevision.value += 1,
   );
 

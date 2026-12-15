@@ -4,8 +4,10 @@ import 'dart:convert';
 
 import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/audio/pcm_converter.dart';
+import 'package:aiui/nodes/node_qwen_live_sound_llm.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
+import 'package:aiui/nodes/qwen/qwen_ws_transport.dart';
 import 'package:aiui/presentation/theme/aiui_tokens.dart';
 import 'package:aiui/presentation/voice_chat_page.dart';
 import 'package:aiui/server/server_config_sync.dart';
@@ -487,5 +489,39 @@ void main() {
       if (find.byIcon(Icons.call).evaluate().isNotEmpty) break;
       await tester.pump(const Duration(milliseconds: 10));
     }
+  });
+
+  testWidgets('a failed connect leaves the microphone off', (tester) async {
+    final (runtime, server, audio) = await _bootstrap();
+    // No `runtime.dispose()` here: a failed connect leaves the model node's
+    // `_initFuture` set, and awaiting it in the fake-async teardown stalls
+    // `dispose()` (a clean hang-up clears it, but a failed connect does not).
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await audio.dispose();
+    });
+    final stats = await _stats(600000);
+    addTearDown(stats.dispose);
+
+    await _pumpVoice(tester, runtime, stats);
+
+    // The next two connect attempts fail (the initial attempt and its retry).
+    server.connectErrors.addAll(<Object>[
+      const QwenWsTransportException('the WebSocket connection failed'),
+      const QwenWsTransportException('the WebSocket connection failed'),
+    ]);
+
+    final model = runtime.voiceGraph!.model!;
+    await tester.tap(find.byKey(const Key('header-call')));
+    for (var attempt = 0; attempt < 200; attempt++) {
+      await tester.pump(const Duration(milliseconds: 10));
+      if (model.connectionState == QwenConnectionState.error) break;
+    }
+    await tester.pump();
+
+    expect(model.connectionState, QwenConnectionState.error);
+    // The failed reconnect must not open the microphone.
+    expect(audio.startCaptureCalls, 0);
+    expect(audio.captureStarted, isFalse);
   });
 }

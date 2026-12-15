@@ -1472,6 +1472,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverAuthorizeSuccess => '裝置已授權。';
 
   @override
+  String get serverAuthorizeTokenExpired => '登入已過期，請重新登入。';
+
+  @override
   String get serverDevicesEmpty => '沒有已連接的裝置。';
 
   @override
@@ -3414,6 +3417,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get serverAuthorizeSuccess => '设备已授权。';
+
+  @override
+  String get serverAuthorizeTokenExpired => '登录已过期，请重新登录。';
 
   @override
   String get serverDevicesEmpty => '没有已连接的设备。';

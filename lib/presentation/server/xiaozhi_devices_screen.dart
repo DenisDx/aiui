@@ -10,6 +10,7 @@ import 'dart:async';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../server/aiui_server_client.dart';
 import '../../server/server_models.dart';
@@ -28,6 +29,7 @@ class XiaozhiDevicesScreen extends StatefulWidget {
     required this.origin,
     required this.tokenProvider,
     required this.httpClient,
+    required this.tokenRefresher,
     this.refreshSignal,
   });
 
@@ -39,6 +41,9 @@ class XiaozhiDevicesScreen extends StatefulWidget {
 
   /// Shared application HTTP transport.
   final HttpClientPort httpClient;
+
+  /// Refreshes an expired API token after an `unauthorized` response.
+  final ServerTokenRefresher? tokenRefresher;
 
   /// Optional notification source for external refreshes.
   final Listenable? refreshSignal;
@@ -97,7 +102,13 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
       _error = null;
     });
     try {
-      final devices = await client.fetchDevices();
+      final devices = await xiaozhiRequest<List<XiaozhiDevice>>(
+        client: client,
+        origin: widget.origin,
+        tokenRefresher: widget.tokenRefresher,
+        httpClient: widget.httpClient,
+        request: (client) => client.fetchDevices(),
+      );
       if (!mounted || epoch != _epoch) return;
       setState(() {
         _devices = devices;
@@ -137,7 +148,13 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
     if (client == null) return;
     setState(() => _removingMac = device.mac);
     try {
-      await client.removeDevice(device.mac);
+      await xiaozhiRequest<void>(
+        client: client,
+        origin: widget.origin,
+        tokenRefresher: widget.tokenRefresher,
+        httpClient: widget.httpClient,
+        request: (client) => client.removeDevice(device.mac),
+      );
       if (!mounted) return;
       await _load();
     } on AiuiServerException catch (error) {
@@ -149,6 +166,15 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
     } finally {
       if (mounted) setState(() => _removingMac = null);
     }
+  }
+
+  /// Copies [mac] to the clipboard and confirms it with a snackbar.
+  Future<void> _copyMac(String mac) async {
+    await Clipboard.setData(ClipboardData(text: mac));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(aiuiL10n(context).accountCopied)),
+    );
   }
 
   @override
@@ -256,7 +282,26 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
           return ListTile(
             key: Key('xiaozhi-device-${device.mac}'),
             isThreeLine: true,
-            title: Text(device.mac),
+            title: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    device.mac,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                IconButton(
+                  key: Key('xiaozhi-device-copy-${device.mac}'),
+                  tooltip: l10n.accountCopy,
+                  onPressed: () => unawaited(_copyMac(device.mac)),
+                  icon: const Icon(Icons.copy, size: 16),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
+            ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,

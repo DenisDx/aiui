@@ -851,6 +851,7 @@
   "serverAuthorizeInvalidInput": "代码或 MAC 无效",
   "serverAuthorizeNotFound": "未收到此设备的请求",
   "serverAuthorizeSuccess": "设备已授权。",
+  "serverAuthorizeTokenExpired": "登录已过期，请重新登录。",
   "serverDevicesEmpty": "没有已连接的设备。",
   "serverDevicesNever": "从未",
   "serverDevicesLastSeen": "最后在线：{time}",

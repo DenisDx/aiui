@@ -6,9 +6,11 @@ import 'dart:convert';
 import 'package:aiui/l10n/aiui_localizations_delegates.dart';
 import 'package:aiui/presentation/l10n/l10n.dart';
 import 'package:aiui/presentation/server/server_functions_screen.dart';
+import 'package:aiui/presentation/server/xiaozhi_authorize_dialog.dart';
 import 'package:aiui/presentation/server/xiaozhi_devices_screen.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'server/fake_server_http.dart';
@@ -201,6 +203,7 @@ void main() {
         origin: _origin,
         tokenProvider: () => _token,
         httpClient: http,
+        tokenRefresher: null,
       ),
     );
 
@@ -238,11 +241,104 @@ void main() {
         origin: null,
         tokenProvider: () => null,
         httpClient: http,
+        tokenRefresher: null,
       ),
     );
 
     expect(find.byKey(const Key('xiaozhi-devices-no-server')), findsOneWidget);
     expect(find.text('Server is not connected'), findsOneWidget);
     expect(http.requests, isEmpty);
+  });
+
+  testWidgets('an unauthorized bind refreshes the token and retries once', (
+    tester,
+  ) async {
+    final http = FakeHttpClient((request) {
+      if (request.headers['Authorization'] == 'Bearer fresh-token') {
+        return jsonResponse(_bindSample);
+      }
+      return errorResponse('UNAUTHORIZED', 'expired token', status: 401);
+    });
+    await _pump(
+      tester,
+      XiaozhiAuthorizeDialog(
+        origin: _origin,
+        tokenProvider: () => 'stale-token',
+        httpClient: http,
+        tokenRefresher: () async => 'fresh-token',
+      ),
+    );
+
+    await tester.enterText(find.byKey(const Key('xiaozhi-code')), '123456');
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-code')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Device authorized.'), findsOneWidget);
+    expect(http.requests, hasLength(2));
+    expect(http.requests.first.headers['Authorization'], 'Bearer stale-token');
+    expect(http.requests.last.headers['Authorization'], 'Bearer fresh-token');
+  });
+
+  testWidgets('an unauthorized device list refreshes the token and retries', (
+    tester,
+  ) async {
+    final http = FakeHttpClient((request) {
+      if (request.headers['Authorization'] == 'Bearer fresh-token') {
+        return jsonResponse(_devicesSample);
+      }
+      return errorResponse('UNAUTHORIZED', 'expired token', status: 401);
+    });
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => 'stale-token',
+        httpClient: http,
+        tokenRefresher: () async => 'fresh-token',
+      ),
+    );
+
+    expect(find.text('02:00:00:00:00:01'), findsOneWidget);
+    expect(http.requests, hasLength(2));
+    expect(http.requests.first.headers['Authorization'], 'Bearer stale-token');
+    expect(http.requests.last.headers['Authorization'], 'Bearer fresh-token');
+  });
+
+  testWidgets('copying a device MAC copies it and confirms with a snackbar', (
+    tester,
+  ) async {
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          calls.add(call);
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final http = FakeHttpClient((_) => jsonResponse(_devicesSample));
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+      ),
+    );
+
+    await tester.tap(
+      find.byKey(const Key('xiaozhi-device-copy-02:00:00:00:00:01')),
+    );
+    await tester.pumpAndSettle();
+
+    final call = calls.singleWhere((call) => call.method == 'Clipboard.setData');
+    expect(
+      (call.arguments as Map<Object?, Object?>)['text'],
+      '02:00:00:00:00:01',
+    );
+    expect(find.text('Copied to the clipboard.'), findsOneWidget);
   });
 }

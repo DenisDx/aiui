@@ -1539,6 +1539,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverAuthorizeSuccess => 'Устройство авторизовано.';
 
   @override
+  String get serverAuthorizeTokenExpired => 'Сеанс истёк — войдите заново.';
+
+  @override
   String get serverDevicesEmpty => 'Нет подключенных устройств.';
 
   @override

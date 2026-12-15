@@ -1472,6 +1472,9 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverAuthorizeSuccess => '裝置已授權。';
 
   @override
+  String get serverAuthorizeTokenExpired => '登入已經過期，請重新登入。';
+
+  @override
   String get serverDevicesEmpty => '冇已連接嘅裝置。';
 
   @override

@@ -775,6 +775,9 @@ class _AiuiShellState extends State<AiuiShell> {
             origin: _resolveServerOrigin(runtime),
             tokenProvider: () => _runtime?.accountSession?.apiToken,
             httpClient: runtime.httpClient,
+            tokenRefresher: () =>
+                _runtime?.accountSession?.refreshForRetry() ??
+                Future<String?>.value(null),
             refreshSignal: _devicesRevision,
           ),
         ),
@@ -787,6 +790,9 @@ class _AiuiShellState extends State<AiuiShell> {
         origin: _resolveServerOrigin(runtime),
         tokenProvider: () => _runtime?.accountSession?.apiToken,
         httpClient: runtime.httpClient,
+        tokenRefresher: () =>
+            _runtime?.accountSession?.refreshForRetry() ??
+            Future<String?>.value(null),
         onBound: () => _devicesRevision.value += 1,
       );
 

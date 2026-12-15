@@ -857,6 +857,7 @@
   "serverAuthorizeInvalidInput": "Invalid code or MAC",
   "serverAuthorizeNotFound": "No request from this device",
   "serverAuthorizeSuccess": "Device authorized.",
+  "serverAuthorizeTokenExpired": "Your sign-in has expired — sign in again.",
   "serverDevicesEmpty": "No connected devices.",
   "serverDevicesNever": "never",
   "serverDevicesLastSeen": "Last seen: {time}",

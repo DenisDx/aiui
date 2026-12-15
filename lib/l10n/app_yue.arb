@@ -851,6 +851,7 @@
   "serverAuthorizeInvalidInput": "代碼或 MAC 唔啱",
   "serverAuthorizeNotFound": "未收到呢部裝置嘅請求",
   "serverAuthorizeSuccess": "裝置已授權。",
+  "serverAuthorizeTokenExpired": "登入已經過期，請重新登入。",
   "serverDevicesEmpty": "冇已連接嘅裝置。",
   "serverDevicesNever": "從未",
   "serverDevicesLastSeen": "最後上線：{time}",
