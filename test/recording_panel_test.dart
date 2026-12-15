@@ -177,6 +177,43 @@ void main() {
     expect(find.text('Microphone unavailable'), findsOneWidget);
   });
 
+  testWidgets('blocked permission and insecure context state their cause', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        RecordingPanel(
+          state: LocalSoundState.permissionDenied,
+          pcmStream: const Stream<CaptureAudioFrame>.empty(),
+          onToggle: () {},
+        ),
+      ),
+    );
+    expect(
+      find.text(
+        'Microphone permission was denied. Allow it in the browser: '
+        'address-bar lock \u2192 Site settings \u2192 Microphone \u2192 Allow.',
+      ),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(
+      _host(
+        RecordingPanel(
+          state: LocalSoundState.secureContextRequired,
+          pcmStream: const Stream<CaptureAudioFrame>.empty(),
+          onToggle: () {},
+        ),
+      ),
+    );
+    expect(
+      find.text(
+        'The microphone requires a secure context (HTTPS or localhost).',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('PCM frames drive the spectrum and the waveform', (tester) async {
     final frames = StreamController<CaptureAudioFrame>.broadcast(sync: true);
     addTearDown(frames.close);

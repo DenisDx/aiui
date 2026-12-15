@@ -55,6 +55,12 @@ enum LocalSoundState {
   /// No usable audio device.
   deviceUnavailable,
 
+  /// Capture permission was denied or blocked by the browser/policy.
+  permissionDenied,
+
+  /// Capture needs a secure context (Web over plain HTTP: no media API).
+  secureContextRequired,
+
   /// Disposed.
   stopped,
 }
@@ -434,6 +440,17 @@ final class NodeSoundDevice implements Node, HostedNode {
         );
       }
       _applyBackendState(backend.state);
+    } on AudioCaptureException catch (failure) {
+      if (_disposed || generation != _startGeneration) return;
+      // Allow a later start to retry after a failed open.
+      _startFuture = null;
+      _setState(_stateForCaptureFailure(failure.reason));
+      _emitError(
+        _captureFailureCode(failure.reason),
+        failure.message.isEmpty
+            ? 'microphone capture could not be started'
+            : failure.message,
+      );
     } on Object {
       if (_disposed || generation != _startGeneration) return;
       // Allow a later start to retry after a failed open.
@@ -445,6 +462,24 @@ final class NodeSoundDevice implements Node, HostedNode {
       );
     }
   }
+
+  /// Honest node state for a classified capture-open failure.
+  LocalSoundState _stateForCaptureFailure(AudioCaptureFailure reason) =>
+      switch (reason) {
+        AudioCaptureFailure.permissionDenied => LocalSoundState.permissionDenied,
+        AudioCaptureFailure.insecureContext =>
+          LocalSoundState.secureContextRequired,
+        AudioCaptureFailure.noDevice || AudioCaptureFailure.unknown =>
+          LocalSoundState.deviceUnavailable,
+      };
+
+  /// Stable `session.error` code for a classified capture-open failure.
+  String _captureFailureCode(AudioCaptureFailure reason) => switch (reason) {
+    AudioCaptureFailure.permissionDenied => 'audio_permission_denied',
+    AudioCaptureFailure.insecureContext => 'audio_secure_context_required',
+    AudioCaptureFailure.noDevice => 'audio_no_input_device',
+    AudioCaptureFailure.unknown => 'audio_start_failed',
+  };
 
   /// Selects the configured playback device on the backend once.
   ///
@@ -1292,7 +1327,10 @@ final class NodeSoundDevice implements Node, HostedNode {
     // may reopen it. A lingering backend event must not flip the honest idle
     // state to listening or suspended.
     if (_captureSession == null &&
-        (_state == LocalSoundState.idle || _state == LocalSoundState.stopped)) {
+        (_state == LocalSoundState.idle ||
+            _state == LocalSoundState.stopped ||
+            _state == LocalSoundState.permissionDenied ||
+            _state == LocalSoundState.secureContextRequired)) {
       return;
     }
     switch (state) {

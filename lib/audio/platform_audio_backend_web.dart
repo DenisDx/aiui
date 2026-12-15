@@ -208,6 +208,27 @@ extension type _WorkletMessageEvent._(JSObject _) implements JSObject {
   external JSAny? get data;
 }
 
+/// A JavaScript `DOMException`, as thrown by `getUserMedia`.
+@JS('DOMException')
+extension type _DomException._(JSObject _) implements JSObject {
+  external String get name;
+}
+
+/// Maps a rejected `getUserMedia` error to a capture failure reason.
+AudioCaptureFailure _classifyCaptureError(Object error) {
+  var name = '';
+  try {
+    name = _DomException._(error as JSObject).name;
+  } on Object {
+    name = '';
+  }
+  return switch (name) {
+    'NotAllowedError' => AudioCaptureFailure.permissionDenied,
+    'NotFoundError' || 'NotSupportedError' => AudioCaptureFailure.noDevice,
+    _ => AudioCaptureFailure.unknown,
+  };
+}
+
 /// `Blob` used to build the in-memory worklet module URL.
 @JS('Blob')
 extension type _WorkletBlob._(JSObject _) implements JSObject {
@@ -315,24 +336,39 @@ final class _BrowserWebAudioDriver implements WebAudioDriver {
 
   @override
   Future<bool> requestCapturePermission() async {
-    if (!mediaDevicesAvailable) return false;
-    try {
-      final stream = await _navigator.mediaDevices
-          .getUserMedia(_MediaStreamConstraints()..audio = _AudioConstraints())
-          .toDart;
-      // Labels are unlocked as soon as the stream exists; stop it at once so
-      // the microphone indicator does not stay on after the settings refresh.
-      for (final track in stream.getTracks().toDart) {
-        try {
-          track.stop();
-        } on Object {
-          // An already ended track needs no release.
-        }
+    final stream = await _getUserMedia(
+      _MediaStreamConstraints()..audio = _AudioConstraints(),
+    );
+    // Labels are unlocked as soon as the stream exists; stop it at once so the
+    // microphone indicator does not stay on after the settings refresh.
+    for (final track in stream.getTracks().toDart) {
+      try {
+        track.stop();
+      } on Object {
+        // An already ended track needs no release.
       }
-      return true;
-    } on Object {
-      // A denial or a missing device is a normal outcome here.
-      return false;
+    }
+    return true;
+  }
+
+  /// Requests a media stream, classifying the missing API, a blocked
+  /// permission and a missing device instead of flattening them.
+  Future<_MediaStream> _getUserMedia(
+    _MediaStreamConstraints constraints,
+  ) async {
+    if (!mediaDevicesAvailable) {
+      throw const AudioCaptureException(
+        AudioCaptureFailure.insecureContext,
+        'navigator.mediaDevices is unavailable',
+      );
+    }
+    try {
+      return await _navigator.mediaDevices.getUserMedia(constraints).toDart;
+    } on Object catch (error) {
+      throw AudioCaptureException(
+        _classifyCaptureError(error),
+        'getUserMedia failed',
+      );
     }
   }
 
@@ -471,8 +507,7 @@ final class _BrowserWebAudioDriver implements WebAudioDriver {
 
   @override
   Future<WebCaptureStream> openCapture(AudioCaptureRequest request) async {
-    final devices = _navigator.mediaDevices;
-    final stream = await devices.getUserMedia(_constraintsFor(request)).toDart;
+    final stream = await _getUserMedia(_constraintsFor(request));
     return _JsCaptureStream(stream);
   }
 

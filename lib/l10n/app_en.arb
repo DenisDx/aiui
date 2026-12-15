@@ -1082,6 +1082,8 @@
   "settingsSoundChangeFailed": "The sound setting was not saved.",
   "settingsNoDevices": "No devices found",
   "settingsSoundSecureContext": "The microphone requires a secure context (HTTPS or localhost).",
+  "settingsSoundPermissionDenied": "Microphone permission was denied. Allow it in the browser: address-bar lock → Site settings → Microphone → Allow.",
+  "settingsSoundRequestPermission": "Request microphone permission",
   "recoveryQrShow": "Show QR code",
   "recoveryQrTitle": "Recovery key QR code",
   "recoveryQrHint": "Scan this code on another device to enter the recovery key.",
@@ -1090,5 +1092,6 @@
   "recoveryQrScanHint": "Point the camera at the recovery key QR code.",
   "recoveryQrInvalid": "This QR code is not a valid recovery key.",
   "recoveryQrCameraUnavailable": "The camera is not available.",
+  "recoveryQrPickImage": "Choose image",
   "recoveryQrWarning": "This code is secret and gives full access to your account. Only show it to a trusted device."
 }

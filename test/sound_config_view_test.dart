@@ -164,6 +164,7 @@ void main() {
       expect(find.text('No devices found'), findsNothing);
       // An insecure context cannot prompt, so permission is never requested.
       expect(backend.requestCapturePermissionCalls, 0);
+      expect(find.byKey(const Key('sound-request-permission')), findsNothing);
     },
   );
 
@@ -391,5 +392,118 @@ void main() {
 
     expect(find.byKey(const Key('recording-sound-dialog')), findsOneWidget);
     expect(find.byType(SoundConfigView), findsOneWidget);
+  });
+
+  testWidgets('the permission button recovers a denied microphone', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final backend = _fakeBackend()
+      ..devices = const <AudioDevice>[
+        AudioDevice(
+          id: 'mic-guid',
+          label: '',
+          kind: AudioDeviceKind.capture,
+          isDefault: true,
+        ),
+      ]
+      ..labelledDevices = const <AudioDevice>[
+        AudioDevice(
+          id: 'mic-guid',
+          label: 'Built-in microphone',
+          kind: AudioDeviceKind.capture,
+          isDefault: true,
+        ),
+      ]
+      ..capturePermissionGranted = false;
+    addTearDown(backend.dispose);
+
+    await _pumpView(tester, runtime, backend);
+    // The automatic request was denied; the mic stays unrecognized.
+    expect(backend.requestCapturePermissionCalls, 1);
+    expect(find.text('Unknown device'), findsOneWidget);
+    final button = find.byKey(const Key('sound-request-permission'));
+    expect(button, findsOneWidget);
+
+    backend.capturePermissionGranted = true;
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(backend.requestCapturePermissionCalls, 2);
+    expect(find.text('Built-in microphone'), findsOneWidget);
+    expect(button, findsNothing);
+  });
+
+  testWidgets('a blocked permission request explains how to allow it', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final backend = _fakeBackend()
+      ..devices = const <AudioDevice>[
+        AudioDevice(
+          id: 'mic-guid',
+          label: '',
+          kind: AudioDeviceKind.capture,
+          isDefault: true,
+        ),
+      ]
+      ..capturePermissionGranted = false;
+    addTearDown(backend.dispose);
+
+    await _pumpView(tester, runtime, backend);
+    backend.permissionError = const AudioCaptureException(
+      AudioCaptureFailure.permissionDenied,
+      'blocked',
+    );
+    final button = find.byKey(const Key('sound-request-permission'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Microphone permission was denied. Allow it in the browser: '
+        'address-bar lock \u2192 Site settings \u2192 Microphone \u2192 Allow.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the microphone test names classified capture failures', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final backend = _fakeBackend()
+      ..startError = const AudioCaptureException(
+        AudioCaptureFailure.permissionDenied,
+        'blocked',
+      );
+    addTearDown(backend.dispose);
+
+    await _pumpView(tester, runtime, backend);
+    await tester.ensureVisible(find.byKey(const Key('sound-test-microphone')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sound-test-microphone')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Microphone permission was denied. Allow it in the browser: '
+        'address-bar lock \u2192 Site settings \u2192 Microphone \u2192 Allow.',
+      ),
+      findsOneWidget,
+    );
+
+    // Unknown failures keep the generic fallback.
+    backend.startError = StateError('boom');
+    await tester.tap(find.byKey(const Key('sound-test-microphone')));
+    await tester.pumpAndSettle();
+    expect(find.text('Microphone unavailable'), findsOneWidget);
   });
 }

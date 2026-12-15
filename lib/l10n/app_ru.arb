@@ -1082,6 +1082,8 @@
   "settingsSoundChangeFailed": "Настройка звука не сохранена.",
   "settingsNoDevices": "Устройства не найдены",
   "settingsSoundSecureContext": "Для микрофона нужен защищённый контекст (HTTPS или localhost).",
+  "settingsSoundPermissionDenied": "Доступ к микрофону запрещён. Разрешите его в браузере: замок в адресной строке → Настройки сайта → Микрофон → Разрешить.",
+  "settingsSoundRequestPermission": "Запросить доступ к микрофону",
   "recoveryQrShow": "Показать QR-код",
   "recoveryQrTitle": "QR-код ключа восстановления",
   "recoveryQrHint": "Отсканируйте этот код на другом устройстве, чтобы ввести ключ восстановления.",
@@ -1090,5 +1092,6 @@
   "recoveryQrScanHint": "Наведите камеру на QR-код ключа восстановления.",
   "recoveryQrInvalid": "Этот QR-код не является действительным ключом восстановления.",
   "recoveryQrCameraUnavailable": "Камера недоступна.",
+  "recoveryQrPickImage": "Выбрать изображение",
   "recoveryQrWarning": "Этот код секретный и даёт полный доступ к вашему аккаунту. Показывайте его только доверенному устройству."
 }

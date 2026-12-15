@@ -1927,6 +1927,13 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsSoundSecureContext => '麥克風要安全來源（HTTPS 或 localhost）。';
 
   @override
+  String get settingsSoundPermissionDenied =>
+      '麥克風權限被拒絕。請喺瀏覽器允許：網址列鎖頭 → 網站設定 → 麥克風 → 允許。';
+
+  @override
+  String get settingsSoundRequestPermission => '要求麥克風權限';
+
+  @override
   String get recoveryQrShow => '顯示二維碼';
 
   @override
@@ -1949,6 +1956,9 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get recoveryQrCameraUnavailable => '鏡頭用唔到。';
+
+  @override
+  String get recoveryQrPickImage => '揀張圖片';
 
   @override
   String get recoveryQrWarning => '呢個碼係機密，可以完全存取你嘅帳戶。只向信任嘅裝置顯示。';

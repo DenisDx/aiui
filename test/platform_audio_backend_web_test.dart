@@ -85,4 +85,14 @@ void main() {
       reason: 'the worklet port must be closed on release',
     );
   });
+
+  test('capture failures are classified by DOMException name', () {
+    final text = source();
+    expect(text, contains('NotAllowedError'));
+    expect(text, contains('NotFoundError'));
+    expect(text, contains('NotSupportedError'));
+    expect(text, contains('AudioCaptureFailure.insecureContext'));
+    expect(text, contains('AudioCaptureFailure.permissionDenied'));
+    expect(text, contains('AudioCaptureFailure.noDevice'));
+  });
 }

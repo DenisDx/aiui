@@ -1076,6 +1076,8 @@
   "settingsSoundChangeFailed": "声音设置未保存。",
   "settingsNoDevices": "未找到设备",
   "settingsSoundSecureContext": "麦克风需要安全上下文（HTTPS 或 localhost）。",
+  "settingsSoundPermissionDenied": "麦克风权限被拒绝。请在浏览器中允许：地址栏锁形图标 → 网站设置 → 麦克风 → 允许。",
+  "settingsSoundRequestPermission": "请求麦克风权限",
   "recoveryQrShow": "显示二维码",
   "recoveryQrTitle": "恢复密钥二维码",
   "recoveryQrHint": "在另一台设备上扫描此代码以输入恢复密钥。",
@@ -1084,5 +1086,6 @@
   "recoveryQrScanHint": "将相机对准恢复密钥的二维码。",
   "recoveryQrInvalid": "此二维码不是有效的恢复密钥。",
   "recoveryQrCameraUnavailable": "相机不可用。",
+  "recoveryQrPickImage": "选择图片",
   "recoveryQrWarning": "此代码是机密的，可完全访问您的账户。只向受信任的设备显示。"
 }

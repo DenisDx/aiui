@@ -817,6 +817,38 @@ void main() {
       expect(backend.state, AudioBackendState.deviceUnavailable);
     });
 
+    test('a classified capture failure keeps its reason', () async {
+      final driver = _FakeWebAudioDriver();
+      final backend = WebAudioBackend(driver: driver);
+      addTearDown(backend.dispose);
+
+      final start = backend.startCapture(
+        request: _captureRequest(),
+        onFrame: (_) {},
+        onGap: (_) {},
+        onError: (_) {},
+      );
+      await Future<void>.delayed(Duration.zero);
+      driver.captureOpens.first.completeError(
+        const AudioCaptureException(
+          AudioCaptureFailure.permissionDenied,
+          'blocked',
+        ),
+      );
+
+      await expectLater(
+        start,
+        throwsA(
+          isA<AudioCaptureException>().having(
+            (error) => error.reason,
+            'reason',
+            AudioCaptureFailure.permissionDenied,
+          ),
+        ),
+      );
+      expect(backend.state, AudioBackendState.deviceUnavailable);
+    });
+
     test(
       'a setup failure superseded during cleanup surfaces superseded',
       () async {
@@ -865,6 +897,23 @@ void main() {
       driver.permissionGranted = true;
       expect(await backend.requestCapturePermission(), isTrue);
       expect(driver.permissionRequests, 2);
+
+      // Classified browser failures keep their reason through the backend.
+      driver.permissionError = const AudioCaptureException(
+        AudioCaptureFailure.permissionDenied,
+        'blocked',
+      );
+      await expectLater(
+        backend.requestCapturePermission(),
+        throwsA(
+          isA<AudioCaptureException>().having(
+            (error) => error.reason,
+            'reason',
+            AudioCaptureFailure.permissionDenied,
+          ),
+        ),
+      );
+      driver.permissionError = null;
     });
 
     test('forwards device-change notifications from the driver', () async {

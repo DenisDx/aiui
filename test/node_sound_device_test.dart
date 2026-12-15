@@ -554,6 +554,47 @@ void main() {
       },
     );
 
+    test('classified capture-open failures set honest state and error code', () async {
+      final cases = <(AudioCaptureFailure, LocalSoundState, String)>[
+        (
+          AudioCaptureFailure.permissionDenied,
+          LocalSoundState.permissionDenied,
+          'audio_permission_denied',
+        ),
+        (
+          AudioCaptureFailure.insecureContext,
+          LocalSoundState.secureContextRequired,
+          'audio_secure_context_required',
+        ),
+        (
+          AudioCaptureFailure.noDevice,
+          LocalSoundState.deviceUnavailable,
+          'audio_no_input_device',
+        ),
+        (
+          AudioCaptureFailure.unknown,
+          LocalSoundState.deviceUnavailable,
+          'audio_start_failed',
+        ),
+      ];
+      for (final (failure, state, code) in cases) {
+        final backend = FakePlatformAudioBackend()
+          ..startError = AudioCaptureException(failure, 'detail');
+        final fixture = await _start(backend: backend);
+        addTearDown(fixture.dispose);
+
+        expect(fixture.node.state, state, reason: failure.name);
+        expect(
+          fixture.host
+              .ofKind(EventKinds.sessionError)
+              .last
+              .payload!['code'],
+          code,
+          reason: failure.name,
+        );
+      }
+    });
+
     test('declares requested vs effective AEC and never labels raw when '
         'processed', () async {
       final processed = FakePlatformAudioBackend(

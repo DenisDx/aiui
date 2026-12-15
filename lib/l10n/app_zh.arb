@@ -1076,6 +1076,8 @@
   "settingsSoundChangeFailed": "聲音設定未儲存。",
   "settingsNoDevices": "找不到裝置",
   "settingsSoundSecureContext": "麥克風需要安全來源（HTTPS 或 localhost）。",
+  "settingsSoundPermissionDenied": "麥克風權限被拒絕。請在瀏覽器允許：網址列鎖頭 → 網站設定 → 麥克風 → 允許。",
+  "settingsSoundRequestPermission": "請求麥克風權限",
   "recoveryQrShow": "顯示二維碼",
   "recoveryQrTitle": "恢復金鑰二維碼",
   "recoveryQrHint": "在另一部裝置掃描此碼以輸入恢復金鑰。",
@@ -1084,5 +1086,6 @@
   "recoveryQrScanHint": "將相機對準恢復金鑰的二維碼。",
   "recoveryQrInvalid": "此二維碼不是有效的恢復金鑰。",
   "recoveryQrCameraUnavailable": "相機無法使用。",
+  "recoveryQrPickImage": "選擇圖片",
   "recoveryQrWarning": "此代碼是機密的，可完全存取您的帳戶。只向信任的裝置顯示。"
 }

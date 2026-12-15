@@ -1927,6 +1927,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsSoundSecureContext => '麥克風需要安全來源（HTTPS 或 localhost）。';
 
   @override
+  String get settingsSoundPermissionDenied =>
+      '麥克風權限被拒絕。請在瀏覽器允許：網址列鎖頭 → 網站設定 → 麥克風 → 允許。';
+
+  @override
+  String get settingsSoundRequestPermission => '請求麥克風權限';
+
+  @override
   String get recoveryQrShow => '顯示二維碼';
 
   @override
@@ -1949,6 +1956,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recoveryQrCameraUnavailable => '相機無法使用。';
+
+  @override
+  String get recoveryQrPickImage => '選擇圖片';
 
   @override
   String get recoveryQrWarning => '此代碼是機密的，可完全存取您的帳戶。只向信任的裝置顯示。';
@@ -3874,6 +3884,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get settingsSoundSecureContext => '麦克风需要安全上下文（HTTPS 或 localhost）。';
 
   @override
+  String get settingsSoundPermissionDenied =>
+      '麦克风权限被拒绝。请在浏览器中允许：地址栏锁形图标 → 网站设置 → 麦克风 → 允许。';
+
+  @override
+  String get settingsSoundRequestPermission => '请求麦克风权限';
+
+  @override
   String get recoveryQrShow => '显示二维码';
 
   @override
@@ -3896,6 +3913,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get recoveryQrCameraUnavailable => '相机不可用。';
+
+  @override
+  String get recoveryQrPickImage => '选择图片';
 
   @override
   String get recoveryQrWarning => '此代码是机密的，可完全访问您的账户。只向受信任的设备显示。';

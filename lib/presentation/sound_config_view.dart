@@ -112,8 +112,13 @@ class _SoundConfigViewState extends State<SoundConfigView> {
           widget.backend.mediaDevicesAvailable &&
           !_permissionRequested) {
         _permissionRequested = true;
-        if (await widget.backend.requestCapturePermission()) {
-          devices = await widget.backend.enumerateDevices();
+        try {
+          if (await widget.backend.requestCapturePermission()) {
+            devices = await widget.backend.enumerateDevices();
+          }
+        } on AudioCaptureException {
+          // A denied/blocked permission keeps the unlabelled list; the
+          // explicit permission button surfaces the actionable reason.
         }
       }
       if (!mounted) return;
@@ -134,6 +139,50 @@ class _SoundConfigViewState extends State<SoundConfigView> {
 
   bool _hasLabelledDevice(List<AudioDevice> devices) =>
       devices.any((device) => device.label.isNotEmpty);
+
+  /// Whether the microphone is not recognized yet and permission can be asked.
+  ///
+  /// True in a secure context while no capture device has a label, which covers
+  /// both "not asked yet" and "denied/blocked".
+  bool get _needsPermission =>
+      widget.backend.mediaDevicesAvailable &&
+      !_loadingDevices &&
+      !_ofKind(AudioDeviceKind.capture).any((device) => device.label.isNotEmpty);
+
+  /// Requests microphone permission from a real user gesture.
+  ///
+  /// The automatic request in [_loadDevices] runs without a gesture and Chrome
+  /// may not show a prompt there; the explicit button re-requests after a
+  /// denial and reloads the device labels on success.
+  Future<void> _requestPermission() async {
+    if (_applying) return;
+    setState(() {
+      _applying = true;
+      _error = null;
+    });
+    try {
+      final granted = await widget.backend.requestCapturePermission();
+      if (!mounted) return;
+      if (!granted) {
+        setState(() => _error = aiuiL10n(context).chatMicrophoneUnavailable);
+        return;
+      }
+      // The user gesture re-requests even when the automatic attempt already
+      // set the flag, so the labels are reloaded regardless.
+      _permissionRequested = true;
+      await _loadDevices();
+    } on AudioCaptureException catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _error = _captureFailureMessage(aiuiL10n(context), failure.reason);
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() => _error = aiuiL10n(context).chatMicrophoneUnavailable);
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
 
   List<AudioDevice> _ofKind(AudioDeviceKind kind) =>
       _devices.where((device) => device.kind == kind).toList(growable: false);
@@ -231,6 +280,12 @@ class _SoundConfigViewState extends State<SoundConfigView> {
         onError: (_) {},
       );
       _ownCapture = true;
+    } on AudioCaptureException catch (failure) {
+      if (!mounted) return;
+      setState(() {
+        _testMicActive = false;
+        _error = _captureFailureMessage(aiuiL10n(context), failure.reason);
+      });
     } on Object {
       if (!mounted) return;
       setState(() {
@@ -239,6 +294,17 @@ class _SoundConfigViewState extends State<SoundConfigView> {
       });
     }
   }
+
+  /// Localized, actionable text for a classified capture-open failure.
+  String _captureFailureMessage(
+    AppLocalizations l10n,
+    AudioCaptureFailure reason,
+  ) => switch (reason) {
+    AudioCaptureFailure.insecureContext => l10n.settingsSoundSecureContext,
+    AudioCaptureFailure.permissionDenied => l10n.settingsSoundPermissionDenied,
+    AudioCaptureFailure.noDevice => l10n.settingsNoDevices,
+    AudioCaptureFailure.unknown => l10n.chatMicrophoneUnavailable,
+  };
 
   void _onOwnFrame(CapturedFrame frame) {
     if (!_testMicActive || _frames.isClosed) return;
@@ -327,6 +393,15 @@ class _SoundConfigViewState extends State<SoundConfigView> {
               ),
           ],
         ),
+        if (_needsPermission) ...<Widget>[
+          OutlinedButton.icon(
+            key: const Key('sound-request-permission'),
+            onPressed: _applying ? null : _requestPermission,
+            icon: const Icon(Icons.mic),
+            label: Text(l10n.settingsSoundRequestPermission),
+          ),
+          const SizedBox(height: 8),
+        ],
         OutlinedButton.icon(
           key: const Key('sound-test-microphone'),
           onPressed: _toggleMicrophoneTest,

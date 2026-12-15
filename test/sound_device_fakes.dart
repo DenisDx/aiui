@@ -129,6 +129,9 @@ final class FakePlatformAudioBackend implements PlatformAudioBackend {
   /// Whether [requestCapturePermission] reports a grant.
   bool capturePermissionGranted = true;
 
+  /// When set, [requestCapturePermission] throws it.
+  Object? permissionError;
+
   /// Number of [requestCapturePermission] calls.
   int requestCapturePermissionCalls = 0;
 
@@ -141,6 +144,8 @@ final class FakePlatformAudioBackend implements PlatformAudioBackend {
   @override
   Future<bool> requestCapturePermission() async {
     requestCapturePermissionCalls++;
+    final error = permissionError;
+    if (error != null) throw error;
     if (!capturePermissionGranted) return false;
     devices = labelledDevices;
     return true;

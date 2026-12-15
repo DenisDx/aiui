@@ -60,6 +60,12 @@ dependencies:
   # camera-based scanning (Android/iOS/Web).
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.1
+  # Recovery-key QR from an image file: gallery picker (Web + mobile) and a
+  # pure-Dart QR decoder that runs on Web too (mobile_scanner cannot analyze
+  # images there).
+  image_picker: ^1.2.4
+  zxing2: ^0.2.4
+  image: ^4.13.1
 
   # Plugin path dependencies inserted here by tool/aiui.py.
   # aiui:plugin-dependencies

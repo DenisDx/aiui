@@ -2028,6 +2028,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Для микрофона нужен защищённый контекст (HTTPS или localhost).';
 
   @override
+  String get settingsSoundPermissionDenied =>
+      'Доступ к микрофону запрещён. Разрешите его в браузере: замок в адресной строке → Настройки сайта → Микрофон → Разрешить.';
+
+  @override
+  String get settingsSoundRequestPermission => 'Запросить доступ к микрофону';
+
+  @override
   String get recoveryQrShow => 'Показать QR-код';
 
   @override
@@ -2053,6 +2060,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get recoveryQrCameraUnavailable => 'Камера недоступна.';
+
+  @override
+  String get recoveryQrPickImage => 'Выбрать изображение';
 
   @override
   String get recoveryQrWarning =>

@@ -215,6 +215,38 @@ final class CaptureSupersededException implements Exception {
   String toString() => 'CaptureSupersededException: $reason';
 }
 
+/// Why [PlatformAudioBackend.startCapture] could not open the microphone.
+enum AudioCaptureFailure {
+  /// The platform exposes no media-devices API in this context (Web over plain
+  /// HTTP on a non-local origin: `navigator.mediaDevices` is undefined).
+  insecureContext,
+
+  /// Permission to capture was denied or blocked (`NotAllowedError`).
+  permissionDenied,
+
+  /// No usable audio input device exists (`NotFoundError`/`NotSupportedError`).
+  noDevice,
+
+  /// Any other platform failure.
+  unknown,
+}
+
+/// Thrown by [PlatformAudioBackend.startCapture] when the capture device could
+/// not be opened for a classified [reason].
+final class AudioCaptureException implements Exception {
+  /// Creates a classified capture failure with a secret-free [message].
+  const AudioCaptureException(this.reason, [this.message = '']);
+
+  /// Why capture could not be opened.
+  final AudioCaptureFailure reason;
+
+  /// Short technical description for diagnostics.
+  final String message;
+
+  @override
+  String toString() => 'AudioCaptureException(${reason.name}): $message';
+}
+
 /// Result of opening a capture session.
 final class AudioCaptureSession {
   /// Creates a capture session description.
@@ -413,7 +445,10 @@ abstract interface class PlatformAudioBackend {
   /// Calling this from the settings surface (never at app start) unlocks the
   /// labels for a subsequent [enumerateDevices] and lets the user see the
   /// permission prompt at a moment they asked for it. Returns whether
-  /// permission was granted; a denial is a normal result, not an error.
+  /// permission was granted; a backend without a permission mechanism returns
+  /// `false`. Throws [AudioCaptureException] with the classified reason when
+  /// permission is denied/blocked, the media API is unavailable or no device
+  /// exists, so the UI can show an actionable explanation.
   Future<bool> requestCapturePermission();
 
   /// Selects the playback output device, or the default for `null`/empty.

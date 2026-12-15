@@ -2022,6 +2022,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'The microphone requires a secure context (HTTPS or localhost).';
 
   @override
+  String get settingsSoundPermissionDenied =>
+      'Microphone permission was denied. Allow it in the browser: address-bar lock → Site settings → Microphone → Allow.';
+
+  @override
+  String get settingsSoundRequestPermission => 'Request microphone permission';
+
+  @override
   String get recoveryQrShow => 'Show QR code';
 
   @override
@@ -2046,6 +2053,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recoveryQrCameraUnavailable => 'The camera is not available.';
+
+  @override
+  String get recoveryQrPickImage => 'Choose image';
 
   @override
   String get recoveryQrWarning =>

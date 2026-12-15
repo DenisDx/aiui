@@ -114,6 +114,8 @@ class _RecordingPanelState extends State<RecordingPanel> {
   bool get _unavailable =>
       widget.state == LocalSoundState.suspended ||
       widget.state == LocalSoundState.deviceUnavailable ||
+      widget.state == LocalSoundState.permissionDenied ||
+      widget.state == LocalSoundState.secureContextRequired ||
       widget.state == LocalSoundState.stopped;
 
   @override
@@ -213,6 +215,10 @@ class _RecordingPanelState extends State<RecordingPanel> {
             ? l10n.chatRecording
             : _starting
             ? l10n.chatStartingMicrophone
+            : widget.state == LocalSoundState.permissionDenied
+            ? l10n.settingsSoundPermissionDenied
+            : widget.state == LocalSoundState.secureContextRequired
+            ? l10n.settingsSoundSecureContext
             : _unavailable
             ? l10n.chatMicrophoneUnavailable
             : l10n.chatMicrophoneOff;
@@ -297,13 +303,16 @@ class _RecordingPanelState extends State<RecordingPanel> {
                     Icon(Icons.fiber_manual_record, size: 12, color: color),
                     SizedBox(width: tokens.spacing.extraSmall),
                     Expanded(
-                      child: Text(
-                        label,
-                        key: const Key('recording-state-label'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(color: color),
+                      child: Tooltip(
+                        message: label,
+                        child: Text(
+                          label,
+                          key: const Key('recording-state-label'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(color: color),
+                        ),
                       ),
                     ),
                     SizedBox(width: tokens.spacing.extraSmall),

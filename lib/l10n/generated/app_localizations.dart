@@ -3545,6 +3545,18 @@ abstract class AppLocalizations {
   /// **'The microphone requires a secure context (HTTPS or localhost).'**
   String get settingsSoundSecureContext;
 
+  /// No description provided for @settingsSoundPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone permission was denied. Allow it in the browser: address-bar lock → Site settings → Microphone → Allow.'**
+  String get settingsSoundPermissionDenied;
+
+  /// No description provided for @settingsSoundRequestPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Request microphone permission'**
+  String get settingsSoundRequestPermission;
+
   /// No description provided for @recoveryQrShow.
   ///
   /// In en, this message translates to:
@@ -3592,6 +3604,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The camera is not available.'**
   String get recoveryQrCameraUnavailable;
+
+  /// No description provided for @recoveryQrPickImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose image'**
+  String get recoveryQrPickImage;
 
   /// No description provided for @recoveryQrWarning.
   ///
