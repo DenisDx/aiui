@@ -1281,6 +1281,24 @@ final class AppConfigRuntime {
     };
   }
 
+  /// Whether the STORED document already carries a persisted panel layout.
+  ///
+  /// The first-run skeleton materialises empty `ui.panels.order`/`hidden`
+  /// lists while the descriptor defaults supply the actual default order, so a
+  /// persisted layout requires at least one stored id in either list.
+  bool get hasPersistedPanelLayout {
+    final stored = _controller?.editor.snapshot?.storedTree;
+    if (stored is! Map) return false;
+    final ui = stored['ui'];
+    if (ui is! Map) return false;
+    final panels = ui['panels'];
+    if (panels is! Map) return false;
+    final order = panels['order'];
+    final hidden = panels['hidden'];
+    return (order is List && order.isNotEmpty) ||
+        (hidden is List && hidden.isNotEmpty);
+  }
+
   /// The root `server_config` branch of the STORED document (empty when absent).
   ///
   /// It holds the config sent to the account server plus client metadata

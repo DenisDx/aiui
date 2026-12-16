@@ -1331,6 +1331,9 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverBalanceHint => '餘額同支出由 aiui.services 伺服器提供。';
 
   @override
+  String get serverRefresh => '重新整理';
+
+  @override
   String serverIdentity(String name) {
     return '伺服器：$name';
   }

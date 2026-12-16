@@ -290,6 +290,62 @@ void main() {
     expect((percent.right - threshold.right).abs(), lessThan(1));
   });
 
+  testWidgets('the working-area fields sit side by side on a desktop', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime, size: const Size(1400, 900));
+
+    await tester.tap(find.text('Appearance and language'));
+    await tester.pumpAndSettle();
+
+    final percent = tester.getRect(
+      find.byKey(const Key('settings-width-percent')),
+    );
+    final threshold = tester.getRect(
+      find.byKey(const Key('settings-width-threshold')),
+    );
+    expect(percent.top, moreOrLessEquals(threshold.top, epsilon: 1));
+    expect(threshold.left, greaterThan(percent.right));
+  });
+
+  testWidgets('the appearance reset actions share one width and cancel is separate', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime, size: const Size(1400, 900));
+
+    await tester.tap(find.text('Appearance and language'));
+    await tester.pumpAndSettle();
+
+    final labels = <String>[
+      'Reset all appearance',
+      'Reset theme',
+      'Reset layout',
+      'Reset language',
+      'Reset conversation',
+    ];
+    final rects = <Rect>[];
+    for (final label in labels) {
+      final button = find.widgetWithText(OutlinedButton, label);
+      expect(button, findsOneWidget);
+      rects.add(tester.getRect(button));
+    }
+    for (final rect in rects.skip(1)) {
+      expect(rect.width, moreOrLessEquals(rects.first.width, epsilon: 0.5));
+      expect((rect.top - rects.first.top).abs(), lessThan(10));
+    }
+    final groupBottom = rects
+        .map((rect) => rect.bottom)
+        .reduce((a, b) => a > b ? a : b);
+    final cancel = tester.getRect(
+      find.byKey(const Key('settings-cancel-appearance')),
+    );
+    expect(cancel.top, greaterThanOrEqualTo(groupBottom));
+  });
+
   testWidgets('descriptor-declared palette roles are visible and editable', (
     tester,
   ) async {

@@ -53,6 +53,7 @@ void main() {
           session: session,
           store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
           appConfig: runtime.appConfig,
+          showIdentity: true,
         ),
       );
 

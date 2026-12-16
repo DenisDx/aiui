@@ -90,6 +90,12 @@ class _AiuiShellState extends State<AiuiShell> {
   /// Bumped after a successful Xiaozhi bind so an open device list refetches.
   final ValueNotifier<int> _devicesRevision = ValueNotifier<int>(0);
 
+  /// Coalesced panel-layout saves, keyed by runtime.
+  final Map<AiuiRuntime, Timer> _panelSaveTimers = <AiuiRuntime, Timer>{};
+
+  /// Coalesced large-panel height saves, keyed by runtime.
+  final Map<AiuiRuntime, Timer> _panelHeightSaveTimers = <AiuiRuntime, Timer>{};
+
   @override
   void initState() {
     super.initState();
@@ -103,6 +109,7 @@ class _AiuiShellState extends State<AiuiShell> {
   void didUpdateWidget(AiuiShell oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.runtime, widget.runtime)) return;
+    _cancelPendingPanelSaves();
     _unbindAccountServices();
     _unbindServerOrigin();
     _unbindServerConfigSync();
@@ -116,12 +123,53 @@ class _AiuiShellState extends State<AiuiShell> {
 
   @override
   void dispose() {
+    _cancelPendingPanelSaves();
     _unbindAccountServices();
     _unbindServerOrigin();
     _unbindServerConfigSync();
     _devicesRevision.dispose();
     _onboardingKeyGenerated.dispose();
     super.dispose();
+  }
+
+  /// Cancels all coalesced panel-layout and height writes.
+  void _cancelPendingPanelSaves() {
+    for (final timer in _panelSaveTimers.values) {
+      timer.cancel();
+    }
+    _panelSaveTimers.clear();
+    for (final timer in _panelHeightSaveTimers.values) {
+      timer.cancel();
+    }
+    _panelHeightSaveTimers.clear();
+  }
+
+  /// Schedules one debounced panel order/hidden write per runtime.
+  void _schedulePanelSave(
+    AiuiRuntime runtime,
+    List<String> order,
+    List<String> hidden,
+  ) {
+    _panelSaveTimers.remove(runtime)?.cancel();
+    final orderCopy = List<String>.unmodifiable(order);
+    final hiddenCopy = List<String>.unmodifiable(hidden);
+    _panelSaveTimers[runtime] = Timer(const Duration(seconds: 1), () {
+      _panelSaveTimers.remove(runtime);
+      unawaited(_savePanels(runtime, orderCopy, hiddenCopy));
+    });
+  }
+
+  /// Schedules one debounced large-panel height write per runtime.
+  void _schedulePanelHeightSave(
+    AiuiRuntime runtime,
+    double? top,
+    double? bottom,
+  ) {
+    _panelHeightSaveTimers.remove(runtime)?.cancel();
+    _panelHeightSaveTimers[runtime] = Timer(const Duration(seconds: 1), () {
+      _panelHeightSaveTimers.remove(runtime);
+      unawaited(_savePanelHeights(runtime, top, bottom));
+    });
   }
 
   /// Subscribes the server-stats token to the account session.
@@ -1408,13 +1456,15 @@ class _AiuiShellState extends State<AiuiShell> {
     double? top,
     double? bottom,
   ) async {
-    if (top == null && bottom == null) return;
     final controller = runtime.appConfig.controller;
     if (controller == null) return;
     try {
       final storedTree =
           controller.editor.snapshot?.storedTree ??
           (await controller.editor.load()).storedTree;
+      final hasTop = _pointerExists(storedTree, '/ui/panels/top_height');
+      final hasBottom = _pointerExists(storedTree, '/ui/panels/bottom_height');
+      if (top == null && bottom == null && !hasTop && !hasBottom) return;
       final operations = <AisetOperation>[];
       for (final ancestor in const <String>['/ui', '/ui/panels']) {
         if (!_pointerExists(storedTree, ancestor)) {
@@ -1435,6 +1485,13 @@ class _AiuiShellState extends State<AiuiShell> {
             valueText: jsonEncode(top),
           ),
         );
+      } else if (hasTop) {
+        operations.add(
+          const AisetOperation(
+            kind: AisetOperationKind.remove,
+            path: '/ui/panels/top_height',
+          ),
+        );
       }
       if (bottom != null) {
         operations.add(
@@ -1442,6 +1499,13 @@ class _AiuiShellState extends State<AiuiShell> {
             kind: AisetOperationKind.set,
             path: '/ui/panels/bottom_height',
             valueText: jsonEncode(bottom),
+          ),
+        );
+      } else if (hasBottom) {
+        operations.add(
+          const AisetOperation(
+            kind: AisetOperationKind.remove,
+            path: '/ui/panels/bottom_height',
           ),
         );
       }
@@ -1569,7 +1633,8 @@ class _AiuiShellState extends State<AiuiShell> {
         panelTopHeight: runtime.appConfig.values.uiPanelTopHeight,
         panelBottomHeight: runtime.appConfig.values.uiPanelBottomHeight,
         onPanelHeightsChanged: (top, bottom) =>
-            unawaited(_savePanelHeights(runtime, top, bottom)),
+            _schedulePanelHeightSave(runtime, top, bottom),
+        initialCollapse: !runtime.appConfig.hasPersistedPanelLayout,
         serverStats: runtime.serverStats,
         mcpStatus: runtime.mcpStatus,
         mcpProvider: runtime.mcpProvider,
@@ -1591,7 +1656,7 @@ class _AiuiShellState extends State<AiuiShell> {
             unawaited(_openRegistrationForSetup(runtime)),
         onTopUp: _showTopUpStub,
         onPanelsChanged: (order, hidden) =>
-            unawaited(_savePanels(runtime, order, hidden)),
+            _schedulePanelSave(runtime, order, hidden),
       );
     }
     // Without a voice model the workspace keeps the non-voice panels available
@@ -1622,9 +1687,9 @@ class _AiuiShellState extends State<AiuiShell> {
       panelTopHeight: runtime.appConfig.values.uiPanelTopHeight,
       panelBottomHeight: runtime.appConfig.values.uiPanelBottomHeight,
       onPanelHeightsChanged: (top, bottom) =>
-          unawaited(_savePanelHeights(runtime, top, bottom)),
+          _schedulePanelHeightSave(runtime, top, bottom),
       onPanelsChanged: (order, hidden) =>
-          unawaited(_savePanels(runtime, order, hidden)),
+          _schedulePanelSave(runtime, order, hidden),
     );
   }
 }

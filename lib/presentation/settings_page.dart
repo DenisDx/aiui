@@ -250,6 +250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             session: session,
             store: store,
             appConfig: widget.appConfig,
+            showIdentity: _mode != SettingsMode.basic,
             initiallyExpanded:
                 _expandedSections?.contains(_sectionAccount) ?? false,
           );
@@ -849,6 +850,7 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                           backend: widget.audioBackend!,
                           microphoneFrames: widget.microphoneFrames,
                           busy: settingsBusy,
+                          showVad: isAdvanced,
                           onApply: applySettingsValues,
                           initiallyExpanded: forced(_sectionSound) ?? false,
                         ),
@@ -973,6 +975,7 @@ class _AccountPanel extends StatelessWidget {
     required this.session,
     required this.store,
     required this.appConfig,
+    required this.showIdentity,
     required this.initiallyExpanded,
   });
 
@@ -985,6 +988,9 @@ class _AccountPanel extends StatelessWidget {
   /// Main configuration supplying the editable display name.
   final AppConfigRuntime appConfig;
 
+  /// Whether the timezone and location fields are shown.
+  final bool showIdentity;
+
   /// Whether the open panel starts expanded.
   final bool initiallyExpanded;
 
@@ -996,6 +1002,7 @@ class _AccountPanel extends StatelessWidget {
       session: session,
       store: store,
       appConfig: appConfig,
+      showIdentity: showIdentity,
     );
     return KeyedSubtree(
       key: const Key('settings-account'),
@@ -4326,6 +4333,7 @@ class _SoundPanel extends StatelessWidget {
     required this.backend,
     required this.microphoneFrames,
     required this.busy,
+    required this.showVad,
     required this.onApply,
     this.initiallyExpanded,
   });
@@ -4334,6 +4342,7 @@ class _SoundPanel extends StatelessWidget {
   final PlatformAudioBackend backend;
   final Stream<CaptureAudioFrame>? microphoneFrames;
   final bool busy;
+  final bool showVad;
   final Future<void> Function(Map<String, Object?> values) onApply;
   final bool? initiallyExpanded;
 
@@ -4362,46 +4371,48 @@ class _SoundPanel extends StatelessWidget {
           onApply: onApply,
           liveFrames: microphoneFrames,
         ),
-        SizedBox(height: tokens.spacing.medium),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                l10n.settingsVadTitle,
-                key: const Key('settings-vad-title'),
-                style: Theme.of(context).textTheme.titleSmall,
+        if (showVad) ...<Widget>[
+          SizedBox(height: tokens.spacing.medium),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  l10n.settingsVadTitle,
+                  key: const Key('settings-vad-title'),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
               ),
-            ),
-            HelpButton(
-              key: const Key('settings-vad-help'),
-              title: l10n.settingsVadHelpTitle,
-              body: l10n.settingsVadHelpBody,
-            ),
-          ],
-        ),
-        SizedBox(height: tokens.spacing.small),
-        _SettingField(
-          label: l10n.settingsVadMinSpeech,
-          control: _IntField(
-            fieldKey: const Key('settings-vad-min-speech'),
-            value: appConfig.values.vadMinSpeechMs,
-            busy: busy,
-            onChanged: (value) => onApply(<String, Object?>{
-              '/audio/vad/min_speech_ms': value,
-            }),
+              HelpButton(
+                key: const Key('settings-vad-help'),
+                title: l10n.settingsVadHelpTitle,
+                body: l10n.settingsVadHelpBody,
+              ),
+            ],
           ),
-        ),
-        _SettingField(
-          label: l10n.settingsVadSilence,
-          control: _IntField(
-            fieldKey: const Key('settings-vad-silence'),
-            value: appConfig.values.vadSilenceMs,
-            busy: busy,
-            onChanged: (value) => onApply(<String, Object?>{
-              '/audio/vad/silence_ms': value,
-            }),
+          SizedBox(height: tokens.spacing.small),
+          _SettingField(
+            label: l10n.settingsVadMinSpeech,
+            control: _IntField(
+              fieldKey: const Key('settings-vad-min-speech'),
+              value: appConfig.values.vadMinSpeechMs,
+              busy: busy,
+              onChanged: (value) => onApply(<String, Object?>{
+                '/audio/vad/min_speech_ms': value,
+              }),
+            ),
           ),
-        ),
+          _SettingField(
+            label: l10n.settingsVadSilence,
+            control: _IntField(
+              fieldKey: const Key('settings-vad-silence'),
+              value: appConfig.values.vadSilenceMs,
+              busy: busy,
+              onChanged: (value) => onApply(<String, Object?>{
+                '/audio/vad/silence_ms': value,
+              }),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -4538,29 +4549,36 @@ class _AppearancePanel extends StatelessWidget {
           // The central working-area width lives in the `ui.layout` group of
           // the tree under `ui`; the tree starts collapsed, so surfacing the
           // two knobs here keeps them discoverable (SPEC §16.4).
-          _SettingField(
-            label: l10n.settingsWorkingAreaWidth,
-            control: _IntField(
-              fieldKey: const Key('settings-width-percent'),
-              value: values.uiLayout['width_percent'] is int
-                  ? values.uiLayout['width_percent']! as int
-                  : 100,
-              busy: busy,
-              onChanged: (value) =>
-                  onApply(<String, Object?>{'/ui/layout/width_percent': value}),
-            ),
-          ),
-          _SettingField(
-            label: l10n.settingsWorkingAreaThreshold,
-            control: _IntField(
-              fieldKey: const Key('settings-width-threshold'),
-              value: values.uiLayout['max_width_px'] is int
-                  ? values.uiLayout['max_width_px']! as int
-                  : 600,
-              busy: busy,
-              onChanged: (value) =>
-                  onApply(<String, Object?>{'/ui/layout/max_width_px': value}),
-            ),
+          _AppearanceGrid(
+            maxColumns: 2,
+            children: <Widget>[
+              _SettingField(
+                label: l10n.settingsWorkingAreaWidth,
+                control: _IntField(
+                  fieldKey: const Key('settings-width-percent'),
+                  value: values.uiLayout['width_percent'] is int
+                      ? values.uiLayout['width_percent']! as int
+                      : 100,
+                  busy: busy,
+                  onChanged: (value) => onApply(<String, Object?>{
+                    '/ui/layout/width_percent': value,
+                  }),
+                ),
+              ),
+              _SettingField(
+                label: l10n.settingsWorkingAreaThreshold,
+                control: _IntField(
+                  fieldKey: const Key('settings-width-threshold'),
+                  value: values.uiLayout['max_width_px'] is int
+                      ? values.uiLayout['max_width_px']! as int
+                      : 600,
+                  busy: busy,
+                  onChanged: (value) => onApply(<String, Object?>{
+                    '/ui/layout/max_width_px': value,
+                  }),
+                ),
+              ),
+            ],
           ),
           if (tokens.lowContrastRoles.isNotEmpty)
             Padding(
@@ -4591,9 +4609,7 @@ class _AppearancePanel extends StatelessWidget {
                 ],
               ),
             ),
-          Wrap(
-            spacing: tokens.spacing.small,
-            runSpacing: tokens.spacing.extraSmall,
+          _EqualWidthActions(
             children: <Widget>[
               OutlinedButton(
                 key: const Key('settings-reset-appearance'),
@@ -4617,12 +4633,16 @@ class _AppearancePanel extends StatelessWidget {
                 onPressed: busy ? null : () => onResetGroup('conversation'),
                 child: Text(l10n.settingsResetConversationGroup),
               ),
-              TextButton(
-                key: const Key('settings-cancel-appearance'),
-                onPressed: busy ? null : onCancel,
-                child: Text(l10n.settingsCancelChanges),
-              ),
             ],
+          ),
+          SizedBox(height: tokens.spacing.small),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const Key('settings-cancel-appearance'),
+              onPressed: busy ? null : onCancel,
+              child: Text(l10n.settingsCancelChanges),
+            ),
           ),
         ],
       ),

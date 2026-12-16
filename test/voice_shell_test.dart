@@ -15,7 +15,7 @@ import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/tools/secrets.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiset_core/aiset_core.dart'
-    show AisetOperation, AisetOperationKind;
+    show AisetMemoryStorage, AisetOperation, AisetOperationKind;
 // The app keeps flutter/material for aiset_flutter type compatibility.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -34,17 +34,23 @@ Future<RecoveryKeyStore> _seededStore() async {
   return store;
 }
 
+/// A stored default panel layout so the one-time initial collapse is skipped.
+const String _persistedPanelLayout = '''
+{ schema_version: 1,
+  ui: { panels: { order: ["record", "tokens_turn", "tokens_total", "server"],
+                    hidden: [] } } }
+''';
+
 /// Offline account transport so startup login/sync never reaches the network.
 FakeHttpClient _offlineHttp() => FakeHttpClient(
   (_) => errorResponse('OFFLINE', 'offline test server', status: 503),
 );
 
-MapSecretsProvider _secrets({required bool dashscope}) => MapSecretsProvider(
-  <String, String>{
-    SecretNames.serverApiToken: 'test-token',
-    if (dashscope) SecretNames.dashscopeApiKey: 'test-key',
-  },
-);
+MapSecretsProvider _secrets({required bool dashscope}) =>
+    MapSecretsProvider(<String, String>{
+      SecretNames.serverApiToken: 'test-token',
+      if (dashscope) SecretNames.dashscopeApiKey: 'test-key',
+    });
 
 void main() {
   testWidgets(
@@ -58,7 +64,9 @@ void main() {
       final source = File('assets/voice_graph.json5').readAsStringSync();
       final store = await _seededStore();
       final runtime = await bootstrapAiui(
-        appConfigOptions: const AppConfigBootstrapOptions.memory(),
+        appConfigOptions: AppConfigBootstrapOptions.memory(
+          memoryStorage: AisetMemoryStorage(initialText: _persistedPanelLayout),
+        ),
         locale: 'en',
         taskStore: InMemoryTaskStore(),
         memoryStore: InMemoryMemoryStore(),
@@ -104,20 +112,22 @@ void main() {
       expect(audio.captureStarted, isFalse);
       expect(audio.stopCaptureCalls, greaterThan(0));
 
-      // Hiding a panel writes `ui.panels.hidden` through the one AppConfig and
-      // shows the reopen control; the order is persisted with it.
+      // Hiding a panel shows the reopen control immediately; the layout save
+      // is debounced and persists `ui.panels.hidden`/order after about 1 s.
       await tester.tap(find.byKey(const Key('panel-hide-tokens_turn')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('panel-tokens_turn')), findsNothing);
       expect(find.byKey(const Key('panel-show-tokens_turn')), findsOneWidget);
+      expect(runtime.appConfig.values.uiHiddenPanels, isEmpty);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
       expect(runtime.appConfig.values.uiHiddenPanels, contains('tokens_turn'));
       final order = runtime.appConfig.values.uiPanelOrder;
-      expect(order.take(5), <String>[
+      expect(order, <String>[
         'record',
         'tokens_turn',
         'tokens_total',
         'server',
-        'mcp',
       ]);
       // The default endpoint is configured, so no setup prompt is registered.
       expect(order, isNot(contains('server_config')));
@@ -125,6 +135,8 @@ void main() {
       await tester.tap(find.byKey(const Key('panel-show-tokens_turn')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('panel-tokens_turn')), findsOneWidget);
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
       expect(runtime.appConfig.values.uiHiddenPanels, isEmpty);
     },
   );
@@ -184,18 +196,27 @@ void main() {
     await tester.pumpWidget(AiuiApp(runtime: runtime));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('panel-record')), findsOneWidget);
-    expect(find.byKey(const Key('panel-tokens_turn')), findsOneWidget);
+    // The initial small layout collapses collapsible panels in order until
+    // the grid fits under half the height: tokens_turn, tokens_total, record.
+    expect(find.byKey(const Key('panel-record')), findsNothing);
+    expect(find.byKey(const Key('panel-tokens_turn')), findsNothing);
+    expect(find.byKey(const Key('panel-tokens_total')), findsNothing);
+    expect(find.byKey(const Key('panel-show-record')), findsOneWidget);
+    expect(find.byKey(const Key('panel-server')), findsOneWidget);
     expect(find.byKey(const Key('panel-chat')), findsOneWidget);
-    final record = tester.getRect(find.byKey(const Key('panel-record')));
-    final tokens = tester.getRect(find.byKey(const Key('panel-tokens_turn')));
+    final server = tester.getRect(find.byKey(const Key('panel-server')));
     // The single column keeps the uniform gap / 2 outer margin (gap 8).
-    expect(record.width, closeTo(360 - 8, 1));
-    expect(tokens.width, closeTo(360 - 8, 1));
-    expect(tokens.top, greaterThan(record.bottom));
-    // The conversation takes about half the phone viewport, not the rest.
+    expect(server.width, closeTo(360 - 8, 1));
+    // The chat fills the rest below the one remaining row plus hidden header.
     final chat = tester.getRect(find.byKey(const Key('panel-chat')));
-    expect(chat.height, closeTo((720 - 56) / 2, 40));
+    expect(chat.height, closeTo((720 - 56 - 8) - (44 + 180), 1));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(runtime.appConfig.values.uiHiddenPanels, <String>[
+      'tokens_turn',
+      'tokens_total',
+      'record',
+    ]);
     expect(tester.takeException(), isNull);
   });
 
@@ -255,7 +276,11 @@ void main() {
       tester.getSize(find.byKey(const Key('panel-debug'))).height,
       greaterThan(debug.height),
     );
-    // A manual resize is persisted through the one AppConfig.
+    // A manual resize is persisted through the one AppConfig after the
+    // debounced save settles.
+    expect(runtime.appConfig.values.uiPanelTopHeight, isNull);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
     expect(
       runtime.appConfig.values.uiPanelTopHeight,
       greaterThan(debug.height),
@@ -265,6 +290,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('panel-debug')), findsNothing);
     expect(find.byKey(const Key('panel-show-debug')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 }

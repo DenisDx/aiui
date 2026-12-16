@@ -77,8 +77,9 @@ FakePlatformAudioBackend _fakeBackend() =>
 Future<void> _pumpSettings(
   WidgetTester tester,
   AiuiRuntime runtime,
-  FakePlatformAudioBackend backend,
-) async {
+  FakePlatformAudioBackend backend, {
+  SettingsMode mode = SettingsMode.advanced,
+}) async {
   tester.view.physicalSize = const Size(1000, 1200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -86,6 +87,7 @@ Future<void> _pumpSettings(
   await tester.pumpWidget(
     MaterialApp(
       home: SettingsScreen(
+        initialMode: mode,
         appConfig: runtime.appConfig,
         registry: runtime.registry,
         filePicker: runtime.configFilePicker,
@@ -111,6 +113,23 @@ Future<void> _enterAndSubmit(WidgetTester tester, Key key, String text) async {
 }
 
 void main() {
+  testWidgets('VAD fields are hidden in basic mode but devices stay visible', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final backend = _fakeBackend();
+    addTearDown(backend.dispose);
+    await _pumpSettings(tester, runtime, backend, mode: SettingsMode.basic);
+
+    expect(find.byKey(const Key('sound-playback-list')), findsOneWidget);
+    expect(find.byKey(const Key('sound-capture-list')), findsOneWidget);
+    expect(find.byKey(const Key('settings-vad-title')), findsNothing);
+    expect(find.byKey(const Key('settings-vad-help')), findsNothing);
+    expect(find.byKey(const Key('settings-vad-min-speech')), findsNothing);
+    expect(find.byKey(const Key('settings-vad-silence')), findsNothing);
+  });
+
   testWidgets('the VAD section renders both fields and its help dialog', (
     tester,
   ) async {

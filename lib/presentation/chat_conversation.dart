@@ -369,7 +369,7 @@ class _ChatConversationState extends State<ChatConversation> {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: <Widget>[
                 if (widget.onCodexSelected != null &&
-                    widget.codexChoices.isNotEmpty)
+                    widget.codexChoices.isNotEmpty) ...<Widget>[
                   PopupMenuButton<String>(
                     key: const Key('chat-codex'),
                     tooltip: l10n.chatChangeCodex,
@@ -391,12 +391,15 @@ class _ChatConversationState extends State<ChatConversation> {
                         ),
                     ],
                   ),
+                  SizedBox(width: tokens.spacing.small),
+                ],
                 IconButton(
                   key: const Key('chat-attach'),
                   tooltip: l10n.chatAttach,
                   onPressed: canAttach ? _pickAttachment : null,
                   icon: const Icon(Icons.attach_file),
                 ),
+                SizedBox(width: tokens.spacing.small),
                 Expanded(
                   child: KeyedSubtree(
                     key: _composerInputKey,
@@ -419,6 +422,7 @@ class _ChatConversationState extends State<ChatConversation> {
                           minLines: expanded ? null : 1,
                           maxLines: null,
                           expands: expanded,
+                          textAlignVertical: TextAlignVertical.top,
                           textInputAction: TextInputAction.newline,
                           decoration: InputDecoration(
                             hintText: l10n.chatTypeMessage,

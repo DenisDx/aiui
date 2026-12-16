@@ -107,6 +107,39 @@ void main() {
     expect(find.byKey(const Key('account-settings-state')), findsOneWidget);
   });
 
+  testWidgets('basic mode hides timezone and location; advanced shows them', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = sessionWithReferenceKey();
+    addTearDown(session.dispose);
+    await _pump(
+      tester,
+      runtime,
+      session: session,
+      store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+    );
+
+    await tester.tap(find.text('Account'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('account-settings-name')), findsOneWidget);
+    expect(find.byKey(const Key('account-settings-timezone')), findsNothing);
+    expect(find.byKey(const Key('account-settings-location')), findsNothing);
+
+    await _enterAdvanced(tester);
+    final header = find.text('Account');
+    await tester.ensureVisible(header);
+    await tester.pumpAndSettle();
+    if (_accountContent().evaluate().isEmpty) {
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+    }
+    expect(find.byKey(const Key('account-settings-name')), findsOneWidget);
+    expect(find.byKey(const Key('account-settings-timezone')), findsOneWidget);
+    expect(find.byKey(const Key('account-settings-location')), findsOneWidget);
+  });
+
   testWidgets('the Account panel header carries a help button', (tester) async {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);

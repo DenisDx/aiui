@@ -2447,6 +2447,12 @@ abstract class AppLocalizations {
   /// **'Balance and spending are provided by the aiui.services server.'**
   String get serverBalanceHint;
 
+  /// No description provided for @serverRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get serverRefresh;
+
   /// No description provided for @serverIdentity.
   ///
   /// In en, this message translates to:

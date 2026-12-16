@@ -1394,6 +1394,9 @@ class AppLocalizationsRu extends AppLocalizations {
       'Баланс и расход предоставляет сервер aiui.services.';
 
   @override
+  String get serverRefresh => 'Обновить';
+
+  @override
   String serverIdentity(String name) {
     return 'Сервер: $name';
   }

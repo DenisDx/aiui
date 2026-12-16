@@ -33,6 +33,7 @@ class PanelHost extends StatefulWidget {
     this.initialTopHeight,
     this.initialBottomHeight,
     this.onHeightsChanged,
+    this.initialCollapse = false,
   });
 
   /// Registered panel descriptors (standard and large).
@@ -59,6 +60,9 @@ class PanelHost extends StatefulWidget {
   /// Called after a resize with the current top/bottom user heights.
   final void Function(double? top, double? bottom)? onHeightsChanged;
 
+  /// Whether the initial small-layout auto-collapse should run once.
+  final bool initialCollapse;
+
   @override
   State<PanelHost> createState() => _PanelHostState();
 }
@@ -70,11 +74,22 @@ class _PanelHostState extends State<PanelHost> {
   /// User-set height of the pinned bottom large panel.
   double? _bottomHeight;
 
+  /// Last-seen layout inputs of the previous build, used to detect a reflow
+  /// and evaluate whether the bottom panel was covering the grid before it.
+  double? _lastAvailableHeight;
+  double? _lastGridNatural;
+  double? _lastTopHeight;
+  double? _lastBottomHeight;
+
+  /// Whether the one-time initial small-layout collapse is still pending.
+  bool _initialCollapsePending = false;
+
   @override
   void initState() {
     super.initState();
     _topHeight = widget.initialTopHeight;
     _bottomHeight = widget.initialBottomHeight;
+    _initialCollapsePending = widget.initialCollapse;
   }
 
   List<AiuiPanelDescriptor> get _standard {
@@ -165,6 +180,18 @@ class _PanelHostState extends State<PanelHost> {
           final gridNatural =
               (hiddenPanels.isEmpty ? 0.0 : aiuiPanelHiddenHeaderHeight) +
               aiuiPanelGridHeight(rows: rows, gap: gap);
+          if (_initialCollapsePending &&
+              availableHeight.isFinite &&
+              availableHeight > 0) {
+            _initialCollapsePending = false;
+            _scheduleInitialCollapse(
+              availableHeight: availableHeight,
+              columns: metrics.columns,
+              gap: gap,
+              standard: standard,
+              currentHidden: widget.hidden,
+            );
+          }
           const handles = 0.0;
 
           final topLimit = (availableHeight * 0.55).clamp(
@@ -182,19 +209,18 @@ class _PanelHostState extends State<PanelHost> {
             0.0,
             availableHeight,
           );
-          final bottomFloor = bottomMax < aiuiLargePanelMinHeight
-              ? bottomMax
+          final chatFloor = availableHeight * 0.25 > aiuiLargePanelMinHeight
+              ? availableHeight * 0.25
               : aiuiLargePanelMinHeight;
+          final bottomFloor = bottomMax < chatFloor ? bottomMax : chatFloor;
           final fillRemaining =
               (availableHeight - topHeight - handles - gridNatural).clamp(
                 bottomFloor,
                 bottomMax,
               );
-          // A phone keeps the conversation at half the viewport so the panel
-          // grid remains reachable; the multi-column layout fills the rest.
-          final bottomDefault = metrics.columns <= 1
-              ? (availableHeight * 0.5).clamp(bottomFloor, bottomMax)
-              : fillRemaining;
+          // The conversation fills the rest of the workspace and never drops
+          // below the 25% floor; a taller grid scrolls inside its slot.
+          final bottomDefault = fillRemaining;
           final bottomHeight = bottomVisible
               ? (_bottomHeight ?? bottomDefault).clamp(bottomFloor, bottomMax)
               : 0.0;
@@ -203,6 +229,13 @@ class _PanelHostState extends State<PanelHost> {
                 0.0,
                 availableHeight,
               );
+
+          _detectReflowAutoHeight(
+            availableHeight: availableHeight,
+            gridNatural: gridNatural,
+            topHeight: topHeight,
+            bottomHeight: bottomHeight,
+          );
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -258,6 +291,100 @@ class _PanelHostState extends State<PanelHost> {
         },
       ),
     );
+  }
+
+  /// Fill height for the bottom slot at the supplied layout inputs.
+  double _fillRemaining({
+    required double availableHeight,
+    required double topHeight,
+    required double gridNatural,
+  }) {
+    const handles = 0.0;
+    final bottomMax = (availableHeight - topHeight - handles - 60).clamp(
+      0.0,
+      availableHeight,
+    );
+    final chatFloor = availableHeight * 0.25 > aiuiLargePanelMinHeight
+        ? availableHeight * 0.25
+        : aiuiLargePanelMinHeight;
+    final bottomFloor = bottomMax < chatFloor ? bottomMax : chatFloor;
+    return (availableHeight - topHeight - handles - gridNatural).clamp(
+      bottomFloor,
+      bottomMax,
+    );
+  }
+
+  /// Collapses collapsible standard panels in [initialCollapseOrder] once
+  /// until the grid natural height fits under half the available height.
+  void _scheduleInitialCollapse({
+    required double availableHeight,
+    required int columns,
+    required double gap,
+    required List<AiuiPanelDescriptor> standard,
+    required List<String> currentHidden,
+  }) {
+    final visible = standard.map((panel) => panel.id).toSet();
+    final nextHidden = List<String>.of(currentHidden);
+    double gridNatural(Iterable<String> remaining) {
+      final rows = columns <= 0 ? 0 : (remaining.length / columns).ceil();
+      return (nextHidden.isEmpty ? 0.0 : aiuiPanelHiddenHeaderHeight) +
+          aiuiPanelGridHeight(rows: rows, gap: gap);
+    }
+
+    final remaining = visible.where((id) => !nextHidden.contains(id)).toSet();
+    if (gridNatural(remaining) <= availableHeight / 2) return;
+    for (final id in initialCollapseOrder) {
+      if (!remaining.remove(id)) continue;
+      nextHidden.add(id);
+      if (gridNatural(remaining) < availableHeight / 2) break;
+    }
+    if (nextHidden.length == currentHidden.length) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      widget.onHiddenChange(nextHidden);
+    });
+  }
+
+  /// Reverts a dragged bottom height to auto when the window resizes or the
+  /// panel set reflows, unless the grid is above half the height and the
+  /// conversation was covering it before the reflow.
+  void _detectReflowAutoHeight({
+    required double availableHeight,
+    required double gridNatural,
+    required double topHeight,
+    required double bottomHeight,
+  }) {
+    final lastAvailable = _lastAvailableHeight;
+    final lastGrid = _lastGridNatural;
+    final lastTop = _lastTopHeight;
+    final lastBottom = _lastBottomHeight;
+    if (lastAvailable != null &&
+        lastGrid != null &&
+        lastTop != null &&
+        lastBottom != null) {
+      final reflow =
+          lastAvailable != availableHeight || lastGrid != gridNatural;
+      if (reflow) {
+        final prevFill = _fillRemaining(
+          availableHeight: lastAvailable,
+          topHeight: lastTop,
+          gridNatural: lastGrid,
+        );
+        final wasCovering = lastBottom > prevFill;
+        final keepSticky = gridNatural > availableHeight / 2 && wasCovering;
+        if (!keepSticky && _bottomHeight != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _bottomHeight == null) return;
+            setState(() => _bottomHeight = null);
+            widget.onHeightsChanged?.call(_topHeight, null);
+          });
+        }
+      }
+    }
+    _lastAvailableHeight = availableHeight;
+    _lastGridNatural = gridNatural;
+    _lastTopHeight = topHeight;
+    _lastBottomHeight = bottomHeight;
   }
 
   Widget _buildGrid(

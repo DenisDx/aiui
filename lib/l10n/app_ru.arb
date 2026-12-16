@@ -757,6 +757,7 @@
   },
   "serverBalanceUnavailable": "Баланс недоступен",
   "serverBalanceHint": "Баланс и расход предоставляет сервер aiui.services.",
+  "serverRefresh": "Обновить",
   "serverIdentity": "Сервер: {name}",
   "@serverIdentity": {
     "placeholders": {

@@ -98,6 +98,16 @@ abstract final class AiuiPanelIds {
   static const List<String> large = <String>[debug, chat];
 }
 
+/// Standard panel ids collapsed first (in order) on an initial small layout.
+const List<String> initialCollapseOrder = <String>[
+  AiuiPanelIds.tokensTurn,
+  AiuiPanelIds.tokensTotal,
+  AiuiPanelIds.mcp,
+  AiuiPanelIds.record,
+  AiuiPanelIds.server,
+  AiuiPanelIds.balance,
+];
+
 /// The sizing model of a panel.
 enum AiuiPanelKind {
   /// Fixed height, adaptive width, participates in the reorderable grid.

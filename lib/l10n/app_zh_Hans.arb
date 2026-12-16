@@ -751,6 +751,7 @@
   },
   "serverBalanceUnavailable": "余额不可用",
   "serverBalanceHint": "余额和支出由 aiui.services 服务器提供。",
+  "serverRefresh": "刷新",
   "serverIdentity": "服务器：{name}",
   "@serverIdentity": {
     "placeholders": {

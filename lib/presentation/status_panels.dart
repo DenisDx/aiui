@@ -596,12 +596,32 @@ class _ServerPanelState extends State<ServerPanel> {
           style: Theme.of(context).textTheme.labelSmall
               ?.copyWith(color: tokens.palette.onSurfaceVariant),
         ),
-      Text(
-        balanceText == null
-            ? l10n.serverBalanceUnavailable
-            : l10n.serverBalance(balanceText),
-        key: const Key('server-balance'),
-        style: Theme.of(context).textTheme.titleSmall,
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: Text(
+              balanceText == null
+                  ? l10n.serverBalanceUnavailable
+                  : l10n.serverBalance(balanceText),
+              key: const Key('server-balance'),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          if (stats != null)
+            IconButton(
+              key: const Key('server-refresh'),
+              tooltip: l10n.serverRefresh,
+              visualDensity: VisualDensity.compact,
+              iconSize: 18,
+              padding: EdgeInsets.all(tokens.spacing.none),
+              constraints: BoxConstraints.tightFor(
+                width: tokens.spacing.extraLarge,
+                height: tokens.spacing.extraLarge,
+              ),
+              onPressed: () => unawaited(stats.refresh()),
+              icon: const Icon(Icons.refresh),
+            ),
+        ],
       ),
       Expanded(
         child: details.isEmpty

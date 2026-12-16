@@ -63,4 +63,48 @@ void main() {
     expect(find.text('Status: active'), findsOneWidget);
     expect(http.requests.length, greaterThan(1));
   });
+
+  testWidgets('the account block offers a refresh action that reloads stats', (
+    tester,
+  ) async {
+    final http = FakeHttpClient((request) {
+      return switch (request.url.path) {
+        '/info' => jsonResponse(sampleInfo),
+        '/api/v1/account' => jsonResponse(sampleAccount),
+        _ => jsonResponse(sampleLedger),
+      };
+    });
+    final controller = ServerStatsController(
+      origin: _origin,
+      apiToken: _token,
+      httpClient: http,
+    );
+    addTearDown(controller.dispose);
+    await controller.refresh();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 330,
+              height: 180,
+              child: ServerPanel(stats: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final refresh = find.byKey(const Key('server-refresh'));
+    expect(refresh, findsOneWidget);
+    expect(find.byTooltip('Refresh'), findsOneWidget);
+    final before = http.requests.length;
+
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+
+    expect(http.requests.length, greaterThan(before));
+    expect(tester.takeException(), isNull);
+  });
 }

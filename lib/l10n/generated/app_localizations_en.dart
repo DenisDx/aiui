@@ -1389,6 +1389,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Balance and spending are provided by the aiui.services server.';
 
   @override
+  String get serverRefresh => 'Refresh';
+
+  @override
   String serverIdentity(String name) {
     return 'Server: $name';
   }

@@ -73,6 +73,7 @@ class VoiceChatPage extends StatefulWidget {
     this.panelTopHeight,
     this.panelBottomHeight,
     this.onPanelHeightsChanged,
+    this.initialCollapse = false,
     this.serverStats,
     this.mcpStatus,
     this.mcpProvider,
@@ -147,6 +148,9 @@ class VoiceChatPage extends StatefulWidget {
 
   /// Persists resized large-panel heights.
   final void Function(double? top, double? bottom)? onPanelHeightsChanged;
+
+  /// Whether the one-time initial small-layout panel collapse may run.
+  final bool initialCollapse;
 
   /// Injected server account loader (the shell passes the resolved secrets and
   /// origin here). When absent the page builds one from the Qwen proxy origin
@@ -470,8 +474,11 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     return Center(
       child: Container(
         key: const Key('header-balance-banner'),
-        margin: EdgeInsetsDirectional.only(end: tokens.spacing.extraSmall),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        margin: EdgeInsetsDirectional.only(end: tokens.spacing.small),
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.spacing.small,
+          vertical: tokens.spacing.extraSmall,
+        ),
         decoration: BoxDecoration(
           color: background,
           borderRadius: BorderRadius.circular(6),
@@ -890,22 +897,27 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     );
     // Register after the shared non-voice set so a stored-empty order (the
     // default) follows `defaultOrder`: the MCP panel sits after `server`.
-    registry.register(
-      AiuiPanelDescriptor(
-        id: AiuiPanelIds.mcp,
-        kind: AiuiPanelKind.standard,
-        title: (l10n) => l10n.panelMcp,
-        icon: Icons.dns_outlined,
-        builder: (_) => McpStatusPanel(
-          controller: widget.mcpStatus,
-          localServers:
-              widget.appConfig?.values.mcpServers ??
-              const <McpServerSettings>[],
-          mcpProvider: widget.mcpProvider,
-          connectionChanges: backend.connectionChanges,
+    final hasNonInternalMcp =
+        (appConfig?.values.mcpServers.isNotEmpty ?? false) ||
+        (widget.mcpStatus?.sources.any((source) => source.name != 'internal') ??
+            false);
+    if (hasNonInternalMcp) {
+      registry.register(
+        AiuiPanelDescriptor(
+          id: AiuiPanelIds.mcp,
+          kind: AiuiPanelKind.standard,
+          title: (l10n) => l10n.panelMcp,
+          icon: Icons.dns_outlined,
+          builder: (_) => McpStatusPanel(
+            controller: widget.mcpStatus,
+            localServers:
+                appConfig?.values.mcpServers ?? const <McpServerSettings>[],
+            mcpProvider: widget.mcpProvider,
+            connectionChanges: backend.connectionChanges,
+          ),
         ),
-      ),
-    );
+      );
+    }
     if (widget.debugModelEvents) {
       registry.register(
         AiuiPanelDescriptor(
@@ -966,6 +978,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
           listenable: Listenable.merge(<Listenable?>[
             widget.accountSession,
             _serverStats,
+            widget.mcpStatus,
           ]),
           builder: (context, _) {
             final panels = _descriptors(chat, debug);
@@ -994,6 +1007,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
                     initialTopHeight: widget.panelTopHeight,
                     initialBottomHeight: widget.panelBottomHeight,
                     onHeightsChanged: widget.onPanelHeightsChanged,
+                    initialCollapse: widget.initialCollapse,
                   ),
                 );
                 if (!data.isExpanded) return workspace;

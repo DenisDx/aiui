@@ -757,6 +757,7 @@
   },
   "serverBalanceUnavailable": "Balance unavailable",
   "serverBalanceHint": "Balance and spending are provided by the aiui.services server.",
+  "serverRefresh": "Refresh",
   "serverIdentity": "Server: {name}",
   "@serverIdentity": {
     "placeholders": {

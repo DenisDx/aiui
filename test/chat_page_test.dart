@@ -301,6 +301,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('the composer input aligns text to the top', (tester) async {
+    await pumpChat(tester);
+
+    final field = tester.widget<TextField>(find.byKey(const Key('chat-input')));
+    expect(field.textAlignVertical, TextAlignVertical.top);
+  });
+
   testWidgets('Enter inserts a newline and does not send', (tester) async {
     await pumpChat(tester);
 

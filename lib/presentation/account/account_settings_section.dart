@@ -40,6 +40,7 @@ class AccountSettingsSection extends StatelessWidget {
     required this.session,
     required this.store,
     this.appConfig,
+    this.showIdentity = true,
   });
 
   /// Account session shown and driven by the section.
@@ -50,6 +51,12 @@ class AccountSettingsSection extends StatelessWidget {
 
   /// Main configuration; when present, the section edits `application.name`.
   final AppConfigRuntime? appConfig;
+
+  /// Whether the timezone and location fields are shown.
+  ///
+  /// The display name stays visible in every mode; identity fields appear only
+  /// in the advanced and full settings modes.
+  final bool showIdentity;
 
   /// Opens the e-mail registration dialog.
   ///
@@ -152,10 +159,12 @@ class AccountSettingsSection extends StatelessWidget {
           children: <Widget>[
             if (appConfig case final config?) ...<Widget>[
               _AccountNameField(appConfig: config),
-              SizedBox(height: tokens.spacing.medium),
-              _AccountTimezoneField(appConfig: config),
-              SizedBox(height: tokens.spacing.medium),
-              _AccountLocationField(appConfig: config),
+              if (showIdentity) ...<Widget>[
+                SizedBox(height: tokens.spacing.medium),
+                _AccountTimezoneField(appConfig: config),
+                SizedBox(height: tokens.spacing.medium),
+                _AccountLocationField(appConfig: config),
+              ],
               SizedBox(height: tokens.spacing.medium),
             ],
             Text(
