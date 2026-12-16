@@ -401,7 +401,10 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     } else if (state == QwenConnectionState.disconnected ||
         state == QwenConnectionState.error) {
       _stopSessionTimer();
-      if (backend != null && _isRecording) {
+      // Stop unconditionally: capture may still be in its async start, and
+      // the node's stop seam invalidates an in-flight start so a fast server
+      // error/disconnect cannot leave the microphone capturing afterwards.
+      if (backend != null) {
         unawaited(backend.stop());
       }
     }
@@ -522,9 +525,10 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
           IconButton(
             key: const Key('header-call'),
             tooltip: connected ? l10n.chatHangUp : l10n.chatReconnect,
+            iconSize: 30,
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 32),
+            constraints: const BoxConstraints(minWidth: 44, minHeight: 38),
             onPressed: canConnect
                 ? () => unawaited(connected ? _hangUp() : _reconnect())
                 : null,
@@ -543,6 +547,15 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
                   color: color,
                   fontSize: 10,
                 ),
+              ),
+            )
+          else
+            Text(
+              l10n.chatReconnect,
+              key: const Key('header-connect-label'),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: color,
+                fontSize: 10,
               ),
             ),
         ],
@@ -577,10 +590,9 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     if (backend == null || _sessionBusy) return;
     setState(() => _sessionBusy = true);
     try {
-      // Hanging up also stops the microphone when it is running.
-      if (_isRecording) {
-        await backend.stop();
-      }
+      // Hanging up always stops the microphone, including an in-flight start
+      // whose capture state has not reached `listening` yet.
+      await backend.stop();
       await backend.hangUp();
     } on Object {
       // The node reports failures as session.error; the panel state remains.
@@ -599,18 +611,8 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
       // A fresh connection has a fresh model context: clear the visible
       // history so the new conversation does not merge into stale items.
       _model?.clearConversation();
-      // A successful connect already starts the microphone through the
-      // connection-change handler. On a failed connect (error) the microphone
-      // must stay off, so start it here only when the node actually reached
-      // the connected state.
-      // A successful connect already starts the microphone through the
-      // connection-change handler. On a failed connect (error) the microphone
-      // must stay off, so start it here only when the node actually reached
-      // the connected state.
-      if (backend.connectionState == QwenConnectionState.connected &&
-          !_isRecording) {
-        await backend.start();
-      }
+      // The connection-change handler owns the microphone lifecycle: a
+      // successful connect starts it, and an error leaves it off.
     } on Object {
       // The node reports the failure as session.error and the error state.
     } finally {

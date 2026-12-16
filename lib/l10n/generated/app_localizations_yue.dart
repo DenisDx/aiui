@@ -1144,7 +1144,7 @@ class AppLocalizationsYue extends AppLocalizations {
   String get headerLowBalance => '餘額不足';
 
   @override
-  String get headerBalanceEmpty => '無餘額';
+  String get headerBalanceEmpty => '餘額為空';
 
   @override
   String chatHeard(String text) {

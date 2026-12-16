@@ -213,7 +213,7 @@ void main() {
     await _pumpVoice(tester, runtime, stats);
 
     expect(find.byKey(const Key('header-balance-banner')), findsOneWidget);
-    expect(find.text('Empty'), findsOneWidget);
+    expect(find.text('Balance empty'), findsOneWidget);
   });
 
   testWidgets('a healthy balance has no tag', (tester) async {
@@ -300,6 +300,17 @@ void main() {
     );
     expect(icon.color, tokens.palette.success);
     expect(find.byKey(const Key('header-session-duration')), findsNothing);
+    final button = tester.widget<IconButton>(
+      find.byKey(const Key('header-call')),
+    );
+    expect(button.iconSize, greaterThan(24));
+    expect(find.byKey(const Key('header-connect-label')), findsOneWidget);
+    final label = tester.widget<Text>(
+      find.byKey(const Key('header-connect-label')),
+    );
+    expect(label.data, 'Connect');
+    expect(label.style?.color, tokens.palette.success);
+    expect(label.style?.fontSize, 10);
   });
 
   testWidgets('connecting shows a red handset and the session duration', (

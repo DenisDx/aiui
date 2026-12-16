@@ -600,7 +600,7 @@
   "chatHangUp": "End voice session",
   "chatReconnect": "Connect",
   "headerLowBalance": "Low balance",
-  "headerBalanceEmpty": "Empty",
+  "headerBalanceEmpty": "Balance empty",
   "chatHeard": "Heard: {text}",
   "@chatHeard": {
     "placeholders": {

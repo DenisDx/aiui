@@ -2138,7 +2138,7 @@ abstract class AppLocalizations {
   /// No description provided for @headerBalanceEmpty.
   ///
   /// In en, this message translates to:
-  /// **'Empty'**
+  /// **'Balance empty'**
   String get headerBalanceEmpty;
 
   /// No description provided for @chatHeard.

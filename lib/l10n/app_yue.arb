@@ -594,7 +594,7 @@
   "chatHangUp": "結束語音會話",
   "chatReconnect": "連接",
   "headerLowBalance": "餘額不足",
-  "headerBalanceEmpty": "無餘額",
+  "headerBalanceEmpty": "餘額為空",
   "chatHeard": "聽到：{text}",
   "@chatHeard": {
     "placeholders": {

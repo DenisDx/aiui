@@ -1197,10 +1197,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get chatReconnect => 'Подключить';
 
   @override
-  String get headerLowBalance => 'Мало средств';
+  String get headerLowBalance => 'Низкий баланс';
 
   @override
-  String get headerBalanceEmpty => 'Пусто';
+  String get headerBalanceEmpty => 'Баланс пуст';
 
   @override
   String chatHeard(String text) {

@@ -1197,7 +1197,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get headerLowBalance => 'Low balance';
 
   @override
-  String get headerBalanceEmpty => 'Empty';
+  String get headerBalanceEmpty => 'Balance empty';
 
   @override
   String chatHeard(String text) {

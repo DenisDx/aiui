@@ -15,6 +15,7 @@ import 'dart:math' as math;
 // minimum); aiui keeps the same Material library for type compatibility.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import 'aiui_layout.dart';
 import 'chat_backend.dart';
@@ -399,28 +400,41 @@ class _ChatConversationState extends State<ChatConversation> {
                 Expanded(
                   child: KeyedSubtree(
                     key: _composerInputKey,
-                    child: ConstrainedBox(
-                      constraints: constraints,
-                      child: TextField(
-                        key: const Key('chat-input'),
-                        controller: _input,
-                        minLines: expanded ? null : 1,
-                        maxLines: null,
-                        expands: expanded,
-                        textInputAction: TextInputAction.newline,
-                        decoration: InputDecoration(
-                          hintText: l10n.chatTypeMessage,
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: tokens.spacing.small,
-                            vertical: tokens.spacing.small,
+                    child: CallbackShortcuts(
+                      bindings: <ShortcutActivator, VoidCallback>{
+                        const SingleActivator(
+                          LogicalKeyboardKey.enter,
+                          control: true,
+                        ): _send,
+                        const SingleActivator(
+                          LogicalKeyboardKey.enter,
+                          meta: true,
+                        ): _send,
+                      },
+                      child: ConstrainedBox(
+                        constraints: constraints,
+                        child: TextField(
+                          key: const Key('chat-input'),
+                          controller: _input,
+                          minLines: expanded ? null : 1,
+                          maxLines: null,
+                          expands: expanded,
+                          textInputAction: TextInputAction.newline,
+                          decoration: InputDecoration(
+                            hintText: l10n.chatTypeMessage,
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: tokens.spacing.small,
+                              vertical: tokens.spacing.small,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
+                SizedBox(width: tokens.spacing.small),
                 // Stop is only meaningful while an answer streams; hiding it
                 // when idle gives the composer back its width on a phone.
                 if (widget.model.isResponseStreaming)

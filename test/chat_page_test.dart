@@ -321,6 +321,47 @@ void main() {
     expect(backend.calls, isEmpty);
   });
 
+  testWidgets('Ctrl+Enter and Cmd+Enter send the message', (tester) async {
+    await pumpChat(tester);
+    final input = find.byKey(const Key('chat-input'));
+    await tester.tap(input);
+    await tester.enterText(input, 'ctrl send');
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    expect(backend.calls, <String>['send:ctrl send:0']);
+    expect(
+      tester.widget<TextField>(input).controller!.text,
+      isEmpty,
+    );
+
+    await tester.enterText(input, 'cmd send');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pump();
+
+    expect(
+      backend.calls,
+      <String>['send:ctrl send:0', 'send:cmd send:0'],
+    );
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+  });
+
+  testWidgets('the send button is separated from the message field', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    final fieldRect = tester.getRect(find.byKey(const Key('chat-input')));
+    final sendRect = tester.getRect(find.byKey(const Key('chat-send')));
+    expect(sendRect.left - fieldRect.right, greaterThan(0));
+  });
+
   testWidgets('the composer stops growing at 30% of the panel height', (
     tester,
   ) async {

@@ -599,8 +599,8 @@
   "voiceModelError": "Ошибка подключения к модели",
   "chatHangUp": "Завершить голосовой сеанс",
   "chatReconnect": "Подключить",
-  "headerLowBalance": "Мало средств",
-  "headerBalanceEmpty": "Пусто",
+  "headerLowBalance": "Низкий баланс",
+  "headerBalanceEmpty": "Баланс пуст",
   "chatHeard": "Услышано: {text}",
   "@chatHeard": {
     "placeholders": {

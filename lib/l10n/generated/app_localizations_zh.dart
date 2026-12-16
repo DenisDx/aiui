@@ -1142,10 +1142,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatReconnect => '连接';
 
   @override
-  String get headerLowBalance => '余额不足';
+  String get headerLowBalance => '餘額不足';
 
   @override
-  String get headerBalanceEmpty => '无余额';
+  String get headerBalanceEmpty => '餘額為空';
 
   @override
   String chatHeard(String text) {
@@ -3197,7 +3197,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get headerLowBalance => '余额不足';
 
   @override
-  String get headerBalanceEmpty => '无余额';
+  String get headerBalanceEmpty => '余额为空';
 
   @override
   String chatHeard(String text) {

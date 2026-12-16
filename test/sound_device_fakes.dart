@@ -95,6 +95,10 @@ final class FakePlatformAudioBackend implements PlatformAudioBackend {
   /// When set, [startCapture] throws it.
   Object? startError;
 
+  /// When set, [startCapture] waits for this gate before reporting the
+  /// capture session, modelling an async microphone open in flight.
+  Completer<void>? startGate;
+
   /// When set, [play] waits for it before completing.
   Completer<void>? playGate;
 
@@ -208,6 +212,8 @@ final class FakePlatformAudioBackend implements PlatformAudioBackend {
     _onGap = onGap;
     _onError = onError;
     startCaptureCalls++;
+    final gate = startGate;
+    if (gate != null) await gate.future;
     captureStarted = true;
     return AudioCaptureSession(format: captureFormat, processing: processing);
   }
