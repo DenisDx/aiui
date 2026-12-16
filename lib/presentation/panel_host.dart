@@ -34,6 +34,8 @@ class PanelHost extends StatefulWidget {
     this.initialBottomHeight,
     this.onHeightsChanged,
     this.initialCollapse = false,
+    this.seenPanels = const <String>[],
+    this.onSeenChange,
   });
 
   /// Registered panel descriptors (standard and large).
@@ -60,8 +62,14 @@ class PanelHost extends StatefulWidget {
   /// Called after a resize with the current top/bottom user heights.
   final void Function(double? top, double? bottom)? onHeightsChanged;
 
-  /// Whether the initial small-layout auto-collapse should run once.
+  /// Whether the layout is still in its initial (unpersisted) phase.
   final bool initialCollapse;
+
+  /// Panel ids that have been visible at least once (`ui.panels.seen`).
+  final List<String> seenPanels;
+
+  /// Reports the updated seen panel ids when a visible panel is first seen.
+  final ValueChanged<List<String>>? onSeenChange;
 
   @override
   State<PanelHost> createState() => _PanelHostState();
@@ -81,15 +89,30 @@ class _PanelHostState extends State<PanelHost> {
   double? _lastTopHeight;
   double? _lastBottomHeight;
 
-  /// Whether the one-time initial small-layout collapse is still pending.
-  bool _initialCollapsePending = false;
+  /// Panel ids observed visible at least once, preserved across rebuilds.
+  final List<String> _seen = <String>[];
+
+  /// Whether the initial collapse has already been triggered.
+  bool _initialCollapseTriggered = false;
 
   @override
   void initState() {
     super.initState();
     _topHeight = widget.initialTopHeight;
     _bottomHeight = widget.initialBottomHeight;
-    _initialCollapsePending = widget.initialCollapse;
+    _addSeen(widget.seenPanels);
+  }
+
+  @override
+  void didUpdateWidget(PanelHost oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _addSeen(widget.seenPanels);
+  }
+
+  void _addSeen(Iterable<String> ids) {
+    for (final id in ids) {
+      if (!_seen.contains(id)) _seen.add(id);
+    }
   }
 
   List<AiuiPanelDescriptor> get _standard {
@@ -180,10 +203,29 @@ class _PanelHostState extends State<PanelHost> {
           final gridNatural =
               (hiddenPanels.isEmpty ? 0.0 : aiuiPanelHiddenHeaderHeight) +
               aiuiPanelGridHeight(rows: rows, gap: gap);
-          if (_initialCollapsePending &&
+          final newlySeen = <String>[
+            for (final panel in standard)
+              if (!_seen.contains(panel.id)) panel.id,
+          ];
+          if (newlySeen.isNotEmpty) {
+            _addSeen(newlySeen);
+            final onSeenChange = widget.onSeenChange;
+            if (onSeenChange != null) {
+              final nextSeen = List<String>.unmodifiable(_seen);
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!mounted) return;
+                onSeenChange(nextSeen);
+              });
+            }
+          }
+          if (!_initialCollapseTriggered &&
+              widget.initialCollapse &&
+              newlySeen.any(initialCollapseOrder.contains) &&
+              initialCollapseOrder.where((id) => !_seen.contains(id)).length <=
+                  1 &&
               availableHeight.isFinite &&
               availableHeight > 0) {
-            _initialCollapsePending = false;
+            _initialCollapseTriggered = true;
             _scheduleInitialCollapse(
               availableHeight: availableHeight,
               columns: metrics.columns,

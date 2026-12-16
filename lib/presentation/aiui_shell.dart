@@ -93,6 +93,10 @@ class _AiuiShellState extends State<AiuiShell> {
   /// Coalesced panel-layout saves, keyed by runtime.
   final Map<AiuiRuntime, Timer> _panelSaveTimers = <AiuiRuntime, Timer>{};
 
+  /// Latest pending panel order/hidden/seen values per runtime.
+  final Map<AiuiRuntime, _PendingPanelLayout> _pendingPanelSaves =
+      <AiuiRuntime, _PendingPanelLayout>{};
+
   /// Coalesced large-panel height saves, keyed by runtime.
   final Map<AiuiRuntime, Timer> _panelHeightSaveTimers = <AiuiRuntime, Timer>{};
 
@@ -138,6 +142,7 @@ class _AiuiShellState extends State<AiuiShell> {
       timer.cancel();
     }
     _panelSaveTimers.clear();
+    _pendingPanelSaves.clear();
     for (final timer in _panelHeightSaveTimers.values) {
       timer.cancel();
     }
@@ -150,12 +155,41 @@ class _AiuiShellState extends State<AiuiShell> {
     List<String> order,
     List<String> hidden,
   ) {
+    _schedulePanelLayoutSave(runtime, order: order, hidden: hidden);
+  }
+
+  /// Schedules one debounced seen-panel write per runtime.
+  void _scheduleSeenSave(AiuiRuntime runtime, List<String> seen) {
+    _schedulePanelLayoutSave(runtime, seen: seen);
+  }
+
+  /// Coalesces order/hidden/seen writes into one debounced save per runtime.
+  void _schedulePanelLayoutSave(
+    AiuiRuntime runtime, {
+    List<String>? order,
+    List<String>? hidden,
+    List<String>? seen,
+  }) {
+    final pending = _pendingPanelSaves.putIfAbsent(
+      runtime,
+      _PendingPanelLayout.new,
+    );
+    if (order != null) pending.order = List<String>.unmodifiable(order);
+    if (hidden != null) pending.hidden = List<String>.unmodifiable(hidden);
+    if (seen != null) pending.seen = List<String>.unmodifiable(seen);
     _panelSaveTimers.remove(runtime)?.cancel();
-    final orderCopy = List<String>.unmodifiable(order);
-    final hiddenCopy = List<String>.unmodifiable(hidden);
     _panelSaveTimers[runtime] = Timer(const Duration(seconds: 1), () {
       _panelSaveTimers.remove(runtime);
-      unawaited(_savePanels(runtime, orderCopy, hiddenCopy));
+      final state = _pendingPanelSaves.remove(runtime);
+      if (state == null) return;
+      unawaited(
+        _savePanelLayout(
+          runtime,
+          order: state.order,
+          hidden: state.hidden,
+          seen: state.seen,
+        ),
+      );
     });
   }
 
@@ -1404,11 +1438,13 @@ class _AiuiShellState extends State<AiuiShell> {
   /// `ui.panels` values. The pipeline validates the candidate; an invalid write
   /// leaves the last stored configuration active and the panel keeps its local
   /// state until the next successful write.
-  Future<void> _savePanels(
-    AiuiRuntime runtime,
-    List<String> order,
-    List<String> hidden,
-  ) async {
+  Future<void> _savePanelLayout(
+    AiuiRuntime runtime, {
+    List<String>? order,
+    List<String>? hidden,
+    List<String>? seen,
+  }) async {
+    if (order == null && hidden == null && seen == null) return;
     final controller = runtime.appConfig.controller;
     if (controller == null) return;
     try {
@@ -1427,21 +1463,33 @@ class _AiuiShellState extends State<AiuiShell> {
           );
         }
       }
-      operations
-        ..add(
+      if (order != null) {
+        operations.add(
           AisetOperation(
             kind: AisetOperationKind.set,
             path: '/ui/panels/order',
             valueText: jsonEncode(order),
           ),
-        )
-        ..add(
+        );
+      }
+      if (hidden != null) {
+        operations.add(
           AisetOperation(
             kind: AisetOperationKind.set,
             path: '/ui/panels/hidden',
             valueText: jsonEncode(hidden),
           ),
         );
+      }
+      if (seen != null) {
+        operations.add(
+          AisetOperation(
+            kind: AisetOperationKind.set,
+            path: '/ui/panels/seen',
+            valueText: jsonEncode(seen),
+          ),
+        );
+      }
       await controller.editor.stageOperations(operations);
       await controller.editor.applyPending();
     } on Object {
@@ -1629,6 +1677,8 @@ class _AiuiShellState extends State<AiuiShell> {
         widthPercent: widthPercent,
         panelOrder: runtime.appConfig.values.uiPanelOrder,
         hiddenPanels: runtime.appConfig.values.uiHiddenPanels,
+        seenPanels: runtime.appConfig.values.uiSeenPanels,
+        onSeenChange: (seen) => _scheduleSeenSave(runtime, seen),
         panelRegistry: runtime.panelRegistry,
         panelTopHeight: runtime.appConfig.values.uiPanelTopHeight,
         panelBottomHeight: runtime.appConfig.values.uiPanelBottomHeight,
@@ -1692,6 +1742,13 @@ class _AiuiShellState extends State<AiuiShell> {
           _schedulePanelSave(runtime, order, hidden),
     );
   }
+}
+
+/// Pending panel-layout fields awaiting the debounced write.
+final class _PendingPanelLayout {
+  List<String>? order;
+  List<String>? hidden;
+  List<String>? seen;
 }
 
 /// Reads an integer `ui.layout` setting, falling back to the schema default.

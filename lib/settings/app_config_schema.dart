@@ -383,6 +383,9 @@ final class AppConfigValues {
   /// `ui.panels.hidden`: currently hidden panel ids.
   List<String> get uiHiddenPanels => _stringList(uiPanels['hidden']);
 
+  /// `ui.panels.seen`: panel ids that have been visible at least once.
+  List<String> get uiSeenPanels => _stringList(uiPanels['seen']);
+
   /// `ui.panels.top_height`: user-resized top large-panel height, or `null`.
   double? get uiPanelTopHeight => _asDouble(uiPanels['top_height']);
 
@@ -1626,6 +1629,10 @@ Map<String, Object?> _descriptorMap({
                 _stringNode(minLength: 1, maxLength: 128),
                 title: 'Hidden panels',
               ),
+              'seen': _arrayNode(
+                _stringNode(minLength: 1, maxLength: 128),
+                title: 'Seen panels',
+              ),
               'top_height': _numberNode(
                 minimum: 0,
                 maximum: 2000,
@@ -2643,6 +2650,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
       'panels': <String, Object?>{
         'order': <Object?>['record', 'tokens_turn', 'tokens_total', 'server'],
         'hidden': <Object?>[],
+        'seen': <Object?>[],
       },
       'motion': <String, Object?>{
         'enabled': true,

@@ -41,6 +41,14 @@ const String _persistedPanelLayout = '''
                     hidden: [] } } }
 ''';
 
+/// Initial layout with all collapsible panels seen except `server`, so its
+/// first appearance settles the panel set and triggers the initial collapse.
+const String _settlingPanelLayout = '''
+{ schema_version: 1,
+  ui: { panels: { seen: ["tokens_turn", "tokens_total", "mcp", "record",
+                         "balance"] } } }
+''';
+
 /// Offline account transport so startup login/sync never reaches the network.
 FakeHttpClient _offlineHttp() => FakeHttpClient(
   (_) => errorResponse('OFFLINE', 'offline test server', status: 503),
@@ -175,7 +183,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final runtime = await bootstrapAiui(
-      appConfigOptions: const AppConfigBootstrapOptions.memory(),
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: AisetMemoryStorage(initialText: _settlingPanelLayout),
+      ),
       locale: 'en',
       taskStore: InMemoryTaskStore(),
       memoryStore: InMemoryMemoryStore(),
@@ -217,6 +227,7 @@ void main() {
       'tokens_total',
       'record',
     ]);
+    expect(runtime.appConfig.values.uiSeenPanels, contains('server'));
     expect(tester.takeException(), isNull);
   });
 

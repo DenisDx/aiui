@@ -1,4 +1,4 @@
-// Panel host one-time initial small-layout collapse and chat height floor.
+// Panel host settle-triggered initial collapse and chat height floor.
 
 // aiset_flutter uses the same Material library; keep type compatibility.
 // ignore: deprecated_member_use
@@ -38,10 +38,12 @@ class _Harness extends StatefulWidget {
     super.key,
     required this.panels,
     required this.order,
+    this.initialSeen = const <String>[],
   });
 
   final List<AiuiPanelDescriptor> panels;
   final List<String> order;
+  final List<String> initialSeen;
 
   @override
   State<_Harness> createState() => _HarnessState();
@@ -50,6 +52,14 @@ class _Harness extends StatefulWidget {
 class _HarnessState extends State<_Harness> {
   List<String> hidden = const <String>[];
   int hiddenCalls = 0;
+  List<String> seen = const <String>[];
+  int seenCalls = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    seen = widget.initialSeen;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,6 +75,11 @@ class _HarnessState extends State<_Harness> {
             setState(() => hidden = next);
           },
           initialCollapse: true,
+          seenPanels: seen,
+          onSeenChange: (next) {
+            seenCalls++;
+            setState(() => seen = next);
+          },
         ),
       ),
     );
@@ -78,12 +93,49 @@ Future<void> _setSize(WidgetTester tester, Size size) async {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
+List<AiuiPanelDescriptor> _panelsFor(Iterable<String> ids) => <AiuiPanelDescriptor>[
+  for (final id in ids) _standard(id),
+  _chatPanel,
+];
+
 void main() {
   testWidgets(
-    'initial collapse hides collapsible panels in order and keeps the rest',
+    'no collapse on first build while more than one collapsible panel is unseen',
     (tester) async {
       await _setSize(tester, const Size(1000, 700));
       const standardIds = <String>[
+        'tokens_turn',
+        'tokens_total',
+        'record',
+        'server',
+        'finish_setup',
+      ];
+      final key = GlobalKey<_HarnessState>();
+      await tester.pumpWidget(
+        _Harness(
+          key: key,
+          panels: _panelsFor(standardIds),
+          order: standardIds,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Grid is above half, but both mcp and balance are still unseen (>1).
+      expect(key.currentState!.hidden, isEmpty);
+      expect(key.currentState!.hiddenCalls, 0);
+      expect(key.currentState!.seenCalls, 1);
+      expect(key.currentState!.seen, containsAll(standardIds));
+      expect(find.byKey(const Key('panel-record')), findsOneWidget);
+      expect(find.byKey(const Key('panel-tokens_turn')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'collapse runs when a collapsible panel appears and unseen drops to <=1',
+    (tester) async {
+      await _setSize(tester, const Size(1000, 700));
+      const initialIds = <String>[
         'tokens_turn',
         'tokens_total',
         'mcp',
@@ -95,32 +147,99 @@ void main() {
       await tester.pumpWidget(
         _Harness(
           key: key,
-          panels: <AiuiPanelDescriptor>[
-            for (final id in standardIds) _standard(id),
-            _chatPanel,
+          panels: _panelsFor(initialIds),
+          order: initialIds,
+          initialSeen: const <String>[
+            'tokens_turn',
+            'tokens_total',
+            'mcp',
+            'record',
+            'server',
+            'finish_setup',
           ],
-          order: standardIds,
         ),
       );
       await tester.pumpAndSettle();
 
-      // Available height 692, half 346. Three rows (556) exceed it; hiding
-      // tokens_turn/tokens_total/mcp leaves one row (180) + hidden header (44).
+      // No newly-seen panel on this build; balance is still unseen, so wait.
+      expect(key.currentState!.hiddenCalls, 0);
+
+      final withBalance = <String>[...initialIds, 'balance'];
+      await tester.pumpWidget(
+        _Harness(
+          key: key,
+          panels: _panelsFor(withBalance),
+          order: withBalance,
+        ),
+      );
+      await tester.pumpAndSettle();
+
       expect(key.currentState!.hidden, <String>[
         'tokens_turn',
         'tokens_total',
         'mcp',
+        'record',
       ]);
       expect(key.currentState!.hiddenCalls, 1);
-      for (final id in const <String>['tokens_turn', 'tokens_total', 'mcp']) {
+      for (final id in const <String>[
+        'tokens_turn',
+        'tokens_total',
+        'mcp',
+        'record',
+      ]) {
         expect(find.byKey(Key('panel-$id')), findsNothing);
-        expect(find.byKey(Key('panel-show-$id')), findsOneWidget);
       }
-      // Non-collapsible panels and the remaining collapsible ones stay shown.
-      for (final id in const <String>['record', 'server', 'finish_setup']) {
+      for (final id in const <String>['server', 'balance', 'finish_setup']) {
         expect(find.byKey(Key('panel-$id')), findsOneWidget);
       }
-      expect(find.byKey(const Key('panel-chat')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'a single never-seen collapsible panel does not block the collapse',
+    (tester) async {
+      await _setSize(tester, const Size(1000, 700));
+      const initialIds = <String>[
+        'tokens_turn',
+        'tokens_total',
+        'record',
+        'server',
+        'finish_setup',
+      ];
+      final key = GlobalKey<_HarnessState>();
+      await tester.pumpWidget(
+        _Harness(
+          key: key,
+          panels: _panelsFor(initialIds),
+          order: initialIds,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // mcp and balance are both unseen on the first build, so no collapse.
+      expect(key.currentState!.hiddenCalls, 0);
+
+      // balance appears: only mcp remains unseen (<=1), so the collapse runs.
+      final withBalance = <String>[...initialIds, 'balance'];
+      await tester.pumpWidget(
+        _Harness(
+          key: key,
+          panels: _panelsFor(withBalance),
+          order: withBalance,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(key.currentState!.hidden, <String>[
+        'tokens_turn',
+        'tokens_total',
+        'record',
+      ]);
+      expect(key.currentState!.hiddenCalls, 1);
+      expect(key.currentState!.seen, isNot(contains('mcp')));
+      expect(find.byKey(const Key('panel-server')), findsOneWidget);
+      expect(find.byKey(const Key('panel-balance')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -137,17 +256,21 @@ void main() {
       await tester.pumpWidget(
         _Harness(
           key: key,
-          panels: <AiuiPanelDescriptor>[
-            for (final id in standardIds) _standard(id),
-            _chatPanel,
-          ],
+          panels: _panelsFor(standardIds),
           order: standardIds,
+          // All other collapsible panels already seen; only `record` is newly
+          // seen on this build, so the settle trigger fires immediately.
+          initialSeen: const <String>[
+            'tokens_turn',
+            'tokens_total',
+            'mcp',
+            'server',
+            'balance',
+          ],
         ),
       );
       await tester.pumpAndSettle();
 
-      // Only `record` is collapsible; seven non-collapsible panels remain in
-      // three rows (556) plus the hidden header, well above half of 592.
       expect(key.currentState!.hidden, <String>['record']);
       expect(key.currentState!.hiddenCalls, 1);
       final chat = tester.getSize(find.byKey(const Key('panel-chat')));

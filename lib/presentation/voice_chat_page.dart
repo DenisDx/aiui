@@ -68,6 +68,8 @@ class VoiceChatPage extends StatefulWidget {
     this.widthPercent = 100,
     this.panelOrder = const <String>[],
     this.hiddenPanels = const <String>[],
+    this.seenPanels = const <String>[],
+    this.onSeenChange,
     this.panelRegistry,
     this.onPanelsChanged,
     this.panelTopHeight,
@@ -133,6 +135,13 @@ class VoiceChatPage extends StatefulWidget {
 
   /// Persisted hidden panel ids (`ui.panels.hidden`).
   final List<String> hiddenPanels;
+
+  /// Persisted panel ids that have been visible at least once
+  /// (`ui.panels.seen`).
+  final List<String> seenPanels;
+
+  /// Reports the updated seen panel ids for persistence.
+  final ValueChanged<List<String>>? onSeenChange;
 
   /// Extra panel registrations (the plugin seam); built-in panels win on id.
   final AiuiPanelRegistry? panelRegistry;
@@ -255,6 +264,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   bool _sessionBusy = false;
   List<String> _order = const <String>[];
   List<String> _hidden = const <String>[];
+  List<String> _seen = const <String>[];
   String? _turnKey;
   final AiuiPanelRegistry _panelRegistry = AiuiPanelRegistry();
 
@@ -325,7 +335,8 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   void didUpdateWidget(VoiceChatPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_sameList(oldWidget.panelOrder, widget.panelOrder) ||
-        !_sameList(oldWidget.hiddenPanels, widget.hiddenPanels)) {
+        !_sameList(oldWidget.hiddenPanels, widget.hiddenPanels) ||
+        !_sameList(oldWidget.seenPanels, widget.seenPanels)) {
       _syncPanelState();
     }
     if (!identical(oldWidget.serverStats, widget.serverStats)) {
@@ -359,6 +370,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   void _syncPanelState() {
     _order = widget.panelOrder;
     _hidden = widget.hiddenPanels;
+    _seen = widget.seenPanels;
   }
 
   /// Starts a new turn when the conversation gains a user utterance.
@@ -635,6 +647,11 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   void _onHiddenChange(List<String> order, List<String> hidden) {
     setState(() => _hidden = hidden);
     widget.onPanelsChanged?.call(order, hidden);
+  }
+
+  void _onSeenChange(List<String> seen) {
+    setState(() => _seen = seen);
+    widget.onSeenChange?.call(seen);
   }
 
   /// Persists a sound device selection through the one `AppConfig`.
@@ -1008,6 +1025,8 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
                     initialBottomHeight: widget.panelBottomHeight,
                     onHeightsChanged: widget.onPanelHeightsChanged,
                     initialCollapse: widget.initialCollapse,
+                    seenPanels: _seen,
+                    onSeenChange: _onSeenChange,
                   ),
                 );
                 if (!data.isExpanded) return workspace;
