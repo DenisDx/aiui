@@ -848,6 +848,7 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                           appConfig: widget.appConfig,
                           backend: widget.audioBackend!,
                           microphoneFrames: widget.microphoneFrames,
+                          busy: settingsBusy,
                           onApply: applySettingsValues,
                           initiallyExpanded: forced(_sectionSound) ?? false,
                         ),
@@ -4313,15 +4314,18 @@ class _EndpointFieldState extends State<_EndpointField> {
   }
 }
 
-/// The "Sound" first-level settings section over the `audio` device ids.
+/// The "Sound" first-level settings section over the `audio` device ids and
+/// the VAD pause durations.
 ///
 /// It embeds the same [SoundConfigView] the recording panel opens in a dialog,
-/// so both entry points offer identical device lists and tests.
+/// so both entry points offer identical device lists and tests, and adds the
+/// `audio.vad` pause fields below it through the same apply pipeline.
 class _SoundPanel extends StatelessWidget {
   const _SoundPanel({
     required this.appConfig,
     required this.backend,
     required this.microphoneFrames,
+    required this.busy,
     required this.onApply,
     this.initiallyExpanded,
   });
@@ -4329,6 +4333,7 @@ class _SoundPanel extends StatelessWidget {
   final AppConfigRuntime appConfig;
   final PlatformAudioBackend backend;
   final Stream<CaptureAudioFrame>? microphoneFrames;
+  final bool busy;
   final Future<void> Function(Map<String, Object?> values) onApply;
   final bool? initiallyExpanded;
 
@@ -4356,6 +4361,46 @@ class _SoundPanel extends StatelessWidget {
           appConfig: appConfig,
           onApply: onApply,
           liveFrames: microphoneFrames,
+        ),
+        SizedBox(height: tokens.spacing.medium),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                l10n.settingsVadTitle,
+                key: const Key('settings-vad-title'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            HelpButton(
+              key: const Key('settings-vad-help'),
+              title: l10n.settingsVadHelpTitle,
+              body: l10n.settingsVadHelpBody,
+            ),
+          ],
+        ),
+        SizedBox(height: tokens.spacing.small),
+        _SettingField(
+          label: l10n.settingsVadMinSpeech,
+          control: _IntField(
+            fieldKey: const Key('settings-vad-min-speech'),
+            value: appConfig.values.vadMinSpeechMs,
+            busy: busy,
+            onChanged: (value) => onApply(<String, Object?>{
+              '/audio/vad/min_speech_ms': value,
+            }),
+          ),
+        ),
+        _SettingField(
+          label: l10n.settingsVadSilence,
+          control: _IntField(
+            fieldKey: const Key('settings-vad-silence'),
+            value: appConfig.values.vadSilenceMs,
+            busy: busy,
+            onChanged: (value) => onApply(<String, Object?>{
+              '/audio/vad/silence_ms': value,
+            }),
+          ),
         ),
       ],
     );

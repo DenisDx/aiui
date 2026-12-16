@@ -2789,18 +2789,6 @@ abstract class AppLocalizations {
   /// **'Existing user: enter key'**
   String get accountStartEnterKey;
 
-  /// No description provided for @accountStartRecoverFromServer.
-  ///
-  /// In en, this message translates to:
-  /// **'I forgot my recovery key and have no registered device — recover the account from the server, deleting data on all old devices.'**
-  String get accountStartRecoverFromServer;
-
-  /// No description provided for @accountStartRecoverFromServerUnavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'Not available yet.'**
-  String get accountStartRecoverFromServerUnavailable;
-
   /// No description provided for @accountStartLoadConfig.
   ///
   /// In en, this message translates to:
@@ -3784,6 +3772,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The app is currently in debug mode; contact the developer.'**
   String get balanceTopUpDebugStub;
+
+  /// No description provided for @settingsVadTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'VAD'**
+  String get settingsVadTitle;
+
+  /// No description provided for @settingsVadMinSpeech.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum speech duration (ms)'**
+  String get settingsVadMinSpeech;
+
+  /// No description provided for @settingsVadSilence.
+  ///
+  /// In en, this message translates to:
+  /// **'Silence duration (ms)'**
+  String get settingsVadSilence;
+
+  /// No description provided for @settingsVadHelpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About voice activity detection'**
+  String get settingsVadHelpTitle;
+
+  /// No description provided for @settingsVadHelpBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum speech duration: how long speech must be heard before the system treats it as the start of a message; short noises are filtered out. Silence duration: how long silence must last before the system treats the message as finished; this pause ends a message.'**
+  String get settingsVadHelpBody;
 }
 
 class _AppLocalizationsDelegate

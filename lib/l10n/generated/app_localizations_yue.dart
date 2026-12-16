@@ -1522,13 +1522,6 @@ class AppLocalizationsYue extends AppLocalizations {
   String get accountStartEnterKey => '現有用戶：輸入金鑰';
 
   @override
-  String get accountStartRecoverFromServer =>
-      '我唔記得咗復原鎖匙，又冇登記過嘅裝置——由伺服器復原帳戶，並刪除所有舊裝置上嘅資料。';
-
-  @override
-  String get accountStartRecoverFromServerUnavailable => '暫時未有。';
-
-  @override
   String get accountStartLoadConfig => '由檔案載入設定…';
 
   @override
@@ -2048,4 +2041,20 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get balanceTopUpDebugStub => '應用程式而家喺除錯模式，請聯絡開發者。';
+
+  @override
+  String get settingsVadTitle => 'VAD';
+
+  @override
+  String get settingsVadMinSpeech => '最短語音持續時間（毫秒）';
+
+  @override
+  String get settingsVadSilence => '靜音持續時間（毫秒）';
+
+  @override
+  String get settingsVadHelpTitle => '關於語音活動檢測';
+
+  @override
+  String get settingsVadHelpBody =>
+      '最短語音持續時間：語音要持續幾耐，系統先會當係訊息開始；短暫噪音會被過濾。靜音持續時間：靜音要持續幾耐，系統先會當訊息完咗；呢段停頓會結束訊息。';
 }

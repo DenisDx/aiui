@@ -1590,13 +1590,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get accountStartEnterKey => 'Существующий пользователь: ввести ключ';
 
   @override
-  String get accountStartRecoverFromServer =>
-      'Я забыл(а) ключ восстановления, и у меня нет зарегистрированного устройства — восстановить аккаунт с сервера, удалив данные на всех старых устройствах.';
-
-  @override
-  String get accountStartRecoverFromServerUnavailable => 'Пока недоступно.';
-
-  @override
   String get accountStartLoadConfig => 'Загрузить конфигурацию из файла…';
 
   @override
@@ -2158,4 +2151,20 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get balanceTopUpDebugStub =>
       'Сейчас приложение в режиме отладки, свяжитесь с разработчиком.';
+
+  @override
+  String get settingsVadTitle => 'Голосовая активность (VAD)';
+
+  @override
+  String get settingsVadMinSpeech => 'Минимальная длительность речи (мс)';
+
+  @override
+  String get settingsVadSilence => 'Длительность тишины (мс)';
+
+  @override
+  String get settingsVadHelpTitle => 'О детекторе голосовой активности';
+
+  @override
+  String get settingsVadHelpBody =>
+      'Минимальная длительность речи: сколько должна длиться речь, чтобы система приняла её за начало сообщения; короткие шумы отфильтровываются. Длительность тишины: сколько должна длиться тишина, чтобы система посчитала сообщение завершённым; эта пауза заканчивает сообщение.';
 }

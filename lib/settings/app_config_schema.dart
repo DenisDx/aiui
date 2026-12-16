@@ -405,6 +405,29 @@ final class AppConfigValues {
   String get audioPlaybackDeviceId =>
       _asString(audio['playback_device_id']) ?? '';
 
+  /// `audio.vad` branch with schema defaults applied.
+  Map<String, Object?> get audioVad =>
+      _asMap(audio['vad']) ?? const <String, Object?>{};
+
+  /// `audio.vad.min_speech_ms`: minimum speech duration in milliseconds.
+  ///
+  /// Schema range 20–5000, default 200. A missing or out-of-range stored value
+  /// falls back to the schema default so the sound node always gets a valid
+  /// duration.
+  int get vadMinSpeechMs {
+    final value = _asInt(audioVad['min_speech_ms']);
+    return value == null || value < 20 || value > 5000 ? 200 : value;
+  }
+
+  /// `audio.vad.silence_ms`: silence duration in milliseconds.
+  ///
+  /// Schema range 50–10000, default 600. A missing or out-of-range stored
+  /// value falls back to the schema default.
+  int get vadSilenceMs {
+    final value = _asInt(audioVad['silence_ms']);
+    return value == null || value < 50 || value > 10000 ? 600 : value;
+  }
+
   /// Schema version from the effective document.
   int get schemaVersion =>
       _asInt(root['schema_version']) ?? appConfigSchemaVersion;

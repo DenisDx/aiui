@@ -7,7 +7,6 @@ library;
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../auth/recovery_key_store.dart';
 import '../l10n/l10n.dart';
@@ -16,6 +15,7 @@ import 'account_warning.dart';
 import 'dialog_header.dart';
 import 'mnemonic_words_view.dart';
 import 'recovery_qr.dart';
+import 'recovery_qr_dialog.dart';
 
 /// Modal that displays the stored 12-word recovery key.
 class RecoveryKeyDisplayDialog extends StatefulWidget {
@@ -87,51 +87,8 @@ class _RecoveryKeyDisplayDialogState extends State<RecoveryKeyDisplayDialog> {
   ///
   /// The phrase stays in memory only for the lifetime of the dialog; nothing
   /// is logged or persisted.
-  Future<void> _showQr(BuildContext context, List<String> words) {
-    return showDialog<void>(
-      context: context,
-      builder: (dialogContext) {
-        final l10n = aiuiL10n(dialogContext);
-        final tokens = AiuiTokens.of(dialogContext);
-        return AlertDialog(
-          key: const Key('recovery-key-qr-dialog'),
-          title: Text(l10n.recoveryQrTitle),
-          content: SingleChildScrollView(
-            child: SizedBox(
-              width: 320,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  AccountWarningBox(message: l10n.recoveryQrWarning),
-                  SizedBox(height: tokens.spacing.small),
-                  QrImageView(
-                    key: const Key('recovery-key-qr-image'),
-                    data: recoveryQrData(words),
-                    size: 280,
-                    backgroundColor: const Color(0xFFFFFFFF),
-                    errorCorrectionLevel: QrErrorCorrectLevel.M,
-                  ),
-                  SizedBox(height: tokens.spacing.small),
-                  Text(
-                    l10n.recoveryQrHint,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: tokens.palette.onSurfaceVariant),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              key: const Key('recovery-key-qr-close'),
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(l10n.actionClose),
-            ),
-          ],
-        );
-      },
-    );
-  }
+  Future<void> _showQr(BuildContext context, List<String> words) =>
+      showRecoveryKeyQrDialog(context, words);
 
   @override
   Widget build(BuildContext context) {

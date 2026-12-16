@@ -22,6 +22,7 @@ import 'dialog_header.dart';
 import 'email_sent_dialog.dart';
 import 'mnemonic_words_view.dart';
 import 'no_server_notice_dialog.dart';
+import 'recovery_qr_dialog.dart';
 import 'registration_dialog.dart';
 
 /// Modal flow that creates and saves a new recovery key.
@@ -263,6 +264,14 @@ class _NewUserFlowState extends State<NewUserFlow> {
                           key: const Key('new-user-hide'),
                           onPressed: () => setState(() => _revealed = false),
                           child: Text(l10n.accountNewUserHide),
+                        ),
+                        SizedBox(width: tokens.spacing.small),
+                        IconButton.filled(
+                          key: const Key('new-user-qr'),
+                          tooltip: l10n.recoveryQrShow,
+                          onPressed: () =>
+                              showRecoveryKeyQrDialog(context, _words),
+                          icon: const Icon(Icons.qr_code_2),
                         ),
                       ],
                     ),

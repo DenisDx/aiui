@@ -1584,13 +1584,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountStartEnterKey => 'Existing user: enter key';
 
   @override
-  String get accountStartRecoverFromServer =>
-      'I forgot my recovery key and have no registered device — recover the account from the server, deleting data on all old devices.';
-
-  @override
-  String get accountStartRecoverFromServerUnavailable => 'Not available yet.';
-
-  @override
   String get accountStartLoadConfig => 'Load configuration from file…';
 
   @override
@@ -2152,4 +2145,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get balanceTopUpDebugStub =>
       'The app is currently in debug mode; contact the developer.';
+
+  @override
+  String get settingsVadTitle => 'VAD';
+
+  @override
+  String get settingsVadMinSpeech => 'Minimum speech duration (ms)';
+
+  @override
+  String get settingsVadSilence => 'Silence duration (ms)';
+
+  @override
+  String get settingsVadHelpTitle => 'About voice activity detection';
+
+  @override
+  String get settingsVadHelpBody =>
+      'Minimum speech duration: how long speech must be heard before the system treats it as the start of a message; short noises are filtered out. Silence duration: how long silence must last before the system treats the message as finished; this pause ends a message.';
 }

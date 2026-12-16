@@ -2,7 +2,6 @@
 
 import 'package:aiui/auth/recovery_key_store.dart';
 import 'package:aiui/presentation/account/start_screen.dart';
-import 'package:aiui/presentation/theme/aiui_tokens.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,7 +11,7 @@ import 'account_test_utils.dart';
 
 void main() {
   group('StartScreen', () {
-    testWidgets('shows both primary actions, close and the deferred line', (
+    testWidgets('shows both primary actions and close', (
       tester,
     ) async {
       final backend = FakeRecoveryKeyBackend();
@@ -51,24 +50,6 @@ void main() {
       expect(find.text('New user'), findsOneWidget);
       expect(find.text('Existing user: enter key'), findsOneWidget);
       expect(find.byKey(const Key('start-screen-load-config')), findsNothing);
-
-      final recover = tester.widget<Text>(
-        find.byKey(const Key('start-screen-recover-from-server')),
-      );
-      expect(
-        recover.style?.color,
-        AiuiTokens.of(tester.element(find.byKey(const Key('start-screen'))))
-            .palette
-            .onSurfaceVariant,
-      );
-      expect(
-        find.ancestor(
-          of: find.byKey(const Key('start-screen-recover-from-server')),
-          matching: find.byType(TextButton),
-        ),
-        findsNothing,
-      );
-      expect(find.text('Not available yet.'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('start-screen-new-user')));
       await tester.tap(find.byKey(const Key('start-screen-enter-key')));

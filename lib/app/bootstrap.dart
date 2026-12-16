@@ -1566,6 +1566,8 @@ Future<AiuiRuntime> bootstrapAiui({
         config: LocalSoundConfig(
           captureDeviceId: values.audioCaptureDeviceId,
           playbackDeviceId: values.audioPlaybackDeviceId,
+          minSpeech: Duration(milliseconds: values.vadMinSpeechMs),
+          minSilence: Duration(milliseconds: values.vadSilenceMs),
         ),
       );
     },

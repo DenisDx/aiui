@@ -880,8 +880,6 @@
   "accountStartNewDeviceMessage": "aiui 可以用外部服務：AI 模型同 MCP 伺服器。咁樣就需要電子復原鎖匙同伺服器帳戶。另外有離線模式，所有處理都喺呢部裝置本機進行，適合進階用家。",
   "accountStartNewUser": "新用戶",
   "accountStartEnterKey": "現有用戶：輸入金鑰",
-  "accountStartRecoverFromServer": "我唔記得咗復原鎖匙，又冇登記過嘅裝置——由伺服器復原帳戶，並刪除所有舊裝置上嘅資料。",
-  "accountStartRecoverFromServerUnavailable": "暫時未有。",
   "accountStartLoadConfig": "由檔案載入設定…",
   "accountStartLoadConfigPrefix": "如果你已經有儲存嘅設定檔，",
   "accountStartLoadConfigLink": "載入佢",
@@ -1115,5 +1113,10 @@
   "balancePanelEmpty": "餘額用晒喇。請增值先可以繼續用伺服器。",
   "balancePanelLow": "餘額唔多喇。請增值先可以繼續用伺服器。",
   "balanceTopUpAction": "增值",
-  "balanceTopUpDebugStub": "應用程式而家喺除錯模式，請聯絡開發者。"
+  "balanceTopUpDebugStub": "應用程式而家喺除錯模式，請聯絡開發者。",
+  "settingsVadTitle": "VAD",
+  "settingsVadMinSpeech": "最短語音持續時間（毫秒）",
+  "settingsVadSilence": "靜音持續時間（毫秒）",
+  "settingsVadHelpTitle": "關於語音活動檢測",
+  "settingsVadHelpBody": "最短語音持續時間：語音要持續幾耐，系統先會當係訊息開始；短暫噪音會被過濾。靜音持續時間：靜音要持續幾耐，系統先會當訊息完咗；呢段停頓會結束訊息。"
 }

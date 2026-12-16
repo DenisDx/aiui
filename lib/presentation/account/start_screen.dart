@@ -196,26 +196,6 @@ class _StartScreenState extends State<StartScreen> {
                   ],
                 ],
               ),
-              gap,
-              Divider(color: tokens.palette.outline.withValues(alpha: 0.5)),
-              SizedBox(height: tokens.spacing.small),
-              // Deferred: recovering the account from the server by deleting
-              // the data on old devices is not implemented yet. The wording is
-              // rendered as plain non-interactive text with the standard
-              // readable foreground colour (a disabled button paints below the
-              // contrast minimum) and the note stays visually subordinate.
-              Text(
-                l10n.accountStartRecoverFromServer,
-                key: const Key('start-screen-recover-from-server'),
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: tokens.palette.onSurfaceVariant),
-              ),
-              SizedBox(height: tokens.spacing.extraSmall),
-              Text(
-                l10n.accountStartRecoverFromServerUnavailable,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: tokens.palette.onSurfaceVariant),
-              ),
             ],
           ),
         ),

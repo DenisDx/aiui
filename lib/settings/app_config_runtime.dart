@@ -1252,6 +1252,12 @@ final class AppConfigRuntime {
   /// Free-form location from `application.location`, or empty when unset.
   String get location => values.location;
 
+  /// VAD minimum speech duration (`audio.vad.min_speech_ms`), default 200 ms.
+  int get vadMinSpeechMs => values.vadMinSpeechMs;
+
+  /// VAD silence duration (`audio.vad.silence_ms`), default 600 ms.
+  int get vadSilenceMs => values.vadSilenceMs;
+
   /// Selected recording device id (`audio.capture_device_id`).
   String get captureDeviceId => values.audioCaptureDeviceId;
 

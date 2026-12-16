@@ -1522,13 +1522,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountStartEnterKey => '現有用戶：輸入金鑰';
 
   @override
-  String get accountStartRecoverFromServer =>
-      '我忘記了復原金鑰，且沒有已註冊的裝置——從伺服器復原帳號，並刪除所有舊裝置上的資料。';
-
-  @override
-  String get accountStartRecoverFromServerUnavailable => '尚未提供。';
-
-  @override
   String get accountStartLoadConfig => '從檔案載入設定…';
 
   @override
@@ -2048,6 +2041,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get balanceTopUpDebugStub => '應用程式目前處於除錯模式，請聯絡開發者。';
+
+  @override
+  String get settingsVadTitle => 'VAD';
+
+  @override
+  String get settingsVadMinSpeech => '最短語音持續時間（毫秒）';
+
+  @override
+  String get settingsVadSilence => '靜音持續時間（毫秒）';
+
+  @override
+  String get settingsVadHelpTitle => '關於語音活動檢測';
+
+  @override
+  String get settingsVadHelpBody =>
+      '最短語音持續時間：語音必須持續多久，系統才會視為訊息開始；短暫噪音會被過濾。靜音持續時間：靜音必須持續多久，系統才會視為訊息結束；這段停頓會結束訊息。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -3565,13 +3574,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get accountStartEnterKey => '现有用户：输入密钥';
 
   @override
-  String get accountStartRecoverFromServer =>
-      '我忘记了恢复密钥，并且没有已注册的设备——从服务器恢复账户，并删除所有旧设备上的数据。';
-
-  @override
-  String get accountStartRecoverFromServerUnavailable => '暂不可用。';
-
-  @override
   String get accountStartLoadConfig => '从文件加载配置…';
 
   @override
@@ -4091,4 +4093,20 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get balanceTopUpDebugStub => '应用当前处于调试模式，请联系开发者。';
+
+  @override
+  String get settingsVadTitle => 'VAD';
+
+  @override
+  String get settingsVadMinSpeech => '最短语音持续时间（毫秒）';
+
+  @override
+  String get settingsVadSilence => '静音持续时间（毫秒）';
+
+  @override
+  String get settingsVadHelpTitle => '关于语音活动检测';
+
+  @override
+  String get settingsVadHelpBody =>
+      '最短语音持续时间：语音必须持续多久，系统才会视为消息开始；短暂噪音会被过滤。静音持续时间：静音必须持续多久，系统才会视为消息结束；这段停顿会结束消息。';
 }
