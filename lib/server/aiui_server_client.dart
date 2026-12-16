@@ -418,10 +418,44 @@ final class AiuiServerClient {
     );
   }
 
+  /// Sends an arbitrary bearer-authenticated JSON request to [path] on the
+  /// account server, returning the decoded `{ok: true, ...}` envelope and the
+  /// HTTP status.
+  ///
+  /// [path] starts with `/` and is appended to [origin]'s path prefix; [body]
+  /// is sent as a JSON object. Transport failures, error envelopes and
+  /// non-success statuses throw [AiuiServerException] exactly like the typed
+  /// endpoints. Used by the plugin-facing `ServerAccess` adapter.
+  Future<({int statusCode, Map<String, Object?> body})> sendJson(
+    String method,
+    String path, {
+    Map<String, Object?>? body,
+  }) => _sendWithStatus(
+    method,
+    _endpoint(path),
+    authenticated: true,
+    jsonBody: body,
+  );
+
   Future<Map<String, Object?>> _get(Uri uri, {required bool authenticated}) =>
       _send('GET', uri, authenticated: authenticated);
 
   Future<Map<String, Object?>> _send(
+    String method,
+    Uri uri, {
+    required bool authenticated,
+    Map<String, Object?>? jsonBody,
+  }) async {
+    final result = await _sendWithStatus(
+      method,
+      uri,
+      authenticated: authenticated,
+      jsonBody: jsonBody,
+    );
+    return result.body;
+  }
+
+  Future<({int statusCode, Map<String, Object?> body})> _sendWithStatus(
     String method,
     Uri uri, {
     required bool authenticated,
@@ -454,7 +488,10 @@ final class AiuiServerClient {
         kind: AiuiServerErrorKind.network,
       );
     }
-    return _decodeEnvelope(response);
+    return (
+      statusCode: response.statusCode,
+      body: _decodeEnvelope(response),
+    );
   }
 
   Map<String, Object?> _decodeEnvelope(HttpTransportResponse response) {

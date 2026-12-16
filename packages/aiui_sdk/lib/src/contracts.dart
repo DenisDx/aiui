@@ -543,6 +543,73 @@ final class CodexSpec {
   );
 }
 
+/// One successful [ServerAccess.sendJson] response.
+final class ServerJsonResponse {
+  /// Creates a successful response.
+  const ServerJsonResponse({required this.statusCode, required this.body});
+
+  /// HTTP status code of the response.
+  final int statusCode;
+
+  /// Decoded JSON object of the `{ok: true, ...}` envelope.
+  final Map<String, Object?> body;
+}
+
+/// Failure of a [ServerAccess.sendJson] exchange.
+///
+/// [code] is the server's error code when it supplied one (for example
+/// `SKILL_NOT_FOUND`), `network_error` for a transport failure, or an adapter
+/// code for a missing origin/token. [statusCode] is the HTTP status when a
+/// response was received.
+final class ServerAccessException implements Exception {
+  /// Creates a server-access failure.
+  const ServerAccessException(this.code, this.message, {this.statusCode});
+
+  /// Machine-readable failure code.
+  final String code;
+
+  /// Human-readable, secret-free description.
+  final String message;
+
+  /// HTTP status of the failed response, or `null` when no response arrived.
+  final int? statusCode;
+
+  @override
+  String toString() => 'ServerAccessException($code): $message';
+}
+
+/// Authenticated server access for plugins (origin + token + JSON requests).
+///
+/// The host registers the standard implementation as an application-scope
+/// service before the registry freezes. A plugin resolves it in
+/// `AiuiPlugin.start` and uses it from a contributed screen or hook; the
+/// plugin never stores or logs the token itself.
+abstract interface class ServerAccess {
+  /// Resolved server origin, or `null` when no server is configured.
+  Uri? get origin;
+
+  /// Supplies the current account API token, or `null` when signed out.
+  ///
+  /// Resolved per request so a later sign-in or token change applies without
+  /// recreating the access object.
+  String? Function() get tokenProvider;
+
+  /// Sends a bearer-authenticated JSON request to [path] on [origin].
+  ///
+  /// [path] starts with `/` and is appended to [origin]'s path prefix. [body]
+  /// is encoded as a JSON object when present. The response must use the
+  /// standard `{ok: true, ...}` / `{ok: false, code, message}` envelope: the
+  /// decoded object is returned on success. Error envelopes, non-2xx statuses
+  /// and transport failures throw [ServerAccessException]. A missing origin or
+  /// token fails fast with [ServerAccessException] rather than sending an
+  /// unauthenticated request.
+  Future<ServerJsonResponse> sendJson(
+    String method,
+    String path, {
+    Map<String, Object?>? body,
+  });
+}
+
 /// Names of replaceable service types (SPEC 11.6, PLG-08).
 ///
 /// The core must obtain these objects from the registry, never construct them

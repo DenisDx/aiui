@@ -39,7 +39,9 @@ import '../presentation/panel_model.dart';
 import '../presentation/settings_page.dart';
 import '../presentation/theme/aiui_builtin_themes.dart';
 import '../presentation/theme/aiui_theme_provider.dart';
+import '../server/aiui_server_client.dart';
 import '../server/mcp_status_controller.dart';
+import '../server/server_models.dart' show AiuiServerException;
 import '../server/server_config_sync.dart';
 import '../server/server_stats_controller.dart';
 import '../settings/app_config_runtime.dart';
@@ -1439,6 +1441,17 @@ Future<AiuiRuntime> bootstrapAiui({
       ?resolvedSecrets.lookup(SecretNames.dashscopeApiKey),
     ],
   );
+  // Plugin-facing authenticated JSON access to the resolved account server.
+  // The origin and token are read per call so a Settings address edit and a
+  // later sign-in apply without recreating the access object.
+  registry.registerStandardService<ServerAccess>(
+    () => _PluginServerAccess(
+      transport: resolvedHttpClient,
+      resolveOrigin: () =>
+          resolvedAccountSession?.client.origin ?? resolvedServerOrigin,
+      resolveToken: () => resolvedAccountSession?.apiToken,
+    ),
+  );
   registry.registerStandardService<ToolRegistry>(
     () =>
         toolRegistry ??
@@ -1977,6 +1990,76 @@ bool _pluginEnabledInValues(AppConfigValues values, String pluginId) {
     }
   }
   return true;
+}
+
+/// Plugin-facing `ServerAccess` over the app's HTTP client and account session.
+///
+/// The origin and bearer token are resolved at request time; a missing origin
+/// or token fails fast with a typed [ServerAccessException] instead of sending
+/// an unauthenticated request.
+final class _PluginServerAccess implements ServerAccess {
+  _PluginServerAccess({
+    required HttpClientPort transport,
+    required Uri? Function() resolveOrigin,
+    required String? Function() resolveToken,
+  }) : _httpClient = transport,
+       _origin = resolveOrigin,
+       _tokenProvider = resolveToken;
+
+  final HttpClientPort _httpClient;
+  final Uri? Function() _origin;
+  final String? Function() _tokenProvider;
+
+  @override
+  Uri? get origin => _origin();
+
+  @override
+  String? Function() get tokenProvider => _tokenProvider;
+
+  @override
+  Future<ServerJsonResponse> sendJson(
+    String method,
+    String path, {
+    Map<String, Object?>? body,
+  }) async {
+    final target = origin;
+    if (target == null) {
+      throw const ServerAccessException(
+        'SERVER_NOT_CONFIGURED',
+        'No server is configured.',
+      );
+    }
+    final token = tokenProvider()?.trim();
+    if (token == null || token.isEmpty) {
+      throw const ServerAccessException(
+        'UNAUTHORIZED',
+        'Sign in to the server to use this feature.',
+      );
+    }
+    final client = AiuiServerClient(
+      origin: target,
+      apiToken: token,
+      httpClient: _httpClient,
+    );
+    try {
+      final result = await client.sendJson(method, path, body: body);
+      return ServerJsonResponse(
+        statusCode: result.statusCode,
+        body: result.body,
+      );
+    } on AiuiServerException catch (error) {
+      throw ServerAccessException(
+        error.code,
+        error.message,
+        statusCode: error.statusCode,
+      );
+    } on Object {
+      throw const ServerAccessException(
+        'network_error',
+        'The server could not be reached.',
+      );
+    }
+  }
 }
 
 /// Reads and writes a plugin settings branch through the one `AppConfig`.

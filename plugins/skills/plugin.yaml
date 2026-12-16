@@ -1,0 +1,5 @@
+id: skills
+api_version: 1
+entrypoint: skills.dart
+factory: createSkillsPlugin
+requires: []

@@ -157,6 +157,17 @@ The plugin's features follow its own settings branch
 `plugins.demo.enabled`, applied at startup. The demo acceptance criteria
 (DEMO-01…08) are in `SPEC.md` §12.5.
 
+## Built-in skills plugin: `plugins/skills`
+
+The `skills` plugin is the other tracked built-in plugin. It adds a "Skills"
+menu item and a skills screen (server/client toggle, list and a markdown
+editor, mirroring the codex screen but without a default-skill selector) for
+managing per-account skills through the server REST API
+(`/api/v1/skills`, see `spec_skills.md` in the server repository). It uses the
+`ServerAccess` SDK service for authenticated JSON requests. Stage 1 implements
+the server skills editor only; the `call_skill` tool and the context-builder
+injection are deferred.
+
 ## Assembling
 
 ```sh
@@ -168,8 +179,8 @@ python3 tool/aiui.py build web
 To add your plugin, clone it into `plugins/myplugin` and run `sync` (or
 `run`/`build`, which synchronise first). To remove it, delete the folder
 and sync again. External plugins are git-ignored, separate projects — the
-aiui repository ships none itself, with the demo plugin as the one tracked
-exception.
+aiui repository ships none itself, with the `demo` and `skills` plugins as the
+tracked exceptions.
 
 ### Disabling plugins
 

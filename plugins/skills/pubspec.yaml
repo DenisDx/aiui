@@ -1,0 +1,19 @@
+name: skills_package
+description: Server skills editor plugin for aiui (SPEC 11, proposal_skills_plugin).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  aiui_sdk:
+    path: ../../packages/aiui_sdk
+  flutter_markdown_plus: ^1.1.0
+  markdown_toolbar: ^0.5.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

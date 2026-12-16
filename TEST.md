@@ -9,8 +9,8 @@ here.
 - **Flutter 3.50+** (Dart ≥ 3.14) and **Python 3** (stdlib only).
 - `packages/aiset_flutter` cloned (read-only dependency) and
   `python3 tool/aiui.py sync` run (generates `pubspec.yaml` +
-  `lib/generated/plugins.g.dart`). The demo plugin `plugins/demo` is tracked
-  in the repository and required by the root suite.
+  `lib/generated/plugins.g.dart`). The built-in plugins `plugins/demo` and
+  `plugins/skills` are tracked in the repository and required by the root suite.
 
 ## Commands
 
@@ -21,6 +21,7 @@ flutter test                                # app suite (test/)
 python3 test/aiui_test.py                    # tool/aiui.py assembly
 python3 test/gen_schema_test.py              # schema → Dart generator
 python3 test/inject_debug_secrets_test.py    # debug-secret injection helper
+flutter test plugins/skills/test              # skills plugin suite
 flutter analyze
 ```
 
