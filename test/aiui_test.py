@@ -7,7 +7,9 @@ Run with::
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import shutil
 import subprocess
 import sys
@@ -114,6 +116,74 @@ class OrderingTests(unittest.TestCase):
                     f"plugin_{index};",
                     generated,
                 )
+
+
+class IgnoredPluginsTests(unittest.TestCase):
+    """Locally disabled plugins via ``plugins/.aiuiignore``."""
+
+    def _write_ignore(self, root: Path, text: str) -> None:
+        (root / "plugins").mkdir(parents=True, exist_ok=True)
+        (root / "plugins" / ".aiuiignore").write_text(text, encoding="utf-8")
+
+    def test_ignored_plugin_is_dropped_before_ordering(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _write_plugin(root, "keep", plugin_id="keep")
+            _write_plugin(root, "drop", plugin_id="drop")
+            self._write_ignore(root, "drop\n")
+
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                ordered = aiui.discover_plugins(root)
+
+            self.assertEqual([plugin.id for plugin in ordered], ["keep"])
+            self.assertIn("ignoring plugin(s)", stderr.getvalue())
+            self.assertIn("drop", stderr.getvalue())
+
+    def test_comments_blank_lines_and_whitespace_are_ignored(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _write_plugin(root, "keep", plugin_id="keep")
+            _write_plugin(root, "drop", plugin_id="drop")
+            self._write_ignore(
+                root,
+                "# locally disabled\n\n\t drop \t# inline comment\n\n",
+            )
+
+            ordered = aiui.discover_plugins(root)
+
+            self.assertEqual([plugin.id for plugin in ordered], ["keep"])
+
+    def test_missing_ignore_file_is_a_no_op(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _write_plugin(root, "a", plugin_id="a")
+            _write_plugin(root, "b", plugin_id="b")
+
+            ordered = aiui.discover_plugins(root)
+
+            self.assertEqual([plugin.id for plugin in ordered], ["a", "b"])
+
+    def test_unknown_ignored_id_is_a_no_op(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _write_plugin(root, "a", plugin_id="a")
+            _write_plugin(root, "b", plugin_id="b")
+            self._write_ignore(root, "not_installed\n")
+
+            ordered = aiui.discover_plugins(root)
+
+            self.assertEqual([plugin.id for plugin in ordered], ["a", "b"])
+
+    def test_requiring_a_disabled_plugin_fails_as_unknown(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            _write_plugin(root, "a", plugin_id="a", requires=("b",))
+            _write_plugin(root, "b", plugin_id="b")
+            self._write_ignore(root, "b\n")
+
+            with self.assertRaisesRegex(aiui.AssemblyError, "unknown plugin"):
+                aiui.discover_plugins(root)
 
 
 class ValidationTests(unittest.TestCase):

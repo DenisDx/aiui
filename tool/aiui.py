@@ -457,13 +457,46 @@ def registration_order(plugins: list[Plugin]) -> list[Plugin]:
     return ordered
 
 
+def read_ignored_plugins(root: Path) -> set[str]:
+    """Read locally disabled plugin ids from ``plugins/.aiuiignore``.
+
+    One plugin ``id`` per line; ``#`` comments and blank lines are ignored and
+    surrounding whitespace is trimmed. A missing file yields an empty set.
+    """
+    ignore_path = root / "plugins" / ".aiuiignore"
+    if not ignore_path.is_file():
+        return set()
+    ignored: set[str] = set()
+    for line in ignore_path.read_text(encoding="utf-8").splitlines():
+        entry = line.split("#", 1)[0].strip()
+        if entry:
+            ignored.add(entry)
+    return ignored
+
+
 def discover_plugins(root: Path) -> list[Plugin]:
-    """Discover and validate every ``plugins/*/plugin.yaml`` project."""
+    """Discover and validate every ``plugins/*/plugin.yaml`` project.
+
+    Plugins whose manifest ``id`` is listed in ``plugins/.aiuiignore`` are
+    dropped before ordering, so they behave as absent for ``requires`` checks.
+    """
     plugins_dir = root / "plugins"
     if not plugins_dir.is_dir():
         return []
     manifests = sorted(plugins_dir.glob("*/plugin.yaml"))
     plugins = [_load_plugin(manifest) for manifest in manifests]
+    ignored = read_ignored_plugins(root)
+    if ignored:
+        disabled = sorted(
+            plugin.id for plugin in plugins if plugin.id in ignored
+        )
+        if disabled:
+            print(
+                "aiui: ignoring plugin(s) from plugins/.aiuiignore: "
+                + ", ".join(disabled),
+                file=sys.stderr,
+            )
+        plugins = [plugin for plugin in plugins if plugin.id not in ignored]
     return registration_order(plugins)
 
 

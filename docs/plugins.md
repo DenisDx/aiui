@@ -170,3 +170,22 @@ To add your plugin, clone it into `plugins/myplugin` and run `sync` (or
 and sync again. External plugins are git-ignored, separate projects — the
 aiui repository ships none itself, with the demo plugin as the one tracked
 exception.
+
+### Disabling plugins
+
+To temporarily disable a plugin without deleting its folder, list its
+manifest `id` (one per line) in `plugins/.aiuiignore`:
+
+```
+# Local, untracked: keep this file out of version control.
+myplugin
+other_plugin
+```
+
+Blank lines and `#` comments are ignored and surrounding whitespace is
+trimmed. The file lives locally in `plugins/` and is untracked (the
+`plugins/*` ignore rule covers it); a missing file changes nothing. A
+disabled plugin is treated as absent for ordering and `requires` checks, so
+disabling a plugin that another plugin `requires` fails the build with the
+existing "requires unknown plugin" error. Run `sync` (or `run`/`build`)
+after editing the file.
