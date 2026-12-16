@@ -3275,6 +3275,24 @@ abstract class AppLocalizations {
   /// **'Enter a display name.'**
   String get accountSettingsNameRequired;
 
+  /// No description provided for @accountSettingsTimezoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Timezone'**
+  String get accountSettingsTimezoneLabel;
+
+  /// No description provided for @accountSettingsTimezoneUnset.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get accountSettingsTimezoneUnset;
+
+  /// No description provided for @accountSettingsLocationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get accountSettingsLocationLabel;
+
   /// No description provided for @accountSettingsRegister.
   ///
   /// In en, this message translates to:

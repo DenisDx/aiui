@@ -34,6 +34,12 @@
 /// [ServerConfigSync.reset] (`DELETE`, then `GET` and adopt the default), and
 /// applies an operator graph preset with [ServerConfigSync.applyTemplate]
 /// (`POST …/graph/templates/{id}/apply`, then adopt the response config).
+///
+/// **Identity overlay.** Account identity fields (`timezone`, `location`) live
+/// in the client's `application` branch. An optional resolver supplies their
+/// non-empty values for uploads only; they are never stored in the local
+/// `server_config` branch, and those two keys are stripped when server content
+/// is adopted so an adopt/upload round-trip leaves the branch clean.
 library;
 
 // The public callback names differ from the private fields they seed; an
@@ -52,6 +58,9 @@ const Set<String> serverConfigMetadataKeys = <String>{
   'saved_at',
   'dirty',
 };
+
+/// Server document root keys overlaid from the client's `application` branch.
+const Set<String> _identityOverlayKeys = <String>{'timezone', 'location'};
 
 /// The local `server_config` state (content plus sync metadata).
 final class ServerConfigLocalState {
@@ -191,15 +200,21 @@ final class ServerConfigSync extends ChangeNotifier {
   /// address or token change applies without recreating the syncer. The token
   /// may come from the account session or the resolved debug secret; it is
   /// never logged.
+  ///
+  /// [resolveIdentityFields] optionally returns the client's `timezone` and
+  /// `location` values; non-empty strings are merged into uploaded content and
+  /// never stored in the local `server_config` branch.
   ServerConfigSync({
     required this.store,
     required Uri? Function() resolveOrigin,
     required String? Function() resolveApiToken,
     required HttpClientPort httpClient,
+    Map<String, Object?> Function()? resolveIdentityFields,
     this.timeout = aiuiServerRequestTimeout,
     DateTime Function()? clock,
   }) : _resolveOrigin = resolveOrigin,
        _resolveApiToken = resolveApiToken,
+       _resolveIdentityFields = resolveIdentityFields,
        _httpClient = httpClient,
        _clock = clock ?? DateTime.now;
 
@@ -211,6 +226,7 @@ final class ServerConfigSync extends ChangeNotifier {
 
   final Uri? Function() _resolveOrigin;
   final String? Function() _resolveApiToken;
+  final Map<String, Object?> Function()? _resolveIdentityFields;
   final HttpClientPort _httpClient;
   final DateTime Function() _clock;
 
@@ -283,7 +299,10 @@ final class ServerConfigSync extends ChangeNotifier {
   Future<ServerConfigSyncResult> save(Map<String, Object?> content) async {
     final local = store.read();
     final written = await store.write(
-      local.copyWith(content: content, dirty: true),
+      local.copyWith(
+        content: _withoutIdentityOverlay(content),
+        dirty: true,
+      ),
     );
     if (!written) {
       return const ServerConfigSyncFailed(
@@ -313,12 +332,13 @@ final class ServerConfigSync extends ChangeNotifier {
       final local = store.read();
       // The uploaded content is not staged locally, so a conflict must carry
       // the edit itself: `useDevice` re-uploads `conflict.local.content`.
-      final edited = local.copyWith(content: content, dirty: true);
+      final cleanContent = _withoutIdentityOverlay(content);
+      final edited = local.copyWith(content: cleanContent, dirty: true);
       var expected = local.revision;
       if (expected == null) {
         final current = await client.fetchServerConfig();
         // A brand-new local branch can safely claim an empty server layer.
-        if (current.config.isEmpty) {
+        if (_withoutIdentityOverlay(current.config).isEmpty) {
           expected = current.revision;
         } else {
           return _finish(
@@ -328,7 +348,7 @@ final class ServerConfigSync extends ChangeNotifier {
       }
       try {
         await client.writeServerConfig(
-          config: content,
+          config: _withIdentityOverlay(cleanContent),
           expectedRevision: expected,
         );
       } on AiuiServerException catch (error) {
@@ -430,13 +450,14 @@ final class ServerConfigSync extends ChangeNotifier {
     final client = _client();
     if (client == null) return const ServerConfigSyncSkipped();
     try {
+      final content = _withoutIdentityOverlay(conflict.local.content);
       final write = await client.writeServerConfig(
-        config: conflict.local.content,
+        config: _withIdentityOverlay(content),
         expectedRevision: conflict.server.revision,
       );
       return _finish(
         await _storeUploaded(
-          conflict.local.content,
+          content,
           write.revision,
           write.updatedAt,
         ),
@@ -498,9 +519,10 @@ final class ServerConfigSync extends ChangeNotifier {
   }
 
   Future<ServerConfigSyncResult> _adopt(ServerConfigDocument server) async {
+    final content = _withoutIdentityOverlay(server.config);
     final saved = await store.write(
       ServerConfigLocalState(
-        content: server.config,
+        content: content,
         revision: server.revision,
         savedAt: server.updatedAt ?? _nowMs(),
         dirty: false,
@@ -513,7 +535,7 @@ final class ServerConfigSync extends ChangeNotifier {
       );
     }
     return ServerConfigSyncAdopted(
-      config: server.config,
+      config: content,
       revision: server.revision,
     );
   }
@@ -532,19 +554,20 @@ final class ServerConfigSync extends ChangeNotifier {
     if (expected == null) {
       final current = server ?? await client.fetchServerConfig();
       // A brand-new local branch can safely claim an empty server layer.
-      if (current.config.isEmpty) {
+      if (_withoutIdentityOverlay(current.config).isEmpty) {
         expected = current.revision;
       } else {
         return ServerConfigSyncConflict(server: current, local: local);
       }
     }
+    final content = _withoutIdentityOverlay(local.content);
     try {
       final write = await client.writeServerConfig(
-        config: local.content,
+        config: _withIdentityOverlay(content),
         expectedRevision: expected,
       );
       return await _storeUploaded(
-        local.content,
+        content,
         write.revision,
         write.updatedAt,
       );
@@ -577,6 +600,30 @@ final class ServerConfigSync extends ChangeNotifier {
       );
     }
     return ServerConfigSyncUploaded(config: content, revision: revision);
+  }
+
+  Map<String, Object?> _withoutIdentityOverlay(Map<String, Object?> content) {
+    if (!content.keys.any(_identityOverlayKeys.contains)) return content;
+    return <String, Object?>{
+      for (final entry in content.entries)
+        if (!_identityOverlayKeys.contains(entry.key)) entry.key: entry.value,
+    };
+  }
+
+  Map<String, Object?> _withIdentityOverlay(Map<String, Object?> content) {
+    final base = _withoutIdentityOverlay(content);
+    final fields = _resolveIdentityFields?.call() ?? const <String, Object?>{};
+    if (fields.isEmpty) return base;
+    Map<String, Object?>? merged;
+    for (final key in _identityOverlayKeys) {
+      final value = fields[key];
+      if (value is! String) continue;
+      final text = value.trim();
+      if (text.isEmpty) continue;
+      merged ??= <String, Object?>{...base};
+      merged[key] = text;
+    }
+    return merged ?? base;
   }
 
   int _nowMs() => _clock().millisecondsSinceEpoch;

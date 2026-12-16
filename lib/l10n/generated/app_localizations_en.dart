@@ -1872,6 +1872,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountSettingsNameRequired => 'Enter a display name.';
 
   @override
+  String get accountSettingsTimezoneLabel => 'Timezone';
+
+  @override
+  String get accountSettingsTimezoneUnset => 'Not set';
+
+  @override
+  String get accountSettingsLocationLabel => 'Location';
+
+  @override
   String get accountSettingsRegister => 'Register on the server';
 
   @override

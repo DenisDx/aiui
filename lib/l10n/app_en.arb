@@ -1023,6 +1023,9 @@
   "accountSettingsStateLabel": "Account state: {state}",
   "accountSettingsNameLabel": "Display name",
   "accountSettingsNameRequired": "Enter a display name.",
+  "accountSettingsTimezoneLabel": "Timezone",
+  "accountSettingsTimezoneUnset": "Not set",
+  "accountSettingsLocationLabel": "Location",
   "@accountSettingsStateLabel": {
     "placeholders": {
       "state": {

@@ -1352,6 +1352,10 @@ Future<AiuiRuntime> bootstrapAiui({
       // debug secret is used by the proxy/panels but is not an account session,
       // and an implicit startup request would break the offline memory build.
       resolveApiToken: () => resolvedAccountSession?.apiToken,
+      resolveIdentityFields: () => <String, Object?>{
+        'timezone': resolvedAppConfig.values.timezone,
+        'location': resolvedAppConfig.values.location,
+      },
       httpClient: resolvedHttpClient,
     );
     resolvedServerConfigSync = sync;

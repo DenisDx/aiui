@@ -1877,6 +1877,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get accountSettingsNameRequired => 'Введите отображаемое имя.';
 
   @override
+  String get accountSettingsTimezoneLabel => 'Часовой пояс';
+
+  @override
+  String get accountSettingsTimezoneUnset => 'Не указан';
+
+  @override
+  String get accountSettingsLocationLabel => 'Местоположение';
+
+  @override
   String get accountSettingsRegister => 'Регистрация на сервере';
 
   @override

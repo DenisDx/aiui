@@ -1023,6 +1023,9 @@
   "accountSettingsStateLabel": "Состояние аккаунта: {state}",
   "accountSettingsNameLabel": "Отображаемое имя",
   "accountSettingsNameRequired": "Введите отображаемое имя.",
+  "accountSettingsTimezoneLabel": "Часовой пояс",
+  "accountSettingsTimezoneUnset": "Не указан",
+  "accountSettingsLocationLabel": "Местоположение",
   "@accountSettingsStateLabel": {
     "placeholders": {
       "state": {

@@ -1786,6 +1786,15 @@ class AppLocalizationsYue extends AppLocalizations {
   String get accountSettingsNameRequired => '請輸入顯示名稱。';
 
   @override
+  String get accountSettingsTimezoneLabel => '時區';
+
+  @override
+  String get accountSettingsTimezoneUnset => '未設定';
+
+  @override
+  String get accountSettingsLocationLabel => '位置';
+
+  @override
   String get accountSettingsRegister => '喺伺服器登記';
 
   @override

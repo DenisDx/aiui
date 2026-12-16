@@ -1017,6 +1017,9 @@
   "accountSettingsStateLabel": "帳戶狀態：{state}",
   "accountSettingsNameLabel": "顯示名稱",
   "accountSettingsNameRequired": "請輸入顯示名稱。",
+  "accountSettingsTimezoneLabel": "時區",
+  "accountSettingsTimezoneUnset": "未設定",
+  "accountSettingsLocationLabel": "位置",
   "@accountSettingsStateLabel": {
     "placeholders": {
       "state": {

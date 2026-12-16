@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import '../../auth/account_session.dart';
 import '../../auth/recovery_key_store.dart';
 import '../../settings/app_config_runtime.dart';
+import '../../settings/timezones.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
@@ -151,6 +152,10 @@ class AccountSettingsSection extends StatelessWidget {
           children: <Widget>[
             if (appConfig case final config?) ...<Widget>[
               _AccountNameField(appConfig: config),
+              SizedBox(height: tokens.spacing.medium),
+              _AccountTimezoneField(appConfig: config),
+              SizedBox(height: tokens.spacing.medium),
+              _AccountLocationField(appConfig: config),
               SizedBox(height: tokens.spacing.medium),
             ],
             Text(
@@ -337,6 +342,242 @@ class _AccountNameFieldState extends State<_AccountNameField> {
           Text(
             message,
             key: const Key('account-settings-name-message'),
+            style: TextStyle(color: tokens.palette.error),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Edits `application.timezone` through the one `AppConfig` apply pipeline.
+///
+/// Values come from [ianaTimezones], matching the server's accepted enum. A
+/// stored value outside that list (for example a native device default such as
+/// `MSK`) is treated as unset so the dropdown never receives an unknown value.
+class _AccountTimezoneField extends StatefulWidget {
+  const _AccountTimezoneField({required this.appConfig});
+
+  final AppConfigRuntime appConfig;
+
+  @override
+  State<_AccountTimezoneField> createState() => _AccountTimezoneFieldState();
+}
+
+class _AccountTimezoneFieldState extends State<_AccountTimezoneField> {
+  String? _selected;
+  bool _saving = false;
+  String? _message;
+
+  @override
+  void initState() {
+    super.initState();
+    final current = widget.appConfig.timezone;
+    _selected = ianaTimezones.contains(current) ? current : null;
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final l10n = aiuiL10n(context);
+    final controller = widget.appConfig.controller;
+    if (controller == null) {
+      setState(() => _message = l10n.settingsChangeNotStored('unavailable'));
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _message = null;
+    });
+    try {
+      await controller.editor.stageOperations(<AisetOperation>[
+        AisetOperation(
+          kind: AisetOperationKind.set,
+          path: '/application/timezone',
+          valueText: jsonEncode(_selected ?? ''),
+        ),
+      ]);
+      final outcome = await controller.editor.applyPending();
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _message = outcome.status == AisetApplyStatus.applied
+            ? null
+            : l10n.settingsChangeNotStored(
+                outcome.failure?.message ?? '${outcome.status}',
+              );
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _message = l10n.settingsChangeNotStored('${error.runtimeType}');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: DropdownButtonFormField<String?>(
+                key: const Key('account-settings-timezone'),
+                initialValue: _selected,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: l10n.accountSettingsTimezoneLabel,
+                  isDense: true,
+                ),
+                items: <DropdownMenuItem<String?>>[
+                  DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(
+                      l10n.accountSettingsTimezoneUnset,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  for (final zone in ianaTimezones)
+                    DropdownMenuItem<String?>(
+                      value: zone,
+                      child: Text(
+                        zone,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _selected = value),
+              ),
+            ),
+            SizedBox(width: tokens.spacing.small),
+            OutlinedButton(
+              key: const Key('account-settings-timezone-save'),
+              onPressed: _saving ? null : () => unawaited(_save()),
+              child: Text(l10n.actionSave),
+            ),
+          ],
+        ),
+        if (_message case final message?) ...<Widget>[
+          SizedBox(height: tokens.spacing.extraSmall),
+          Text(
+            message,
+            key: const Key('account-settings-timezone-message'),
+            style: TextStyle(color: tokens.palette.error),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Edits `application.location` through the one `AppConfig` apply pipeline.
+class _AccountLocationField extends StatefulWidget {
+  const _AccountLocationField({required this.appConfig});
+
+  final AppConfigRuntime appConfig;
+
+  @override
+  State<_AccountLocationField> createState() => _AccountLocationFieldState();
+}
+
+class _AccountLocationFieldState extends State<_AccountLocationField> {
+  late final TextEditingController _location = TextEditingController(
+    text: widget.appConfig.location,
+  );
+  bool _saving = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _location.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final l10n = aiuiL10n(context);
+    final value = _location.text.trim();
+    final controller = widget.appConfig.controller;
+    if (controller == null) {
+      setState(() => _message = l10n.settingsChangeNotStored('unavailable'));
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _message = null;
+    });
+    try {
+      await controller.editor.stageOperations(<AisetOperation>[
+        AisetOperation(
+          kind: AisetOperationKind.set,
+          path: '/application/location',
+          valueText: jsonEncode(value),
+        ),
+      ]);
+      final outcome = await controller.editor.applyPending();
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _message = outcome.status == AisetApplyStatus.applied
+            ? null
+            : l10n.settingsChangeNotStored(
+                outcome.failure?.message ?? '${outcome.status}',
+              );
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _message = l10n.settingsChangeNotStored('${error.runtimeType}');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: TextField(
+                key: const Key('account-settings-location'),
+                controller: _location,
+                enabled: !_saving,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => unawaited(_save()),
+                decoration: InputDecoration(
+                  labelText: l10n.accountSettingsLocationLabel,
+                  isDense: true,
+                ),
+              ),
+            ),
+            SizedBox(width: tokens.spacing.small),
+            OutlinedButton(
+              key: const Key('account-settings-location-save'),
+              onPressed: _saving ? null : () => unawaited(_save()),
+              child: Text(l10n.actionSave),
+            ),
+          ],
+        ),
+        if (_message case final message?) ...<Widget>[
+          SizedBox(height: tokens.spacing.extraSmall),
+          Text(
+            message,
+            key: const Key('account-settings-location-message'),
             style: TextStyle(color: tokens.palette.error),
           ),
         ],

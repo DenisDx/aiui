@@ -155,10 +155,12 @@ ServerConfigSync _sync(
   _Remote remote, {
   bool hasOrigin = true,
   String? token = _token,
+  Map<String, Object?> Function()? resolveIdentityFields,
 }) => ServerConfigSync(
   store: store,
   resolveOrigin: () => hasOrigin ? Uri.parse('https://server.test') : null,
   resolveApiToken: () => token,
+  resolveIdentityFields: resolveIdentityFields,
   httpClient: remote.http,
   clock: () => DateTime.fromMillisecondsSinceEpoch(777000),
 );
@@ -692,6 +694,112 @@ void main() {
       );
       expect(remote.http.requests, isEmpty);
     });
+
+    test(
+      'identity overlay merges non-empty values into uploads and keeps the '
+      'local branch clean',
+      () async {
+        final localContent = <String, Object?>{
+          'nodes': <String, Object?>{'local': <String, Object?>{}},
+        };
+        final store = _FakeStore(
+          ServerConfigLocalState(
+            content: localContent,
+            revision: 'rev-1',
+            savedAt: 1,
+            dirty: true,
+          ),
+        );
+        final remote = _Remote(revision: 'rev-1', nextRevision: 'rev-2');
+
+        final result = await _sync(
+          store,
+          remote,
+          resolveIdentityFields: () => const <String, Object?>{
+            'timezone': 'UTC',
+            'location': 'Moscow',
+          },
+        ).sync();
+
+        expect(result, isA<ServerConfigSyncUploaded>());
+        expect(remote.puts.single['config'], <String, Object?>{
+          ...localContent,
+          'timezone': 'UTC',
+          'location': 'Moscow',
+        });
+        expect(store.state.content, localContent);
+        expect(store.state.content.containsKey('timezone'), isFalse);
+        expect(store.state.content.containsKey('location'), isFalse);
+      },
+    );
+
+    test('empty identity overlay values are not uploaded', () async {
+      final localContent = <String, Object?>{
+        'nodes': <String, Object?>{'local': <String, Object?>{}},
+      };
+      final store = _FakeStore(
+        ServerConfigLocalState(
+          content: localContent,
+          revision: 'rev-1',
+          savedAt: 1,
+          dirty: true,
+        ),
+      );
+      final remote = _Remote(revision: 'rev-1', nextRevision: 'rev-2');
+
+      final result = await _sync(
+        store,
+        remote,
+        resolveIdentityFields: () => const <String, Object?>{
+          'timezone': '',
+          'location': '',
+        },
+      ).sync();
+
+      expect(result, isA<ServerConfigSyncUploaded>());
+      expect(remote.puts.single['config'], localContent);
+      expect(store.state.content, localContent);
+    });
+
+    test(
+      'saveAndRefresh overlays identity values and adopts a clean branch',
+      () async {
+        final store = _FakeStore(
+          const ServerConfigLocalState(revision: 'rev-1', savedAt: 1),
+        );
+        final normalized = <String, Object?>{
+          'nodes': <String, Object?>{'server': <String, Object?>{}},
+          'timezone': 'UTC',
+          'location': 'Moscow',
+        };
+        final remote = _Remote(
+          revision: 'rev-1',
+          nextRevision: 'rev-2',
+          normalizedConfig: normalized,
+        );
+        final content = <String, Object?>{
+          'nodes': <String, Object?>{'server': <String, Object?>{}},
+        };
+
+        final result = await _sync(
+          store,
+          remote,
+          resolveIdentityFields: () => const <String, Object?>{
+            'timezone': 'UTC',
+            'location': 'Moscow',
+          },
+        ).saveAndRefresh(content);
+
+        expect(result, isA<ServerConfigSyncAdopted>());
+        expect(remote.puts.single['config'], <String, Object?>{
+          ...content,
+          'timezone': 'UTC',
+          'location': 'Moscow',
+        });
+        expect(store.state.content, content);
+        expect((result as ServerConfigSyncAdopted).config, content);
+      },
+    );
 
     test('useCodex posts the ephemeral switch and keeps the branch', () async {
       final store = _FakeStore(
