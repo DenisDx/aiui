@@ -2,6 +2,7 @@
 
 import 'package:aiui/presentation/non_voice_panels.dart';
 import 'package:aiui/presentation/panel_model.dart';
+import 'package:aiui/settings/app_config_runtime.dart';
 // aiset_flutter uses the same Material library; keep type compatibility.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ List<AiuiPanelDescriptor> _panels({
   VoidCallback? onSetupServer,
   VoidCallback? onGenerateKey,
   VoidCallback? onRegister,
+  AiuiWorkingMode workingMode = AiuiWorkingMode.offline,
 }) => buildNonVoicePanels(
   serverStats: null,
   accountSession: null,
@@ -20,6 +22,7 @@ List<AiuiPanelDescriptor> _panels({
   onSetupServer: onSetupServer ?? () {},
   onGenerateKey: onGenerateKey ?? () {},
   onRegister: onRegister ?? () {},
+  workingMode: workingMode,
 );
 
 List<String> _ids(List<AiuiPanelDescriptor> panels) => <String>[

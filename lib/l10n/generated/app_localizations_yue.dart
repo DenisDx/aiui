@@ -1512,7 +1512,8 @@ class AppLocalizationsYue extends AppLocalizations {
   String get accountStartTitle => '帳戶設定';
 
   @override
-  String get accountStartNewDeviceMessage => '呢個係新裝置，或者你嘅資料已經被移除。';
+  String get accountStartNewDeviceMessage =>
+      'aiui 可以用外部服務：AI 模型同 MCP 伺服器。咁樣就需要電子復原鎖匙同伺服器帳戶。另外有離線模式，所有處理都喺呢部裝置本機進行，適合進階用家。';
 
   @override
   String get accountStartNewUser => '新用戶';
@@ -1529,6 +1530,19 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get accountStartLoadConfig => '由檔案載入設定…';
+
+  @override
+  String get accountStartLoadConfigPrefix => '如果你已經有儲存嘅設定檔，';
+
+  @override
+  String get accountStartLoadConfigLink => '載入佢';
+
+  @override
+  String get accountStartLoadConfigSuffix => '。';
+
+  @override
+  String get accountStartReuseEmailNote =>
+      '如果你之前喺伺服器登記過但冇儲存復原鎖匙，請揀「新使用者」並用返同一個電郵。';
 
   @override
   String get accountCopy => '複製';
@@ -1773,6 +1787,12 @@ class AppLocalizationsYue extends AppLocalizations {
   }
 
   @override
+  String get accountSettingsNameLabel => '顯示名稱';
+
+  @override
+  String get accountSettingsNameRequired => '請輸入顯示名稱。';
+
+  @override
   String get accountSettingsRegister => '喺伺服器登記';
 
   @override
@@ -1885,6 +1905,15 @@ class AppLocalizationsYue extends AppLocalizations {
   String get accountEnterRecoveryKeyLink => '喺呢部裝置輸入復原鎖匙';
 
   @override
+  String get accountRegisterViewKeyPrefix => '你可以';
+
+  @override
+  String get accountRegisterViewKeyLink => '睇返而家嘅復原鎖匙';
+
+  @override
+  String get accountRegisterViewKeySuffix => '。';
+
+  @override
   String get settingsSoundTitle => '聲';
 
   @override
@@ -1962,4 +1991,61 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get recoveryQrWarning => '呢個碼係機密，可以完全存取你嘅帳戶。只向信任嘅裝置顯示。';
+
+  @override
+  String get panelFinishSetup => '完成設定';
+
+  @override
+  String get panelBalance => '增值餘額';
+
+  @override
+  String get finishSetupMessage => '完成必要設定就可以開始用應用程式。';
+
+  @override
+  String get finishSetupRegister => '喺伺服器登記';
+
+  @override
+  String get finishSetupCheckStatus => '檢查登記狀態';
+
+  @override
+  String get finishSetupRequestNewKey => '請求新鎖匙';
+
+  @override
+  String get finishSetupEmailSent => '信件已經寄出——請檢查你嘅 e-mail。';
+
+  @override
+  String get finishSetupOtherEmailPrefix => '你可以';
+
+  @override
+  String get finishSetupOtherEmailLink => '設定另一個 e-mail';
+
+  @override
+  String get finishSetupOtherEmailSuffix => '。';
+
+  @override
+  String get finishSetupKeyCreatedTitle => '鎖匙已建立';
+
+  @override
+  String get finishSetupKeyCreatedBody => '新嘅復原鎖匙已經建立並儲存喺呢部裝置。';
+
+  @override
+  String get finishSetupViewKeyPrefix => '你可以';
+
+  @override
+  String get finishSetupViewKeyLink => '睇鎖匙';
+
+  @override
+  String get finishSetupViewKeySuffix => '。';
+
+  @override
+  String get balancePanelEmpty => '餘額用晒喇。請增值先可以繼續用伺服器。';
+
+  @override
+  String get balancePanelLow => '餘額唔多喇。請增值先可以繼續用伺服器。';
+
+  @override
+  String get balanceTopUpAction => '增值';
+
+  @override
+  String get balanceTopUpDebugStub => '應用程式而家喺除錯模式，請聯絡開發者。';
 }

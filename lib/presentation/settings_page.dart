@@ -249,6 +249,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         : _AccountPanel(
             session: session,
             store: store,
+            appConfig: widget.appConfig,
             initiallyExpanded:
                 _expandedSections?.contains(_sectionAccount) ?? false,
           );
@@ -970,6 +971,7 @@ class _AccountPanel extends StatelessWidget {
   const _AccountPanel({
     required this.session,
     required this.store,
+    required this.appConfig,
     required this.initiallyExpanded,
   });
 
@@ -979,6 +981,9 @@ class _AccountPanel extends StatelessWidget {
   /// Recovery-key store used by the show/enter flows.
   final RecoveryKeyStore store;
 
+  /// Main configuration supplying the editable display name.
+  final AppConfigRuntime appConfig;
+
   /// Whether the open panel starts expanded.
   final bool initiallyExpanded;
 
@@ -986,7 +991,11 @@ class _AccountPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
-    final content = AccountSettingsSection(session: session, store: store);
+    final content = AccountSettingsSection(
+      session: session,
+      store: store,
+      appConfig: appConfig,
+    );
     return KeyedSubtree(
       key: const Key('settings-account'),
       child: ExpansionTile(
@@ -1047,13 +1056,13 @@ class _ModePanel extends StatelessWidget {
   final bool? initiallyExpanded;
 
   /// The preset values for [mode], read at apply time.
-  Map<String, Object?> _valuesFor(_WorkingMode mode) => switch (mode) {
-    _WorkingMode.serverFull => _serverFullValues(),
-    _WorkingMode.localModelServer => <String, Object?>{
+  Map<String, Object?> _valuesFor(AiuiWorkingMode mode) => switch (mode) {
+    AiuiWorkingMode.serverFull => _serverFullValues(),
+    AiuiWorkingMode.localModelServer => <String, Object?>{
       '/nodes': _localModelServerGraph(),
       '/tools/mcp/use_aiui': true,
     },
-    _WorkingMode.offline => _offlineValues(),
+    AiuiWorkingMode.offline => _offlineValues(),
   };
 
   /// The server-full graph and the MCP flags it requires.
@@ -1121,10 +1130,10 @@ class _ModePanel extends StatelessWidget {
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
     final theme = Theme.of(context);
-    final active = _detectWorkingMode(appConfig.nodes);
+    final active = detectAiuiWorkingMode(appConfig.nodes);
     final choices = <_ModeChoice>[
       _ModeChoice(
-        mode: _WorkingMode.offline,
+        mode: AiuiWorkingMode.offline,
         buttonKey: const Key('settings-mode-offline'),
         label: l10n.settingsModeOffline,
         help: l10n.settingsModeHelpOffline,
@@ -1132,7 +1141,7 @@ class _ModePanel extends StatelessWidget {
         successMessage: l10n.settingsModeResultOffline,
       ),
       _ModeChoice(
-        mode: _WorkingMode.localModelServer,
+        mode: AiuiWorkingMode.localModelServer,
         buttonKey: const Key('settings-mode-local-server'),
         label: l10n.settingsModeLocalServer,
         help: l10n.settingsModeHelpLocalServer,
@@ -1140,7 +1149,7 @@ class _ModePanel extends StatelessWidget {
         successMessage: l10n.settingsModeResultLocalServer,
       ),
       _ModeChoice(
-        mode: _WorkingMode.serverFull,
+        mode: AiuiWorkingMode.serverFull,
         buttonKey: const Key('settings-mode-server-full'),
         label: l10n.settingsModeServerFull,
         help: l10n.settingsModeHelpServerFull,
@@ -1233,7 +1242,7 @@ class _ModeChoice {
     required this.successMessage,
   });
 
-  final _WorkingMode mode;
+  final AiuiWorkingMode mode;
   final Key buttonKey;
   final String label;
   final String help;
@@ -1336,43 +1345,6 @@ class _DashedBorderPainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.radius != radius;
 }
 
-/// The detected working mode of the authored graph.
-enum _WorkingMode { offline, localModelServer, serverFull }
-
-/// Detects the active mode from the authored `nodes` graph (SPEC_.md).
-///
-/// `server_full` needs the three-node server loop; otherwise
-/// `local_model_server` needs a live server model that the sound device can
-/// reach; everything else is `offline`.
-_WorkingMode _detectWorkingMode(Map<String, Object?> nodes) {
-  // An absent `nodes` branch means the shipped default (server-full), so the
-  // "All processing on the server" preset is the active one.
-  if (nodes.isEmpty) return _WorkingMode.serverFull;
-  final graph = _nodeSettings(nodes, 'aiui_graph');
-  if (graph != null &&
-      _nodeEnabled(graph) &&
-      _setEquals(_nodeOutputs(graph).toSet(), const <String>{
-        'sound_device',
-        'screen_chat',
-      }) &&
-      _setEquals(_outputTargets(nodes, 'sound_device'), const <String>{
-        'aiui_graph',
-      }) &&
-      _setEquals(_outputTargets(nodes, 'screen_chat'), const <String>{
-        'aiui_graph',
-      })) {
-    return _WorkingMode.serverFull;
-  }
-  final local = _nodeSettings(nodes, 'aiui_live_sound_llm');
-  if (local != null &&
-      _nodeEnabled(local) &&
-      _nodeOutputs(local).isNotEmpty &&
-      _reaches(nodes, from: 'sound_device', to: 'aiui_live_sound_llm')) {
-    return _WorkingMode.localModelServer;
-  }
-  return _WorkingMode.offline;
-}
-
 /// One node's settings, or `null` when absent or not an object.
 Map<String, Object?>? _nodeSettings(Map<String, Object?> nodes, String id) {
   final value = nodes[id];
@@ -1384,54 +1356,6 @@ Map<String, Object?>? _nodeSettings(Map<String, Object?> nodes, String id) {
 
 /// Whether a node is enabled (`enabled` defaults to `true`).
 bool _nodeEnabled(Map<String, Object?> node) => node['enabled'] != false;
-
-/// The destination ids a node sends to, including the `{to: …}` form.
-List<String> _nodeOutputs(Map<String, Object?> node) {
-  final outputs = node['outputs'];
-  if (outputs is! List) return const <String>[];
-  final result = <String>[];
-  for (final item in outputs) {
-    if (item is String && item.isNotEmpty) {
-      result.add(item);
-    } else if (item is Map) {
-      final to = item['to'];
-      if (to is String && to.isNotEmpty) result.add(to);
-    }
-  }
-  return result;
-}
-
-/// The set of nodes [id] sends to (empty when the node is absent).
-Set<String> _outputTargets(Map<String, Object?> nodes, String id) {
-  final node = _nodeSettings(nodes, id);
-  return node == null ? const <String>{} : _nodeOutputs(node).toSet();
-}
-
-/// Set equality for string ids.
-bool _setEquals(Set<String> a, Set<String> b) =>
-    a.length == b.length && a.containsAll(b);
-
-/// Whether [to] is reachable from [from] over the `outputs` graph.
-///
-/// A direct edge counts; the search only follows declared nodes and
-/// terminates on cycles.
-bool _reaches(
-  Map<String, Object?> nodes, {
-  required String from,
-  required String to,
-}) {
-  if (!nodes.containsKey(from)) return false;
-  final visited = <String>{from};
-  final queue = <String>[from];
-  while (queue.isNotEmpty) {
-    final current = queue.removeAt(0);
-    for (final next in _outputTargets(nodes, current)) {
-      if (next == to) return true;
-      if (nodes.containsKey(next) && visited.add(next)) queue.add(next);
-    }
-  }
-  return false;
-}
 
 /// The `server_full` graph: the server node, the sound device and the chat.
 ///

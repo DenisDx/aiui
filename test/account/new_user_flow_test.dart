@@ -190,7 +190,7 @@ void main() {
       await tester.tap(find.byKey(const Key('new-user-register')));
       await tester.pumpAndSettle();
       await tester.tap(
-        find.byKey(const Key('registration-dialog-close-icon')),
+        find.byKey(const Key('registration-dialog-cancel')),
       );
       await tester.pumpAndSettle();
 
@@ -294,6 +294,43 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(selected, 'ru');
+    });
+
+    testWidgets('viewExisting shows the stored key without generating', (
+      tester,
+    ) async {
+      final backend = FakeRecoveryKeyBackend();
+      final store = RecoveryKeyStore(backend);
+      await store.save(referenceWords);
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+      var generated = 0;
+
+      await pumpAccountWidget(
+        tester,
+        NewUserFlow(
+          session: session,
+          store: store,
+          viewExisting: true,
+          onClose: () {},
+          generateWords: () {
+            generated++;
+            return referenceWords;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(generated, 0);
+      expect(backend.writes, 1);
+      expect(find.text('Your recovery key'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('mnemonic-word-0')),
+        findsOneWidget,
+      );
+      expect(find.text('1. abandon'), findsOneWidget);
+      expect(session.hasRecoveryKey, isFalse);
+      expect(find.byKey(const Key('new-user-register')), findsNothing);
     });
 
     testWidgets('surfaces a clipboard failure instead of ignoring it', (

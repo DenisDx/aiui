@@ -6,6 +6,7 @@ import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/settings/app_config_schema.dart';
+import 'package:aiui/tools/platform_timezone.dart';
 import 'package:aiui/tools/http_client.dart';
 import 'package:aiui/tools/mcp/mcp_config.dart';
 import 'package:aiui/tools/secrets.dart';
@@ -76,6 +77,23 @@ final class _SettingsPlugin implements AiuiPlugin {
 }
 
 void main() {
+  test('first-run default config stores the device timezone and display name', () async {
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
+    );
+    addTearDown(runtime.dispose);
+
+    expect(runtime.appConfig.available, isTrue);
+    expect(runtime.appConfig.applicationName, 'Aiui');
+    expect(runtime.appConfig.timezone, deviceTimezone());
+    expect(runtime.appConfig.location, '');
+    expect(deviceTimezone(), isNotEmpty);
+  });
+
   test('bootstrap registers exactly one main AppConfig branch', () async {
     final runtime = await bootstrapAiui(
       locale: 'en',

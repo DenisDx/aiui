@@ -250,6 +250,92 @@ void main() {
       handle.dispose();
     });
 
+    testWidgets('onboarding shows the view-key line only before an attempt', (
+      tester,
+    ) async {
+      final server = bothAlgorithmServer();
+      final session = sessionForServer(server, withReferenceKey: true);
+      addTearDown(session.dispose);
+      var opened = 0;
+      var attempts = 0;
+      await pumpAccountWidget(
+        tester,
+        RegistrationDialog(
+          session: session,
+          onClose: () {},
+          onboarding: true,
+          onViewCurrentKey: () => opened++,
+          onRegisterAttempt: () => attempts++,
+        ),
+      );
+
+      expect(
+        find.byKey(const Key('registration-dialog-view-key')),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('registration-dialog-view-key')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tapOnText(
+        find.textRange.ofSubstring('view your current recovery key'),
+      );
+      await tester.pumpAndSettle();
+      expect(opened, 1);
+
+      await tester.enterText(
+        find.byKey(const Key('registration-dialog-email')),
+        'user@example.com',
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('registration-dialog-submit')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('registration-dialog-submit')));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 1);
+      expect(
+        find.byKey(const Key('registration-dialog-view-key')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('removes the header close icon and stacks email before register', (
+      tester,
+    ) async {
+      final server = bothAlgorithmServer();
+      await _pumpDialog(tester, server);
+
+      expect(
+        find.byKey(const Key('registration-dialog-close-icon')),
+        findsNothing,
+      );
+      final explanation = tester.getRect(
+        find.text(
+          'Enter an e-mail to register this recovery key on the server. '
+          'You can also do this later.',
+        ),
+      );
+      final email = tester.getRect(
+        find.byKey(const Key('registration-dialog-email')),
+      );
+      final submit = tester.getRect(
+        find.byKey(const Key('registration-dialog-submit')),
+      );
+      final cancel = tester.getRect(
+        find.byKey(const Key('registration-dialog-cancel')),
+      );
+      expect(email.top, greaterThanOrEqualTo(explanation.bottom));
+      expect(submit.top, greaterThanOrEqualTo(email.bottom));
+      expect(submit.width, greaterThan(180));
+      expect(cancel.width, moreOrLessEquals(submit.width, epsilon: 0.5));
+      expect(
+        find.byKey(const Key('registration-dialog-view-key')),
+        findsNothing,
+      );
+    });
+
     testWidgets('is localized', (tester) async {
       final server = bothAlgorithmServer();
       final session = sessionForServer(server);

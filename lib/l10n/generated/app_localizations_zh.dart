@@ -1512,7 +1512,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountStartTitle => '帳號設定';
 
   @override
-  String get accountStartNewDeviceMessage => '這是新裝置，或你的資料已被移除。';
+  String get accountStartNewDeviceMessage =>
+      'aiui 可以使用外部服務：AI 模型與 MCP 伺服器。這需要電子復原金鑰與伺服器帳號。另有離線模式，所有處理都在此裝置本機進行，供進階使用者使用。';
 
   @override
   String get accountStartNewUser => '新使用者';
@@ -1529,6 +1530,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountStartLoadConfig => '從檔案載入設定…';
+
+  @override
+  String get accountStartLoadConfigPrefix => '如果您已有儲存的設定檔，';
+
+  @override
+  String get accountStartLoadConfigLink => '請載入它';
+
+  @override
+  String get accountStartLoadConfigSuffix => '。';
+
+  @override
+  String get accountStartReuseEmailNote =>
+      '如果您曾在伺服器註冊但未儲存復原金鑰，請選擇「新使用者」並使用相同的電子郵件。';
 
   @override
   String get accountCopy => '複製';
@@ -1773,6 +1787,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get accountSettingsNameLabel => '顯示名稱';
+
+  @override
+  String get accountSettingsNameRequired => '請輸入顯示名稱。';
+
+  @override
   String get accountSettingsRegister => '在伺服器上註冊';
 
   @override
@@ -1885,6 +1905,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountEnterRecoveryKeyLink => '在此裝置輸入復原金鑰';
 
   @override
+  String get accountRegisterViewKeyPrefix => '您可以';
+
+  @override
+  String get accountRegisterViewKeyLink => '查看目前的復原金鑰';
+
+  @override
+  String get accountRegisterViewKeySuffix => '。';
+
+  @override
   String get settingsSoundTitle => '聲音';
 
   @override
@@ -1962,6 +1991,63 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recoveryQrWarning => '此代碼是機密的，可完全存取您的帳戶。只向信任的裝置顯示。';
+
+  @override
+  String get panelFinishSetup => '完成設定';
+
+  @override
+  String get panelBalance => '增值餘額';
+
+  @override
+  String get finishSetupMessage => '完成必要設定即可開始使用應用程式。';
+
+  @override
+  String get finishSetupRegister => '在伺服器上註冊';
+
+  @override
+  String get finishSetupCheckStatus => '檢查註冊狀態';
+
+  @override
+  String get finishSetupRequestNewKey => '請求新金鑰';
+
+  @override
+  String get finishSetupEmailSent => '信件已寄出——請檢查你的 e-mail。';
+
+  @override
+  String get finishSetupOtherEmailPrefix => '您可以';
+
+  @override
+  String get finishSetupOtherEmailLink => '設定另一個 e-mail';
+
+  @override
+  String get finishSetupOtherEmailSuffix => '。';
+
+  @override
+  String get finishSetupKeyCreatedTitle => '金鑰已建立';
+
+  @override
+  String get finishSetupKeyCreatedBody => '新的復原金鑰已建立並儲存在此裝置上。';
+
+  @override
+  String get finishSetupViewKeyPrefix => '您可以';
+
+  @override
+  String get finishSetupViewKeyLink => '查看金鑰';
+
+  @override
+  String get finishSetupViewKeySuffix => '。';
+
+  @override
+  String get balancePanelEmpty => '餘額已用完。請增值以繼續使用伺服器。';
+
+  @override
+  String get balancePanelLow => '餘額偏低。請增值以繼續使用伺服器。';
+
+  @override
+  String get balanceTopUpAction => '增值';
+
+  @override
+  String get balanceTopUpDebugStub => '應用程式目前處於除錯模式，請聯絡開發者。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -3469,7 +3555,8 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get accountStartTitle => '账户设置';
 
   @override
-  String get accountStartNewDeviceMessage => '这是新设备，或者你的数据已被移除。';
+  String get accountStartNewDeviceMessage =>
+      'aiui 可以使用外部服务：AI 模型与 MCP 服务器。这需要电子恢复密钥和服务器账号。还有离线模式，所有处理都在此设备本地进行，适合高级用户。';
 
   @override
   String get accountStartNewUser => '新用户';
@@ -3486,6 +3573,19 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get accountStartLoadConfig => '从文件加载配置…';
+
+  @override
+  String get accountStartLoadConfigPrefix => '如果您已有保存的配置文件，';
+
+  @override
+  String get accountStartLoadConfigLink => '请加载它';
+
+  @override
+  String get accountStartLoadConfigSuffix => '。';
+
+  @override
+  String get accountStartReuseEmailNote =>
+      '如果您曾在服务器注册但未保存恢复密钥，请选择“新用户”并使用相同的电子邮箱。';
 
   @override
   String get accountCopy => '复制';
@@ -3730,6 +3830,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
+  String get accountSettingsNameLabel => '显示名称';
+
+  @override
+  String get accountSettingsNameRequired => '请输入显示名称。';
+
+  @override
   String get accountSettingsRegister => '在服务器上注册';
 
   @override
@@ -3842,6 +3948,15 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get accountEnterRecoveryKeyLink => '在此设备输入恢复密钥';
 
   @override
+  String get accountRegisterViewKeyPrefix => '您可以';
+
+  @override
+  String get accountRegisterViewKeyLink => '查看当前恢复密钥';
+
+  @override
+  String get accountRegisterViewKeySuffix => '。';
+
+  @override
   String get settingsSoundTitle => '声音';
 
   @override
@@ -3919,4 +4034,61 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get recoveryQrWarning => '此代码是机密的，可完全访问您的账户。只向受信任的设备显示。';
+
+  @override
+  String get panelFinishSetup => '完成设置';
+
+  @override
+  String get panelBalance => '充值余额';
+
+  @override
+  String get finishSetupMessage => '完成必要设置即可开始使用应用。';
+
+  @override
+  String get finishSetupRegister => '在服务器上注册';
+
+  @override
+  String get finishSetupCheckStatus => '检查注册状态';
+
+  @override
+  String get finishSetupRequestNewKey => '请求新密钥';
+
+  @override
+  String get finishSetupEmailSent => '邮件已发送——请检查你的 e-mail。';
+
+  @override
+  String get finishSetupOtherEmailPrefix => '您可以';
+
+  @override
+  String get finishSetupOtherEmailLink => '设置另一个 e-mail';
+
+  @override
+  String get finishSetupOtherEmailSuffix => '。';
+
+  @override
+  String get finishSetupKeyCreatedTitle => '密钥已创建';
+
+  @override
+  String get finishSetupKeyCreatedBody => '新的恢复密钥已创建并保存在此设备上。';
+
+  @override
+  String get finishSetupViewKeyPrefix => '您可以';
+
+  @override
+  String get finishSetupViewKeyLink => '查看密钥';
+
+  @override
+  String get finishSetupViewKeySuffix => '。';
+
+  @override
+  String get balancePanelEmpty => '余额已用完。请充值以继续使用服务器。';
+
+  @override
+  String get balancePanelLow => '余额不足。请充值以继续使用服务器。';
+
+  @override
+  String get balanceTopUpAction => '充值';
+
+  @override
+  String get balanceTopUpDebugStub => '应用当前处于调试模式，请联系开发者。';
 }

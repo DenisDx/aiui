@@ -1,12 +1,15 @@
 // Widget tests for the settings account section (proposal T4).
 
+import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/auth/account_session.dart';
 import 'package:aiui/auth/auth_client.dart';
 import 'package:aiui/auth/recovery_key_store.dart';
 import 'package:aiui/l10n/generated/app_localizations.dart';
 import 'package:aiui/presentation/account/account_messages.dart';
 import 'package:aiui/presentation/account/account_settings_section.dart';
+import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/tools/http_client.dart';
+import 'package:aiui_core/aiui_core.dart';
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -384,6 +387,45 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('edits application.name through the config pipeline', (
+      tester,
+    ) async {
+      final runtime = await bootstrapAiui(
+        locale: 'en',
+        taskStore: InMemoryTaskStore(),
+        memoryStore: InMemoryMemoryStore(),
+        braveToolsEnabled: false,
+        appConfigOptions: const AppConfigBootstrapOptions.memory(),
+      );
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.runAsync(runtime.dispose);
+      });
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        AccountSettingsSection(
+          session: session,
+          store: RecoveryKeyStore(FakeRecoveryKeyBackend()),
+          appConfig: runtime.appConfig,
+        ),
+      );
+
+      final field = find.byKey(const Key('account-settings-name'));
+      expect(field, findsOneWidget);
+      expect(
+        tester.widget<TextField>(field).controller!.text,
+        'Aiui',
+      );
+      await tester.enterText(field, 'Alice');
+      await tester.tap(find.byKey(const Key('account-settings-name-save')));
+      await tester.pumpAndSettle();
+
+      expect(runtime.appConfig.applicationName, 'Alice');
     });
   });
 }

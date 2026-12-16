@@ -92,7 +92,7 @@ void main() {
     },
   );
 
-  testWidgets('configure server now closes onboarding and opens Settings', (
+  testWidgets('new user onboarding opens registration and cancel returns', (
     tester,
   ) async {
     final runtime = await _bootstrap(
@@ -109,19 +109,15 @@ void main() {
 
     await tester.tap(find.byKey(const Key('start-screen-new-user')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('new-user-flow')), findsOneWidget);
+    expect(find.byKey(const Key('registration-dialog')), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(const Key('new-user-skip')));
-    await tester.tap(find.byKey(const Key('new-user-skip')));
+    await tester.ensureVisible(
+      find.byKey(const Key('registration-dialog-cancel')),
+    );
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('no-server-notice')), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('no-server-configure')));
+    await tester.tap(find.byKey(const Key('registration-dialog-cancel')));
     await tester.pumpAndSettle();
-
-    expect(find.byKey(const Key('no-server-notice')), findsNothing);
-    expect(find.byKey(const Key('new-user-flow')), findsNothing);
-    // Settings opens in the basic mode; the compact controls are the proof.
-    expect(find.byKey(const Key('settings-advanced-mode')), findsOneWidget);
+    expect(find.byKey(const Key('registration-dialog')), findsNothing);
+    expect(find.byKey(const Key('start-screen')), findsOneWidget);
   });
 }

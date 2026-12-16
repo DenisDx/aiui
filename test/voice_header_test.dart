@@ -105,6 +105,7 @@ Future<(AiuiRuntime, FakeQwenServer, FakePlatformAudioBackend)> _bootstrap({
 Future<ServerStatsController> _stats(
   int balanceMicro, {
   int? serverThreshold,
+  String? apiToken = 'test-token',
 }) async {
   final info = <String, Object?>{
     ...sampleInfo,
@@ -119,7 +120,7 @@ Future<ServerStatsController> _stats(
   };
   final controller = ServerStatsController(
     origin: Uri.parse('https://server.test'),
-    apiToken: 'test-token',
+    apiToken: apiToken,
     httpClient: FakeHttpClient((request) {
       return switch (request.url.path) {
         '/info' => jsonResponse(info),
@@ -138,6 +139,7 @@ Future<void> _pumpVoice(
   ServerStatsController stats, {
   bool serverGraphMode = true,
   bool serverConfigured = true,
+  AiuiWorkingMode workingMode = AiuiWorkingMode.serverFull,
   ServerConfigSync? serverConfigSync,
 }) async {
   tester.view.physicalSize = const Size(1000, 800);
@@ -157,6 +159,7 @@ Future<void> _pumpVoice(
         appConfig: runtime.appConfig,
         serverGraphMode: serverGraphMode,
         serverConfigured: serverConfigured,
+        workingMode: workingMode,
         serverConfigSync: serverConfigSync,
         maxWidthPx: 1000,
         widthPercent: 100,
@@ -167,6 +170,28 @@ Future<void> _pumpVoice(
 }
 
 void main() {
+  testWidgets('mixed mode without a token shows only finish setup', (
+    tester,
+  ) async {
+    final (runtime, _, _) = await _bootstrap();
+    addTearDown(runtime.dispose);
+    final stats = await _stats(600000, apiToken: null);
+    addTearDown(stats.dispose);
+
+    await _pumpVoice(
+      tester,
+      runtime,
+      stats,
+      workingMode: AiuiWorkingMode.localModelServer,
+    );
+
+    expect(find.byKey(const Key('panel-finish_setup')), findsOneWidget);
+    expect(find.byKey(const Key('panel-chat')), findsNothing);
+    expect(find.byKey(const Key('panel-record')), findsNothing);
+    expect(find.byKey(const Key('panel-tokens_turn')), findsNothing);
+    expect(find.byKey(const Key('panel-server')), findsNothing);
+  });
+
   testWidgets('a low balance shows the yellow header tag', (tester) async {
     final (runtime, _, _) = await _bootstrap();
     addTearDown(runtime.dispose);

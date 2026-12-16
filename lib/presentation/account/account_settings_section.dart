@@ -10,12 +10,17 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:aiset_core/aiset_core.dart'
+    show AisetOperation, AisetOperationKind;
+import 'package:aiset_flutter/aiset_flutter.dart' show AisetApplyStatus;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../auth/account_session.dart';
 import '../../auth/recovery_key_store.dart';
+import '../../settings/app_config_runtime.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'account_messages.dart';
@@ -33,6 +38,7 @@ class AccountSettingsSection extends StatelessWidget {
     super.key,
     required this.session,
     required this.store,
+    this.appConfig,
   });
 
   /// Account session shown and driven by the section.
@@ -40,6 +46,9 @@ class AccountSettingsSection extends StatelessWidget {
 
   /// Recovery-key store used by the show/enter flows.
   final RecoveryKeyStore store;
+
+  /// Main configuration; when present, the section edits `application.name`.
+  final AppConfigRuntime? appConfig;
 
   /// Opens the e-mail registration dialog.
   ///
@@ -140,6 +149,10 @@ class AccountSettingsSection extends StatelessWidget {
           key: const Key('account-settings-section'),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
+            if (appConfig case final config?) ...<Widget>[
+              _AccountNameField(appConfig: config),
+              SizedBox(height: tokens.spacing.medium),
+            ],
             Text(
               l10n.accountSettingsStateLabel(
                 accountStateLabel(l10n, session.state),
@@ -217,6 +230,117 @@ class AccountSettingsSection extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Edits `application.name` through the one `AppConfig` apply pipeline.
+class _AccountNameField extends StatefulWidget {
+  const _AccountNameField({required this.appConfig});
+
+  final AppConfigRuntime appConfig;
+
+  @override
+  State<_AccountNameField> createState() => _AccountNameFieldState();
+}
+
+class _AccountNameFieldState extends State<_AccountNameField> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.appConfig.applicationName,
+  );
+  bool _saving = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final l10n = aiuiL10n(context);
+    final value = _name.text.trim();
+    if (value.isEmpty) {
+      setState(() => _message = l10n.accountSettingsNameRequired);
+      return;
+    }
+    final controller = widget.appConfig.controller;
+    if (controller == null) {
+      setState(() => _message = l10n.settingsChangeNotStored('unavailable'));
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _message = null;
+    });
+    try {
+      await controller.editor.stageOperations(<AisetOperation>[
+        AisetOperation(
+          kind: AisetOperationKind.set,
+          path: '/application/name',
+          valueText: jsonEncode(value),
+        ),
+      ]);
+      final outcome = await controller.editor.applyPending();
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _message = outcome.status == AisetApplyStatus.applied
+            ? null
+            : l10n.settingsChangeNotStored(
+                outcome.failure?.message ?? '${outcome.status}',
+              );
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _message = l10n.settingsChangeNotStored('${error.runtimeType}');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: TextField(
+                key: const Key('account-settings-name'),
+                controller: _name,
+                enabled: !_saving,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => unawaited(_save()),
+                decoration: InputDecoration(
+                  labelText: l10n.accountSettingsNameLabel,
+                  isDense: true,
+                ),
+              ),
+            ),
+            SizedBox(width: tokens.spacing.small),
+            OutlinedButton(
+              key: const Key('account-settings-name-save'),
+              onPressed: _saving ? null : () => unawaited(_save()),
+              child: Text(l10n.actionSave),
+            ),
+          ],
+        ),
+        if (_message case final message?) ...<Widget>[
+          SizedBox(height: tokens.spacing.extraSmall),
+          Text(
+            message,
+            key: const Key('account-settings-name-message'),
+            style: TextStyle(color: tokens.palette.error),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -30,8 +30,11 @@ class RegistrationDialog extends StatefulWidget {
     required this.onClose,
     this.onSelectLocale,
     this.onEnterRecoveryKey,
+    this.onViewCurrentKey,
+    this.onRegisterAttempt,
     this.onEmailSent,
     this.allowWhileRegistered = false,
+    this.onboarding = false,
   });
 
   /// Account session that performs the registration.
@@ -47,6 +50,13 @@ class RegistrationDialog extends StatefulWidget {
   /// link; `null` renders that wording as plain text.
   final VoidCallback? onEnterRecoveryKey;
 
+  /// Opens the New Recovery Key window showing the current stored key.
+  final VoidCallback? onViewCurrentKey;
+
+  /// Called on the first register attempt of this dialog (the shell marks the
+  /// session as past onboarding mode).
+  final VoidCallback? onRegisterAttempt;
+
   /// Receives the registered address after an `EMAIL_SENT` outcome, so the host
   /// can replace this dialog with a confirmation window.
   ///
@@ -60,6 +70,10 @@ class RegistrationDialog extends StatefulWidget {
   /// this `false` and still prevents a second submit once a token is held.
   final bool allowWhileRegistered;
 
+  /// Whether the dialog is the onboarding step before any registration attempt;
+  /// enables the "view your current key" line.
+  final bool onboarding;
+
   @override
   State<RegistrationDialog> createState() => _RegistrationDialogState();
 }
@@ -67,6 +81,7 @@ class RegistrationDialog extends StatefulWidget {
 class _RegistrationDialogState extends State<RegistrationDialog> {
   final TextEditingController _email = TextEditingController();
   String? _localError;
+  bool _attempted = false;
 
   @override
   void dispose() {
@@ -86,6 +101,10 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
       return;
     }
     setState(() => _localError = null);
+    if (!_attempted) {
+      setState(() => _attempted = true);
+      widget.onRegisterAttempt?.call();
+    }
     await widget.session.register(email);
     if (!mounted) return;
     if (widget.session.lastOutcomeCode == AuthOutcomeCode.emailSent) {
@@ -125,6 +144,7 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
               ? tokens.palette.error
               : tokens.palette.onSurfaceVariant,
         );
+        final showViewKey = widget.onboarding && !_attempted;
         return Dialog(
           key: const Key('registration-dialog'),
           child: ConstrainedBox(
@@ -137,28 +157,18 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
                 children: <Widget>[
                   DialogHeader(
                     title: l10n.accountRegisterTitle,
+                    showClose: false,
+                    onClose: widget.onClose,
                     onSelectLocale: widget.onSelectLocale,
                     helpTitle: l10n.helpRegisterTitle,
                     helpBody: l10n.helpRegisterBody,
                     languageKey: const Key('registration-dialog-language'),
                     helpKey: const Key('registration-dialog-help'),
                     closeKey: const Key('registration-dialog-close-icon'),
-                    onClose: widget.onClose,
                   ),
                   SizedBox(height: tokens.spacing.medium),
                   Text(l10n.accountRegisterExplanation),
                   SizedBox(height: tokens.spacing.small),
-                  AccountWarningBox.custom(
-                    child: _RecoveryKeyLinkText(
-                      key: const Key('registration-dialog-warning'),
-                      prefix: l10n.accountRegisterWarningPrefix,
-                      link: l10n.accountEnterRecoveryKeyLink,
-                      suffix: l10n.accountRegisterWarningSuffix,
-                      style: TextStyle(color: tokens.palette.warning),
-                      onTap: widget.onEnterRecoveryKey,
-                    ),
-                  ),
-                  SizedBox(height: tokens.spacing.medium),
                   Semantics(
                     validationResult: _localError != null
                         ? SemanticsValidationResult.invalid
@@ -205,25 +215,39 @@ class _RegistrationDialogState extends State<RegistrationDialog> {
                             ),
                     ),
                   ],
-                  SizedBox(height: tokens.spacing.large),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: OutlinedButton(
-                          key: const Key('registration-dialog-cancel'),
-                          onPressed: widget.onClose,
-                          child: Text(l10n.actionClose),
-                        ),
-                      ),
-                      SizedBox(width: tokens.spacing.small),
-                      Expanded(
-                        child: FilledButton(
-                          key: const Key('registration-dialog-submit'),
-                          onPressed: busy || active ? null : _submit,
-                          child: Text(l10n.accountRegisterSubmit),
-                        ),
-                      ),
-                    ],
+                  SizedBox(height: tokens.spacing.medium),
+                  FilledButton(
+                    key: const Key('registration-dialog-submit'),
+                    onPressed: busy || active ? null : _submit,
+                    child: Text(l10n.accountRegisterSubmit),
+                  ),
+                  SizedBox(height: tokens.spacing.medium),
+                  AccountWarningBox.custom(
+                    child: _RecoveryKeyLinkText(
+                      key: const Key('registration-dialog-warning'),
+                      prefix: l10n.accountRegisterWarningPrefix,
+                      link: l10n.accountEnterRecoveryKeyLink,
+                      suffix: l10n.accountRegisterWarningSuffix,
+                      style: TextStyle(color: tokens.palette.warning),
+                      onTap: widget.onEnterRecoveryKey,
+                    ),
+                  ),
+                  if (showViewKey) ...<Widget>[
+                    SizedBox(height: tokens.spacing.small),
+                    _RecoveryKeyLinkText(
+                      key: const Key('registration-dialog-view-key'),
+                      prefix: l10n.accountRegisterViewKeyPrefix,
+                      link: l10n.accountRegisterViewKeyLink,
+                      suffix: l10n.accountRegisterViewKeySuffix,
+                      style: TextStyle(color: tokens.palette.onSurfaceVariant),
+                      onTap: widget.onViewCurrentKey,
+                    ),
+                  ],
+                  SizedBox(height: tokens.spacing.medium),
+                  OutlinedButton(
+                    key: const Key('registration-dialog-cancel'),
+                    onPressed: widget.onClose,
+                    child: Text(l10n.actionCancel),
                   ),
                 ],
               ),

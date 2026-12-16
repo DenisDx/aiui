@@ -413,6 +413,22 @@ final class AppConfigValues {
   int get maxImportBytes =>
       _asInt(_asMap(root['application'])?['max_import_bytes']) ?? 1048576;
 
+  /// `application.name`, the display name shown in the main title.
+  ///
+  /// Missing or blank values fall back to the default `Aiui`.
+  String get applicationName {
+    final value = _asString(_asMap(root['application'])?['name'])?.trim();
+    return value == null || value.isEmpty ? 'Aiui' : value;
+  }
+
+  /// `application.timezone` (IANA time zone name), or empty when unset.
+  String get timezone =>
+      _asString(_asMap(root['application'])?['timezone']) ?? '';
+
+  /// `application.location` (free-form), or empty when unset.
+  String get location =>
+      _asString(_asMap(root['application'])?['location']) ?? '';
+
   /// Whether `policies.export_secrets` allows an explicit secret export.
   bool get exportSecretsAllowed =>
       _asBool(rawPolicies['export_secrets']) ?? false;
@@ -695,10 +711,12 @@ final class AppConfigSchema {
   /// editor can address any declared branch, while every scalar default stays
   /// a descriptor default and remains distinguishable from a user override.
   /// Plugin and tool containers are included for the registered extensions.
+  /// Static skeleton source for the first-run document.
   static String skeletonSource({
     required bool includeBraveTools,
     Iterable<String> pluginIds = const <String>[],
     Iterable<String> toolNames = const <String>[],
+    String? initialTimezone,
   }) {
     final skeleton = _skeleton(
       _defaultsMap(includeBraveTools: includeBraveTools),
@@ -711,6 +729,11 @@ final class AppConfigSchema {
     // bundled-asset fallback with a connectionless graph. A document without
     // `nodes` keeps using the asset; an authored branch is stored when edited.
     map.remove('nodes');
+    if (initialTimezone != null && initialTimezone.isNotEmpty) {
+      final application = _asMap(map['application']) ?? <String, Object?>{};
+      application['timezone'] = initialTimezone;
+      map['application'] = application;
+    }
     final plugins = _asMap(map['plugins']);
     if (plugins != null) {
       for (final id in pluginIds) {
@@ -1189,6 +1212,28 @@ Map<String, Object?> _descriptorMap({
             maximum: 16777216,
             apply: 'live',
             title: 'Maximum import size (bytes)',
+          ),
+          'timezone': _stringNode(
+            defaultValue: '',
+            maxLength: 100,
+            apply: 'restart',
+            title: 'Timezone',
+            description:
+                'IANA time zone name or UTC offset, for example '
+                'Europe/Moscow or +02:00.',
+          ),
+          'location': _stringNode(
+            defaultValue: '',
+            maxLength: 200,
+            apply: 'restart',
+            title: 'Location',
+          ),
+          'name': _stringNode(
+            defaultValue: 'Aiui',
+            minLength: 1,
+            maxLength: 100,
+            apply: 'live',
+            title: 'Display name',
           ),
         },
         title: 'Application',
@@ -2481,6 +2526,9 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
     'application': <String, Object?>{
       'language': 'en',
       'max_import_bytes': 1048576,
+      'timezone': '',
+      'location': '',
+      'name': 'Aiui',
     },
     'execution': <String, Object?>{
       'mode': 'standalone',

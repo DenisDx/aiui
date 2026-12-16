@@ -16,10 +16,24 @@ import 'package:flutter/material.dart';
 import '../auth/account_session.dart';
 import '../nodes/node_qwen_live_sound_llm.dart';
 import '../server/server_stats_controller.dart';
+import '../settings/app_config_runtime.dart';
 import 'l10n/l10n.dart';
 import 'panel_model.dart';
+import 'setup_panels.dart';
 import 'status_panels.dart';
 import 'theme/aiui_tokens.dart';
+
+/// Whether a call cannot work in the active mode.
+///
+/// `server` and mixed (`localModelServer`) modes need a configured server and
+/// an API token; offline mode does not.
+bool isCallImpossible({
+  required AiuiWorkingMode workingMode,
+  required bool serverConfigured,
+  required bool hasToken,
+}) =>
+    workingMode != AiuiWorkingMode.offline &&
+    (!serverConfigured || !hasToken);
 
 /// Builds the non-voice panel descriptors for the current state.
 ///
@@ -32,6 +46,11 @@ import 'theme/aiui_tokens.dart';
 /// [connectionState] and [connectionChanges] are supplied by the voice page so
 /// its `server` panel keeps the connection badge; the no-voice workspace omits
 /// them and gets the account data alone.
+///
+/// When a call is impossible ([isCallImpossible]) only the setup-completion
+/// panel registers, so every other panel and the conversation are suppressed.
+/// With a completed setup, the low-balance panel registers while the known
+/// balance is below the threshold in server or mixed mode.
 List<AiuiPanelDescriptor> buildNonVoicePanels({
   required ServerStatsController? serverStats,
   required AccountSession? accountSession,
@@ -42,7 +61,45 @@ List<AiuiPanelDescriptor> buildNonVoicePanels({
   VoidCallback? onOpenServerSettings,
   QwenConnectionState? connectionState,
   Stream<QwenConnectionState>? connectionChanges,
+  AiuiWorkingMode workingMode = AiuiWorkingMode.serverFull,
+  bool registrationAttempted = false,
+  int? lowBalanceThresholdMicro,
+  VoidCallback? onFinishSetupKey,
+  VoidCallback? onFinishSetupRegister,
+  VoidCallback? onFinishSetupAnotherEmail,
+  VoidCallback? onTopUp,
 }) {
+  final hasToken =
+      accountSession?.apiToken != null || (serverStats?.hasToken ?? false);
+  if (isCallImpossible(
+    workingMode: workingMode,
+    serverConfigured: serverConfigured,
+    hasToken: hasToken,
+  )) {
+    return <AiuiPanelDescriptor>[
+      AiuiPanelDescriptor(
+        id: AiuiPanelIds.finishSetup,
+        kind: AiuiPanelKind.standard,
+        title: (l10n) => l10n.panelFinishSetup,
+        icon: Icons.checklist_outlined,
+        builder: (_) => FinishSetupPanel(
+          session: accountSession,
+          serverConfigured: serverConfigured,
+          registrationAttempted: registrationAttempted,
+          onCreateKey: onFinishSetupKey ?? onGenerateKey,
+          onRegister: onFinishSetupRegister ?? onRegister,
+          onOtherEmail: onFinishSetupAnotherEmail ?? onRegister,
+          onSetupServer: onSetupServer,
+        ),
+      ),
+    ];
+  }
+  final balanceState = balancePanelState(
+    snapshot: serverStats?.snapshot,
+    configuredThresholdMicro: lowBalanceThresholdMicro,
+    serverConfigured: serverConfigured,
+    workingMode: workingMode,
+  );
   return <AiuiPanelDescriptor>[
     AiuiPanelDescriptor(
       id: AiuiPanelIds.server,
@@ -61,6 +118,17 @@ List<AiuiPanelDescriptor> buildNonVoicePanels({
         onOpenServerSettings: onOpenServerSettings,
       ),
     ),
+    if (balanceState != BalancePanelState.hidden)
+      AiuiPanelDescriptor(
+        id: AiuiPanelIds.balance,
+        kind: AiuiPanelKind.standard,
+        title: (l10n) => l10n.panelBalance,
+        icon: Icons.account_balance_wallet_outlined,
+        builder: (_) => BalancePanel(
+          state: balanceState,
+          onTopUp: onTopUp ?? () {},
+        ),
+      ),
     if (!serverConfigured)
       AiuiPanelDescriptor(
         id: AiuiPanelIds.serverConfig,

@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/audio/pcm_converter.dart';
+import 'package:aiui/auth/recovery_key_store.dart';
 import 'package:aiui/main.dart';
 import 'package:aiui/nodes/qwen/qwen_config.dart';
 import 'package:aiui/nodes/qwen/qwen_initial_context.dart';
@@ -20,8 +21,30 @@ import 'package:aiset_core/aiset_core.dart'
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'account/account_test_utils.dart' show referenceWords;
+import 'auth/auth_fakes.dart';
+import 'server/fake_server_http.dart';
 import 'sound_device_fakes.dart' show FakePlatformAudioBackend;
 import 'qwen_fakes.dart' show FakeQwenServer;
+
+/// A stored recovery key suppresses the onboarding start screen.
+Future<RecoveryKeyStore> _seededStore() async {
+  final store = RecoveryKeyStore(FakeRecoveryKeyBackend());
+  await store.save(referenceWords);
+  return store;
+}
+
+/// Offline account transport so startup login/sync never reaches the network.
+FakeHttpClient _offlineHttp() => FakeHttpClient(
+  (_) => errorResponse('OFFLINE', 'offline test server', status: 503),
+);
+
+MapSecretsProvider _secrets({required bool dashscope}) => MapSecretsProvider(
+  <String, String>{
+    SecretNames.serverApiToken: 'test-token',
+    if (dashscope) SecretNames.dashscopeApiKey: 'test-key',
+  },
+);
 
 void main() {
   testWidgets(
@@ -33,6 +56,7 @@ void main() {
       );
       final server = FakeQwenServer();
       final source = File('assets/voice_graph.json5').readAsStringSync();
+      final store = await _seededStore();
       final runtime = await bootstrapAiui(
         appConfigOptions: const AppConfigBootstrapOptions.memory(),
         locale: 'en',
@@ -42,9 +66,9 @@ void main() {
         qwenContextProvider: (_) async => const QwenInitialContextSnapshot(),
         qwenTransportFactory: server.create,
         qwenUseWebProxy: false,
-        secrets: MapSecretsProvider(<String, String>{
-          SecretNames.dashscopeApiKey: 'test-key',
-        }),
+        secrets: _secrets(dashscope: true),
+        recoveryKeyStore: store,
+        httpClient: _offlineHttp(),
         platformAudioBackend: audio,
         voiceGraphJson5: source,
       );
@@ -108,11 +132,16 @@ void main() {
   testWidgets('the shell shows the panel workspace without a voice graph', (
     tester,
   ) async {
+    final store = await _seededStore();
     final runtime = await bootstrapAiui(
       appConfigOptions: const AppConfigBootstrapOptions.memory(),
       locale: 'en',
       taskStore: InMemoryTaskStore(),
       memoryStore: InMemoryMemoryStore(),
+      recoveryKeyStore: store,
+      httpClient: _offlineHttp(),
+      secrets: _secrets(dashscope: false),
+      voiceGraphJson5: 'not a graph',
     );
     addTearDown(runtime.dispose);
 
@@ -142,9 +171,9 @@ void main() {
       qwenContextProvider: (_) async => const QwenInitialContextSnapshot(),
       qwenTransportFactory: FakeQwenServer().create,
       qwenUseWebProxy: false,
-      secrets: MapSecretsProvider(<String, String>{
-        SecretNames.dashscopeApiKey: 'test-key',
-      }),
+      secrets: _secrets(dashscope: true),
+      recoveryKeyStore: await _seededStore(),
+      httpClient: _offlineHttp(),
       platformAudioBackend: FakePlatformAudioBackend(
         captureFormat: PcmFormat(sampleRate: 16000),
         playbackFormat: PcmFormat(sampleRate: 16000),
@@ -186,9 +215,9 @@ void main() {
       qwenContextProvider: (_) async => const QwenInitialContextSnapshot(),
       qwenTransportFactory: FakeQwenServer().create,
       qwenUseWebProxy: false,
-      secrets: MapSecretsProvider(<String, String>{
-        SecretNames.dashscopeApiKey: 'test-key',
-      }),
+      secrets: _secrets(dashscope: true),
+      recoveryKeyStore: await _seededStore(),
+      httpClient: _offlineHttp(),
       platformAudioBackend: FakePlatformAudioBackend(
         captureFormat: PcmFormat(sampleRate: 16000),
         playbackFormat: PcmFormat(sampleRate: 16000),

@@ -81,11 +81,17 @@ class VoiceChatPage extends StatefulWidget {
     this.accountSession,
     this.serverConfigured = true,
     this.serverGraphMode = false,
+    this.workingMode = AiuiWorkingMode.serverFull,
+    this.registrationAttempted = false,
     this.serverConfigSync,
     this.onSetupServer,
     this.onGenerateKey,
     this.onRegister,
     this.onOpenServerSettings,
+    this.onFinishSetupKey,
+    this.onFinishSetupRegister,
+    this.onFinishSetupAnotherEmail,
+    this.onTopUp,
   });
 
   /// The final application-scope router (possibly plugin-wrapped).
@@ -183,6 +189,15 @@ class VoiceChatPage extends StatefulWidget {
   /// Gates the low-balance header tag and the "cannot connect" handset state.
   final bool serverGraphMode;
 
+  /// The working mode detected from the authored graph.
+  ///
+  /// Server and mixed (`localModelServer`) modes need a configured server and
+  /// an API token; while either is missing only the finish-setup panel shows.
+  final AiuiWorkingMode workingMode;
+
+  /// Whether a registration was already attempted in this session.
+  final bool registrationAttempted;
+
   /// The syncer used to switch the server's live graph sessions to a codex.
   ///
   /// `null` disables the mid-conversation switch in Server mode.
@@ -199,6 +214,18 @@ class VoiceChatPage extends StatefulWidget {
 
   /// Opens Settings advanced with the Server settings section.
   final VoidCallback? onOpenServerSettings;
+
+  /// Finishes setup by generating a key and showing the "key created" popup.
+  final VoidCallback? onFinishSetupKey;
+
+  /// Tries to obtain a token and opens registration when still unregistered.
+  final VoidCallback? onFinishSetupRegister;
+
+  /// Reopens the e-mail registration dialog from the pending state.
+  final VoidCallback? onFinishSetupAnotherEmail;
+
+  /// Runs the balance top-up action.
+  final VoidCallback? onTopUp;
 
   @override
   State<VoiceChatPage> createState() => _VoiceChatPageState();
@@ -226,9 +253,6 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   List<String> _hidden = const <String>[];
   String? _turnKey;
   final AiuiPanelRegistry _panelRegistry = AiuiPanelRegistry();
-
-  /// Placeholder listenable when no account session is injected.
-  final ChangeNotifier _noAccountChanges = ChangeNotifier();
 
   @override
   void initState() {
@@ -318,7 +342,6 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     _usage.dispose();
     _chatInput.dispose();
     _model?.dispose();
-    _noAccountChanges.dispose();
     final backend = _backend;
     if (backend != null) unawaited(backend.dispose());
     super.dispose();
@@ -462,6 +485,19 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     );
   }
 
+  /// Whether the server token is available from the stats controller or the
+  /// account session.
+  bool get _hasToken =>
+      (_serverStats?.hasToken ?? false) ||
+      widget.accountSession?.apiToken != null;
+
+  /// Whether a call cannot work in the active mode.
+  bool get _callImpossible => isCallImpossible(
+    workingMode: widget.workingMode,
+    serverConfigured: widget.serverConfigured,
+    hasToken: _hasToken,
+  );
+
   /// Always-visible handset with the live session duration.
   Widget _callButton(BuildContext context) {
     final l10n = aiuiL10n(context);
@@ -470,7 +506,7 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     final connected =
         _connection == QwenConnectionState.connected ||
         _connection == QwenConnectionState.connecting;
-    final canConnect = !widget.serverGraphMode || widget.serverConfigured;
+    final canConnect = !_callImpossible;
     final color = connected ? scheme.error : tokens.palette.success;
     // When no host action (the popup menu) follows, the button is the last
     // element and needs a clear gap to the app-bar edge.
@@ -749,6 +785,25 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
   /// The built-in panels go through the same [AiuiPanelRegistry] seam a plugin
   /// uses, so the host, order resolution and persistence treat them uniformly.
   List<AiuiPanelDescriptor> _descriptors(Widget chat, Widget debug) {
+    if (_callImpossible) {
+      return buildNonVoicePanels(
+        serverStats: _serverStats,
+        accountSession: widget.accountSession,
+        serverConfigured: widget.serverConfigured,
+        onSetupServer: widget.onSetupServer ?? () {},
+        onGenerateKey: widget.onGenerateKey ?? () {},
+        onRegister: widget.onRegister ?? () {},
+        onOpenServerSettings: widget.onOpenServerSettings,
+        workingMode: widget.workingMode,
+        registrationAttempted: widget.registrationAttempted,
+        lowBalanceThresholdMicro:
+            widget.appConfig?.values.lowBalanceThresholdMicro,
+        onFinishSetupKey: widget.onFinishSetupKey,
+        onFinishSetupRegister: widget.onFinishSetupRegister,
+        onFinishSetupAnotherEmail: widget.onFinishSetupAnotherEmail,
+        onTopUp: widget.onTopUp,
+      );
+    }
     final backend = _backend!;
     final appConfig = widget.appConfig;
     final capturing =
@@ -821,6 +876,14 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
         onOpenServerSettings: widget.onOpenServerSettings,
         connectionState: backend.connectionState,
         connectionChanges: backend.connectionChanges,
+        workingMode: widget.workingMode,
+        registrationAttempted: widget.registrationAttempted,
+        lowBalanceThresholdMicro:
+            widget.appConfig?.values.lowBalanceThresholdMicro,
+        onFinishSetupKey: widget.onFinishSetupKey,
+        onFinishSetupRegister: widget.onFinishSetupRegister,
+        onFinishSetupAnotherEmail: widget.onFinishSetupAnotherEmail,
+        onTopUp: widget.onTopUp,
       ),
     );
     // Register after the shared non-voice set so a stored-empty order (the
@@ -871,7 +934,6 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     final model = _model;
     final backend = _backend;
     if (model == null || backend == null) return const SizedBox.shrink();
-    final l10n = aiuiL10n(context);
     final chat = ChatConversation(
       model: model,
       filePicker: widget.filePicker,
@@ -890,15 +952,19 @@ class _VoiceChatPageState extends State<VoiceChatPage> {
     );
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.appTitle),
+        title: Text(widget.appConfig?.applicationName ?? 'Aiui'),
         actions: _appBarActions(context),
       ),
       body: SafeArea(
         child: ListenableBuilder(
-          // The non-voice set (server account prompt) follows the account
-          // session; `serverConfigured` arrives as a new widget value when the
-          // shell rebuilds on a configuration change.
-          listenable: widget.accountSession ?? _noAccountChanges,
+          // The panel set follows the account session (token/state) and the
+          // server stats snapshot (balance panel); `serverConfigured` arrives
+          // as a new widget value when the shell rebuilds on a configuration
+          // change.
+          listenable: Listenable.merge(<Listenable?>[
+            widget.accountSession,
+            _serverStats,
+          ]),
           builder: (context, _) {
             final panels = _descriptors(chat, debug);
             final order = resolvePanelOrder(

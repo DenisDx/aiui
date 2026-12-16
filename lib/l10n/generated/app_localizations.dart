@@ -2774,7 +2774,7 @@ abstract class AppLocalizations {
   /// No description provided for @accountStartNewDeviceMessage.
   ///
   /// In en, this message translates to:
-  /// **'This is a new device, or your data was removed.'**
+  /// **'aiui can use external services: AI models and MCP servers. This requires an electronic recovery key and an account on the server. There is also an offline mode that processes everything locally on this device — for advanced users.'**
   String get accountStartNewDeviceMessage;
 
   /// No description provided for @accountStartNewUser.
@@ -2806,6 +2806,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Load configuration from file…'**
   String get accountStartLoadConfig;
+
+  /// No description provided for @accountStartLoadConfigPrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'If you already have a saved configuration file, '**
+  String get accountStartLoadConfigPrefix;
+
+  /// No description provided for @accountStartLoadConfigLink.
+  ///
+  /// In en, this message translates to:
+  /// **'load it'**
+  String get accountStartLoadConfigLink;
+
+  /// No description provided for @accountStartLoadConfigSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **'.'**
+  String get accountStartLoadConfigSuffix;
+
+  /// No description provided for @accountStartReuseEmailNote.
+  ///
+  /// In en, this message translates to:
+  /// **'If you already registered on the server but did not save your recovery key, choose “New user” and use the same e-mail address.'**
+  String get accountStartReuseEmailNote;
 
   /// No description provided for @accountCopy.
   ///
@@ -3251,6 +3275,18 @@ abstract class AppLocalizations {
   /// **'Account state: {state}'**
   String accountSettingsStateLabel(String state);
 
+  /// No description provided for @accountSettingsNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get accountSettingsNameLabel;
+
+  /// No description provided for @accountSettingsNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a display name.'**
+  String get accountSettingsNameRequired;
+
   /// No description provided for @accountSettingsRegister.
   ///
   /// In en, this message translates to:
@@ -3461,6 +3497,24 @@ abstract class AppLocalizations {
   /// **'enter your recovery key on this device'**
   String get accountEnterRecoveryKeyLink;
 
+  /// No description provided for @accountRegisterViewKeyPrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'You can '**
+  String get accountRegisterViewKeyPrefix;
+
+  /// No description provided for @accountRegisterViewKeyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'view your current recovery key'**
+  String get accountRegisterViewKeyLink;
+
+  /// No description provided for @accountRegisterViewKeySuffix.
+  ///
+  /// In en, this message translates to:
+  /// **'.'**
+  String get accountRegisterViewKeySuffix;
+
   /// No description provided for @settingsSoundTitle.
   ///
   /// In en, this message translates to:
@@ -3616,6 +3670,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This code is secret and gives full access to your account. Only show it to a trusted device.'**
   String get recoveryQrWarning;
+
+  /// No description provided for @panelFinishSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish setup'**
+  String get panelFinishSetup;
+
+  /// No description provided for @panelBalance.
+  ///
+  /// In en, this message translates to:
+  /// **'Top up balance'**
+  String get panelBalance;
+
+  /// No description provided for @finishSetupMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete the required setup to start using the app.'**
+  String get finishSetupMessage;
+
+  /// No description provided for @finishSetupRegister.
+  ///
+  /// In en, this message translates to:
+  /// **'Register on the server'**
+  String get finishSetupRegister;
+
+  /// No description provided for @finishSetupCheckStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Check registration status'**
+  String get finishSetupCheckStatus;
+
+  /// No description provided for @finishSetupRequestNewKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Request new key'**
+  String get finishSetupRequestNewKey;
+
+  /// No description provided for @finishSetupEmailSent.
+  ///
+  /// In en, this message translates to:
+  /// **'The letter has been sent — check your e-mail.'**
+  String get finishSetupEmailSent;
+
+  /// No description provided for @finishSetupOtherEmailPrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'You can '**
+  String get finishSetupOtherEmailPrefix;
+
+  /// No description provided for @finishSetupOtherEmailLink.
+  ///
+  /// In en, this message translates to:
+  /// **'set another e-mail'**
+  String get finishSetupOtherEmailLink;
+
+  /// No description provided for @finishSetupOtherEmailSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **'.'**
+  String get finishSetupOtherEmailSuffix;
+
+  /// No description provided for @finishSetupKeyCreatedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Key created'**
+  String get finishSetupKeyCreatedTitle;
+
+  /// No description provided for @finishSetupKeyCreatedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A new recovery key has been created and saved on this device.'**
+  String get finishSetupKeyCreatedBody;
+
+  /// No description provided for @finishSetupViewKeyPrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'You can '**
+  String get finishSetupViewKeyPrefix;
+
+  /// No description provided for @finishSetupViewKeyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'view key'**
+  String get finishSetupViewKeyLink;
+
+  /// No description provided for @finishSetupViewKeySuffix.
+  ///
+  /// In en, this message translates to:
+  /// **'.'**
+  String get finishSetupViewKeySuffix;
+
+  /// No description provided for @balancePanelEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Your balance is empty. Top it up to continue using the server.'**
+  String get balancePanelEmpty;
+
+  /// No description provided for @balancePanelLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Your balance is low. Top it up to continue using the server.'**
+  String get balancePanelLow;
+
+  /// No description provided for @balanceTopUpAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Top up'**
+  String get balanceTopUpAction;
+
+  /// No description provided for @balanceTopUpDebugStub.
+  ///
+  /// In en, this message translates to:
+  /// **'The app is currently in debug mode; contact the developer.'**
+  String get balanceTopUpDebugStub;
 }
 
 class _AppLocalizationsDelegate

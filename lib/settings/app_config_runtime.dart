@@ -29,6 +29,115 @@ import 'app_config_validation.dart';
 import 'debug_config.dart';
 import 'settings_file_picker.dart';
 
+/// The active working mode detected from the authored `nodes` graph.
+enum AiuiWorkingMode {
+  /// No server model and no server loop: local processing only.
+  offline,
+
+  /// A local model plus aiui.services tools/balance (mixed mode).
+  localModelServer,
+
+  /// All processing on the server.
+  serverFull,
+}
+
+/// Detects the active mode from the authored `nodes` graph.
+///
+/// Mirrors the Settings "Set mode" highlight (`settings_page.dart`):
+/// `serverFull` needs the three-node server loop; otherwise `localModelServer`
+/// needs a live server model reachable from the sound device; everything else
+/// is `offline`. An absent `nodes` branch means the shipped default
+/// (`serverFull`).
+AiuiWorkingMode detectAiuiWorkingMode(Map<String, Object?> nodes) {
+  if (nodes.isEmpty) return AiuiWorkingMode.serverFull;
+  final graph = _workingModeNode(nodes, 'aiui_graph');
+  if (graph != null &&
+      _workingModeEnabled(graph) &&
+      _workingModeSetEquals(_workingModeOutputs(graph).toSet(), const <String>{
+        'sound_device',
+        'screen_chat',
+      }) &&
+      _workingModeSetEquals(
+        _workingModeOutputTargets(nodes, 'sound_device'),
+        const <String>{'aiui_graph'},
+      ) &&
+      _workingModeSetEquals(
+        _workingModeOutputTargets(nodes, 'screen_chat'),
+        const <String>{'aiui_graph'},
+      )) {
+    return AiuiWorkingMode.serverFull;
+  }
+  final local = _workingModeNode(nodes, 'aiui_live_sound_llm');
+  if (local != null &&
+      _workingModeEnabled(local) &&
+      _workingModeOutputs(local).isNotEmpty &&
+      _workingModeReaches(
+        nodes,
+        from: 'sound_device',
+        to: 'aiui_live_sound_llm',
+      )) {
+    return AiuiWorkingMode.localModelServer;
+  }
+  return AiuiWorkingMode.offline;
+}
+
+/// One node's settings, or `null` when absent or not an object.
+Map<String, Object?>? _workingModeNode(
+  Map<String, Object?> nodes,
+  String id,
+) {
+  final value = nodes[id];
+  if (value is! Map) return null;
+  return <String, Object?>{
+    for (final entry in value.entries) '${entry.key}': entry.value,
+  };
+}
+
+bool _workingModeEnabled(Map<String, Object?> node) => node['enabled'] != false;
+
+List<String> _workingModeOutputs(Map<String, Object?> node) {
+  final outputs = node['outputs'];
+  if (outputs is! List) return const <String>[];
+  final result = <String>[];
+  for (final item in outputs) {
+    if (item is String && item.isNotEmpty) {
+      result.add(item);
+    } else if (item is Map) {
+      final to = item['to'];
+      if (to is String && to.isNotEmpty) result.add(to);
+    }
+  }
+  return result;
+}
+
+Set<String> _workingModeOutputTargets(Map<String, Object?> nodes, String id) {
+  final node = _workingModeNode(nodes, id);
+  return node == null
+      ? const <String>{}
+      : _workingModeOutputs(node).toSet();
+}
+
+bool _workingModeSetEquals(Set<String> a, Set<String> b) =>
+    a.length == b.length && a.containsAll(b);
+
+bool _workingModeReaches(
+  Map<String, Object?> nodes, {
+  required String from,
+  required String to,
+}) {
+  if (!nodes.containsKey(from)) return false;
+  final visited = <String>{from};
+  final queue = <String>[from];
+  while (queue.isNotEmpty) {
+    final current = queue.removeAt(0);
+    for (final next in _workingModeOutputTargets(nodes, current)) {
+      if (next == to) return true;
+      if (nodes.containsKey(next) && visited.add(next)) queue.add(next);
+    }
+  }
+  return false;
+}
+
 /// The storage selection of the main configuration.
 enum AppConfigStorageMode {
   /// The platform default: IndexedDB on Web, an app-private file on native.
@@ -1134,6 +1243,15 @@ final class AppConfigRuntime {
   /// The effective values, or defaults when unavailable.
   AppConfigValues get values => _controller?.values ?? fallbackValues;
 
+  /// Display name from `application.name` (default `Aiui`).
+  String get applicationName => values.applicationName;
+
+  /// IANA time zone from `application.timezone`, or empty when unset.
+  String get timezone => values.timezone;
+
+  /// Free-form location from `application.location`, or empty when unset.
+  String get location => values.location;
+
   /// Selected recording device id (`audio.capture_device_id`).
   String get captureDeviceId => values.audioCaptureDeviceId;
 
@@ -1473,6 +1591,7 @@ final class AppConfigRuntime {
     AppConfigMigrator migrator = const AppConfigMigrator(),
     Future<void> Function()? backupBeforeMigration,
     Resolver? resolver,
+    String? defaultTimezone,
   }) async {
     final descriptor = _descriptorFor(options);
     final fragments = <DescriptorFragment>[
@@ -1554,6 +1673,7 @@ final class AppConfigRuntime {
               contribution.pluginId,
           ],
           toolNames: options.toolNames,
+          initialTimezone: defaultTimezone,
         ),
         fragments: fragments,
         layers: layers,

@@ -1575,7 +1575,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountStartNewDeviceMessage =>
-      'This is a new device, or your data was removed.';
+      'aiui can use external services: AI models and MCP servers. This requires an electronic recovery key and an account on the server. There is also an offline mode that processes everything locally on this device — for advanced users.';
 
   @override
   String get accountStartNewUser => 'New user';
@@ -1592,6 +1592,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountStartLoadConfig => 'Load configuration from file…';
+
+  @override
+  String get accountStartLoadConfigPrefix =>
+      'If you already have a saved configuration file, ';
+
+  @override
+  String get accountStartLoadConfigLink => 'load it';
+
+  @override
+  String get accountStartLoadConfigSuffix => '.';
+
+  @override
+  String get accountStartReuseEmailNote =>
+      'If you already registered on the server but did not save your recovery key, choose “New user” and use the same e-mail address.';
 
   @override
   String get accountCopy => 'Copy';
@@ -1859,6 +1873,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get accountSettingsNameLabel => 'Display name';
+
+  @override
+  String get accountSettingsNameRequired => 'Enter a display name.';
+
+  @override
   String get accountSettingsRegister => 'Register on the server';
 
   @override
@@ -1979,6 +1999,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'enter your recovery key on this device';
 
   @override
+  String get accountRegisterViewKeyPrefix => 'You can ';
+
+  @override
+  String get accountRegisterViewKeyLink => 'view your current recovery key';
+
+  @override
+  String get accountRegisterViewKeySuffix => '.';
+
+  @override
   String get settingsSoundTitle => 'Sound';
 
   @override
@@ -2060,4 +2089,67 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get recoveryQrWarning =>
       'This code is secret and gives full access to your account. Only show it to a trusted device.';
+
+  @override
+  String get panelFinishSetup => 'Finish setup';
+
+  @override
+  String get panelBalance => 'Top up balance';
+
+  @override
+  String get finishSetupMessage =>
+      'Complete the required setup to start using the app.';
+
+  @override
+  String get finishSetupRegister => 'Register on the server';
+
+  @override
+  String get finishSetupCheckStatus => 'Check registration status';
+
+  @override
+  String get finishSetupRequestNewKey => 'Request new key';
+
+  @override
+  String get finishSetupEmailSent =>
+      'The letter has been sent — check your e-mail.';
+
+  @override
+  String get finishSetupOtherEmailPrefix => 'You can ';
+
+  @override
+  String get finishSetupOtherEmailLink => 'set another e-mail';
+
+  @override
+  String get finishSetupOtherEmailSuffix => '.';
+
+  @override
+  String get finishSetupKeyCreatedTitle => 'Key created';
+
+  @override
+  String get finishSetupKeyCreatedBody =>
+      'A new recovery key has been created and saved on this device.';
+
+  @override
+  String get finishSetupViewKeyPrefix => 'You can ';
+
+  @override
+  String get finishSetupViewKeyLink => 'view key';
+
+  @override
+  String get finishSetupViewKeySuffix => '.';
+
+  @override
+  String get balancePanelEmpty =>
+      'Your balance is empty. Top it up to continue using the server.';
+
+  @override
+  String get balancePanelLow =>
+      'Your balance is low. Top it up to continue using the server.';
+
+  @override
+  String get balanceTopUpAction => 'Top up';
+
+  @override
+  String get balanceTopUpDebugStub =>
+      'The app is currently in debug mode; contact the developer.';
 }

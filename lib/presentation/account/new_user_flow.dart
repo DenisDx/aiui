@@ -39,6 +39,7 @@ class NewUserFlow extends StatefulWidget {
     required this.session,
     required this.store,
     required this.onClose,
+    this.viewExisting = false,
     this.generateWords,
     this.onSelectLocale,
     this.onConfigureServer,
@@ -54,6 +55,9 @@ class NewUserFlow extends StatefulWidget {
 
   /// Closes the flow.
   final VoidCallback onClose;
+
+  /// Shows the already-stored key instead of generating a new one.
+  final bool viewExisting;
 
   /// Optional deterministic phrase source for tests.
   final List<String> Function()? generateWords;
@@ -79,13 +83,38 @@ class _NewUserFlowState extends State<NewUserFlow> {
   bool _busy = true;
   bool _saved = false;
   bool _saveFailed = false;
-  bool _revealed = false;
+  bool _missing = false;
+  late bool _revealed = widget.viewExisting;
+  bool _loadFailed = false;
 
   @override
   void initState() {
     super.initState();
-    _words = (widget.generateWords ?? generateMnemonic)();
-    _save();
+    if (widget.viewExisting) {
+      _words = const <String>[];
+      _loadExisting();
+    } else {
+      _words = (widget.generateWords ?? generateMnemonic)();
+      _save();
+    }
+  }
+
+  Future<void> _loadExisting() async {
+    try {
+      final words = await widget.store.loadWords();
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _words = words ?? const <String>[];
+        _missing = words == null;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _loadFailed = true;
+      });
+    }
   }
 
   @override
@@ -165,6 +194,7 @@ class _NewUserFlowState extends State<NewUserFlow> {
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
     final phrase = mnemonicToString(_words);
+    final hasWords = _words.isNotEmpty;
     return Dialog(
       key: const Key('new-user-flow'),
       child: ConstrainedBox(
@@ -176,7 +206,9 @@ class _NewUserFlowState extends State<NewUserFlow> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               DialogHeader(
-                title: l10n.accountNewUserTitle,
+                title: widget.viewExisting
+                    ? l10n.accountSettingsShowKeyTitle
+                    : l10n.accountNewUserTitle,
                 onSelectLocale: widget.onSelectLocale,
                 helpTitle: l10n.helpNewUserTitle,
                 helpBody: l10n.helpRecoveryKeyBody,
@@ -186,88 +218,142 @@ class _NewUserFlowState extends State<NewUserFlow> {
                 onClose: widget.onClose,
               ),
               SizedBox(height: tokens.spacing.medium),
-              Text(l10n.accountNewUserIntro),
-              SizedBox(height: tokens.spacing.medium),
-              AccountWarningBox(message: l10n.accountNewUserWarning),
-              SizedBox(height: tokens.spacing.medium),
-              if (_revealed)
-                MnemonicWordsView(words: _words)
-              else
-                OutlinedButton.icon(
-                  key: const Key('new-user-view-now'),
-                  onPressed: () => setState(() => _revealed = true),
-                  icon: const Icon(Icons.visibility_outlined),
-                  label: Text(l10n.accountNewUserViewNow),
-                ),
-              if (_revealed) ...<Widget>[
-                SizedBox(height: tokens.spacing.small),
-                Row(
-                  children: <Widget>[
-                    TextButton.icon(
-                      key: const Key('new-user-copy'),
-                      onPressed: () => copyMnemonicPhrase(context, phrase),
-                      icon: const Icon(Icons.copy_outlined),
-                      label: Text(l10n.accountCopy),
+              if (widget.viewExisting) ...<Widget>[
+                if (_loadFailed)
+                  Text(
+                    l10n.accountSettingsShowKeyFailed,
+                    key: const Key('new-user-status'),
+                    style: TextStyle(color: tokens.palette.error),
+                  )
+                else if (_missing)
+                  Text(
+                    l10n.accountSettingsShowKeyMissing,
+                    key: const Key('new-user-status'),
+                    style: TextStyle(color: tokens.palette.error),
+                  )
+                else if (_busy)
+                  Text(
+                    l10n.accountWorking,
+                    key: const Key('new-user-status'),
+                    style: TextStyle(color: tokens.palette.onSurfaceVariant),
+                  )
+                else ...<Widget>[
+                  Text(l10n.accountSettingsShowKeyWarning),
+                  SizedBox(height: tokens.spacing.medium),
+                  if (_revealed)
+                    MnemonicWordsView(words: _words)
+                  else
+                    OutlinedButton.icon(
+                      key: const Key('new-user-view-now'),
+                      onPressed: () => setState(() => _revealed = true),
+                      icon: const Icon(Icons.visibility_outlined),
+                      label: Text(l10n.accountNewUserViewNow),
                     ),
-                    TextButton(
-                      key: const Key('new-user-hide'),
-                      onPressed: () => setState(() => _revealed = false),
-                      child: Text(l10n.accountNewUserHide),
+                  if (_revealed) ...<Widget>[
+                    SizedBox(height: tokens.spacing.small),
+                    Row(
+                      children: <Widget>[
+                        TextButton.icon(
+                          key: const Key('new-user-copy'),
+                          onPressed: () => copyMnemonicPhrase(context, phrase),
+                          icon: const Icon(Icons.copy_outlined),
+                          label: Text(l10n.accountCopy),
+                        ),
+                        TextButton(
+                          key: const Key('new-user-hide'),
+                          onPressed: () => setState(() => _revealed = false),
+                          child: Text(l10n.accountNewUserHide),
+                        ),
+                      ],
                     ),
                   ],
-                ),
+                ],
+              ] else ...<Widget>[
+                Text(l10n.accountNewUserIntro),
+                SizedBox(height: tokens.spacing.medium),
+                AccountWarningBox(message: l10n.accountNewUserWarning),
+                SizedBox(height: tokens.spacing.medium),
+                if (_revealed && hasWords)
+                  MnemonicWordsView(words: _words)
+                else
+                  OutlinedButton.icon(
+                    key: const Key('new-user-view-now'),
+                    onPressed: () => setState(() => _revealed = true),
+                    icon: const Icon(Icons.visibility_outlined),
+                    label: Text(l10n.accountNewUserViewNow),
+                  ),
+                if (_revealed) ...<Widget>[
+                  SizedBox(height: tokens.spacing.small),
+                  Row(
+                    children: <Widget>[
+                      TextButton.icon(
+                        key: const Key('new-user-copy'),
+                        onPressed: () => copyMnemonicPhrase(context, phrase),
+                        icon: const Icon(Icons.copy_outlined),
+                        label: Text(l10n.accountCopy),
+                      ),
+                      TextButton(
+                        key: const Key('new-user-hide'),
+                        onPressed: () => setState(() => _revealed = false),
+                        child: Text(l10n.accountNewUserHide),
+                      ),
+                    ],
+                  ),
+                ],
               ],
               SizedBox(height: tokens.spacing.small),
-              if (_busy)
-                Text(
-                  l10n.accountWorking,
-                  key: const Key('new-user-status'),
-                  style: TextStyle(color: tokens.palette.onSurfaceVariant),
-                )
-              else if (_saved)
-                Text(
-                  l10n.accountKeySaved,
-                  key: const Key('new-user-status'),
-                  style: TextStyle(color: tokens.palette.success),
-                )
-              else if (_saveFailed)
-                Text(
-                  l10n.accountKeySaveFailed,
-                  key: const Key('new-user-status'),
-                  style: TextStyle(color: tokens.palette.error),
-                ),
-              if (_saveFailed) ...<Widget>[
-                SizedBox(height: tokens.spacing.small),
-                Text(
-                  l10n.accountNewUserNotSavedWarning,
-                  style: TextStyle(color: tokens.palette.error),
-                ),
-                SizedBox(height: tokens.spacing.small),
-                OutlinedButton(
-                  key: const Key('new-user-retry-save'),
-                  onPressed: _busy ? null : _save,
-                  child: Text(l10n.accountRetry),
-                ),
-              ],
-              SizedBox(height: tokens.spacing.large),
-              if (_saved) ...<Widget>[
-                Text(l10n.accountNewUserRegisterPrompt),
-                SizedBox(height: tokens.spacing.small),
-                FilledButton.icon(
-                  key: const Key('new-user-register'),
-                  onPressed: _openRegistration,
-                  icon: const Icon(Icons.alternate_email),
-                  label: Text(l10n.accountNewUserRegisterButton),
-                ),
-                SizedBox(height: tokens.spacing.extraSmall),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: TextButton(
-                    key: const Key('new-user-skip'),
-                    onPressed: _openNoServerNotice,
-                    child: Text(l10n.accountNewUserSkip),
+              if (!widget.viewExisting) ...<Widget>[
+                if (_busy)
+                  Text(
+                    l10n.accountWorking,
+                    key: const Key('new-user-status'),
+                    style: TextStyle(color: tokens.palette.onSurfaceVariant),
+                  )
+                else if (_saved)
+                  Text(
+                    l10n.accountKeySaved,
+                    key: const Key('new-user-status'),
+                    style: TextStyle(color: tokens.palette.success),
+                  )
+                else if (_saveFailed)
+                  Text(
+                    l10n.accountKeySaveFailed,
+                    key: const Key('new-user-status'),
+                    style: TextStyle(color: tokens.palette.error),
                   ),
-                ),
+                if (_saveFailed) ...<Widget>[
+                  SizedBox(height: tokens.spacing.small),
+                  Text(
+                    l10n.accountNewUserNotSavedWarning,
+                    style: TextStyle(color: tokens.palette.error),
+                  ),
+                  SizedBox(height: tokens.spacing.small),
+                  OutlinedButton(
+                    key: const Key('new-user-retry-save'),
+                    onPressed: _busy ? null : _save,
+                    child: Text(l10n.accountRetry),
+                  ),
+                ],
+                SizedBox(height: tokens.spacing.large),
+                if (_saved) ...<Widget>[
+                  Text(l10n.accountNewUserRegisterPrompt),
+                  SizedBox(height: tokens.spacing.small),
+                  FilledButton.icon(
+                    key: const Key('new-user-register'),
+                    onPressed: _openRegistration,
+                    icon: const Icon(Icons.alternate_email),
+                    label: Text(l10n.accountNewUserRegisterButton),
+                  ),
+                  SizedBox(height: tokens.spacing.extraSmall),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: TextButton(
+                      key: const Key('new-user-skip'),
+                      onPressed: _openNoServerNotice,
+                      child: Text(l10n.accountNewUserSkip),
+                    ),
+                  ),
+                ],
               ],
             ],
           ),

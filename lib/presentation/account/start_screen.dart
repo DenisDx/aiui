@@ -10,6 +10,7 @@
 /// lets that host pop the now-empty route.
 library;
 
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -27,6 +28,7 @@ class StartScreen extends StatefulWidget {
     required this.session,
     required this.store,
     required this.onClose,
+    this.allowWithKey = false,
     this.onNewUser,
     this.onEnterRecoveryKey,
     this.onScanQr,
@@ -43,6 +45,13 @@ class StartScreen extends StatefulWidget {
 
   /// Closes the modal without creating a key.
   final VoidCallback onClose;
+
+  /// Keeps the screen visible even when a key already exists.
+  ///
+  /// The shell uses this during onboarding so cancelling the registration step
+  /// returns to this screen (the previous step) after the key was generated
+  /// silently.
+  final bool allowWithKey;
 
   /// Starts the new-user flow.
   final VoidCallback? onNewUser;
@@ -108,15 +117,17 @@ class _StartScreenState extends State<StartScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_checking) return const SizedBox.shrink();
-    if (widget.session.hasRecoveryKey || _storedKey) {
-      if (!_hiddenReported) {
-        _hiddenReported = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) widget.onHidden?.call();
-        });
+    if (!widget.allowWithKey) {
+      if (_checking) return const SizedBox.shrink();
+      if (widget.session.hasRecoveryKey || _storedKey) {
+        if (!_hiddenReported) {
+          _hiddenReported = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.onHidden?.call();
+          });
+        }
+        return const SizedBox.shrink();
       }
-      return const SizedBox.shrink();
     }
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
@@ -144,6 +155,21 @@ class _StartScreenState extends State<StartScreen> {
               gap,
               Text(l10n.accountStartNewDeviceMessage),
               gap,
+              _StartScreenLinkText(
+                key: const Key('start-screen-load-config-link'),
+                prefix: l10n.accountStartLoadConfigPrefix,
+                link: l10n.accountStartLoadConfigLink,
+                suffix: l10n.accountStartLoadConfigSuffix,
+                onTap: widget.onLoadConfig,
+              ),
+              gap,
+              Text(
+                l10n.accountStartReuseEmailNote,
+                key: const Key('start-screen-reuse-email-note'),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: tokens.palette.onSurfaceVariant),
+              ),
+              gap,
               FilledButton(
                 key: const Key('start-screen-new-user'),
                 onPressed: widget.onNewUser,
@@ -170,21 +196,6 @@ class _StartScreenState extends State<StartScreen> {
                   ],
                 ],
               ),
-              if (widget.onLoadConfig != null) ...<Widget>[
-                SizedBox(height: tokens.spacing.small),
-                OutlinedButton(
-                  key: const Key('start-screen-load-config'),
-                  onPressed: widget.onLoadConfig,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    widthFactor: 1,
-                    child: Text(
-                      l10n.accountStartLoadConfig,
-                      textAlign: TextAlign.start,
-                    ),
-                  ),
-                ),
-              ],
               gap,
               Divider(color: tokens.palette.outline.withValues(alpha: 0.5)),
               SizedBox(height: tokens.spacing.small),
@@ -208,6 +219,78 @@ class _StartScreenState extends State<StartScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Sentence whose `link` segment is tappable when [onTap] is set.
+class _StartScreenLinkText extends StatefulWidget {
+  const _StartScreenLinkText({
+    super.key,
+    required this.prefix,
+    required this.link,
+    required this.suffix,
+    required this.onTap,
+  });
+
+  final String prefix;
+  final String link;
+  final String suffix;
+  final VoidCallback? onTap;
+
+  @override
+  State<_StartScreenLinkText> createState() => _StartScreenLinkTextState();
+}
+
+class _StartScreenLinkTextState extends State<_StartScreenLinkText> {
+  TapGestureRecognizer? _recognizer;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncRecognizer();
+  }
+
+  @override
+  void didUpdateWidget(_StartScreenLinkText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.onTap != widget.onTap) _syncRecognizer();
+  }
+
+  @override
+  void dispose() {
+    _recognizer?.dispose();
+    super.dispose();
+  }
+
+  void _syncRecognizer() {
+    _recognizer?.dispose();
+    _recognizer = widget.onTap == null
+        ? null
+        : (TapGestureRecognizer()..onTap = widget.onTap);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = AiuiTokens.of(context);
+    final linkStyle = TextStyle(
+      color: tokens.palette.primary,
+      decoration: TextDecoration.underline,
+      decorationColor: tokens.palette.primary,
+      fontWeight: FontWeight.w600,
+    );
+    return Text.rich(
+      TextSpan(
+        children: <InlineSpan>[
+          TextSpan(text: widget.prefix),
+          TextSpan(
+            text: widget.link,
+            style: _recognizer == null ? null : linkStyle,
+            recognizer: _recognizer,
+          ),
+          TextSpan(text: widget.suffix),
+        ],
       ),
     );
   }

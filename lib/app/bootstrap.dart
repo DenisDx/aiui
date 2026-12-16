@@ -56,6 +56,7 @@ import '../tools/http_client.dart';
 import '../tools/mcp/mcp.dart';
 import '../tools/platform_capabilities.dart';
 import '../tools/platform_origin.dart';
+import '../tools/platform_timezone.dart';
 import '../tools/secrets.dart';
 import 'server_graph.dart';
 
@@ -1128,7 +1129,10 @@ Future<AiuiRuntime> bootstrapAiui({
     resolvedAppConfig = appConfig;
   } else {
     try {
-      resolvedAppConfig = await AppConfigRuntime.open(settingsOptions);
+      resolvedAppConfig = await AppConfigRuntime.open(
+        settingsOptions,
+        defaultTimezone: deviceTimezone(),
+      );
     } on Object catch (error) {
       resolvedAppConfig = AppConfigRuntime.unavailable(
         options: settingsOptions,

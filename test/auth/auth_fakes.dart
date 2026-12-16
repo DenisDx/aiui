@@ -116,7 +116,10 @@ final class FakeAuthServer {
   final List<String> supportedAlgorithms;
 
   /// The `ok:true` body returned for a valid proof.
-  final Map<String, Object?> proofOutcome;
+  ///
+  /// Mutable so a test can change the outcome between exchanges (for example
+  /// from `REGISTRATION_REQUIRED` to `EMAIL_SENT`).
+  Map<String, Object?> proofOutcome;
 
   /// Challenge request bodies, in order.
   final List<Map<String, Object?>> challengeBodies = <Map<String, Object?>>[];

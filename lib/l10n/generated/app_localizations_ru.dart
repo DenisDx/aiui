@@ -1581,7 +1581,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get accountStartNewDeviceMessage =>
-      'Это новое устройство, или ваши данные были удалены.';
+      'aiui может использовать внешние сервисы: нейросети и MCP-серверы. Для этого нужны электронный ключ восстановления и аккаунт на сервере. Есть также режим офлайн — вся обработка идёт локально на этом устройстве; он подходит опытным пользователям.';
 
   @override
   String get accountStartNewUser => 'Новый пользователь';
@@ -1598,6 +1598,20 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get accountStartLoadConfig => 'Загрузить конфигурацию из файла…';
+
+  @override
+  String get accountStartLoadConfigPrefix =>
+      'Если у вас уже есть сохранённый файл конфигурации, ';
+
+  @override
+  String get accountStartLoadConfigLink => 'загрузите его';
+
+  @override
+  String get accountStartLoadConfigSuffix => '.';
+
+  @override
+  String get accountStartReuseEmailNote =>
+      'Если вы уже регистрировались на сервере, но не сохранили ключ восстановления, выберите «Новый пользователь» и укажите тот же e-mail.';
 
   @override
   String get accountCopy => 'Копировать';
@@ -1864,6 +1878,12 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get accountSettingsNameLabel => 'Отображаемое имя';
+
+  @override
+  String get accountSettingsNameRequired => 'Введите отображаемое имя.';
+
+  @override
   String get accountSettingsRegister => 'Регистрация на сервере';
 
   @override
@@ -1985,6 +2005,15 @@ class AppLocalizationsRu extends AppLocalizations {
       'введите ключ восстановления на этом устройстве';
 
   @override
+  String get accountRegisterViewKeyPrefix => 'Вы можете ';
+
+  @override
+  String get accountRegisterViewKeyLink => 'посмотреть Ваш текущий ключ';
+
+  @override
+  String get accountRegisterViewKeySuffix => '.';
+
+  @override
   String get settingsSoundTitle => 'Звук';
 
   @override
@@ -2067,4 +2096,66 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get recoveryQrWarning =>
       'Этот код секретный и даёт полный доступ к вашему аккаунту. Показывайте его только доверенному устройству.';
+
+  @override
+  String get panelFinishSetup => 'Завершите настройку';
+
+  @override
+  String get panelBalance => 'Пополнить баланс';
+
+  @override
+  String get finishSetupMessage =>
+      'Завершите необходимую настройку, чтобы начать пользоваться приложением.';
+
+  @override
+  String get finishSetupRegister => 'Зарегистрироваться на сервере';
+
+  @override
+  String get finishSetupCheckStatus => 'Проверить статус регистрации';
+
+  @override
+  String get finishSetupRequestNewKey => 'Запросить новый ключ';
+
+  @override
+  String get finishSetupEmailSent => 'Письмо отправлено — проверьте почту.';
+
+  @override
+  String get finishSetupOtherEmailPrefix => 'Вы можете ';
+
+  @override
+  String get finishSetupOtherEmailLink => 'задать другой емейл';
+
+  @override
+  String get finishSetupOtherEmailSuffix => '.';
+
+  @override
+  String get finishSetupKeyCreatedTitle => 'Ключ создан';
+
+  @override
+  String get finishSetupKeyCreatedBody =>
+      'Новый ключ восстановления создан и сохранён на этом устройстве.';
+
+  @override
+  String get finishSetupViewKeyPrefix => 'Вы можете ';
+
+  @override
+  String get finishSetupViewKeyLink => 'посмотреть ключ';
+
+  @override
+  String get finishSetupViewKeySuffix => '.';
+
+  @override
+  String get balancePanelEmpty =>
+      'Баланс пуст. Пополните его, чтобы продолжить пользоваться сервером.';
+
+  @override
+  String get balancePanelLow =>
+      'Баланс заканчивается. Пополните его, чтобы продолжить пользоваться сервером.';
+
+  @override
+  String get balanceTopUpAction => 'Пополнить';
+
+  @override
+  String get balanceTopUpDebugStub =>
+      'Сейчас приложение в режиме отладки, свяжитесь с разработчиком.';
 }

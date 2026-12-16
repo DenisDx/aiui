@@ -36,6 +36,7 @@ import '../settings/debug_config.dart';
 import '../tools/platform_origin.dart';
 import '../tools/secrets.dart';
 import 'account/email_sent_dialog.dart';
+import 'account/key_created_dialog.dart';
 import 'account/new_user_flow.dart';
 import 'account/recovery_key_entry.dart';
 import 'account/recovery_qr_scanner_page.dart';
@@ -79,6 +80,13 @@ class _AiuiShellState extends State<AiuiShell> {
   bool _settingsRestoreChecked = false;
   bool _settingsRestoreDialogVisible = false;
 
+  /// Session-scoped onboarding flag: true once a registration was attempted.
+  bool _registrationAttempted = false;
+
+  /// Keeps the start screen mounted while the onboarding new-user step creates
+  /// a recovery key and opens registration on top of it.
+  final ValueNotifier<bool> _onboardingKeyGenerated = ValueNotifier<bool>(false);
+
   /// Bumped after a successful Xiaozhi bind so an open device list refetches.
   final ValueNotifier<int> _devicesRevision = ValueNotifier<int>(0);
 
@@ -98,6 +106,8 @@ class _AiuiShellState extends State<AiuiShell> {
     _unbindAccountServices();
     _unbindServerOrigin();
     _unbindServerConfigSync();
+    _registrationAttempted = false;
+    _onboardingKeyGenerated.value = false;
     _bindAccountServices();
     _bindServerOrigin();
     _bindServerConfigSync();
@@ -110,6 +120,7 @@ class _AiuiShellState extends State<AiuiShell> {
     _unbindServerOrigin();
     _unbindServerConfigSync();
     _devicesRevision.dispose();
+    _onboardingKeyGenerated.dispose();
     super.dispose();
   }
 
@@ -418,25 +429,157 @@ class _AiuiShellState extends State<AiuiShell> {
           }
         }
 
-        return StartScreen(
-          session: session,
-          store: runtime.recoveryKeyStore,
-          onClose: dismiss,
-          onHidden: dismiss,
-          onSelectLocale: _setLocale,
-          onNewUser: () =>
-              unawaited(_openNewUserFlow(session, runtime.recoveryKeyStore)),
-          onEnterRecoveryKey: () => unawaited(
-            _openRecoveryKeyEntry(session, runtime.recoveryKeyStore),
+        Future<void> closeStartIfKey() async {
+          if (mounted && session.hasRecoveryKey) dismiss();
+        }
+
+        return ValueListenableBuilder<bool>(
+          valueListenable: _onboardingKeyGenerated,
+          builder: (context, onboardingKey, _) => StartScreen(
+            session: session,
+            store: runtime.recoveryKeyStore,
+            allowWithKey: onboardingKey,
+            onClose: dismiss,
+            onHidden: dismiss,
+            onSelectLocale: _setLocale,
+            onNewUser: () => unawaited(
+              _openNewUser(
+                session,
+                runtime.recoveryKeyStore,
+                onCompleted: dismiss,
+              ),
+            ),
+            onEnterRecoveryKey: () => unawaited(
+              _openRecoveryKeyEntry(
+                session,
+                runtime.recoveryKeyStore,
+              ).then((_) => closeStartIfKey()),
+            ),
+            onScanQr: () => unawaited(
+              _openRecoveryQrScan(
+                session,
+                runtime.recoveryKeyStore,
+              ).then((_) => closeStartIfKey()),
+            ),
+            onLoadConfig: () => unawaited(_loadConfiguration(runtime)),
           ),
-          onScanQr: () => unawaited(
-            _openRecoveryQrScan(session, runtime.recoveryKeyStore),
-          ),
-          onLoadConfig: () => unawaited(_loadConfiguration(runtime)),
         );
       },
     );
   }
+
+  /// Onboarding "new user": creates a key silently, then opens registration.
+  ///
+  /// The start screen stays mounted behind the registration dialog so a cancel
+  /// returns to that previous step; [onCompleted] dismisses it once the
+  /// onboarding flow finishes or a registration attempt has been made.
+  Future<void> _openNewUser(
+    AccountSession session,
+    RecoveryKeyStore store, {
+    VoidCallback? onCompleted,
+  }) async {
+    _onboardingKeyGenerated.value = true;
+    try {
+      final words = generateMnemonic();
+      await store.save(words);
+      if (!mounted) return;
+      session.useMnemonic(mnemonicToString(words));
+    } on Object {
+      _onboardingKeyGenerated.value = false;
+      if (!mounted) return;
+      _showSnack(aiuiL10n(context).accountKeySaveFailed);
+      return;
+    }
+    if (!mounted) return;
+    await _openRegistration(
+      session,
+      store,
+      onboarding: true,
+      onCompleted: onCompleted,
+    );
+  }
+
+  /// Records the first registration attempt of this session.
+  void _markRegistrationAttempted() {
+    if (_registrationAttempted) return;
+    if (!mounted) {
+      _registrationAttempted = true;
+      return;
+    }
+    setState(() => _registrationAttempted = true);
+  }
+
+  /// Opens the e-mail registration dialog.
+  ///
+  /// In [onboarding] mode the dialog omits the header close icon and shows the
+  /// "view your current key" line until the first register attempt; cancelling
+  /// before an attempt returns to the start screen, cancelling after one or a
+  /// successful hand-off calls [onCompleted]. With [showEmailSentDialog] false
+  /// the host leaves the "letter sent" state to the finish-setup panel instead
+  /// of opening the separate confirmation dialog.
+  Future<void> _openRegistration(
+    AccountSession session,
+    RecoveryKeyStore store, {
+    bool onboarding = false,
+    bool showEmailSentDialog = true,
+    VoidCallback? onCompleted,
+  }) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) {
+      void closeDialog() {
+        Navigator.of(dialogContext).pop();
+        if (onboarding && _registrationAttempted) onCompleted?.call();
+      }
+
+      final isOnboarding = onboarding && !_registrationAttempted;
+      return RegistrationDialog(
+        session: session,
+        onboarding: isOnboarding,
+        onClose: closeDialog,
+        onSelectLocale: _setLocale,
+        onEnterRecoveryKey: () => unawaited(
+          _openRecoveryKeyEntry(session, store),
+        ),
+        onViewCurrentKey: isOnboarding
+            ? () => unawaited(_openCurrentKeyFlow(session, store))
+            : null,
+        onRegisterAttempt: _markRegistrationAttempted,
+        onEmailSent: (email) {
+          Navigator.of(dialogContext).pop();
+          if (onboarding) onCompleted?.call();
+          if (!showEmailSentDialog || !mounted) return;
+          unawaited(
+            showDialog<void>(
+              context: context,
+              barrierDismissible: false,
+              builder: (emailContext) => EmailSentDialog(
+                email: email,
+                onClose: () => Navigator.of(emailContext).pop(),
+                onSelectLocale: _setLocale,
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  /// Shows the current stored recovery key in the New Recovery Key window.
+  Future<void> _openCurrentKeyFlow(
+    AccountSession session,
+    RecoveryKeyStore store,
+  ) => showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => NewUserFlow(
+      session: session,
+      store: store,
+      viewExisting: true,
+      onClose: () => Navigator.of(dialogContext).pop(),
+      onSelectLocale: _setLocale,
+    ),
+  );
 
   Future<void> _openNewUserFlow(
     AccountSession session,
@@ -649,32 +792,76 @@ class _AiuiShellState extends State<AiuiShell> {
       _openSettingsFromAccount();
       return;
     }
-    unawaited(
-      showDialog<void>(
-        context: context,
-        builder: (dialogContext) => RegistrationDialog(
-          session: session,
-          onClose: () => Navigator.of(dialogContext).pop(),
-          onSelectLocale: _setLocale,
-          onEnterRecoveryKey: () => unawaited(
-            _openRecoveryKeyEntry(session, runtime.recoveryKeyStore),
-          ),
-          onEmailSent: (email) {
-            Navigator.of(dialogContext).pop();
-            unawaited(
-              showDialog<void>(
-                context: context,
-                builder: (emailContext) => EmailSentDialog(
-                  email: email,
-                  onClose: () => Navigator.of(emailContext).pop(),
-                  onSelectLocale: _setLocale,
-                ),
-              ),
-            );
-          },
+    unawaited(_openRegistration(session, runtime.recoveryKeyStore));
+  }
+
+  /// Generates and saves a fresh key for the finish-setup panel, then shows
+  /// the "key created" popup with a view-key link and Continue.
+  Future<void> _createSetupKey(AiuiRuntime runtime) async {
+    final session = runtime.accountSession;
+    if (session == null) {
+      _openSettingsFromAccount();
+      return;
+    }
+    try {
+      final words = generateMnemonic();
+      await runtime.recoveryKeyStore.save(words);
+      if (!mounted) return;
+      session.useMnemonic(mnemonicToString(words));
+    } on Object {
+      if (!mounted) return;
+      _showSnack(aiuiL10n(context).accountKeySaveFailed);
+      return;
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => KeyCreatedDialog(
+        onClose: () => Navigator.of(dialogContext).pop(),
+        onViewKey: () => unawaited(
+          _openCurrentKeyFlow(session, runtime.recoveryKeyStore),
         ),
+        onSelectLocale: _setLocale,
       ),
     );
+  }
+
+  /// Tries to obtain a token for the finish-setup action; when the key is
+  /// still unregistered it opens the e-mail registration dialog.
+  Future<void> _finishSetupRegister(AiuiRuntime runtime) async {
+    final session = runtime.accountSession;
+    if (session == null) {
+      _openSettingsFromAccount();
+      return;
+    }
+    if (session.busy) return;
+    await session.refresh();
+    if (!mounted) return;
+    if (session.apiToken != null || session.state == AccountState.active) {
+      return;
+    }
+    if (session.state == AccountState.unregistered) {
+      await _openRegistrationForSetup(runtime);
+    }
+  }
+
+  /// Opens the e-mail registration dialog without the separate "letter sent"
+  /// window, so the finish-setup panel can show that state itself.
+  Future<void> _openRegistrationForSetup(AiuiRuntime runtime) async {
+    final session = runtime.accountSession;
+    if (session == null) return;
+    await _openRegistration(
+      session,
+      runtime.recoveryKeyStore,
+      showEmailSentDialog: false,
+    );
+  }
+
+  /// Shows the platform-stub message for the balance top-up action.
+  void _showTopUpStub() {
+    if (!mounted) return;
+    _showSnack(aiuiL10n(context).balanceTopUpDebugStub);
   }
 
   List<Widget> _appBarActions() {
@@ -1357,6 +1544,7 @@ class _AiuiShellState extends State<AiuiShell> {
     // `server.endpoint` is the user-facing server setting; an empty value
     // leaves the server unconfigured and raises the setup prompt.
     final serverConfigured = runtime.appConfig.values.serverEndpoint != null;
+    final workingMode = detectAiuiWorkingMode(runtime.appConfig.nodes);
     final voice = runtime.voiceGraph;
     if (voice != null) {
       return VoiceChatPage(
@@ -1390,11 +1578,18 @@ class _AiuiShellState extends State<AiuiShell> {
         accountSession: runtime.accountSession,
         serverConfigured: serverConfigured,
         serverGraphMode: voice.aiuiGraph != null,
+        workingMode: workingMode,
+        registrationAttempted: _registrationAttempted,
         serverConfigSync: runtime.serverConfigSync,
         onSetupServer: _openSettingsFromAccount,
         onGenerateKey: () => _createRecoveryKey(runtime),
         onRegister: () => _registerAccount(runtime),
         onOpenServerSettings: _openSettingsAdvancedServer,
+        onFinishSetupKey: () => unawaited(_createSetupKey(runtime)),
+        onFinishSetupRegister: () => unawaited(_finishSetupRegister(runtime)),
+        onFinishSetupAnotherEmail: () =>
+            unawaited(_openRegistrationForSetup(runtime)),
+        onTopUp: _showTopUpStub,
         onPanelsChanged: (order, hidden) =>
             unawaited(_savePanels(runtime, order, hidden)),
       );
@@ -1404,11 +1599,19 @@ class _AiuiShellState extends State<AiuiShell> {
     return PanelWorkspacePage(
       serverStats: runtime.serverStats,
       accountSession: runtime.accountSession,
+      appConfig: runtime.appConfig,
       serverConfigured: serverConfigured,
+      workingMode: workingMode,
+      registrationAttempted: _registrationAttempted,
       onSetupServer: _openSettingsFromAccount,
       onGenerateKey: () => _createRecoveryKey(runtime),
       onRegister: () => _registerAccount(runtime),
       onOpenServerSettings: _openSettingsAdvancedServer,
+      onFinishSetupKey: () => unawaited(_createSetupKey(runtime)),
+      onFinishSetupRegister: () => unawaited(_finishSetupRegister(runtime)),
+      onFinishSetupAnotherEmail: () =>
+          unawaited(_openRegistrationForSetup(runtime)),
+      onTopUp: _showTopUpStub,
       actions: _appBarActions(),
       secondaryPanel: _shellNavigation(runtime),
       maxWidthPx: maxWidthPx,

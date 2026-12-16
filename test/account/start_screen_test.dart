@@ -37,12 +37,20 @@ void main() {
 
       expect(find.byKey(const Key('start-screen')), findsOneWidget);
       expect(
-        find.text('This is a new device, or your data was removed.'),
+        find.textContaining('aiui can use external services'),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('start-screen-load-config-link')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('start-screen-reuse-email-note')),
         findsOneWidget,
       );
       expect(find.text('New user'), findsOneWidget);
       expect(find.text('Existing user: enter key'), findsOneWidget);
-      expect(find.text('Load configuration from file…'), findsOneWidget);
+      expect(find.byKey(const Key('start-screen-load-config')), findsNothing);
 
       final recover = tester.widget<Text>(
         find.byKey(const Key('start-screen-recover-from-server')),
@@ -64,7 +72,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('start-screen-new-user')));
       await tester.tap(find.byKey(const Key('start-screen-enter-key')));
-      await tester.tap(find.byKey(const Key('start-screen-load-config')));
+      await tester.tapOnText(find.textRange.ofSubstring('load it'));
       await tester.tap(find.byKey(const Key('start-screen-close')));
       expect(newUser, 1);
       expect(enterKey, 1);
@@ -126,6 +134,30 @@ void main() {
       expect(find.byKey(const Key('start-screen')), findsNothing);
     });
 
+    testWidgets('allowWithKey keeps the screen visible with a stored key', (
+      tester,
+    ) async {
+      final backend = FakeRecoveryKeyBackend();
+      final store = RecoveryKeyStore(backend);
+      await store.save(referenceWords);
+      final session = sessionWithoutKey();
+      addTearDown(session.dispose);
+
+      await pumpAccountWidget(
+        tester,
+        StartScreen(
+          session: session,
+          store: store,
+          allowWithKey: true,
+          onClose: () {},
+          onNewUser: () {},
+          onEnterRecoveryKey: () {},
+        ),
+      );
+
+      expect(find.byKey(const Key('start-screen')), findsOneWidget);
+    });
+
     testWidgets('is localized', (tester) async {
       final backend = FakeRecoveryKeyBackend();
       final session = sessionWithoutKey();
@@ -145,6 +177,7 @@ void main() {
 
       expect(find.text('Новый пользователь'), findsOneWidget);
       expect(find.text('Существующий пользователь: ввести ключ'), findsOneWidget);
+      expect(find.textContaining('загрузите его'), findsOneWidget);
     });
 
     testWidgets('shows the scan button beside the key entry button', (

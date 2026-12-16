@@ -69,6 +69,38 @@ void main() {
       }
     });
 
+    test('application declares timezone, location and display name', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      for (final path in const <String>[
+        '/application/timezone',
+        '/application/location',
+        '/application/name',
+      ]) {
+        final node = descriptor.nodeAt(path);
+        expect(node, isNotNull, reason: path);
+        expect(node!.type, 'string', reason: path);
+      }
+      final defaults = AppConfigSchema.defaults(includeBraveTools: true);
+      final application = defaults['application']! as Map<String, Object?>;
+      expect(application['timezone'], '');
+      expect(application['location'], '');
+      expect(application['name'], 'Aiui');
+
+      final values = AppConfigValues.fromRoot(<String, Object?>{
+        'schema_version': 1,
+        'application': <String, Object?>{
+          'name': '  ',
+          'timezone': 'Europe/Moscow',
+          'location': 'Moscow',
+        },
+      });
+      expect(values.applicationName, 'Aiui');
+      expect(values.timezone, 'Europe/Moscow');
+      expect(values.location, 'Moscow');
+    });
+
     test('the Qwen model is a free-text string with known ids in the hint', () {
       final descriptor = compileDescriptor(
         AppConfigSchema.descriptorSource(includeBraveTools: true),

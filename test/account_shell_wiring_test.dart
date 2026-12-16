@@ -163,6 +163,36 @@ void main() {
     },
   );
 
+  testWidgets('the main title follows application.name live', (tester) async {
+    final backend = FakeRecoveryKeyBackend();
+    final runtime = await _bootstrap(
+      store: RecoveryKeyStore(backend),
+      initialConfig:
+          '{ schema_version: 1, application: { name: "Alice" }, '
+          'debug: { server_base_url: "$_debugOrigin" } }',
+    );
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await _dismissPreparedConfirmation(tester);
+    expect(find.text('Alice'), findsWidgets);
+
+    final controller = runtime.appConfig.controller!;
+    await controller.editor.stageOperations(<AisetOperation>[
+      AisetOperation(
+        kind: AisetOperationKind.set,
+        path: '/application/name',
+        valueText: jsonEncode('Bob'),
+      ),
+    ]);
+    await controller.editor.applyPending();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bob'), findsWidgets);
+    expect(find.text('Alice'), findsNothing);
+  });
+
   testWidgets('a stored recovery key suppresses the start screen', (
     tester,
   ) async {
@@ -179,7 +209,7 @@ void main() {
     expect(runtime.accountSession!.hasRecoveryKey, isTrue);
   });
 
-  testWidgets('New user opens the flow and the start screen hides', (
+  testWidgets('New user creates a key silently and opens registration', (
     tester,
   ) async {
     final backend = FakeRecoveryKeyBackend();
@@ -192,10 +222,107 @@ void main() {
     await tester.tap(find.byKey(const Key('start-screen-new-user')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('new-user-flow')), findsOneWidget);
-    expect(find.byKey(const Key('start-screen')), findsNothing);
     expect(backend.writes, 1);
     expect(runtime.accountSession!.hasRecoveryKey, isTrue);
+    expect(find.byKey(const Key('registration-dialog')), findsOneWidget);
+    // The registration dialog has no header close icon in onboarding.
+    expect(
+      find.byKey(const Key('registration-dialog-close-icon')),
+      findsNothing,
+    );
+    // The start screen stays as the previous onboarding step behind it.
+    expect(find.byKey(const Key('start-screen')), findsOneWidget);
+  });
+
+  testWidgets('cancelling onboarding registration returns to the start screen', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final runtime = await _bootstrap(store: RecoveryKeyStore(backend));
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await _dismissPreparedConfirmation(tester);
+    await tester.tap(find.byKey(const Key('start-screen-new-user')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('registration-dialog')), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const Key('registration-dialog-cancel')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('registration-dialog-cancel')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('registration-dialog')), findsNothing);
+    expect(find.byKey(const Key('start-screen')), findsOneWidget);
+    expect(backend.writes, 1);
+  });
+
+  testWidgets('onboarding view-key shows the current key without regenerating', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final runtime = await _bootstrap(store: RecoveryKeyStore(backend));
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await _dismissPreparedConfirmation(tester);
+    await tester.tap(find.byKey(const Key('start-screen-new-user')));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(
+      find.byKey(const Key('registration-dialog-view-key')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tapOnText(
+      find.textRange.ofSubstring('view your current recovery key'),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('new-user-flow')), findsOneWidget);
+    expect(find.text('Your recovery key'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('mnemonic-word-0')),
+      findsOneWidget,
+    );
+    expect(backend.writes, 1);
+  });
+
+  testWidgets('cancelling after a registration attempt leaves onboarding', (
+    tester,
+  ) async {
+    final backend = FakeRecoveryKeyBackend();
+    final runtime = await _bootstrap(store: RecoveryKeyStore(backend));
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await _dismissPreparedConfirmation(tester);
+    await tester.tap(find.byKey(const Key('start-screen-new-user')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('registration-dialog-email')),
+      'user@example.com',
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('registration-dialog-submit')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('registration-dialog-submit')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('registration-dialog-cancel')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('registration-dialog-cancel')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('registration-dialog')), findsNothing);
+    expect(find.byKey(const Key('start-screen')), findsNothing);
   });
 
   testWidgets('Enter recovery key opens the word entry dialog', (tester) async {
@@ -269,7 +396,7 @@ void main() {
     await tester.pumpWidget(AiuiApp(runtime: runtime));
     await tester.pumpAndSettle();
     await _dismissPreparedConfirmation(tester);
-    await tester.tap(find.byKey(const Key('start-screen-load-config')));
+    await tester.tapOnText(find.textRange.ofSubstring('load it'));
     await tester.pumpAndSettle();
 
     expect(picker.openCalls, 1);

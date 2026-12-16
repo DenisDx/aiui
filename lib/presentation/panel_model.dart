@@ -60,6 +60,12 @@ abstract final class AiuiPanelIds {
   /// Server setup prompt, shown while `server.endpoint` is empty.
   static const String serverConfig = 'server_config';
 
+  /// Setup-completion fallback shown while a call is impossible.
+  static const String finishSetup = 'finish_setup';
+
+  /// Low/zero-balance prompt with the top-up action.
+  static const String balance = 'balance';
+
   /// The conversation (large, pinned bottom).
   static const String chat = 'chat';
 
@@ -77,6 +83,8 @@ abstract final class AiuiPanelIds {
     tokensTotal,
     server,
     mcp,
+    finishSetup,
+    balance,
     serverConfig,
   ];
 

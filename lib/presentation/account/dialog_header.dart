@@ -25,6 +25,7 @@ class DialogHeader extends StatelessWidget {
     super.key,
     required this.title,
     required this.onClose,
+    this.showClose = true,
     this.onSelectLocale,
     this.helpTitle,
     this.helpBody,
@@ -38,6 +39,10 @@ class DialogHeader extends StatelessWidget {
 
   /// Closes the dialog.
   final VoidCallback onClose;
+
+  /// Whether the header renders the close (X) icon; `false` keeps the close
+  /// action reachable only through the dialog's own buttons.
+  final bool showClose;
 
   /// Receives a selected UI language tag; `null` hides the switcher.
   final ValueChanged<String>? onSelectLocale;
@@ -76,12 +81,13 @@ class DialogHeader extends StatelessWidget {
         ),
       if (helpTitle != null && helpBody != null)
         HelpButton(key: helpKey, title: helpTitle!, body: helpBody!),
-      IconButton(
-        key: closeKey,
-        tooltip: l10n.actionClose,
-        icon: const Icon(Icons.close),
-        onPressed: onClose,
-      ),
+      if (showClose)
+        IconButton(
+          key: closeKey,
+          tooltip: l10n.actionClose,
+          icon: const Icon(Icons.close),
+          onPressed: onClose,
+        ),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {

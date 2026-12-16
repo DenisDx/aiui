@@ -15,8 +15,8 @@ import 'package:flutter/material.dart';
 
 import '../auth/account_session.dart';
 import '../server/server_stats_controller.dart';
+import '../settings/app_config_runtime.dart';
 import 'aiui_layout.dart';
-import 'l10n/l10n.dart';
 import 'non_voice_panels.dart';
 import 'panel_host.dart';
 import 'panel_model.dart';
@@ -33,11 +33,18 @@ class PanelWorkspacePage extends StatefulWidget {
     super.key,
     this.serverStats,
     this.accountSession,
+    this.appConfig,
     this.serverConfigured = true,
+    this.workingMode = AiuiWorkingMode.serverFull,
+    this.registrationAttempted = false,
     this.onSetupServer,
     this.onGenerateKey,
     this.onRegister,
     this.onOpenServerSettings,
+    this.onFinishSetupKey,
+    this.onFinishSetupRegister,
+    this.onFinishSetupAnotherEmail,
+    this.onTopUp,
     this.actions = const <Widget>[],
     this.secondaryPanel,
     this.maxWidthPx = 600,
@@ -57,8 +64,17 @@ class PanelWorkspacePage extends StatefulWidget {
   /// The account session that drives the `server` panel's no-token prompt.
   final AccountSession? accountSession;
 
+  /// Main configuration supplying the display name shown in the app bar.
+  final AppConfigRuntime? appConfig;
+
   /// Whether `server.endpoint` is set.
   final bool serverConfigured;
+
+  /// The working mode detected from the authored graph.
+  final AiuiWorkingMode workingMode;
+
+  /// Whether a registration was already attempted in this session.
+  final bool registrationAttempted;
 
   /// Opens the server configuration.
   final VoidCallback? onSetupServer;
@@ -71,6 +87,18 @@ class PanelWorkspacePage extends StatefulWidget {
 
   /// Opens Settings advanced with the Server settings section.
   final VoidCallback? onOpenServerSettings;
+
+  /// Finishes setup by generating a key and showing the "key created" popup.
+  final VoidCallback? onFinishSetupKey;
+
+  /// Tries to obtain a token and opens registration when still unregistered.
+  final VoidCallback? onFinishSetupRegister;
+
+  /// Reopens the e-mail registration dialog from the pending state.
+  final VoidCallback? onFinishSetupAnotherEmail;
+
+  /// Runs the balance top-up action.
+  final VoidCallback? onTopUp;
 
   /// Extra app-bar actions (the application menu).
   final List<Widget> actions;
@@ -110,9 +138,6 @@ class PanelWorkspacePage extends StatefulWidget {
 }
 
 class _PanelWorkspacePageState extends State<PanelWorkspacePage> {
-  /// Placeholder listenable for a runtime without an account session.
-  final ChangeNotifier _noChanges = ChangeNotifier();
-
   List<String> _order = const <String>[];
   List<String> _hidden = const <String>[];
 
@@ -131,12 +156,6 @@ class _PanelWorkspacePageState extends State<PanelWorkspacePage> {
     }
   }
 
-  @override
-  void dispose() {
-    _noChanges.dispose();
-    super.dispose();
-  }
-
   /// Seeds the local layout from the persisted values; ids are resolved
   /// against the currently registered panels at build time.
   void _syncPanelState() {
@@ -144,23 +163,45 @@ class _PanelWorkspacePageState extends State<PanelWorkspacePage> {
     _hidden = widget.hiddenPanels;
   }
 
+  /// Whether the server token is available from the stats controller or the
+  /// account session.
+  bool get _hasToken =>
+      (widget.serverStats?.hasToken ?? false) ||
+      widget.accountSession?.apiToken != null;
+
+  /// Whether a call cannot work in the active mode.
+  bool get _callImpossible => isCallImpossible(
+    workingMode: widget.workingMode,
+    serverConfigured: widget.serverConfigured,
+    hasToken: _hasToken,
+  );
+
   /// Builds the descriptor list for the current account/server state.
   List<AiuiPanelDescriptor> _descriptors() {
+    final nonVoice = buildNonVoicePanels(
+      serverStats: widget.serverStats,
+      accountSession: widget.accountSession,
+      serverConfigured: widget.serverConfigured,
+      onSetupServer: widget.onSetupServer ?? () {},
+      onGenerateKey: widget.onGenerateKey ?? () {},
+      onRegister: widget.onRegister ?? () {},
+      onOpenServerSettings: widget.onOpenServerSettings,
+      workingMode: widget.workingMode,
+      registrationAttempted: widget.registrationAttempted,
+      lowBalanceThresholdMicro: widget.appConfig?.values.lowBalanceThresholdMicro,
+      onFinishSetupKey: widget.onFinishSetupKey,
+      onFinishSetupRegister: widget.onFinishSetupRegister,
+      onFinishSetupAnotherEmail: widget.onFinishSetupAnotherEmail,
+      onTopUp: widget.onTopUp,
+    );
+    // A call-impossible workspace shows only the finish-setup panel, not
+    // plugin panels.
+    if (_callImpossible) return nonVoice;
     final registry = AiuiPanelRegistry()
       ..registerAll(
         widget.panelRegistry?.descriptors ?? const <AiuiPanelDescriptor>[],
       );
-    registry.registerAll(
-      buildNonVoicePanels(
-        serverStats: widget.serverStats,
-        accountSession: widget.accountSession,
-        serverConfigured: widget.serverConfigured,
-        onSetupServer: widget.onSetupServer ?? () {},
-        onGenerateKey: widget.onGenerateKey ?? () {},
-        onRegister: widget.onRegister ?? () {},
-        onOpenServerSettings: widget.onOpenServerSettings,
-      ),
-    );
+    registry.registerAll(nonVoice);
     return registry.descriptors;
   }
 
@@ -176,12 +217,15 @@ class _PanelWorkspacePageState extends State<PanelWorkspacePage> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = aiuiL10n(context);
+    final title = widget.appConfig?.applicationName ?? 'Aiui';
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.appTitle), actions: widget.actions),
+      appBar: AppBar(title: Text(title), actions: widget.actions),
       body: SafeArea(
         child: ListenableBuilder(
-          listenable: widget.accountSession ?? _noChanges,
+          listenable: Listenable.merge(<Listenable?>[
+            widget.accountSession,
+            widget.serverStats,
+          ]),
           builder: (context, _) {
             final panels = _descriptors();
             final order = resolvePanelOrder(

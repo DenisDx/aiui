@@ -1,7 +1,10 @@
 // The no-voice panel workspace: non-voice panels, reactive prompts, actions.
 
+import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/presentation/panel_workspace.dart';
 import 'package:aiui/server/server_stats_controller.dart';
+import 'package:aiui/settings/app_config_runtime.dart';
+import 'package:aiui_core/aiui_core.dart';
 // aiset_flutter uses the same Material library; keep type compatibility.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -13,6 +16,36 @@ import 'server/fake_server_http.dart';
 final Uri _origin = Uri.parse('https://server.test');
 
 void main() {
+  testWidgets('the app bar reads application.name from the config', (
+    tester,
+  ) async {
+    final runtime = await bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      appConfigOptions: const AppConfigBootstrapOptions.memory(),
+    );
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(runtime.dispose);
+    });
+    final session = sessionWithoutKey();
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: PanelWorkspacePage(
+          workingMode: AiuiWorkingMode.offline,
+          accountSession: session,
+          appConfig: runtime.appConfig,
+          serverConfigured: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text(runtime.appConfig.applicationName), findsOneWidget);
+  });
+
   testWidgets('the workspace renders only the non-voice panels', (
     tester,
   ) async {
@@ -21,6 +54,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: PanelWorkspacePage(
+          workingMode: AiuiWorkingMode.offline,
           accountSession: session,
           serverConfigured: false,
         ),
@@ -42,6 +76,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: PanelWorkspacePage(
+          workingMode: AiuiWorkingMode.offline,
           accountSession: session,
           serverConfigured: false,
         ),
@@ -54,6 +89,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: PanelWorkspacePage(
+          workingMode: AiuiWorkingMode.offline,
           accountSession: session,
           serverConfigured: true,
         ),
@@ -73,6 +109,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: PanelWorkspacePage(
+          workingMode: AiuiWorkingMode.offline,
           accountSession: session,
           serverConfigured: false,
           onSetupServer: () => setupCalls++,
@@ -104,6 +141,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: PanelWorkspacePage(
+          workingMode: AiuiWorkingMode.offline,
           accountSession: withoutKey,
           serverStats: controller,
           serverConfigured: true,
@@ -121,6 +159,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: PanelWorkspacePage(
+          workingMode: AiuiWorkingMode.offline,
           accountSession: registered,
           serverStats: controller,
           serverConfigured: true,
