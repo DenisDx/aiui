@@ -274,7 +274,8 @@ void main() {
       expect(key.currentState!.hidden, <String>['record']);
       expect(key.currentState!.hiddenCalls, 1);
       final chat = tester.getSize(find.byKey(const Key('panel-chat')));
-      expect(chat.height, closeTo((600 - 8) * 0.25, 0.5));
+      // 592 px available → 25% is 148, so the 200 px conversation floor wins.
+      expect(chat.height, closeTo(200, 0.5));
       expect(tester.takeException(), isNull);
     },
   );

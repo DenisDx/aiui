@@ -6,14 +6,17 @@ Client-side companion to `proposal_diarization.md` (the server work). This
 document is the complete task for the aiui client. The client:
 
 - runs speaker **enrollment** (records speaker embeddings together with audio);
-- recognizes the speaker in the **local** (client-graph) scenario and injects
-  the recognized speaker into the model context;
+- recognizes the speaker in the **local** (client-graph) scenario and attaches
+  the recognized speaker to the model's audio packets;
 - provides the UI to **share** a Xiaozhi device across accounts;
 - transfers server-side embeddings to the server through the universal file
-  store, and stores local embeddings locally next to the client config.
+  store, and stores local embeddings inside the client config (base64).
 
 Uses **sherpa-onnx** (Dart package) with the **CAM++** model; embeddings are
-192-dim float vectors.
+192-dim float vectors. On web this runs through the `sherpa_onnx_web` WASM
+binding (the CAM++ model + WASM are bundled as assets and loaded via
+`initBindingsAsync()`); on native it uses the FFI binding. The microphone audio
+is resampled to PCM16LE 16 kHz before extraction.
 
 ## 1. Universal file API (shared contract)
 
@@ -29,7 +32,14 @@ skills):
 
 Speaker voices use the key `speakers/<speaker_id>`; each file is JSON
 `{name, embeddings: [[...], ...]}`. Local (client-only) embeddings are stored
-on the client next to the client config and are never sent to the server.
+inside the client config as base64-encoded strings (so they stay synchronized
+with the config) and are never sent to the server.
+
+> The exact `/api/v1/assets` surface follows the server's
+> `proposal_diarization.md` (the file-store structure is being revised there);
+> the client's file-store client is redone to match. The existing
+> `/api/v1/files` client methods are the older encrypted-documents store and are
+> not reused for embeddings.
 
 ## 2. Client settings (toggles and levels)
 
@@ -41,11 +51,27 @@ Two independent toggles for "use voice recognition":
 
 1. **Server** — the user's server config `voice_recognition.enabled` (edited via
    the existing config PUT). Controls server-side behavior (Xiaozhi routing).
-2. **Client/local** — a client setting in the **sound** tab. Controls
+2. **Client/local** — a client setting (`diarization.enabled`) that controls
    recognition in the client's local graph.
 
-They are independent, but **at least one must remain on** — turning off the last
-remaining one is refused (the UI disables/blocks it).
+They are **fully independent** (any combination is allowed); the "at least one
+must remain on" rule applies per voice storage (see §3), not to these toggles.
+
+The client config also carries the local-recognition tuning fields, mirroring
+the server's `voice_recognition.*` defaults, in a dedicated `diarization`
+section:
+
+- `diarization.enabled` (bool, default `false`) — the local toggle.
+- `diarization.threshold` (float, default `0.65`) — cosine-similarity match
+  threshold.
+- `diarization.min_audio_seconds` (float, default `2.5`) — minimum speech audio
+  before a recognition decision.
+- `diarization.max_audio_seconds` (float, default `10`) — maximum speech audio
+  buffered before forcing a fallback decision.
+
+These are edited **only in the full settings mode**, through the aiset tree
+editor. The first milestone implements `min_audio_seconds`; `threshold` and
+`max_audio_seconds` are declared for later.
 
 ## 3. Enrollment (speaker-recognition screen)
 
@@ -53,9 +79,15 @@ A menu item opens the "speaker recognition" screen; the item is visible only
 when either recognition toggle is on (otherwise hidden).
 
 - **Voice list** — editable. Each voice has a **name** and a **storage** setting:
-  `server` (only on the server), `local` (only on the client), `both` (default;
-  on the server and on the client). `both` means two independent copies of the
-  same vector: one uploaded via `/api/v1/assets`, one kept locally.
+  `server` (only on the server), `local` (only on the client), `both` (on the
+  server and on the client). A voice must select at least one storage — the last
+  remaining one cannot be turned off. The default is `both` when a server is
+  configured, `local` otherwise (there is no server to upload to). `both` means
+  two copies of the same vectors: one uploaded via `/api/v1/assets`, one kept in
+  the client config (base64). Turning a storage location off deletes that copy
+  (for example `both` → `local` removes the server copy). The `speaker_id` is
+  the voice's identity and is identical across its server and client copies (the
+  storage setting is just which copy exists).
 - **Activation** — a new voice is inactive until it has embeddings. To activate,
   record at least **3** embeddings with at least **15 s** of speech in total;
   **5** embeddings of **30 s** each are recommended. The client enforces the
@@ -63,24 +95,33 @@ when either recognition toggle is on (otherwise hidden).
 - **"add sample"** — a separate popup. While recording, the sound is visualized
   through amplitude like the main screen, but **accumulating** (growing with
   time), not scrolling, so the user sees the recording lengthen. The recording
-  stops when the user taps stop or after 30 s. The sample is then analyzed
-  (noise, length, speech quality); if it passes, the embedding vector is added
-  and the voice's embedding count increments; otherwise the sample is rejected
-  with a message.
+  stops when the user taps stop or after 30 s. The sample is then analyzed; in
+  the first milestone only the minimum length is enforced, so a sample that is
+  too short is rejected with a message. On success the embedding vector is added
+  and the voice's embedding count increments. Noise and speech-quality checks
+  are deferred to a later milestone.
 - **Per-voice actions** — two buttons per voice: **"add sample"** and **"erase
-  all samples"**, plus a button to **delete the voice** itself.
+  all samples"**, plus a button to **delete the voice** itself. "erase all
+  samples" clears the voice's embeddings, and "delete voice" removes the voice,
+  from **every copy that exists** — the server copy via `DELETE
+  /api/v1/assets/{name}` and the local copy in the client config — matching the
+  voice's `storage` setting.
 
 ## 4. Local recognition (client graph)
 
 The element of the client graph responsible for recording/playback (the input
 node) also runs speaker recognition, symmetric to the server:
 
-- It buffers the first speech (wake word pre-roll + command), extracts a CAM++
-  embedding, and matches it against the locally stored voices.
-- It injects the result into the model context: the recognized **name** when a
-  voice matches, or a `status` (`unknown_voice` / `too_short` / `no_speech`)
-  otherwise — the same "speaker" payload the server uses (see
-  `proposal_diarization.md`).
+- It buffers the first speech (from VAD speech start to end-of-speech, capped by
+  `max_audio_seconds`), extracts a CAM++ embedding, and matches it against the
+  locally stored voices.
+- It attaches the result to the audio packets flowing to the model (not the
+  context builder): the recognized **name** when a voice matches, or a `status`
+  (`unknown_voice` / `too_short` / `no_speech`) otherwise — the same "speaker"
+  payload the server uses (see `proposal_diarization.md`). The graph is always
+  the same, so no deferred build is needed: the speaker is simply present or
+  absent on the packets, and the very first packet typically has none (the
+  recognition window has not elapsed yet).
 - Local recognition uses only voices whose `storage` is `local` or `both`.
 
 In the local scenario the server is not involved (no routing): the model runs
@@ -115,25 +156,22 @@ it, a line "you can skip this and do it later", where **"skip"** is a link that
 closes the window. The "enable" button turns on the server config toggle
 (`voice_recognition.enabled`, via the existing config PUT).
 
-## 7. UI: chat panel auto-resize
+## 7. Acceptance and verification
 
-Do not shrink the chat panel below the larger of **25% of the screen height**
-and **200 px** during auto-resize.
-
-## Acceptance and verification
-
-- The recognition toggle appears in the sound tab at the **advanced** level and
-  above; it is absent in **normal**.
-- Both toggles cannot be off at once.
+- The local-recognition toggle (`diarization.enabled`) appears from the
+  **advanced** level onward; it is absent in **normal**. The `diarization`
+  tuning fields are edited only in the **full** mode, through the aiset tree
+  editor.
 - A voice can be created (name + storage), but only becomes active after ≥3
   embeddings / ≥15 s of speech; the "add sample" popup shows accumulating
   amplitude, stops at 30 s or on tap, and accepts/rejects the sample.
+- A voice's storage cannot be empty (server/local/both — at least one selected).
 - Server embeddings round-trip through `/api/v1/assets` (upload/list/download);
-  local embeddings stay local; `both` uploads and keeps a local copy.
-- The local graph input node injects the recognized speaker (name or status)
-  into the model context.
+  local embeddings stay in the client config (base64); `both` uploads and keeps
+  a local copy.
+- The local graph input node attaches the recognized speaker (name or status)
+  to the audio packets sent to the model (the first packet has none).
 - The share flow produces a 15-minute 6-digit code, and the recipient adds the
   device by code or MAC through the same binding UI.
 - The "enable recognition" prompt (with enable/skip) appears when the server
   toggle is off.
-- The chat panel is never resized below max(25% height, 200 px).

@@ -262,9 +262,9 @@ class _PanelHostState extends State<PanelHost> {
             0.0,
             availableHeight,
           );
-          final chatFloor = availableHeight * 0.25 > aiuiLargePanelMinHeight
+          final chatFloor = availableHeight * 0.25 > aiuiConversationMinHeight
               ? availableHeight * 0.25
-              : aiuiLargePanelMinHeight;
+              : aiuiConversationMinHeight;
           final bottomFloor = bottomMax < chatFloor ? bottomMax : chatFloor;
           final fillRemaining =
               (availableHeight - topHeight - handles - gridNatural - gap).clamp(
@@ -362,9 +362,9 @@ class _PanelHostState extends State<PanelHost> {
       0.0,
       availableHeight,
     );
-    final chatFloor = availableHeight * 0.25 > aiuiLargePanelMinHeight
+    final chatFloor = availableHeight * 0.25 > aiuiConversationMinHeight
         ? availableHeight * 0.25
-        : aiuiLargePanelMinHeight;
+        : aiuiConversationMinHeight;
     final bottomFloor = bottomMax < chatFloor ? bottomMax : chatFloor;
     return (availableHeight - topHeight - handles - gridNatural - gap).clamp(
       bottomFloor,

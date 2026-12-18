@@ -28,6 +28,12 @@ const double aiuiStandardPanelMaxWidth = aiuiStandardPanelHeight * 2;
 /// Minimum height of a height-resizable large panel.
 const double aiuiLargePanelMinHeight = 120;
 
+/// Minimum height of the conversation (bottom large panel) during auto-resize.
+///
+/// The conversation floor is `max(25% of the height, this value)`; a taller
+/// grid scrolls inside its slot instead of shrinking the conversation below it.
+const double aiuiConversationMinHeight = 200;
+
 /// Default height of a pinned top large panel (the debug log).
 const double aiuiLargePanelDefaultHeight = 200;
 
