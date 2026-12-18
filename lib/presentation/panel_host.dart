@@ -160,6 +160,15 @@ class _PanelHostState extends State<PanelHost> {
     widget.onReorder(next);
   }
 
+  void _moveHidden(String draggedId, String targetId) {
+    if (draggedId == targetId) return;
+    final next = List<String>.from(widget.hidden);
+    if (!next.remove(draggedId)) return;
+    final index = next.indexOf(targetId);
+    next.insert(index < 0 ? next.length : index, draggedId);
+    widget.onHiddenChange(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = aiuiL10n(context);
@@ -173,9 +182,11 @@ class _PanelHostState extends State<PanelHost> {
     final topVisible = topLarge != null && !hidden.contains(topLarge.id);
     final bottomVisible =
         bottomLarge != null && !hidden.contains(bottomLarge.id);
+    final panelsById = <String, AiuiPanelDescriptor>{
+      for (final panel in widget.panels) panel.id: panel,
+    };
     final hiddenPanels = <AiuiPanelDescriptor>[
-      for (final panel in widget.panels)
-        if (hidden.contains(panel.id)) panel,
+      for (final id in widget.hidden) ?panelsById[id],
     ];
 
     // The outer margin is half the inter-panel gap, so the edge-to-panel
@@ -256,7 +267,7 @@ class _PanelHostState extends State<PanelHost> {
               : aiuiLargePanelMinHeight;
           final bottomFloor = bottomMax < chatFloor ? bottomMax : chatFloor;
           final fillRemaining =
-              (availableHeight - topHeight - handles - gridNatural).clamp(
+              (availableHeight - topHeight - handles - gridNatural - gap).clamp(
                 bottomFloor,
                 bottomMax,
               );
@@ -277,6 +288,7 @@ class _PanelHostState extends State<PanelHost> {
             gridNatural: gridNatural,
             topHeight: topHeight,
             bottomHeight: bottomHeight,
+            gap: gap,
           );
 
           return Column(
@@ -336,10 +348,14 @@ class _PanelHostState extends State<PanelHost> {
   }
 
   /// Fill height for the bottom slot at the supplied layout inputs.
+  ///
+  /// [gap] is the inter-panel gap reserved between the grid and the bottom
+  /// slot, so the conversation never sits flush against the panels.
   double _fillRemaining({
     required double availableHeight,
     required double topHeight,
     required double gridNatural,
+    required double gap,
   }) {
     const handles = 0.0;
     final bottomMax = (availableHeight - topHeight - handles - 60).clamp(
@@ -350,7 +366,7 @@ class _PanelHostState extends State<PanelHost> {
         ? availableHeight * 0.25
         : aiuiLargePanelMinHeight;
     final bottomFloor = bottomMax < chatFloor ? bottomMax : chatFloor;
-    return (availableHeight - topHeight - handles - gridNatural).clamp(
+    return (availableHeight - topHeight - handles - gridNatural - gap).clamp(
       bottomFloor,
       bottomMax,
     );
@@ -395,6 +411,7 @@ class _PanelHostState extends State<PanelHost> {
     required double gridNatural,
     required double topHeight,
     required double bottomHeight,
+    required double gap,
   }) {
     final lastAvailable = _lastAvailableHeight;
     final lastGrid = _lastGridNatural;
@@ -411,6 +428,7 @@ class _PanelHostState extends State<PanelHost> {
           availableHeight: lastAvailable,
           topHeight: lastTop,
           gridNatural: lastGrid,
+          gap: gap,
         );
         final wasCovering = lastBottom > prevFill;
         final keepSticky = gridNatural > availableHeight / 2 && wasCovering;
@@ -478,39 +496,65 @@ class _PanelHostState extends State<PanelHost> {
     List<AiuiPanelDescriptor> hiddenPanels,
   ) {
     final tokens = AiuiTokens.of(context);
+    final scheme = Theme.of(context).colorScheme;
     return SizedBox(
       height: aiuiPanelHiddenHeaderHeight,
-      child: Row(
+      child: ListView(
+        scrollDirection: Axis.horizontal,
         children: <Widget>[
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: tokens.spacing.small),
-            child: Text(
-              l10n.panelHiddenHeader,
-              style: Theme.of(context).textTheme.labelSmall
-                  ?.copyWith(color: tokens.palette.onSurfaceVariant),
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: <Widget>[
-                for (final panel in hiddenPanels)
-                  Padding(
-                    padding: EdgeInsets.only(right: tokens.spacing.extraSmall),
-                    child: Tooltip(
-                      message: l10n.panelShow(panel.title(l10n)),
-                      child: ActionChip(
-                        key: Key('panel-show-${panel.id}'),
-                        avatar: Icon(panel.icon, size: 16),
-                        label: Text(panel.title(l10n)),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _show(panel),
+          for (final panel in hiddenPanels)
+            Padding(
+              padding: EdgeInsets.only(right: tokens.spacing.extraSmall),
+              child: DragTarget<String>(
+                key: Key('panel-hidden-drop-${panel.id}'),
+                onWillAcceptWithDetails: (details) => details.data != panel.id,
+                onAcceptWithDetails: (details) =>
+                    _moveHidden(details.data, panel.id),
+                builder: (context, candidate, rejected) {
+                  final title = panel.title(l10n);
+                  final chip = Tooltip(
+                    message: l10n.panelShow(title),
+                    child: ActionChip(
+                      key: Key('panel-show-${panel.id}'),
+                      avatar: Icon(panel.icon, size: 16),
+                      label: Text(title),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _show(panel),
+                    ),
+                  );
+                  return Draggable<String>(
+                    key: Key('panel-hidden-drag-${panel.id}'),
+                    data: panel.id,
+                    dragAnchorStrategy: pointerDragAnchorStrategy,
+                    feedback: Material(
+                      type: MaterialType.transparency,
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: tokens.spacing.small,
+                          vertical: tokens.spacing.extraSmall,
+                        ),
+                        decoration: BoxDecoration(
+                          color: scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(
+                            tokens.geometry.radiusSmall,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(panel.icon, size: 14),
+                            SizedBox(width: tokens.spacing.extraSmall),
+                            Text(title),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                    childWhenDragging: Opacity(opacity: 0.35, child: chip),
+                    child: chip,
+                  );
+                },
+              ),
             ),
-          ),
         ],
       ),
     );

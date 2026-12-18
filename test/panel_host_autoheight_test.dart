@@ -104,11 +104,12 @@ void main() {
     expect(_chatHeight(tester), closeTo(200, 0.5));
 
     // Height 1000: the available height is 992 (outer gap / 2 padding). One
-    // grid row is 180, so the conversation should fill 992 - 180 = 812.
+    // grid row is 180 plus the 8 px grid/conversation gap, so the conversation
+    // should fill 992 - 180 - 8 = 804.
     tester.view.physicalSize = const Size(1000, 1000);
     await tester.pumpAndSettle();
 
-    expect(_chatHeight(tester), closeTo(812, 0.5));
+    expect(_chatHeight(tester), closeTo(804, 0.5));
     expect(heightCalls, 1);
     expect(savedBottom, isNull);
   });
@@ -133,11 +134,11 @@ void main() {
       expect(_chatHeight(tester), closeTo(200, 0.5));
 
       // Three rows = 3 * 180 + 2 * 8 = 556 (> half of 892 at height 900).
-      // New fill height = 892 - 556 = 336.
+      // New fill height = 892 - 556 - 8 = 328.
       tester.view.physicalSize = const Size(1000, 900);
       await tester.pumpAndSettle();
 
-      expect(_chatHeight(tester), closeTo(336, 0.5));
+      expect(_chatHeight(tester), closeTo(328, 0.5));
     },
   );
 

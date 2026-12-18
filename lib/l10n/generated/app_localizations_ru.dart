@@ -1318,9 +1318,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get panelDebug => 'Отладка';
 
   @override
-  String get panelHiddenHeader => 'Скрытые панели';
-
-  @override
   String panelHide(String title) {
     return 'Скрыть $title';
   }

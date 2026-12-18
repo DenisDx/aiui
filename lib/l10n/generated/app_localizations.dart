@@ -2345,12 +2345,6 @@ abstract class AppLocalizations {
   /// **'Debug'**
   String get panelDebug;
 
-  /// No description provided for @panelHiddenHeader.
-  ///
-  /// In en, this message translates to:
-  /// **'Hidden panels'**
-  String get panelHiddenHeader;
-
   /// No description provided for @panelHide.
   ///
   /// In en, this message translates to:

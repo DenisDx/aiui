@@ -1313,9 +1313,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get panelDebug => 'Debug';
 
   @override
-  String get panelHiddenHeader => 'Hidden panels';
-
-  @override
   String panelHide(String title) {
     return 'Hide $title';
   }

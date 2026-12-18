@@ -650,7 +650,6 @@
   "panelRecoveryKey": "恢复密钥",
   "panelChat": "对话",
   "panelDebug": "调试",
-  "panelHiddenHeader": "隐藏的面板",
   "panelHide": "隐藏{title}",
   "@panelHide": {
     "placeholders": {

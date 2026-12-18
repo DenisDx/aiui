@@ -211,15 +211,16 @@ void main() {
     expect(find.byKey(const Key('panel-record')), findsNothing);
     expect(find.byKey(const Key('panel-tokens_turn')), findsNothing);
     expect(find.byKey(const Key('panel-tokens_total')), findsNothing);
-    expect(find.byKey(const Key('panel-show-record')), findsOneWidget);
+    expect(find.byKey(const Key('panel-show-tokens_turn')), findsOneWidget);
     expect(find.byKey(const Key('panel-server')), findsOneWidget);
     expect(find.byKey(const Key('panel-chat')), findsOneWidget);
     final server = tester.getRect(find.byKey(const Key('panel-server')));
     // The single column keeps the uniform gap / 2 outer margin (gap 8).
     expect(server.width, closeTo(360 - 8, 1));
-    // The chat fills the rest below the one remaining row plus hidden header.
+    // The chat fills the rest below the hidden row, the remaining grid row,
+    // and the reserved grid/conversation gap.
     final chat = tester.getRect(find.byKey(const Key('panel-chat')));
-    expect(chat.height, closeTo((720 - 56 - 8) - (44 + 180), 1));
+    expect(chat.height, closeTo((720 - 56 - 8) - (44 + 180 + 8), 1));
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(runtime.appConfig.values.uiHiddenPanels, <String>[

@@ -1256,9 +1256,6 @@ class AppLocalizationsYue extends AppLocalizations {
   String get panelDebug => '偵錯';
 
   @override
-  String get panelHiddenHeader => '已隱藏嘅面板';
-
-  @override
   String panelHide(String title) {
     return '隱藏$title';
   }

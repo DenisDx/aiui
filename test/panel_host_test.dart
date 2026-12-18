@@ -62,6 +62,7 @@ class _HarnessState extends State<_Harness> {
   late List<String> order = List<String>.of(widget.order);
   List<String> hidden = <String>[];
   int reorderCalls = 0;
+  int hiddenCalls = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +77,10 @@ class _HarnessState extends State<_Harness> {
             reorderCalls++;
             setState(() => order = next);
           },
-          onHiddenChange: (next) => setState(() => hidden = next),
+          onHiddenChange: (next) {
+            hiddenCalls++;
+            setState(() => hidden = next);
+          },
           initialTopHeight: widget.initialTopHeight,
           initialBottomHeight: widget.initialBottomHeight,
           onHeightsChanged: widget.onHeightsChanged,
@@ -215,6 +219,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('panel-a')), findsNothing);
     expect(find.byKey(const Key('panel-show-a')), findsOneWidget);
+    expect(find.text('Hidden panels'), findsNothing);
     expect(key.currentState!.hidden, <String>['a']);
     // The persisted order is unchanged, so reopening restores the position.
     expect(key.currentState!.order, <String>['a', 'b', 'c']);
@@ -228,6 +233,47 @@ void main() {
       tester.getTopLeft(find.byKey(const Key('panel-a'))).dx,
       lessThan(tester.getTopLeft(find.byKey(const Key('panel-b'))).dx),
     );
+  });
+
+  testWidgets('dragging a hidden chip reorders hidden panels and reports it', (
+    tester,
+  ) async {
+    await _setSize(tester, const Size(1000, 800));
+    final key = GlobalKey<_HarnessState>();
+    await tester.pumpWidget(
+      _Harness(
+        key: key,
+        panels: <AiuiPanelDescriptor>[
+          _standard('a'),
+          _standard('b'),
+          _standard('c'),
+        ],
+        order: const <String>['a', 'b', 'c'],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('panel-hide-a')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('panel-hide-b')));
+    await tester.pumpAndSettle();
+    expect(key.currentState!.hidden, <String>['a', 'b']);
+    expect(key.currentState!.hiddenCalls, 2);
+
+    final start = tester.getCenter(
+      find.byKey(const Key('panel-hidden-drag-b')),
+    );
+    final end = tester.getCenter(find.byKey(const Key('panel-show-a')));
+    final gesture = await tester.startGesture(start);
+    await tester.pump();
+    await gesture.moveTo(end);
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(key.currentState!.hidden, <String>['b', 'a']);
+    expect(key.currentState!.hiddenCalls, 3);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('dragging a header handle reorders the grid and reports it', (

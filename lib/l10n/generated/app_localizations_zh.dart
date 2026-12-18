@@ -1257,9 +1257,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get panelDebug => '除錯';
 
   @override
-  String get panelHiddenHeader => '已隱藏的面板';
-
-  @override
   String panelHide(String title) {
     return '隱藏$title';
   }
@@ -3319,9 +3316,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get panelDebug => '调试';
-
-  @override
-  String get panelHiddenHeader => '隐藏的面板';
 
   @override
   String panelHide(String title) {

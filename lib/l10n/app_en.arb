@@ -656,7 +656,6 @@
   "panelRecoveryKey": "Recovery key",
   "panelChat": "Conversation",
   "panelDebug": "Debug",
-  "panelHiddenHeader": "Hidden panels",
   "panelHide": "Hide {title}",
   "@panelHide": {
     "placeholders": {
