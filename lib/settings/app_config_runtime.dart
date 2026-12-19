@@ -82,10 +82,7 @@ AiuiWorkingMode detectAiuiWorkingMode(Map<String, Object?> nodes) {
 }
 
 /// One node's settings, or `null` when absent or not an object.
-Map<String, Object?>? _workingModeNode(
-  Map<String, Object?> nodes,
-  String id,
-) {
+Map<String, Object?>? _workingModeNode(Map<String, Object?> nodes, String id) {
   final value = nodes[id];
   if (value is! Map) return null;
   return <String, Object?>{
@@ -112,9 +109,7 @@ List<String> _workingModeOutputs(Map<String, Object?> node) {
 
 Set<String> _workingModeOutputTargets(Map<String, Object?> nodes, String id) {
   final node = _workingModeNode(nodes, id);
-  return node == null
-      ? const <String>{}
-      : _workingModeOutputs(node).toSet();
+  return node == null ? const <String>{} : _workingModeOutputs(node).toSet();
 }
 
 bool _workingModeSetEquals(Set<String> a, Set<String> b) =>
@@ -818,6 +813,49 @@ final class AppConfigController {
             'was written.',
       );
     }
+  }
+
+  /// Writes the store/restore version fields into the local configuration.
+  ///
+  /// The write goes through the service pipeline against the current snapshot
+  /// and does not apply any staged editor draft. Returns whether the version
+  /// reached storage.
+  Future<bool> writeConfigVersion({
+    required int revision,
+    required int timestamp,
+  }) async {
+    final snapshot = editor.snapshot;
+    if (snapshot == null) return false;
+    final operations = <AisetOperation>[
+      AisetOperation(
+        kind: AisetOperationKind.set,
+        path: '/revision',
+        valueText: '$revision',
+      ),
+      AisetOperation(
+        kind: AisetOperationKind.set,
+        path: '/timestamp',
+        valueText: '$timestamp',
+      ),
+    ];
+    final AisetWriteResult write;
+    try {
+      write = await service.applyOperations(
+        documentId,
+        operations,
+        expected: snapshot.revisionPair,
+        principal: principal,
+      );
+    } on AisetFailure {
+      return false;
+    }
+    if (!write.stored) return false;
+    try {
+      await editor.reload();
+    } on Object {
+      // The write is stored; the next reload refreshes the editor snapshot.
+    }
+    return true;
   }
 
   /// Reads, parses, migrates and reviews [bytes] as a whole-document

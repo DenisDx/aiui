@@ -702,6 +702,33 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsLoadFromServerApply => '載入設定';
 
   @override
+  String get settingsLoadFromServerNewerTimestampTitle => '要從伺服器載入較新嘅設定嗎？';
+
+  @override
+  String get settingsLoadFromServerNewerTimestampBody =>
+      '伺服器上嘅副本時間較新，但版本同呢部裝置相同。要用佢取代而家嘅設定嗎？';
+
+  @override
+  String get settingsStoreOverwriteTitle => '要覆蓋伺服器上較新嘅設定嗎？';
+
+  @override
+  String get settingsStoreOverwriteBody =>
+      '另一部裝置已經喺伺服器儲存咗相同或較新版本嘅設定。仍然要覆蓋伺服器上嘅副本嗎？';
+
+  @override
+  String get settingsStoreOverwriteProceed => '覆蓋';
+
+  @override
+  String get settingsRestoreStatusNewer => '伺服器上嘅副本比呢部裝置嘅設定較新。';
+
+  @override
+  String get settingsRestoreStatusSameRevisionNewer =>
+      '伺服器上嘅副本時間較新，但版本同呢部裝置相同。';
+
+  @override
+  String get settingsRestoreStatusNotNewer => '伺服器上嘅副本唔比呢部裝置嘅設定較新。';
+
+  @override
   String get serverConfigResetDone => '伺服器設定已重設為預設。';
 
   @override

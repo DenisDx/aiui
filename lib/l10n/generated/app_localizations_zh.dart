@@ -702,6 +702,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsLoadFromServerApply => '載入設定';
 
   @override
+  String get settingsLoadFromServerNewerTimestampTitle => '要從伺服器載入較新的設定嗎？';
+
+  @override
+  String get settingsLoadFromServerNewerTimestampBody =>
+      '伺服器上的副本時間較新，但版本與此裝置相同。要以它取代目前的設定嗎？';
+
+  @override
+  String get settingsStoreOverwriteTitle => '要覆蓋伺服器上較新的設定嗎？';
+
+  @override
+  String get settingsStoreOverwriteBody =>
+      '另一部裝置已在伺服器上儲存了相同或較新版本的設定。仍要覆蓋伺服器上的副本嗎？';
+
+  @override
+  String get settingsStoreOverwriteProceed => '覆蓋';
+
+  @override
+  String get settingsRestoreStatusNewer => '伺服器上的副本比此裝置的設定較新。';
+
+  @override
+  String get settingsRestoreStatusSameRevisionNewer => '伺服器上的副本時間較新，但版本與此裝置相同。';
+
+  @override
+  String get settingsRestoreStatusNotNewer => '伺服器上的副本不比此裝置的設定較新。';
+
+  @override
   String get serverConfigResetDone => '伺服器設定已重設為預設。';
 
   @override
@@ -2912,6 +2938,32 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsLoadFromServerApply => '加载设置';
+
+  @override
+  String get settingsLoadFromServerNewerTimestampTitle => '要从服务器加载较新的设置吗？';
+
+  @override
+  String get settingsLoadFromServerNewerTimestampBody =>
+      '服务器上的副本时间较新，但版本与此设备相同。要用它替换当前设置吗？';
+
+  @override
+  String get settingsStoreOverwriteTitle => '要覆盖服务器上较新的设置吗？';
+
+  @override
+  String get settingsStoreOverwriteBody =>
+      '另一台设备已在服务器上保存了相同或较新版本的设置。仍要覆盖服务器上的副本吗？';
+
+  @override
+  String get settingsStoreOverwriteProceed => '覆盖';
+
+  @override
+  String get settingsRestoreStatusNewer => '服务器上的副本比此设备的设置较新。';
+
+  @override
+  String get settingsRestoreStatusSameRevisionNewer => '服务器上的副本时间较新，但版本与此设备相同。';
+
+  @override
+  String get settingsRestoreStatusNotNewer => '服务器上的副本不比此设备的设置较新。';
 
   @override
   String get serverConfigResetDone => '服务器配置已重置为默认值。';

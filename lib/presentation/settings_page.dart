@@ -33,6 +33,7 @@ import '../server/server_config_sync.dart';
 import '../server/server_models.dart' show AiuiServerException, GraphTemplate;
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
+import '../settings/app_config_sync_version.dart';
 import '../settings/settings_file_picker.dart';
 import '../tools/http_client.dart';
 import 'account/account_settings_section.dart';
@@ -42,6 +43,7 @@ import 'account/help_button.dart';
 import 'account/recovery_key_entry.dart';
 import 'account/registration_dialog.dart';
 import 'l10n/l10n.dart';
+import 'settings_sync_prompt.dart';
 import 'sound_config_view.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
@@ -230,6 +232,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// a dialog's message on the chat route behind these settings.
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
       GlobalKey<ScaffoldMessengerState>();
+
+  bool _settingsRestoreChecked = false;
+  bool _settingsRestoreDialogVisible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_checkSettingsRestoreOffer());
+    });
+  }
+
+  AiuiServerClient? _settingsFileClient() {
+    final origin = widget.resolveServerOrigin?.call();
+    final token = widget.resolveApiToken?.call()?.trim();
+    final http = widget.httpClient;
+    if (origin == null || token == null || token.isEmpty || http == null) {
+      return null;
+    }
+    try {
+      return AiuiServerClient(
+        origin: origin,
+        apiToken: token,
+        httpClient: http,
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  /// Offers to load the server copy on opening Settings when it is actually
+  /// newer than the local configuration.
+  Future<void> _checkSettingsRestoreOffer() async {
+    if (_settingsRestoreChecked || _settingsRestoreDialogVisible) return;
+    _settingsRestoreChecked = true;
+    final controller = widget.appConfig.controller;
+    final client = _settingsFileClient();
+    if (controller == null || client == null) return;
+    try {
+      final file = await client.fetchFile(_settingsFileName);
+      if (!mounted) return;
+      final text = utf8.decode(base64Decode(file.source));
+      final values = widget.appConfig.values;
+      final comparison = compareSettingsConfigText(
+        text,
+        localVersion: ConfigSyncVersion(
+          revision: values.configRevision,
+          timestamp: values.configTimestamp,
+        ),
+        localRoot: controller.editor.snapshot?.storedTree,
+      );
+      if (!comparison.shouldPrompt) return;
+      _settingsRestoreDialogVisible = true;
+      final accepted = await showSettingsRestoreOfferDialog(
+        context,
+        sameRevisionNewer: comparison.sameRevisionNewerTimestamp,
+      );
+      _settingsRestoreDialogVisible = false;
+      if (!accepted || !mounted) return;
+      final result = await controller.loadText(text);
+      if (!mounted) return;
+      if (!result.stored) {
+        _messengerKey.currentState?.showSnackBar(
+          SnackBar(
+            content: Text(
+              result.failureMessage ?? aiuiL10n(context).settingsRestoreFailed,
+            ),
+          ),
+        );
+        return;
+      }
+      widget.onSettingsRestored?.call();
+      _messengerKey.currentState?.showSnackBar(
+        SnackBar(content: Text(aiuiL10n(context).settingsRestoredFromServer)),
+      );
+    } on AiuiServerException {
+      // No stored settings (FILE_EMPTY/404) or an unreachable server.
+    } on Object {
+      // A failed probe never blocks the settings screen.
+    }
+  }
 
   /// Switches the disclosure mode and the forced section state atomically.
   void _switchMode(SettingsMode mode, {Set<String>? expandedSections}) {
@@ -653,7 +736,8 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     );
   }
 
-  /// Serializes the whole configuration and stores it on the server.
+  /// Serializes the whole configuration, bumps its store version and stores it
+  /// on the server.
   Future<void> _storeSettingsOnServer() async {
     final client = _settingsFileClient();
     final controller = settingsController;
@@ -661,6 +745,70 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     final l10n = aiuiL10n(context);
     setState(() => _settingsFileBusy = true);
     try {
+      final values = widget.appConfig.values;
+      final bumpedRevision = values.configRevision + 1;
+      final bumpedTimestamp = DateTime.now().millisecondsSinceEpoch;
+
+      // Overwrite an existing copy by passing its revision; an absent file
+      // uses the create-exclusive null revision.
+      String? expectedRevision;
+      var serverConfigRevision = 0;
+      var serverFileExists = false;
+      try {
+        final file = await client.fetchFile(_settingsFileName);
+        expectedRevision = file.revision;
+        serverFileExists = true;
+        try {
+          final serverText = utf8.decode(base64Decode(file.source));
+          serverConfigRevision = ConfigSyncVersion.fromRoot(
+            parse(serverText).storedValue(),
+          ).revision;
+        } on Object {
+          // An unreadable legacy copy compares as revision 0.
+          serverConfigRevision = 0;
+        }
+      } on AiuiServerException catch (error) {
+        if (error.code == 'FILE_EMPTY' || error.statusCode == 404) {
+          expectedRevision = null;
+        } else {
+          rethrow;
+        }
+      }
+
+      // Protect a same-or-newer server copy saved by another device.
+      if (serverFileExists && serverConfigRevision >= bumpedRevision) {
+        if (!mounted) return;
+        final overwrite = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            key: const Key('settings-store-overwrite-confirm'),
+            title: Text(l10n.settingsStoreOverwriteTitle),
+            content: Text(l10n.settingsStoreOverwriteBody),
+            actions: <Widget>[
+              TextButton(
+                key: const Key('settings-store-overwrite-cancel'),
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(l10n.serverConfigResetConfirmCancel),
+              ),
+              FilledButton(
+                key: const Key('settings-store-overwrite-proceed'),
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(l10n.settingsStoreOverwriteProceed),
+              ),
+            ],
+          ),
+        );
+        if (overwrite != true || !mounted) return;
+      }
+
+      final bumped = await controller.writeConfigVersion(
+        revision: bumpedRevision,
+        timestamp: bumpedTimestamp,
+      );
+      if (!bumped) {
+        _showSettingsFileMessage(l10n.settingsStoreFailed);
+        return;
+      }
       final export = await controller.export();
       final text = export.sourceText;
       if (text == null) {
@@ -668,18 +816,6 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
           export.failureMessage ?? l10n.settingsStoreFailed,
         );
         return;
-      }
-      // Overwrite an existing copy by passing its revision; an absent file
-      // uses the create-exclusive null revision.
-      String? expectedRevision;
-      try {
-        expectedRevision = (await client.fetchFile(_settingsFileName)).revision;
-      } on AiuiServerException catch (error) {
-        if (error.code == 'FILE_EMPTY' || error.statusCode == 404) {
-          expectedRevision = null;
-        } else {
-          rethrow;
-        }
       }
       await client.putFile(
         _settingsFileName,
@@ -702,31 +838,61 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     final controller = settingsController;
     if (client == null || controller == null || _settingsFileBusy) return;
     final l10n = aiuiL10n(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        key: const Key('settings-restore-confirm'),
-        title: Text(l10n.settingsRestoreConfirmTitle),
-        content: Text(l10n.settingsRestoreConfirmBody),
-        actions: <Widget>[
-          TextButton(
-            key: const Key('settings-restore-cancel'),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.serverConfigResetConfirmCancel),
-          ),
-          FilledButton(
-            key: const Key('settings-restore-apply'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.settingsRestoreConfirmApply),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
     setState(() => _settingsFileBusy = true);
     try {
       final file = await client.fetchFile(_settingsFileName);
       final text = utf8.decode(base64Decode(file.source));
+      if (!mounted) return;
+      String? statusText;
+      try {
+        final values = widget.appConfig.values;
+        final comparison = compareSettingsConfigText(
+          text,
+          localVersion: ConfigSyncVersion(
+            revision: values.configRevision,
+            timestamp: values.configTimestamp,
+          ),
+          localRoot: controller.editor.snapshot?.storedTree,
+        );
+        statusText = comparison.serverNotNewer
+            ? l10n.settingsRestoreStatusNotNewer
+            : comparison.sameRevisionNewerTimestamp
+            ? l10n.settingsRestoreStatusSameRevisionNewer
+            : l10n.settingsRestoreStatusNewer;
+      } on Object {
+        statusText = null;
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          key: const Key('settings-restore-confirm'),
+          title: Text(l10n.settingsRestoreConfirmTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(l10n.settingsRestoreConfirmBody),
+              if (statusText != null) ...<Widget>[
+                const SizedBox(height: 12),
+                Text(statusText),
+              ],
+            ],
+          ),
+          actions: <Widget>[
+            TextButton(
+              key: const Key('settings-restore-cancel'),
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(l10n.serverConfigResetConfirmCancel),
+            ),
+            FilledButton(
+              key: const Key('settings-restore-apply'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(l10n.settingsRestoreConfirmApply),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
       final result = await controller.loadText(text);
       if (!mounted) return;
       if (!result.stored) {
@@ -895,9 +1061,8 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                     SizedBox(height: tokens.spacing.extraSmall),
                     Text(
                       l10n.settingsStoreOnServerHint,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: tokens.palette.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: tokens.palette.onSurfaceVariant),
                     ),
                     SizedBox(height: tokens.spacing.small),
                     OutlinedButton.icon(
@@ -912,9 +1077,8 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                       SizedBox(height: tokens.spacing.extraSmall),
                       Text(
                         l10n.settingsServerConfigNotConnected,
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: tokens.palette.onSurfaceVariant,
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: tokens.palette.onSurfaceVariant),
                       ),
                     ],
                   ],
@@ -1028,9 +1192,7 @@ class _AccountPanel extends StatelessWidget {
           tokens.spacing.medium,
         ),
         // Stretch the account content so the panel shares the form width.
-        children: <Widget>[
-          SizedBox(width: double.infinity, child: content),
-        ],
+        children: <Widget>[SizedBox(width: double.infinity, child: content)],
       ),
     );
   }
@@ -1167,9 +1329,7 @@ class _ModePanel extends StatelessWidget {
     ];
     return ExpansionTile(
       key: const Key('settings-mode'),
-      initiallyExpanded:
-          initiallyExpanded ??
-          false,
+      initiallyExpanded: initiallyExpanded ?? false,
       title: Row(
         children: <Widget>[
           Expanded(child: Text(l10n.settingsSetModeTitle)),
@@ -3437,9 +3597,7 @@ class _ServerPanelState extends State<_ServerPanel> {
   /// Parses an in-range timeout, or `null` when unset/invalid.
   static int? _parseTimeout(String value) {
     final seconds = int.tryParse(value.trim());
-    return seconds != null &&
-            seconds >= 1 &&
-            seconds <= _maxMcpTimeoutSeconds
+    return seconds != null && seconds >= 1 && seconds <= _maxMcpTimeoutSeconds
         ? seconds
         : null;
   }
@@ -3652,10 +3810,7 @@ class _ServerPanelState extends State<_ServerPanel> {
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-      ),
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
     );
   }
 
@@ -3692,9 +3847,7 @@ class _ServerPanelState extends State<_ServerPanel> {
     final canEdit = _canEdit;
     return ExpansionTile(
       key: const Key('settings-server'),
-      initiallyExpanded:
-          widget.initiallyExpanded ??
-          false,
+      initiallyExpanded: widget.initiallyExpanded ?? false,
       title: Row(
         children: <Widget>[
           Expanded(child: Text(l10n.settingsServerConfigTitle)),
@@ -3964,9 +4117,7 @@ class _ServerPanelState extends State<_ServerPanel> {
       decoration: InputDecoration(
         labelText: l10n.serverConfigMcpAddress,
         hintText: l10n.serverConfigMcpAddressHint,
-        errorText: showAddressError
-            ? l10n.serverConfigMcpAddressInvalid
-            : null,
+        errorText: showAddressError ? l10n.serverConfigMcpAddressInvalid : null,
         contentPadding: const EdgeInsets.fromLTRB(12, 18, 12, 16),
         isDense: true,
       ),
@@ -3998,9 +4149,7 @@ class _ServerPanelState extends State<_ServerPanel> {
       decoration: InputDecoration(
         labelText: l10n.serverConfigMcpTimeout,
         hintText: l10n.serverConfigMcpTimeoutHint,
-        errorText: timeoutInvalid
-            ? l10n.serverConfigMcpTimeoutInvalid
-            : null,
+        errorText: timeoutInvalid ? l10n.serverConfigMcpTimeoutInvalid : null,
         contentPadding: const EdgeInsets.fromLTRB(12, 18, 12, 16),
         isDense: true,
       ),
@@ -4396,9 +4545,8 @@ class _SoundPanel extends StatelessWidget {
               fieldKey: const Key('settings-vad-min-speech'),
               value: appConfig.values.vadMinSpeechMs,
               busy: busy,
-              onChanged: (value) => onApply(<String, Object?>{
-                '/audio/vad/min_speech_ms': value,
-              }),
+              onChanged: (value) =>
+                  onApply(<String, Object?>{'/audio/vad/min_speech_ms': value}),
             ),
           ),
           _SettingField(
@@ -4407,9 +4555,8 @@ class _SoundPanel extends StatelessWidget {
               fieldKey: const Key('settings-vad-silence'),
               value: appConfig.values.vadSilenceMs,
               busy: busy,
-              onChanged: (value) => onApply(<String, Object?>{
-                '/audio/vad/silence_ms': value,
-              }),
+              onChanged: (value) =>
+                  onApply(<String, Object?>{'/audio/vad/silence_ms': value}),
             ),
           ),
         ],
@@ -4475,9 +4622,7 @@ class _AppearancePanel extends StatelessWidget {
         key: const Key('settings-appearance'),
         // Every settings section starts collapsed so the page opens with a
         // compact overview; each opens on demand.
-        initiallyExpanded:
-            initiallyExpanded ??
-            false,
+        initiallyExpanded: initiallyExpanded ?? false,
         title: Row(
           children: <Widget>[
             Expanded(child: Text(l10n.settingsAppearanceTitle)),

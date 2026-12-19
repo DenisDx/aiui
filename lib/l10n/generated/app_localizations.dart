@@ -1394,6 +1394,54 @@ abstract class AppLocalizations {
   /// **'Load settings'**
   String get settingsLoadFromServerApply;
 
+  /// No description provided for @settingsLoadFromServerNewerTimestampTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Load newer settings from server?'**
+  String get settingsLoadFromServerNewerTimestampTitle;
+
+  /// No description provided for @settingsLoadFromServerNewerTimestampBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The server copy is more recent but has the same version as this device. Replace the current settings with it?'**
+  String get settingsLoadFromServerNewerTimestampBody;
+
+  /// No description provided for @settingsStoreOverwriteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite newer server settings?'**
+  String get settingsStoreOverwriteTitle;
+
+  /// No description provided for @settingsStoreOverwriteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Another device has already saved the same or a newer version of the settings on the server. Overwrite the server copy anyway?'**
+  String get settingsStoreOverwriteBody;
+
+  /// No description provided for @settingsStoreOverwriteProceed.
+  ///
+  /// In en, this message translates to:
+  /// **'Overwrite'**
+  String get settingsStoreOverwriteProceed;
+
+  /// No description provided for @settingsRestoreStatusNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'The server copy is newer than the settings on this device.'**
+  String get settingsRestoreStatusNewer;
+
+  /// No description provided for @settingsRestoreStatusSameRevisionNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'The server copy is more recent but has the same version as this device.'**
+  String get settingsRestoreStatusSameRevisionNewer;
+
+  /// No description provided for @settingsRestoreStatusNotNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'The server copy is not newer than the settings on this device.'**
+  String get settingsRestoreStatusNotNewer;
+
   /// No description provided for @serverConfigResetDone.
   ///
   /// In en, this message translates to:

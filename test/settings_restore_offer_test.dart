@@ -99,7 +99,10 @@ void main() {
       _transport(
         auth,
         storedSource: base64Encode(
-          utf8.encode('{ schema_version: 1, ui: { theme_mode: "dark" } }'),
+          utf8.encode(
+            '{ schema_version: 1, revision: 1, timestamp: 10, '
+            'ui: { theme_mode: "dark" } }',
+          ),
         ),
       ),
     );
@@ -115,6 +118,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('settings-restore-offer')), findsOneWidget);
+    expect(find.text('Load settings from server?'), findsOneWidget);
     await tester.tap(find.byKey(const Key('settings-restore-offer-apply')));
     await tester.pumpAndSettle();
     for (var cycle = 0; cycle < 5; cycle++) {
@@ -131,6 +135,7 @@ void main() {
 
     expect(find.byKey(const Key('settings-restore-offer')), findsNothing);
     expect(runtime.appConfig.values.uiThemeMode, 'dark');
+    expect(runtime.appConfig.values.configRevision, 1);
   });
 
   testWidgets('no stored copy shows no offer', (tester) async {
@@ -147,5 +152,67 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('settings-restore-offer')), findsNothing);
+  });
+
+  testWidgets('an older or equal server copy shows no offer', (tester) async {
+    final auth = _signInServer();
+    final runtime = await _bootstrap(
+      _transport(
+        auth,
+        storedSource: base64Encode(
+          utf8.encode(
+            '{ schema_version: 1, revision: 0, timestamp: 0, '
+            'ui: { theme_mode: "dark" } }',
+          ),
+        ),
+      ),
+    );
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start-screen-close')));
+    await tester.pumpAndSettle();
+
+    await _signIn(tester, runtime);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('settings-restore-offer')), findsNothing);
+    expect(runtime.appConfig.values.uiThemeMode, isNot('dark'));
+  });
+
+  testWidgets('a newer timestamp with the same revision offers a different '
+      'prompt', (tester) async {
+    final auth = _signInServer();
+    final runtime = await _bootstrap(
+      _transport(
+        auth,
+        storedSource: base64Encode(
+          utf8.encode(
+            '{ schema_version: 1, revision: 0, timestamp: 100, '
+            'ui: { theme_mode: "dark" } }',
+          ),
+        ),
+      ),
+    );
+    _disposeAfterTest(tester, runtime);
+
+    await tester.pumpWidget(AiuiApp(runtime: runtime));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start-screen-close')));
+    await tester.pumpAndSettle();
+
+    await _signIn(tester, runtime);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('settings-restore-offer')), findsOneWidget);
+    expect(find.text('Load newer settings from server?'), findsOneWidget);
+    expect(
+      find.text(
+        'The server copy is more recent but has the same version as this '
+        'device. Replace the current settings with it?',
+      ),
+      findsOneWidget,
+    );
   });
 }

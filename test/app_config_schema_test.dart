@@ -18,13 +18,45 @@ void main() {
       final keys = descriptor.root.children!.keys.toSet();
       expect(keys, <String>{
         'schema_version',
+        'revision',
+        'timestamp',
         ...appConfigBranches,
         ...appConfigDebugBranches,
       });
       expect(
         keys.length,
-        appConfigBranches.length + appConfigDebugBranches.length + 1,
+        appConfigBranches.length + appConfigDebugBranches.length + 3,
       );
+    });
+
+    test('the store/restore version fields default to zero', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      for (final path in const <String>['/revision', '/timestamp']) {
+        final node = descriptor.nodeAt(path);
+        expect(node, isNotNull, reason: path);
+        expect(node!.type, 'int');
+        expect(node.defaultValue, 0);
+        expect(node.minimum, 0);
+      }
+      final defaults = AppConfigSchema.defaults(includeBraveTools: true);
+      expect(defaults['revision'], 0);
+      expect(defaults['timestamp'], 0);
+      expect(
+        AppConfigValues.fromRoot(const <String, Object?>{}).configRevision,
+        0,
+      );
+      expect(
+        AppConfigValues.fromRoot(const <String, Object?>{}).configTimestamp,
+        0,
+      );
+      final configured = AppConfigValues.fromRoot(<String, Object?>{
+        'revision': 3,
+        'timestamp': 1700000000000,
+      });
+      expect(configured.configRevision, 3);
+      expect(configured.configTimestamp, 1700000000000);
     });
 
     test('omits Brave branches on Web', () {

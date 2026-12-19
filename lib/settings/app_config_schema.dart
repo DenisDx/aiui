@@ -658,6 +658,23 @@ final class AppConfigValues {
   int get schemaVersion =>
       _asInt(root['schema_version']) ?? appConfigSchemaVersion;
 
+  /// Monotonic store/restore revision of this configuration.
+  ///
+  /// Absent or malformed values are treated as `0`, so a legacy config without
+  /// the field compares as the oldest version.
+  int get configRevision {
+    final value = _asInt(root['revision']);
+    return value == null || value < 0 ? 0 : value;
+  }
+
+  /// Epoch milliseconds when this configuration revision was stored.
+  ///
+  /// Absent or malformed values are treated as `0`.
+  int get configTimestamp {
+    final value = _asInt(root['timestamp']);
+    return value == null || value < 0 ? 0 : value;
+  }
+
   /// Maximum accepted import size in bytes.
   int get maxImportBytes =>
       _asInt(_asMap(root['application'])?['max_import_bytes']) ?? 1048576;
@@ -1465,6 +1482,26 @@ Map<String, Object?> _descriptorMap({
         apply: 'restart',
         title: 'Schema version',
         description: 'Version of this configuration document.',
+      ),
+      // Client metadata for the server store/restore copy. They ride along in
+      // the exported config file and are not part of the server graph document.
+      'revision': _intNode(
+        defaultValue: 0,
+        minimum: 0,
+        apply: 'restart',
+        title: 'Config revision',
+        description:
+            'Monotonic revision incremented when the configuration is stored '
+            'on the server.',
+      ),
+      'timestamp': _intNode(
+        defaultValue: 0,
+        minimum: 0,
+        apply: 'restart',
+        title: 'Config timestamp',
+        description:
+            'Epoch milliseconds when the configuration was last stored on the '
+            'server.',
       ),
       'application': _object(
         <String, Object?>{
@@ -2877,6 +2914,8 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
   };
   return <String, Object?>{
     'schema_version': appConfigSchemaVersion,
+    'revision': 0,
+    'timestamp': 0,
     'application': <String, Object?>{
       'language': 'en',
       'max_import_bytes': 1048576,

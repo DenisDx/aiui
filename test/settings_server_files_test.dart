@@ -7,18 +7,23 @@ import 'package:aiui/presentation/settings_page.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/tools/http_client.dart';
 import 'package:aiui_core/aiui_core.dart';
+import 'package:aiset_core/aiset_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'server/fake_server_http.dart';
 
-Future<AiuiRuntime> _bootstrap() => bootstrapAiui(
+Future<AiuiRuntime> _bootstrap({String? initialText}) => bootstrapAiui(
   locale: 'en',
   taskStore: InMemoryTaskStore(),
   memoryStore: InMemoryMemoryStore(),
   braveToolsEnabled: false,
-  appConfigOptions: const AppConfigBootstrapOptions.memory(),
+  appConfigOptions: initialText == null
+      ? const AppConfigBootstrapOptions.memory()
+      : AppConfigBootstrapOptions.memory(
+          memoryStorage: AisetMemoryStorage(initialText: initialText),
+        ),
 );
 
 void _disposeAfterTest(WidgetTester tester, AiuiRuntime runtime) {
@@ -113,10 +118,7 @@ void main() {
       final body = jsonDecode(request.body!) as Map<String, Object?>;
       revisions.add(body['expected_revision']);
       revision = revision == null ? 'rev-1' : 'rev-2';
-      return jsonResponse(<String, Object?>{
-        'ok': true,
-        'revision': revision,
-      });
+      return jsonResponse(<String, Object?>{'ok': true, 'revision': revision});
     });
 
     await _pump(tester, runtime, httpClient: http);
@@ -137,6 +139,98 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(revisions, <Object?>[null, 'rev-1']);
+    expect(find.text('Settings stored on the server.'), findsOneWidget);
+  });
+
+  testWidgets('store bumps revision and timestamp locally and in the stored '
+      'file', (tester) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    Map<String, Object?>? putBody;
+    final http = FakeHttpClient((request) {
+      if (request.method == 'PUT' &&
+          request.url.path == '/api/v1/files/app_settings') {
+        putBody = jsonDecode(request.body!) as Map<String, Object?>;
+        return jsonResponse(<String, Object?>{'ok': true, 'revision': 'rev-1'});
+      }
+      return errorResponse('FILE_EMPTY', 'no file', status: 404);
+    });
+
+    await _pump(tester, runtime, httpClient: http);
+
+    final store = find.byKey(const Key('settings-store-server'));
+    await tester.ensureVisible(store);
+    await tester.pumpAndSettle();
+    await tester.tap(store);
+    await tester.pumpAndSettle();
+
+    expect(putBody, isNotNull);
+    expect(runtime.appConfig.values.configRevision, 1);
+    final timestamp = runtime.appConfig.values.configTimestamp;
+    expect(timestamp, greaterThan(0));
+    final text = utf8.decode(base64Decode(putBody!['source']! as String));
+    final root = parse(text).storedValue() as Map;
+    expect(root['revision'], 1);
+    expect(root['timestamp'], timestamp);
+  });
+
+  testWidgets('store warns and cancel aborts when the server revision is not '
+      'older', (tester) async {
+    final runtime = await _bootstrap(
+      initialText: '{ schema_version: 1, revision: 1, timestamp: 5 }',
+    );
+    _disposeAfterTest(tester, runtime);
+    final serverSource = base64Encode(
+      utf8.encode('{ schema_version: 1, revision: 2, timestamp: 10 }'),
+    );
+    var puts = 0;
+    final http = FakeHttpClient((request) {
+      if (request.url.path != '/api/v1/files/app_settings') {
+        return errorResponse('NOT_FOUND', 'no route', status: 404);
+      }
+      if (request.method == 'GET') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'document': 'file',
+          'key': 'app_settings',
+          'source': serverSource,
+          'revision': 'rev-1',
+        });
+      }
+      if (request.method == 'PUT') {
+        puts++;
+        return jsonResponse(<String, Object?>{'ok': true, 'revision': 'rev-2'});
+      }
+      return errorResponse('NOT_FOUND', 'no route', status: 404);
+    });
+
+    await _pump(tester, runtime, httpClient: http);
+
+    final store = find.byKey(const Key('settings-store-server'));
+    await tester.ensureVisible(store);
+    await tester.pumpAndSettle();
+    await tester.tap(store);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('settings-store-overwrite-confirm')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('settings-store-overwrite-cancel')));
+    await tester.pumpAndSettle();
+
+    expect(puts, 0);
+    expect(runtime.appConfig.values.configRevision, 1);
+    expect(find.text('Settings stored on the server.'), findsNothing);
+
+    await tester.ensureVisible(store);
+    await tester.pumpAndSettle();
+    await tester.tap(store);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('settings-store-overwrite-proceed')));
+    await tester.pumpAndSettle();
+
+    expect(puts, 1);
+    expect(runtime.appConfig.values.configRevision, 2);
     expect(find.text('Settings stored on the server.'), findsOneWidget);
   });
 
@@ -168,12 +262,52 @@ void main() {
     await tester.tap(restore);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('settings-restore-confirm')), findsOneWidget);
+    expect(
+      find.text(
+        'The server copy is not newer than the settings on this '
+        'device.',
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const Key('settings-restore-apply')));
     await tester.pumpAndSettle();
 
     expect(runtime.appConfig.values.uiThemeMode, 'dark');
     expect(find.text('Settings restored from the server.'), findsOneWidget);
+  });
+
+  testWidgets('opening Settings offers a newer server copy', (tester) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final stored = base64Encode(
+      utf8.encode(
+        '{ schema_version: 1, revision: 1, timestamp: 10, '
+        'ui: { theme_mode: "dark" } }',
+      ),
+    );
+    final http = FakeHttpClient((request) {
+      if (request.method == 'GET' &&
+          request.url.path == '/api/v1/files/app_settings') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'document': 'file',
+          'key': 'app_settings',
+          'source': stored,
+          'revision': 'rev-1',
+        });
+      }
+      return errorResponse('NOT_FOUND', 'no route', status: 404);
+    });
+
+    await _pump(tester, runtime, httpClient: http);
+
+    expect(find.byKey(const Key('settings-restore-offer')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('settings-restore-offer-apply')));
+    await tester.pumpAndSettle();
+
+    expect(runtime.appConfig.values.uiThemeMode, 'dark');
+    expect(runtime.appConfig.values.configRevision, 1);
   });
 
   testWidgets('both actions are disabled without an account token', (

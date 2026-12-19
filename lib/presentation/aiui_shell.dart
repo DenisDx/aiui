@@ -31,6 +31,7 @@ import '../server/server_models.dart'
     show AiuiServerException, ServerFileDocument;
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
+import '../settings/app_config_sync_version.dart';
 import '../settings/debug_config.dart';
 import '../tools/platform_origin.dart';
 import '../tools/secrets.dart';
@@ -50,6 +51,7 @@ import 'panel_workspace.dart';
 import 'server/xiaozhi_authorize_dialog.dart';
 import 'server/xiaozhi_devices_screen.dart';
 import 'settings_page.dart';
+import 'settings_sync_prompt.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
 import 'voice_chat_page.dart';
@@ -229,7 +231,8 @@ class _AiuiShellState extends State<AiuiShell> {
     unawaited(_checkSettingsRestore());
   }
 
-  /// Offers to load stored settings once after a fresh sign-in.
+  /// Offers to load stored settings once after a fresh sign-in when the server
+  /// copy is actually newer than the local configuration.
   Future<void> _checkSettingsRestore() async {
     final runtime = _runtime;
     final session = runtime?.accountSession;
@@ -240,12 +243,29 @@ class _AiuiShellState extends State<AiuiShell> {
     }
     if (_settingsRestoreChecked || _settingsRestoreDialogVisible) return;
     _settingsRestoreChecked = true;
+    final controller = runtime.appConfig.controller;
+    if (controller == null) return;
     final client = _serverFilesClient(runtime);
     if (client == null) return;
     try {
       final file = await client.fetchFile(_settingsFileName);
       if (!mounted) return;
-      await _offerSettingsRestore(runtime, file);
+      final text = utf8.decode(base64Decode(file.source));
+      final values = runtime.appConfig.values;
+      final comparison = compareSettingsConfigText(
+        text,
+        localVersion: ConfigSyncVersion(
+          revision: values.configRevision,
+          timestamp: values.configTimestamp,
+        ),
+        localRoot: controller.editor.snapshot?.storedTree,
+      );
+      if (!comparison.shouldPrompt) return;
+      await _offerSettingsRestore(
+        runtime,
+        file,
+        sameRevisionNewer: comparison.sameRevisionNewerTimestamp,
+      );
     } on AiuiServerException {
       // No stored settings (FILE_EMPTY/404) or an unreachable server: no offer.
     } on Object {
@@ -268,36 +288,21 @@ class _AiuiShellState extends State<AiuiShell> {
     }
   }
 
-  /// Asks whether to replace the current settings with the server copy.
+  /// Asks whether to replace the current settings with the newer server copy.
   Future<void> _offerSettingsRestore(
     AiuiRuntime runtime,
-    ServerFileDocument file,
-  ) async {
+    ServerFileDocument file, {
+    bool sameRevisionNewer = false,
+  }) async {
     if (_settingsRestoreDialogVisible || !mounted) return;
     _settingsRestoreDialogVisible = true;
     final l10n = aiuiL10n(context);
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        key: const Key('settings-restore-offer'),
-        title: Text(l10n.settingsLoadFromServerTitle),
-        content: Text(l10n.settingsLoadFromServerBody),
-        actions: <Widget>[
-          TextButton(
-            key: const Key('settings-restore-offer-cancel'),
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.serverConfigResetConfirmCancel),
-          ),
-          FilledButton(
-            key: const Key('settings-restore-offer-apply'),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.settingsLoadFromServerApply),
-          ),
-        ],
-      ),
+    final accepted = await showSettingsRestoreOfferDialog(
+      context,
+      sameRevisionNewer: sameRevisionNewer,
     );
     _settingsRestoreDialogVisible = false;
-    if (accepted != true || !mounted) return;
+    if (!accepted || !mounted) return;
     final controller = runtime.appConfig.controller;
     if (controller == null) return;
     try {

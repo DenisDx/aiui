@@ -969,7 +969,12 @@ Implemented today:
   `aiset_core` lossless CST → descriptor validation → `AisetEditorController` draft/apply; the ONE
   `AppConfig` (`aiui.config`) flows through the `AppConfigRuntime` headless controller
   (open/export/preview/import/commit/repair) with storage adapters, plugin MountLayers, a unified
-  semantic validator and version-gated migration.
+  semantic validator and version-gated migration. The whole-client settings store/restore
+  (`proposal_settings_sync.md`, account-server file store) versions this document: "Store
+  settings on server" writes top-level `revision` (monotonic) + `timestamp` (epoch ms) into the
+  export and the local config and warns before overwriting a not-older server copy; the load
+  offer after sign-in and on opening Settings compares versions first
+  (`app_config_sync_version.dart`) — only a strictly newer, content-different server copy prompts.
 - **Secrets (implemented):** `credential_ref` → `CredentialRefSecretsProvider` reading the process
   environment and an optional `.env` (`AIUI_ENV_FILE`, environment wins); `BRAVE_API_KEY`,
   `DASHSCOPE_API_KEY` and the server API token (`AIUI_SERVER_API_TOKEN`, referenced by

@@ -739,6 +739,37 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsLoadFromServerApply => 'Загрузить настройки';
 
   @override
+  String get settingsLoadFromServerNewerTimestampTitle =>
+      'Загрузить более свежие настройки с сервера?';
+
+  @override
+  String get settingsLoadFromServerNewerTimestampBody =>
+      'Копия на сервере новее по времени, но имеет ту же версию, что и на этом устройстве. Заменить текущие настройки ею?';
+
+  @override
+  String get settingsStoreOverwriteTitle =>
+      'Перезаписать более новые настройки на сервере?';
+
+  @override
+  String get settingsStoreOverwriteBody =>
+      'Другое устройство уже сохранило на сервере ту же или более новую версию настроек. Всё равно перезаписать копию на сервере?';
+
+  @override
+  String get settingsStoreOverwriteProceed => 'Перезаписать';
+
+  @override
+  String get settingsRestoreStatusNewer =>
+      'Копия на сервере новее, чем настройки на этом устройстве.';
+
+  @override
+  String get settingsRestoreStatusSameRevisionNewer =>
+      'Копия на сервере новее по времени, но имеет ту же версию, что и на этом устройстве.';
+
+  @override
+  String get settingsRestoreStatusNotNewer =>
+      'Копия на сервере не новее настроек на этом устройстве.';
+
+  @override
   String get serverConfigResetDone =>
       'Конфигурация сервера сброшена к умолчанию.';
 

@@ -738,6 +738,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsLoadFromServerApply => 'Load settings';
 
   @override
+  String get settingsLoadFromServerNewerTimestampTitle =>
+      'Load newer settings from server?';
+
+  @override
+  String get settingsLoadFromServerNewerTimestampBody =>
+      'The server copy is more recent but has the same version as this device. Replace the current settings with it?';
+
+  @override
+  String get settingsStoreOverwriteTitle => 'Overwrite newer server settings?';
+
+  @override
+  String get settingsStoreOverwriteBody =>
+      'Another device has already saved the same or a newer version of the settings on the server. Overwrite the server copy anyway?';
+
+  @override
+  String get settingsStoreOverwriteProceed => 'Overwrite';
+
+  @override
+  String get settingsRestoreStatusNewer =>
+      'The server copy is newer than the settings on this device.';
+
+  @override
+  String get settingsRestoreStatusSameRevisionNewer =>
+      'The server copy is more recent but has the same version as this device.';
+
+  @override
+  String get settingsRestoreStatusNotNewer =>
+      'The server copy is not newer than the settings on this device.';
+
+  @override
   String get serverConfigResetDone => 'Server configuration reset to default.';
 
   @override
