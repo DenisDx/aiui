@@ -424,17 +424,25 @@ final class XiaozhiDevice {
 /// The result of `POST /api/v1/xiaozhi/bind`.
 ///
 /// [deviceId] is the service-side device identifier and [mac] the normalized
-/// address the server linked to the current account.
+/// address the server linked to the current account. [shared] is `true` when
+/// the bind consumed a share code (a device shared by its primary account).
 @immutable
 final class XiaozhiBindResult {
   /// Creates a bind result.
-  const XiaozhiBindResult({required this.deviceId, required this.mac});
+  const XiaozhiBindResult({
+    required this.deviceId,
+    required this.mac,
+    this.shared = false,
+  });
 
   /// Service-side device identifier.
   final String deviceId;
 
   /// Normalized device MAC address.
   final String mac;
+
+  /// Whether the device was added through a share code.
+  final bool shared;
 }
 
 /// Compact ledger information carried by the panel snapshot.

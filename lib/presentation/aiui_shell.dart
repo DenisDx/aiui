@@ -1075,6 +1075,8 @@ class _AiuiShellState extends State<AiuiShell> {
                 _runtime?.accountSession?.refreshForRetry() ??
                 Future<String?>.value(null),
             refreshSignal: _devicesRevision,
+            serverConfigSync: runtime.serverConfigSync,
+            serverConfigContent: () => runtime.appConfig.serverConfigContent,
           ),
         ),
       );
@@ -1090,6 +1092,8 @@ class _AiuiShellState extends State<AiuiShell> {
             _runtime?.accountSession?.refreshForRetry() ??
             Future<String?>.value(null),
         onBound: () => _devicesRevision.value += 1,
+        serverConfigSync: runtime.serverConfigSync,
+        serverConfigContent: () => runtime.appConfig.serverConfigContent,
       );
 
   Future<void> _onMenuSelected(String value) async {

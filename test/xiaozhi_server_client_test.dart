@@ -69,13 +69,50 @@ void main() {
       expect(body, <String, Object?>{'code': '123456'});
     });
 
-    test('bindDevice rejects neither or both credentials', () async {
+    test('bindDevice posts a share_code and exposes shared', () async {
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{
+          ..._bindSample,
+          'shared': true,
+        }),
+      );
+      final result = await _client(http).bindDevice(shareCode: ' 654321 ');
+
+      expect(result.shared, isTrue);
+      final request = http.requests.single;
+      expect(request.method, 'POST');
+      expect(request.url.path, '/api/v1/xiaozhi/bind');
+      expect(
+        jsonDecode(request.body!) as Map<String, Object?>,
+        <String, Object?>{'share_code': '654321'},
+      );
+    });
+
+    test('bindDevice defaults shared to false for ordinary binds', () async {
+      final http = FakeHttpClient((_) => jsonResponse(_bindSample));
+      final result = await _client(http).bindDevice(mac: '02:00:00:00:00:01');
+      expect(result.shared, isFalse);
+    });
+
+    test('bindDevice rejects zero or multiple credentials', () async {
       final http = FakeHttpClient((_) => jsonResponse(_bindSample));
       final client = _client(http);
 
       expect(() => client.bindDevice(), throwsArgumentError);
       expect(
         () => client.bindDevice(code: '123456', mac: '02:00:00:00:00:01'),
+        throwsArgumentError,
+      );
+      expect(
+        () => client.bindDevice(
+          code: '123456',
+          mac: '02:00:00:00:00:01',
+          shareCode: '654321',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => client.bindDevice(code: '123456', shareCode: '654321'),
         throwsArgumentError,
       );
       expect(http.requests, isEmpty);
@@ -127,6 +164,101 @@ void main() {
 
       await expectLater(
         _client(http).fetchDevices(),
+        throwsA(
+          isA<AiuiServerException>().having(
+            (error) => error.kind,
+            'kind',
+            AiuiServerErrorKind.protocol,
+          ),
+        ),
+      );
+    });
+
+    test('shareDevice posts the normalized MAC and returns share_code', () async {
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{
+          'ok': true,
+          'share_code': '654321',
+        }),
+      );
+      final code = await _client(http).shareDevice('  02:00:00:00:00:0A ');
+
+      expect(code, '654321');
+      final request = http.requests.single;
+      expect(request.method, 'POST');
+      expect(request.url.path, '/api/v1/xiaozhi/share');
+      expect(request.headers['Authorization'], 'Bearer $_token');
+      expect(
+        jsonDecode(request.body!) as Map<String, Object?>,
+        <String, Object?>{'mac': '02:00:00:00:00:0a'},
+      );
+    });
+
+    test('fetchSharedDevices parses the shared list from its endpoint', () async {
+      final http = FakeHttpClient((_) => jsonResponse(_devicesSample));
+      final devices = await _client(http).fetchSharedDevices();
+
+      expect(devices, hasLength(3));
+      expect(devices.first.mac, '02:00:00:00:00:01');
+      expect(devices.first.tokensUsed, 42);
+      expect(http.requests.single.method, 'GET');
+      expect(http.requests.single.url.path, '/api/v1/xiaozhi/shared');
+      expect(http.requests.single.headers['Authorization'], 'Bearer $_token');
+    });
+
+    test('fetchSharedDevices rejects a response without a devices list', () async {
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{'ok': true}),
+      );
+
+      await expectLater(
+        _client(http).fetchSharedDevices(),
+        throwsA(
+          isA<AiuiServerException>().having(
+            (error) => error.kind,
+            'kind',
+            AiuiServerErrorKind.protocol,
+          ),
+        ),
+      );
+    });
+
+    test('setMultiAccount PUTs enabled and returns multi_account', () async {
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{
+          'ok': true,
+          'mac': '02:00:00:00:00:01',
+          'multi_account': true,
+        }),
+      );
+      final result = await _client(
+        http,
+      ).setMultiAccount('  02:00:00:00:00:0A ', true);
+
+      expect(result, isTrue);
+      final request = http.requests.single;
+      expect(request.method, 'PUT');
+      expect(request.url.pathSegments, <String>[
+        'api',
+        'v1',
+        'xiaozhi',
+        'devices',
+        '02:00:00:00:00:0a',
+        'multi-account',
+      ]);
+      expect(
+        jsonDecode(request.body!) as Map<String, Object?>,
+        <String, Object?>{'enabled': true},
+      );
+    });
+
+    test('setMultiAccount rejects a response without multi_account', () async {
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{'ok': true}),
+      );
+
+      await expectLater(
+        _client(http).setMultiAccount('02:00:00:00:00:01', false),
         throwsA(
           isA<AiuiServerException>().having(
             (error) => error.kind,

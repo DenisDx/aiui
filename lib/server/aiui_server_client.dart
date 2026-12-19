@@ -20,9 +20,11 @@
 ///   store (`source` is standard base64 of the raw bytes);
 /// - `GET /api/v1/assets` and `GET/PUT/DELETE /api/v1/assets/{name}` —
 ///   bearer-authenticated universal per-account raw asset store;
-/// - `POST /api/v1/xiaozhi/bind`, `GET /api/v1/xiaozhi/devices` and
+/// - `POST /api/v1/xiaozhi/bind`, `POST /api/v1/xiaozhi/share`,
+///   `GET /api/v1/xiaozhi/shared`, `GET /api/v1/xiaozhi/devices`,
+///   `PUT /api/v1/xiaozhi/devices/{mac}/multi-account` and
 ///   `DELETE /api/v1/xiaozhi/devices/{mac}` — bearer-authenticated Xiaozhi
-///   voice-device management.
+///   voice-device management and sharing.
 ///
 /// Every `ok:false` answer becomes a typed [AiuiServerException] carrying the
 /// server code/message, so the panel shows an explicit reason and never a
@@ -414,22 +416,35 @@ final class AiuiServerClient {
     );
   }
 
-  /// Binds a pending Xiaozhi device to the current account.
+  /// Binds a pending Xiaozhi device, or adds a shared device, to the account.
   ///
-  /// Exactly one of [code] (the six-digit activation code) or [mac] (the device
-  /// address) identifies the pending device; [mac] is trimmed and lowercased,
-  /// [code] is trimmed. Passing neither or both throws [ArgumentError]: the
-  /// request body must carry exactly one credential, so an ambiguous call is
-  /// rejected before it leaves the client. A code/MAC that never contacted the
-  /// server (or is bound to another account) answers `DEVICE_NOT_FOUND` (404),
-  /// surfaced as an [AiuiServerException] with that code.
-  Future<XiaozhiBindResult> bindDevice({String? code, String? mac}) async {
+  /// Exactly one of [code] (the six-digit activation code), [mac] (the device
+  /// address) or [shareCode] (a code from `POST /api/v1/xiaozhi/share`)
+  /// identifies the device; [mac] is trimmed and lowercased, [code] and
+  /// [shareCode] are trimmed. Passing zero or more than one credential throws
+  /// [ArgumentError]: the request body must carry exactly one credential, so
+  /// an ambiguous call is rejected before it leaves the client. A code/MAC
+  /// that never contacted the server (or is bound to another account) and an
+  /// invalid share code answer `DEVICE_NOT_FOUND` (404), surfaced as an
+  /// [AiuiServerException] with that code.
+  Future<XiaozhiBindResult> bindDevice({
+    String? code,
+    String? mac,
+    String? shareCode,
+  }) async {
     final normalizedCode = code?.trim();
     final normalizedMac = mac?.trim().toLowerCase();
+    final normalizedShareCode = shareCode?.trim();
     final hasCode = normalizedCode != null && normalizedCode.isNotEmpty;
     final hasMac = normalizedMac != null && normalizedMac.isNotEmpty;
-    if (hasCode == hasMac) {
-      throw ArgumentError('exactly one of "code" or "mac" is required');
+    final hasShareCode =
+        normalizedShareCode != null && normalizedShareCode.isNotEmpty;
+    final supplied =
+        (hasCode ? 1 : 0) + (hasMac ? 1 : 0) + (hasShareCode ? 1 : 0);
+    if (supplied != 1) {
+      throw ArgumentError(
+        'exactly one of "code", "mac" or "share_code" is required',
+      );
     }
     final body = await _send(
       'POST',
@@ -437,22 +452,55 @@ final class AiuiServerClient {
       authenticated: true,
       jsonBody: hasCode
           ? <String, Object?>{'code': normalizedCode}
-          : <String, Object?>{'mac': normalizedMac},
+          : hasMac
+          ? <String, Object?>{'mac': normalizedMac}
+          : <String, Object?>{'share_code': normalizedShareCode},
     );
     return XiaozhiBindResult(
       deviceId: _requiredString(body, 'device_id'),
       mac: _requiredString(body, 'mac'),
+      shared: body['shared'] == true,
     );
   }
+
+  /// Creates a 15-minute share code for the account's device [mac].
+  ///
+  /// `POST /api/v1/xiaozhi/share` answers the six-digit code another account
+  /// can redeem through [bindDevice]'s `shareCode`. [mac] is trimmed and
+  /// lowercased. An unknown device answers `DEVICE_NOT_FOUND` (404).
+  Future<String> shareDevice(String mac) async {
+    final normalizedMac = mac.trim().toLowerCase();
+    if (normalizedMac.isEmpty) {
+      throw ArgumentError.value(mac, 'mac', 'a non-empty MAC is required');
+    }
+    final body = await _send(
+      'POST',
+      _endpoint('/api/v1/xiaozhi/share'),
+      authenticated: true,
+      jsonBody: <String, Object?>{'mac': normalizedMac},
+    );
+    return _requiredString(body, 'share_code');
+  }
+
+  /// Fetches the devices shared with this account by their primary accounts.
+  ///
+  /// `GET /api/v1/xiaozhi/shared` returns the same device fields as
+  /// [fetchDevices], so entries parse into [XiaozhiDevice].
+  Future<List<XiaozhiDevice>> fetchSharedDevices() =>
+      _fetchXiaozhiDevices('/api/v1/xiaozhi/shared');
 
   /// Fetches the account's bound Xiaozhi devices, newest first.
   ///
   /// Each entry carries `mac`, an optional `client_id`, an optional ISO-8601
   /// `last_seen_at`, and an optional `tokens_used` counter (absent → `0`).
-  Future<List<XiaozhiDevice>> fetchDevices() async {
+  /// The server list does not publish `multi_account`.
+  Future<List<XiaozhiDevice>> fetchDevices() =>
+      _fetchXiaozhiDevices('/api/v1/xiaozhi/devices');
+
+  Future<List<XiaozhiDevice>> _fetchXiaozhiDevices(String path) async {
     final body = await _send(
       'GET',
-      _endpoint('/api/v1/xiaozhi/devices'),
+      _endpoint(path),
       authenticated: true,
     );
     final rawDevices = body['devices'];
@@ -468,6 +516,32 @@ final class AiuiServerClient {
       devices.add(_xiaozhiDevice(device));
     }
     return List<XiaozhiDevice>.unmodifiable(devices);
+  }
+
+  /// Sets the primary account's multi-account sharing flag for [mac].
+  ///
+  /// `PUT /api/v1/xiaozhi/devices/{mac}/multi-account` returns the stored
+  /// `multi_account` value as a bool. An unknown or non-primary device answers
+  /// `DEVICE_NOT_FOUND` (404); a bad request `VALIDATION_ERROR` (422).
+  Future<bool> setMultiAccount(String mac, bool enabled) async {
+    final normalizedMac = mac.trim().toLowerCase();
+    if (normalizedMac.isEmpty) {
+      throw ArgumentError.value(mac, 'mac', 'a non-empty MAC is required');
+    }
+    final body = await _send(
+      'PUT',
+      _endpoint(
+        '/api/v1/xiaozhi/devices/${Uri.encodeComponent(normalizedMac)}'
+        '/multi-account',
+      ),
+      authenticated: true,
+      jsonBody: <String, Object?>{'enabled': enabled},
+    );
+    final value = body['multi_account'];
+    if (value is! bool) {
+      throw _protocol('missing server field "multi_account"');
+    }
+    return value;
   }
 
   /// Removes the binding for [mac] and invalidates the device token.

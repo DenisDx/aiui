@@ -9,6 +9,7 @@ library;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../../server/server_config_sync.dart';
 import '../../tools/http_client.dart';
 import '../l10n/l10n.dart';
 import 'server_connection.dart';
@@ -27,6 +28,8 @@ class ServerFunctionsScreen extends StatefulWidget {
     required this.tokenProvider,
     required this.httpClient,
     this.tokenRefresher,
+    this.serverConfigSync,
+    this.serverConfigContent,
   });
 
   /// Resolved server origin, or `null` when no server is configured.
@@ -40,6 +43,12 @@ class ServerFunctionsScreen extends StatefulWidget {
 
   /// Refreshes an expired API token after an `unauthorized` response.
   final ServerTokenRefresher? tokenRefresher;
+
+  /// Syncer used by the "enable recognition" prompt; `null` hides the prompt.
+  final ServerConfigSync? serverConfigSync;
+
+  /// Supplies the synced server config content for the recognition check.
+  final Map<String, Object?> Function()? serverConfigContent;
 
   @override
   State<ServerFunctionsScreen> createState() => _ServerFunctionsScreenState();
@@ -63,6 +72,8 @@ class _ServerFunctionsScreenState extends State<ServerFunctionsScreen> {
         httpClient: widget.httpClient,
         tokenRefresher: widget.tokenRefresher,
         refreshSignal: _devicesRevision,
+        serverConfigSync: widget.serverConfigSync,
+        serverConfigContent: widget.serverConfigContent,
       ),
     ),
   );
@@ -74,6 +85,8 @@ class _ServerFunctionsScreenState extends State<ServerFunctionsScreen> {
     httpClient: widget.httpClient,
     tokenRefresher: widget.tokenRefresher,
     onBound: () => _devicesRevision.value += 1,
+    serverConfigSync: widget.serverConfigSync,
+    serverConfigContent: widget.serverConfigContent,
   );
 
   @override

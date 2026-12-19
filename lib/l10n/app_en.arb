@@ -1218,5 +1218,25 @@
         "type": "String"
       }
     }
-  }
+  },
+  "serverDeviceShareAction": "Share",
+  "serverDeviceShareTitle": "Share device",
+  "serverDeviceShareBody": "Give this 6-digit code to the other account. It expires in 15 minutes.",
+  "serverDeviceMultiAccount": "Multi-account",
+  "serverAuthorizeShareAction": "Authorize by share code",
+  "serverRecognitionEnableTitle": "Enable voice recognition?",
+  "serverRecognitionEnableBody": "Voice recognition must be enabled on the server for shared devices to work.",
+  "serverRecognitionEnableAction": "Enable",
+  "serverRecognitionSkipPrefix": "You can ",
+  "serverRecognitionSkipLink": "skip",
+  "serverRecognitionSkipSuffix": " this and do it later.",
+  "serverRecognitionEnableFailed": "Voice recognition could not be enabled: {message}",
+  "@serverRecognitionEnableFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRecognitionEnableNotSaved": "The setting was not saved to the server."
 }

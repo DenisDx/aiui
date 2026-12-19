@@ -1212,5 +1212,25 @@
         "type": "String"
       }
     }
-  }
+  },
+  "serverDeviceShareAction": "分享",
+  "serverDeviceShareTitle": "分享裝置",
+  "serverDeviceShareBody": "將此六位數代碼交給另一個帳號。代碼 15 分鐘內有效。",
+  "serverDeviceMultiAccount": "多帳號",
+  "serverAuthorizeShareAction": "依分享代碼授權",
+  "serverRecognitionEnableTitle": "啟用語音辨識？",
+  "serverRecognitionEnableBody": "共享裝置需要先在伺服器上啟用語音辨識才能運作。",
+  "serverRecognitionEnableAction": "啟用",
+  "serverRecognitionSkipPrefix": "你可以",
+  "serverRecognitionSkipLink": "略過",
+  "serverRecognitionSkipSuffix": "此步驟，稍後再設定。",
+  "serverRecognitionEnableFailed": "無法啟用語音辨識：{message}",
+  "@serverRecognitionEnableFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRecognitionEnableNotSaved": "設定未儲存到伺服器。"
 }

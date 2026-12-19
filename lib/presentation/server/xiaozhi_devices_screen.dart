@@ -13,10 +13,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../server/aiui_server_client.dart';
+import '../../server/server_config_sync.dart';
 import '../../server/server_models.dart';
 import '../../tools/http_client.dart';
 import '../l10n/l10n.dart';
 import 'server_connection.dart';
+import 'voice_recognition_prompt.dart';
 
 /// List of the account's bound Xiaozhi devices.
 class XiaozhiDevicesScreen extends StatefulWidget {
@@ -31,6 +33,8 @@ class XiaozhiDevicesScreen extends StatefulWidget {
     required this.httpClient,
     required this.tokenRefresher,
     this.refreshSignal,
+    this.serverConfigSync,
+    this.serverConfigContent,
   });
 
   /// Resolved server origin, or `null` when no server is configured.
@@ -48,6 +52,12 @@ class XiaozhiDevicesScreen extends StatefulWidget {
   /// Optional notification source for external refreshes.
   final Listenable? refreshSignal;
 
+  /// Syncer used by the "enable recognition" prompt; `null` hides the prompt.
+  final ServerConfigSync? serverConfigSync;
+
+  /// Supplies the synced server config content for the recognition check.
+  final Map<String, Object?> Function()? serverConfigContent;
+
   @override
   State<XiaozhiDevicesScreen> createState() => _XiaozhiDevicesScreenState();
 }
@@ -56,7 +66,15 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
   List<XiaozhiDevice>? _devices;
   AiuiServerException? _error;
   String? _removingMac;
+  String? _sharingMac;
   int _epoch = 0;
+
+  // `GET /api/v1/xiaozhi/devices` does not publish `multi_account`, so the
+  // server's persisted toggle state is not observable from the list. This
+  // locally-known set is seeded only from the last `setMultiAccount` result
+  // for each device (best effort, reset when the screen is recreated).
+  final Set<String> _multiAccountMacs = <String>{};
+  final Set<String> _multiAccountBusy = <String>{};
 
   @override
   void initState() {
@@ -168,6 +186,108 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
     }
   }
 
+  /// Prompts to enable the server-side recognition toggle when it is off.
+  Future<void> _maybePromptEnableRecognition() =>
+      maybeShowEnableRecognitionPrompt(
+        context,
+        serverConfigContent: widget.serverConfigContent,
+        serverConfigSync: widget.serverConfigSync,
+      );
+
+  /// Creates a share code for [device] and shows it in a dialog.
+  Future<void> _share(XiaozhiDevice device) async {
+    await _maybePromptEnableRecognition();
+    if (!mounted) return;
+    final client = _client;
+    if (client == null) return;
+    setState(() => _sharingMac = device.mac);
+    String? code;
+    try {
+      code = await xiaozhiRequest<String>(
+        client: client,
+        origin: widget.origin,
+        tokenRefresher: widget.tokenRefresher,
+        httpClient: widget.httpClient,
+        request: (client) => client.shareDevice(device.mac),
+      );
+    } on AiuiServerException catch (error) {
+      if (!mounted) return;
+      final l10n = aiuiL10n(context);
+      final failure = describeXiaozhiFailure(l10n, error);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${failure.title}: ${failure.detail}')),
+      );
+    } finally {
+      if (mounted) setState(() => _sharingMac = null);
+    }
+    if (!mounted || code == null) return;
+    await _showShareCode(code);
+  }
+
+  Future<void> _showShareCode(String code) {
+    final l10n = aiuiL10n(context);
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('xiaozhi-share-dialog'),
+        title: Text(l10n.serverDeviceShareTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(l10n.serverDeviceShareBody),
+            const SizedBox(height: 16),
+            Text(
+              code,
+              key: const Key('xiaozhi-share-code'),
+              style: Theme.of(dialogContext).textTheme.headlineMedium
+                  ?.copyWith(letterSpacing: 4),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('xiaozhi-share-close'),
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(l10n.actionClose),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _setMultiAccount(XiaozhiDevice device, bool enabled) async {
+    if (_multiAccountBusy.contains(device.mac)) return;
+    final client = _client;
+    if (client == null) return;
+    setState(() => _multiAccountBusy.add(device.mac));
+    try {
+      final value = await xiaozhiRequest<bool>(
+        client: client,
+        origin: widget.origin,
+        tokenRefresher: widget.tokenRefresher,
+        httpClient: widget.httpClient,
+        request: (client) => client.setMultiAccount(device.mac, enabled),
+      );
+      if (!mounted) return;
+      setState(() {
+        if (value) {
+          _multiAccountMacs.add(device.mac);
+        } else {
+          _multiAccountMacs.remove(device.mac);
+        }
+      });
+    } on AiuiServerException catch (error) {
+      if (!mounted) return;
+      final l10n = aiuiL10n(context);
+      final failure = describeXiaozhiFailure(l10n, error);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${failure.title}: ${failure.detail}')),
+      );
+    } finally {
+      if (mounted) setState(() => _multiAccountBusy.remove(device.mac));
+    }
+  }
+
   /// Copies [mac] to the clipboard and confirms it with a snackbar.
   Future<void> _copyMac(String mac) async {
     await Clipboard.setData(ClipboardData(text: mac));
@@ -276,6 +396,10 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
         itemBuilder: (context, index) {
           final device = devices[index];
           final removing = _removingMac == device.mac;
+          final sharing = _sharingMac == device.mac;
+          final multiAccount = _multiAccountMacs.contains(device.mac);
+          final multiAccountBusy = _multiAccountBusy.contains(device.mac);
+          final actionBusy = _removingMac != null || _sharingMac != null;
           final lastSeen = device.lastSeenAt == null
               ? l10n.serverDevicesNever
               : formatTimestamp(context, device.lastSeenAt!);
@@ -311,22 +435,58 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
                   '${l10n.serverDeviceTokens}: ${device.tokensUsed}',
                   key: Key('xiaozhi-device-tokens-${device.mac}'),
                 ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Checkbox(
+                      key: Key('xiaozhi-device-multi-account-${device.mac}'),
+                      value: multiAccount,
+                      onChanged: multiAccountBusy || actionBusy
+                          ? null
+                          : (value) => unawaited(
+                              _setMultiAccount(device, value ?? false),
+                            ),
+                    ),
+                    Text(l10n.serverDeviceMultiAccount),
+                  ],
+                ),
               ],
             ),
-            trailing: removing
-                ? const SizedBox(
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                if (sharing)
+                  const SizedBox(
                     width: 24,
                     height: 24,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : IconButton(
+                else
+                  IconButton(
+                    key: Key('xiaozhi-device-share-${device.mac}'),
+                    tooltip: l10n.serverDeviceShareAction,
+                    onPressed: actionBusy || multiAccountBusy
+                        ? null
+                        : () => unawaited(_share(device)),
+                    icon: const Icon(Icons.share_outlined),
+                  ),
+                if (removing)
+                  const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else
+                  IconButton(
                     key: Key('xiaozhi-device-remove-${device.mac}'),
                     tooltip: l10n.serverDeviceRemoveAction,
-                    onPressed: _removingMac == null
-                        ? () => unawaited(_remove(device))
-                        : null,
+                    onPressed: actionBusy || multiAccountBusy
+                        ? null
+                        : () => unawaited(_remove(device)),
                     icon: const Icon(Icons.delete_outline),
                   ),
+              ],
+            ),
           );
         },
       ),

@@ -2290,4 +2290,48 @@ class AppLocalizationsRu extends AppLocalizations {
   String speakerServerDeleteFailed(String message) {
     return 'Не удалось удалить серверную копию: $message';
   }
+
+  @override
+  String get serverDeviceShareAction => 'Поделиться';
+
+  @override
+  String get serverDeviceShareTitle => 'Поделиться устройством';
+
+  @override
+  String get serverDeviceShareBody =>
+      'Передайте этот 6-значный код другому аккаунту. Он действует 15 минут.';
+
+  @override
+  String get serverDeviceMultiAccount => 'Несколько аккаунтов';
+
+  @override
+  String get serverAuthorizeShareAction => 'Авторизовать по коду доступа';
+
+  @override
+  String get serverRecognitionEnableTitle => 'Включить распознавание голоса?';
+
+  @override
+  String get serverRecognitionEnableBody =>
+      'Для работы общих устройств необходимо включить распознавание голоса на сервере.';
+
+  @override
+  String get serverRecognitionEnableAction => 'Включить';
+
+  @override
+  String get serverRecognitionSkipPrefix => 'Можно ';
+
+  @override
+  String get serverRecognitionSkipLink => 'пропустить';
+
+  @override
+  String get serverRecognitionSkipSuffix => ' это и сделать позже.';
+
+  @override
+  String serverRecognitionEnableFailed(String message) {
+    return 'Не удалось включить распознавание голоса: $message';
+  }
+
+  @override
+  String get serverRecognitionEnableNotSaved =>
+      'Настройка не сохранена на сервере.';
 }

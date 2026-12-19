@@ -10,21 +10,27 @@ library;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../../server/server_config_sync.dart';
 import '../../server/server_models.dart';
 import '../../tools/http_client.dart';
 import '../l10n/l10n.dart';
 import 'server_connection.dart';
+import 'voice_recognition_prompt.dart';
 
 /// Normalized MAC shape (`xx:xx:xx:xx:xx:xx`, lowercase hex).
 final RegExp _macPattern = RegExp(r'^[0-9a-f]{2}(:[0-9a-f]{2}){5}$');
 
-/// Six decimal digits.
+/// Six decimal digits (activation code or share code).
 final RegExp _codePattern = RegExp(r'^[0-9]{6}$');
+
+/// The credential a submit action sends; the pressed button chooses it.
+enum _CredentialMode { code, shareCode, mac }
 
 /// Opens the authorize dialog.
 ///
 /// [onBound] runs after a successful bind so the caller can refresh an open
-/// device list.
+/// device list. [serverConfigSync]/[serverConfigContent] enable the
+/// "enable recognition" prompt after adding a shared device.
 Future<void> showXiaozhiAuthorizeDialog(
   BuildContext context, {
   required Uri? origin,
@@ -32,6 +38,8 @@ Future<void> showXiaozhiAuthorizeDialog(
   required HttpClientPort httpClient,
   ServerTokenRefresher? tokenRefresher,
   VoidCallback? onBound,
+  ServerConfigSync? serverConfigSync,
+  Map<String, Object?> Function()? serverConfigContent,
 }) => showDialog<void>(
   context: context,
   builder: (dialogContext) => XiaozhiAuthorizeDialog(
@@ -40,6 +48,8 @@ Future<void> showXiaozhiAuthorizeDialog(
     httpClient: httpClient,
     tokenRefresher: tokenRefresher,
     onBound: onBound,
+    serverConfigSync: serverConfigSync,
+    serverConfigContent: serverConfigContent,
   ),
 );
 
@@ -53,6 +63,8 @@ class XiaozhiAuthorizeDialog extends StatefulWidget {
     required this.httpClient,
     this.tokenRefresher,
     this.onBound,
+    this.serverConfigSync,
+    this.serverConfigContent,
   });
 
   /// Resolved server origin, or `null` when no server is configured.
@@ -69,6 +81,12 @@ class XiaozhiAuthorizeDialog extends StatefulWidget {
 
   /// Called after a successful bind.
   final VoidCallback? onBound;
+
+  /// Syncer used by the "enable recognition" prompt; `null` hides the prompt.
+  final ServerConfigSync? serverConfigSync;
+
+  /// Supplies the synced server config content for the recognition check.
+  final Map<String, Object?> Function()? serverConfigContent;
 
   @override
   State<XiaozhiAuthorizeDialog> createState() => _XiaozhiAuthorizeDialogState();
@@ -92,19 +110,20 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
     super.dispose();
   }
 
-  Future<void> _submit({required bool byCode}) async {
+  Future<void> _submit(_CredentialMode mode) async {
     if (_busy || _success) return;
     final l10n = aiuiL10n(context);
-    final credential = byCode
-        ? _codeController.text.trim()
-        : _macController.text.trim().toLowerCase();
-    final valid = byCode
-        ? _codePattern.hasMatch(credential)
-        : _macPattern.hasMatch(credential);
+    final byMac = mode == _CredentialMode.mac;
+    final credential = byMac
+        ? _macController.text.trim().toLowerCase()
+        : _codeController.text.trim();
+    final valid = byMac
+        ? _macPattern.hasMatch(credential)
+        : _codePattern.hasMatch(credential);
     if (!valid) {
       setState(() {
-        _codeError = byCode ? l10n.serverAuthorizeInvalidCode : null;
-        _macError = byCode ? null : l10n.serverAuthorizeInvalidMac;
+        _codeError = byMac ? null : l10n.serverAuthorizeInvalidCode;
+        _macError = byMac ? l10n.serverAuthorizeInvalidMac : null;
         _errorTitle = null;
         _errorDetail = null;
         _errorKey = null;
@@ -133,14 +152,15 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
       _errorKey = null;
     });
     try {
-      await xiaozhiRequest<void>(
+      final result = await xiaozhiRequest<XiaozhiBindResult>(
         client: client,
         origin: widget.origin,
         tokenRefresher: widget.tokenRefresher,
         httpClient: widget.httpClient,
         request: (client) => client.bindDevice(
-          code: byCode ? credential : null,
-          mac: byCode ? null : credential,
+          code: mode == _CredentialMode.code ? credential : null,
+          mac: mode == _CredentialMode.mac ? credential : null,
+          shareCode: mode == _CredentialMode.shareCode ? credential : null,
         ),
       );
       if (!mounted) return;
@@ -149,6 +169,13 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
         _success = true;
       });
       widget.onBound?.call();
+      if (result.shared) {
+        await maybeShowEnableRecognitionPrompt(
+          context,
+          serverConfigContent: widget.serverConfigContent,
+          serverConfigSync: widget.serverConfigSync,
+        );
+      }
     } on AiuiServerException catch (error) {
       if (!mounted) return;
       final notFound =
@@ -207,14 +234,21 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
                 key: const Key('xiaozhi-authorize-code'),
                 onPressed: _busy || !clientAvailable
                     ? null
-                    : () => _submit(byCode: true),
+                    : () => _submit(_CredentialMode.code),
                 child: Text(l10n.serverAuthorizeCodeAction),
+              ),
+              FilledButton(
+                key: const Key('xiaozhi-authorize-share'),
+                onPressed: _busy || !clientAvailable
+                    ? null
+                    : () => _submit(_CredentialMode.shareCode),
+                child: Text(l10n.serverAuthorizeShareAction),
               ),
               FilledButton(
                 key: const Key('xiaozhi-authorize-mac'),
                 onPressed: _busy || !clientAvailable
                     ? null
-                    : () => _submit(byCode: false),
+                    : () => _submit(_CredentialMode.mac),
                 child: Text(l10n.serverAuthorizeMacAction),
               ),
             ],
@@ -259,7 +293,7 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
               hintText: l10n.serverAuthorizeCodeHint,
               errorText: _codeError,
             ),
-            onSubmitted: (_) => _submit(byCode: true),
+            onSubmitted: (_) => _submit(_CredentialMode.code),
           ),
           const SizedBox(height: 12),
           TextField(
@@ -275,7 +309,7 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
               hintText: l10n.serverAuthorizeMacHint,
               errorText: _macError,
             ),
-            onSubmitted: (_) => _submit(byCode: false),
+            onSubmitted: (_) => _submit(_CredentialMode.mac),
           ),
           if (_errorTitle case final title?) ...<Widget>[
             const SizedBox(height: 12),

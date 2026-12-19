@@ -2176,4 +2176,45 @@ class AppLocalizationsYue extends AppLocalizations {
   String speakerServerDeleteFailed(String message) {
     return '刪除唔到伺服器副本：$message';
   }
+
+  @override
+  String get serverDeviceShareAction => '分享';
+
+  @override
+  String get serverDeviceShareTitle => '分享裝置';
+
+  @override
+  String get serverDeviceShareBody => '將呢個六位數代碼交俾另一個帳號。代碼 15 分鐘內有效。';
+
+  @override
+  String get serverDeviceMultiAccount => '多帳號';
+
+  @override
+  String get serverAuthorizeShareAction => '依分享代碼授權';
+
+  @override
+  String get serverRecognitionEnableTitle => '啟用語音辨識？';
+
+  @override
+  String get serverRecognitionEnableBody => '共享裝置需要先喺伺服器啟用語音辨識先可以運作。';
+
+  @override
+  String get serverRecognitionEnableAction => '啟用';
+
+  @override
+  String get serverRecognitionSkipPrefix => '你可以';
+
+  @override
+  String get serverRecognitionSkipLink => '略過';
+
+  @override
+  String get serverRecognitionSkipSuffix => '呢步，遲啲再設定。';
+
+  @override
+  String serverRecognitionEnableFailed(String message) {
+    return '無法啟用語音辨識：$message';
+  }
+
+  @override
+  String get serverRecognitionEnableNotSaved => '設定未儲存到伺服器。';
 }

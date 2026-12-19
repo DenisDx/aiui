@@ -191,7 +191,7 @@ The "enable" button turns on the server config toggle
   attaches the speaker (name or status) to the audio packets.
 - [x] **Stage 5 — assets client**: `/api/v1/assets` list/get/put/delete methods
   (the server's universal file store is implemented; voices at `speakers.<id>`).
-- [ ] **Stage 6 — share + enable prompt**: the multi-account share flow over
+- [x] **Stage 6 — share + enable prompt**: the multi-account share flow over
   `POST /api/v1/xiaozhi/share`, `PUT …/devices/{mac}/multi-account`,
   `GET …/xiaozhi/shared`, `POST …/xiaozhi/bind` (`share_code`), and the
   "enable recognition" prompt.

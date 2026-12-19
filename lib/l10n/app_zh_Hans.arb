@@ -1212,5 +1212,25 @@
         "type": "String"
       }
     }
-  }
+  },
+  "serverDeviceShareAction": "分享",
+  "serverDeviceShareTitle": "分享设备",
+  "serverDeviceShareBody": "将此六位数代码交给另一个账号。代码 15 分钟内有效。",
+  "serverDeviceMultiAccount": "多账号",
+  "serverAuthorizeShareAction": "按分享代码授权",
+  "serverRecognitionEnableTitle": "启用语音识别？",
+  "serverRecognitionEnableBody": "共享设备需要先在服务器上启用语音识别才能工作。",
+  "serverRecognitionEnableAction": "启用",
+  "serverRecognitionSkipPrefix": "你可以",
+  "serverRecognitionSkipLink": "跳过",
+  "serverRecognitionSkipSuffix": "此步骤，稍后再设置。",
+  "serverRecognitionEnableFailed": "无法启用语音识别：{message}",
+  "@serverRecognitionEnableFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRecognitionEnableNotSaved": "设置未保存到服务器。"
 }

@@ -3994,6 +3994,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The server copy could not be deleted: {message}'**
   String speakerServerDeleteFailed(String message);
+
+  /// No description provided for @serverDeviceShareAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get serverDeviceShareAction;
+
+  /// No description provided for @serverDeviceShareTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share device'**
+  String get serverDeviceShareTitle;
+
+  /// No description provided for @serverDeviceShareBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Give this 6-digit code to the other account. It expires in 15 minutes.'**
+  String get serverDeviceShareBody;
+
+  /// No description provided for @serverDeviceMultiAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-account'**
+  String get serverDeviceMultiAccount;
+
+  /// No description provided for @serverAuthorizeShareAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorize by share code'**
+  String get serverAuthorizeShareAction;
+
+  /// No description provided for @serverRecognitionEnableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable voice recognition?'**
+  String get serverRecognitionEnableTitle;
+
+  /// No description provided for @serverRecognitionEnableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice recognition must be enabled on the server for shared devices to work.'**
+  String get serverRecognitionEnableBody;
+
+  /// No description provided for @serverRecognitionEnableAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable'**
+  String get serverRecognitionEnableAction;
+
+  /// No description provided for @serverRecognitionSkipPrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'You can '**
+  String get serverRecognitionSkipPrefix;
+
+  /// No description provided for @serverRecognitionSkipLink.
+  ///
+  /// In en, this message translates to:
+  /// **'skip'**
+  String get serverRecognitionSkipLink;
+
+  /// No description provided for @serverRecognitionSkipSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **' this and do it later.'**
+  String get serverRecognitionSkipSuffix;
+
+  /// No description provided for @serverRecognitionEnableFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice recognition could not be enabled: {message}'**
+  String serverRecognitionEnableFailed(String message);
+
+  /// No description provided for @serverRecognitionEnableNotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'The setting was not saved to the server.'**
+  String get serverRecognitionEnableNotSaved;
 }
 
 class _AppLocalizationsDelegate

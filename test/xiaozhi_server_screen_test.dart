@@ -8,6 +8,7 @@ import 'package:aiui/presentation/l10n/l10n.dart';
 import 'package:aiui/presentation/server/server_functions_screen.dart';
 import 'package:aiui/presentation/server/xiaozhi_authorize_dialog.dart';
 import 'package:aiui/presentation/server/xiaozhi_devices_screen.dart';
+import 'package:aiui/server/server_config_sync.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -36,6 +37,32 @@ const Map<String, Object?> _devicesSample = <String, Object?>{
     <String, Object?>{'mac': '02:00:00:00:00:02', 'last_seen_at': null},
   ],
 };
+
+/// In-memory `server_config` store for the enable-recognition prompt tests.
+final class _MemoryServerConfigStore implements ServerConfigStore {
+  _MemoryServerConfigStore(this.state);
+
+  ServerConfigLocalState state;
+
+  @override
+  ServerConfigLocalState read() => state;
+
+  @override
+  Future<bool> write(ServerConfigLocalState value) async {
+    state = value;
+    return true;
+  }
+}
+
+ServerConfigSync _sync(
+  _MemoryServerConfigStore store,
+  FakeHttpClient http,
+) => ServerConfigSync(
+  store: store,
+  resolveOrigin: () => _origin,
+  resolveApiToken: () => _token,
+  httpClient: http,
+);
 
 Future<void> _pump(WidgetTester tester, Widget child) async {
   await tester.pumpWidget(
@@ -228,6 +255,350 @@ void main() {
     expect(delete.method, 'DELETE');
     expect(delete.url.pathSegments.last, '02:00:00:00:00:01');
     expect(devicesRequests, 2);
+  });
+
+  testWidgets('sharing a device shows the returned six-digit code', (
+    tester,
+  ) async {
+    final http = FakeHttpClient((request) {
+      if (request.method == 'POST' &&
+          request.url.path == '/api/v1/xiaozhi/share') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'share_code': '654321',
+        });
+      }
+      return jsonResponse(_devicesSample);
+    });
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+      ),
+    );
+
+    await tester.tap(
+      find.byKey(const Key('xiaozhi-device-share-02:00:00:00:00:01')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('xiaozhi-share-dialog')), findsOneWidget);
+    expect(find.text('654321'), findsOneWidget);
+    final share = http.requests.singleWhere(
+      (request) => request.url.path == '/api/v1/xiaozhi/share',
+    );
+    expect(
+      jsonDecode(share.body!) as Map<String, Object?>,
+      <String, Object?>{'mac': '02:00:00:00:00:01'},
+    );
+  });
+
+  testWidgets('the multi-account checkbox sends the toggle and updates state', (
+    tester,
+  ) async {
+    final http = FakeHttpClient((request) {
+      if (request.method == 'PUT') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'mac': '02:00:00:00:00:01',
+          'multi_account': true,
+        });
+      }
+      return jsonResponse(_devicesSample);
+    });
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+      ),
+    );
+
+    final checkbox = find.byKey(
+      const Key('xiaozhi-device-multi-account-02:00:00:00:00:01'),
+    );
+    expect(tester.widget<Checkbox>(checkbox).value, isFalse);
+
+    await tester.tap(checkbox);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<Checkbox>(checkbox).value, isTrue);
+    final put = http.requests.singleWhere(
+      (request) => request.method == 'PUT',
+    );
+    expect(put.url.pathSegments, <String>[
+      'api',
+      'v1',
+      'xiaozhi',
+      'devices',
+      '02:00:00:00:00:01',
+      'multi-account',
+    ]);
+    expect(
+      jsonDecode(put.body!) as Map<String, Object?>,
+      <String, Object?>{'enabled': true},
+    );
+  });
+
+  testWidgets('authorize by share code sends share_code', (tester) async {
+    final http = FakeHttpClient(
+      (request) => jsonResponse(<String, Object?>{
+        ..._bindSample,
+        'shared': true,
+      }),
+    );
+    await _pump(tester, _functions(http));
+
+    await tester.tap(find.byKey(const Key('server-menu-authorize')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('xiaozhi-code')), ' 654321 ');
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-share')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Device authorized.'), findsOneWidget);
+    expect(
+      jsonDecode(http.requests.single.body!) as Map<String, Object?>,
+      <String, Object?>{'share_code': '654321'},
+    );
+  });
+
+  testWidgets('the enable prompt appears when recognition is off and enable '
+      'writes the toggle', (tester) async {
+    final store = _MemoryServerConfigStore(
+      const ServerConfigLocalState(
+        content: <String, Object?>{
+          'voice_recognition': <String, Object?>{
+            'enabled': false,
+            'drop_unrecognized': true,
+          },
+          'keep': 'value',
+        },
+        revision: 'rev-1',
+        savedAt: 1,
+      ),
+    );
+    Map<String, Object?>? putConfig;
+    final http = FakeHttpClient((request) {
+      if (request.method == 'PUT' &&
+          request.url.path == '/api/v1/config') {
+        final body = jsonDecode(request.body!) as Map<String, Object?>;
+        putConfig = (body['config'] as Map).cast<String, Object?>();
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'revision': 'rev-2',
+          'updated_at': 2,
+        });
+      }
+      if (request.method == 'POST' &&
+          request.url.path == '/api/v1/xiaozhi/share') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'share_code': '654321',
+        });
+      }
+      return jsonResponse(_devicesSample);
+    });
+    final sync = _sync(store, http);
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+        serverConfigSync: sync,
+        serverConfigContent: () => store.read().content,
+      ),
+    );
+
+    await tester.tap(
+      find.byKey(const Key('xiaozhi-device-share-02:00:00:00:00:01')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsOneWidget);
+    expect(find.byKey(const Key('enable-recognition-skip')), findsOneWidget);
+    // The share request waits for the prompt.
+    expect(
+      http.requests.where((r) => r.url.path == '/api/v1/xiaozhi/share'),
+      isEmpty,
+    );
+
+    await tester.tap(find.byKey(const Key('enable-recognition-enable')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsNothing);
+    expect(find.byKey(const Key('xiaozhi-share-dialog')), findsOneWidget);
+    expect(putConfig?['voice_recognition'], <String, Object?>{
+      'enabled': true,
+      'drop_unrecognized': true,
+    });
+    expect(putConfig?['keep'], 'value');
+    expect(
+      (store.state.content['voice_recognition'] as Map)['enabled'],
+      isTrue,
+    );
+    expect(store.state.revision, 'rev-2');
+    expect(store.state.dirty, isFalse);
+    sync.dispose();
+  });
+
+  testWidgets('skipping the enable prompt does not write and still shares', (
+    tester,
+  ) async {
+    final store = _MemoryServerConfigStore(
+      const ServerConfigLocalState(
+        content: <String, Object?>{
+          'voice_recognition': <String, Object?>{'enabled': false},
+        },
+        revision: 'rev-1',
+        savedAt: 1,
+      ),
+    );
+    final http = FakeHttpClient((request) {
+      if (request.method == 'POST' &&
+          request.url.path == '/api/v1/xiaozhi/share') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'share_code': '654321',
+        });
+      }
+      return jsonResponse(_devicesSample);
+    });
+    final sync = _sync(store, http);
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+        serverConfigSync: sync,
+        serverConfigContent: () => store.read().content,
+      ),
+    );
+
+    await tester.tap(
+      find.byKey(const Key('xiaozhi-device-share-02:00:00:00:00:01')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('enable-recognition-skip')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsNothing);
+    expect(find.byKey(const Key('xiaozhi-share-dialog')), findsOneWidget);
+    expect(http.requests.where((r) => r.url.path == '/api/v1/config'), isEmpty);
+    expect(store.read().content['voice_recognition'], <String, Object?>{
+      'enabled': false,
+    });
+    sync.dispose();
+  });
+
+  testWidgets('no enable prompt is shown when recognition is already on', (
+    tester,
+  ) async {
+    final store = _MemoryServerConfigStore(
+      const ServerConfigLocalState(
+        content: <String, Object?>{
+          'voice_recognition': <String, Object?>{'enabled': true},
+        },
+      ),
+    );
+    final http = FakeHttpClient((request) {
+      if (request.method == 'POST' &&
+          request.url.path == '/api/v1/xiaozhi/share') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'share_code': '654321',
+        });
+      }
+      return jsonResponse(_devicesSample);
+    });
+    final sync = _sync(store, http);
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+        serverConfigSync: sync,
+        serverConfigContent: () => store.read().content,
+      ),
+    );
+
+    await tester.tap(
+      find.byKey(const Key('xiaozhi-device-share-02:00:00:00:00:01')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsNothing);
+    expect(find.byKey(const Key('xiaozhi-share-dialog')), findsOneWidget);
+    sync.dispose();
+  });
+
+  testWidgets('adding a shared device prompts when recognition is off', (
+    tester,
+  ) async {
+    final store = _MemoryServerConfigStore(
+      const ServerConfigLocalState(
+        content: <String, Object?>{
+          'voice_recognition': <String, Object?>{'enabled': false},
+        },
+        revision: 'rev-1',
+        savedAt: 1,
+      ),
+    );
+    final http = FakeHttpClient((request) {
+      if (request.method == 'PUT' &&
+          request.url.path == '/api/v1/config') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'revision': 'rev-2',
+          'updated_at': 2,
+        });
+      }
+      return jsonResponse(<String, Object?>{..._bindSample, 'shared': true});
+    });
+    final sync = _sync(store, http);
+
+    await _pump(
+      tester,
+      ServerFunctionsScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        serverConfigSync: sync,
+        serverConfigContent: () => store.read().content,
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('server-menu-authorize')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('xiaozhi-code')), '654321');
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-share')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('enable-recognition-enable')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsNothing);
+    expect(find.text('Device authorized.'), findsOneWidget);
+    expect(
+      (store.state.content['voice_recognition'] as Map)['enabled'],
+      isTrue,
+    );
+    sync.dispose();
   });
 
   testWidgets('without origin or token the list shows a notice', (

@@ -2283,4 +2283,48 @@ class AppLocalizationsEn extends AppLocalizations {
   String speakerServerDeleteFailed(String message) {
     return 'The server copy could not be deleted: $message';
   }
+
+  @override
+  String get serverDeviceShareAction => 'Share';
+
+  @override
+  String get serverDeviceShareTitle => 'Share device';
+
+  @override
+  String get serverDeviceShareBody =>
+      'Give this 6-digit code to the other account. It expires in 15 minutes.';
+
+  @override
+  String get serverDeviceMultiAccount => 'Multi-account';
+
+  @override
+  String get serverAuthorizeShareAction => 'Authorize by share code';
+
+  @override
+  String get serverRecognitionEnableTitle => 'Enable voice recognition?';
+
+  @override
+  String get serverRecognitionEnableBody =>
+      'Voice recognition must be enabled on the server for shared devices to work.';
+
+  @override
+  String get serverRecognitionEnableAction => 'Enable';
+
+  @override
+  String get serverRecognitionSkipPrefix => 'You can ';
+
+  @override
+  String get serverRecognitionSkipLink => 'skip';
+
+  @override
+  String get serverRecognitionSkipSuffix => ' this and do it later.';
+
+  @override
+  String serverRecognitionEnableFailed(String message) {
+    return 'Voice recognition could not be enabled: $message';
+  }
+
+  @override
+  String get serverRecognitionEnableNotSaved =>
+      'The setting was not saved to the server.';
 }

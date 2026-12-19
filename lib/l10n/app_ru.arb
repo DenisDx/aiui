@@ -1218,5 +1218,25 @@
         "type": "String"
       }
     }
-  }
+  },
+  "serverDeviceShareAction": "Поделиться",
+  "serverDeviceShareTitle": "Поделиться устройством",
+  "serverDeviceShareBody": "Передайте этот 6-значный код другому аккаунту. Он действует 15 минут.",
+  "serverDeviceMultiAccount": "Несколько аккаунтов",
+  "serverAuthorizeShareAction": "Авторизовать по коду доступа",
+  "serverRecognitionEnableTitle": "Включить распознавание голоса?",
+  "serverRecognitionEnableBody": "Для работы общих устройств необходимо включить распознавание голоса на сервере.",
+  "serverRecognitionEnableAction": "Включить",
+  "serverRecognitionSkipPrefix": "Можно ",
+  "serverRecognitionSkipLink": "пропустить",
+  "serverRecognitionSkipSuffix": " это и сделать позже.",
+  "serverRecognitionEnableFailed": "Не удалось включить распознавание голоса: {message}",
+  "@serverRecognitionEnableFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "serverRecognitionEnableNotSaved": "Настройка не сохранена на сервере."
 }

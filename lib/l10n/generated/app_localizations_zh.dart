@@ -2176,6 +2176,47 @@ class AppLocalizationsZh extends AppLocalizations {
   String speakerServerDeleteFailed(String message) {
     return '無法刪除伺服器副本：$message';
   }
+
+  @override
+  String get serverDeviceShareAction => '分享';
+
+  @override
+  String get serverDeviceShareTitle => '分享裝置';
+
+  @override
+  String get serverDeviceShareBody => '將此六位數代碼交給另一個帳號。代碼 15 分鐘內有效。';
+
+  @override
+  String get serverDeviceMultiAccount => '多帳號';
+
+  @override
+  String get serverAuthorizeShareAction => '依分享代碼授權';
+
+  @override
+  String get serverRecognitionEnableTitle => '啟用語音辨識？';
+
+  @override
+  String get serverRecognitionEnableBody => '共享裝置需要先在伺服器上啟用語音辨識才能運作。';
+
+  @override
+  String get serverRecognitionEnableAction => '啟用';
+
+  @override
+  String get serverRecognitionSkipPrefix => '你可以';
+
+  @override
+  String get serverRecognitionSkipLink => '略過';
+
+  @override
+  String get serverRecognitionSkipSuffix => '此步驟，稍後再設定。';
+
+  @override
+  String serverRecognitionEnableFailed(String message) {
+    return '無法啟用語音辨識：$message';
+  }
+
+  @override
+  String get serverRecognitionEnableNotSaved => '設定未儲存到伺服器。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -4347,4 +4388,45 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String speakerServerDeleteFailed(String message) {
     return '无法删除服务器副本：$message';
   }
+
+  @override
+  String get serverDeviceShareAction => '分享';
+
+  @override
+  String get serverDeviceShareTitle => '分享设备';
+
+  @override
+  String get serverDeviceShareBody => '将此六位数代码交给另一个账号。代码 15 分钟内有效。';
+
+  @override
+  String get serverDeviceMultiAccount => '多账号';
+
+  @override
+  String get serverAuthorizeShareAction => '按分享代码授权';
+
+  @override
+  String get serverRecognitionEnableTitle => '启用语音识别？';
+
+  @override
+  String get serverRecognitionEnableBody => '共享设备需要先在服务器上启用语音识别才能工作。';
+
+  @override
+  String get serverRecognitionEnableAction => '启用';
+
+  @override
+  String get serverRecognitionSkipPrefix => '你可以';
+
+  @override
+  String get serverRecognitionSkipLink => '跳过';
+
+  @override
+  String get serverRecognitionSkipSuffix => '此步骤，稍后再设置。';
+
+  @override
+  String serverRecognitionEnableFailed(String message) {
+    return '无法启用语音识别：$message';
+  }
+
+  @override
+  String get serverRecognitionEnableNotSaved => '设置未保存到服务器。';
 }
