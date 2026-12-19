@@ -2244,18 +2244,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get speakerRename => 'Переименовать';
 
   @override
-  String get speakerStorage => 'Хранилище';
-
-  @override
-  String speakerStorageTitle(String name) {
-    return 'Хранилище — $name';
-  }
-
-  @override
-  String get speakerStorageHint =>
-      'Выберите, где хранятся образцы голоса. Хотя бы одно место должно оставаться выбранным.';
-
-  @override
   String get speakerStorageServer => 'Сервер';
 
   @override

@@ -194,8 +194,11 @@ final class SpeakerVoice {
   /// Whether the local copy exists according to [storage].
   bool get hasLocalCopy => storage == 'local' || storage == 'both';
 
-  /// Number of configured embedding entries.
-  int get sampleCount => embeddings.length;
+  /// Number of locally stored (inline base64) embedding entries.
+  ///
+  /// Server-copy vectors live in the referenced asset and are counted from
+  /// there by the speaker-recognition screen.
+  int get sampleCount => base64EmbeddingEntries.length;
 
   /// Raw base64 entries (not `storage:` references).
   List<String> get base64EmbeddingEntries => <String>[

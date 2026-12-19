@@ -1141,16 +1141,6 @@
   "speakerNameLabel": "聲線名稱",
   "speakerNameRequired": "請輸入聲線名稱。",
   "speakerRename": "重新命名",
-  "speakerStorage": "儲存位置",
-  "speakerStorageTitle": "儲存位置 — {name}",
-  "@speakerStorageTitle": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "speakerStorageHint": "揀呢條聲線嘅樣本存放位置。最少要保留一個位置。",
   "speakerStorageServer": "伺服器",
   "speakerStorageLocal": "本機",
   "speakerStorageBoth": "伺服器同本機",

@@ -2237,18 +2237,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speakerRename => 'Rename';
 
   @override
-  String get speakerStorage => 'Storage';
-
-  @override
-  String speakerStorageTitle(String name) {
-    return 'Storage — $name';
-  }
-
-  @override
-  String get speakerStorageHint =>
-      'Choose where this voice\'s samples are stored. At least one location stays selected.';
-
-  @override
   String get speakerStorageServer => 'Server';
 
   @override

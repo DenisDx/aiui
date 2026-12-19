@@ -3935,24 +3935,6 @@ abstract class AppLocalizations {
   /// **'Rename'**
   String get speakerRename;
 
-  /// No description provided for @speakerStorage.
-  ///
-  /// In en, this message translates to:
-  /// **'Storage'**
-  String get speakerStorage;
-
-  /// No description provided for @speakerStorageTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Storage — {name}'**
-  String speakerStorageTitle(String name);
-
-  /// No description provided for @speakerStorageHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose where this voice\'s samples are stored. At least one location stays selected.'**
-  String get speakerStorageHint;
-
   /// No description provided for @speakerStorageServer.
   ///
   /// In en, this message translates to:

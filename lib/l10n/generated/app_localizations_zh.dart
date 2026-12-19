@@ -2127,17 +2127,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speakerRename => '重新命名';
 
   @override
-  String get speakerStorage => '儲存位置';
-
-  @override
-  String speakerStorageTitle(String name) {
-    return '儲存位置 — $name';
-  }
-
-  @override
-  String get speakerStorageHint => '選擇此聲音樣本的儲存位置。至少須保留一個位置。';
-
-  @override
   String get speakerStorageServer => '伺服器';
 
   @override
@@ -4390,17 +4379,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get speakerRename => '重命名';
-
-  @override
-  String get speakerStorage => '存储位置';
-
-  @override
-  String speakerStorageTitle(String name) {
-    return '存储位置 — $name';
-  }
-
-  @override
-  String get speakerStorageHint => '选择此声音样本的存储位置。至少保留一个位置。';
 
   @override
   String get speakerStorageServer => '服务器';

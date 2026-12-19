@@ -196,12 +196,9 @@ void main() {
     expect(find.text('Alice'), findsOneWidget);
     expect(find.text('1 sample'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('speaker-storage-voice-1')));
+    await tester.tap(find.byKey(const Key('speaker-storage-menu-voice-1')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('speaker-storage-dialog')), findsOneWidget);
     await tester.tap(find.byKey(const Key('speaker-storage-option-local')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('speaker-storage-save')));
     await tester.pumpAndSettle();
 
     var voices = runtime.appConfig.values.diarizationVoices;
@@ -227,11 +224,9 @@ void main() {
       hasLength(1),
     );
 
-    await tester.tap(find.byKey(const Key('speaker-storage-voice-1')));
+    await tester.tap(find.byKey(const Key('speaker-storage-menu-voice-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('speaker-storage-option-server')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('speaker-storage-save')));
     await tester.pumpAndSettle();
     expect(runtime.appConfig.values.diarizationVoices.single.storage, 'server');
 
@@ -430,6 +425,49 @@ void main() {
     expect(backend.startCaptureCalls, 2);
   });
 
+  testWidgets('server-copy voice shows the asset vector count', (tester) async {
+    final runtime = await _bootstrap(
+      stored: _storedVoice(
+        storage: 'both',
+        embeddings: <String>['storage:speakers.voice-1'],
+      ),
+    );
+    _dispose(tester, runtime);
+    final http = FakeHttpClient((request) {
+      if (request.method == 'GET' &&
+          request.url.path == '/api/v1/assets/speakers.voice-1') {
+        return HttpTransportResponse(
+          statusCode: 200,
+          headers: const <String, String>{
+            'content-type': 'application/octet-stream',
+          },
+          body: jsonEncode(<String, Object?>{
+            'name': 'Alice',
+            'storage': 'both',
+            'embeddings': <Object?>[
+              <Object?>[1.0, 0.0],
+              <Object?>[0.0, 1.0],
+              <Object?>[0.5, 0.5],
+            ],
+          }),
+        );
+      }
+      return errorResponse('UNEXPECTED', 'unexpected request', status: 500);
+    });
+    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+
+    expect(find.text('3 samples'), findsOneWidget);
+    expect(runtime.appConfig.values.diarizationVoices.single.sampleCount, 0);
+    expect(
+      http.requests.where(
+        (request) =>
+            request.method == 'GET' &&
+            request.url.path == '/api/v1/assets/speakers.voice-1',
+      ),
+      hasLength(1),
+    );
+  });
+
   testWidgets('server path uploads embeddings and stores a storage reference', (
     tester,
   ) async {
@@ -475,6 +513,7 @@ void main() {
       audioBackend: backend,
       embeddingServiceLoader: () async => service,
     );
+    expect(find.text('1 sample'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('speaker-add-sample-voice-1')));
     await tester.pumpAndSettle();
@@ -483,11 +522,12 @@ void main() {
     await tester.tap(find.byKey(const Key('speaker-sample-stop')));
     await tester.pumpAndSettle();
 
+    expect(find.text('2 samples'), findsOneWidget);
     final voices = runtime.appConfig.values.diarizationVoices;
     expect(voices.single.embeddings, <String>['storage:speakers.voice-1']);
     expect(
       http.requests.where((request) => request.method == 'GET'),
-      hasLength(1),
+      hasLength(2),
     );
     final puts = http.requests
         .where((request) => request.method == 'PUT')

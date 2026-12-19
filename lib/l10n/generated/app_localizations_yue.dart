@@ -2128,17 +2128,6 @@ class AppLocalizationsYue extends AppLocalizations {
   String get speakerRename => '重新命名';
 
   @override
-  String get speakerStorage => '儲存位置';
-
-  @override
-  String speakerStorageTitle(String name) {
-    return '儲存位置 — $name';
-  }
-
-  @override
-  String get speakerStorageHint => '揀呢條聲線嘅樣本存放位置。最少要保留一個位置。';
-
-  @override
   String get speakerStorageServer => '伺服器';
 
   @override

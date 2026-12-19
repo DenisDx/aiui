@@ -1141,16 +1141,6 @@
   "speakerNameLabel": "声音名称",
   "speakerNameRequired": "请输入声音名称。",
   "speakerRename": "重命名",
-  "speakerStorage": "存储位置",
-  "speakerStorageTitle": "存储位置 — {name}",
-  "@speakerStorageTitle": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "speakerStorageHint": "选择此声音样本的存储位置。至少保留一个位置。",
   "speakerStorageServer": "服务器",
   "speakerStorageLocal": "本地",
   "speakerStorageBoth": "服务器和本地",

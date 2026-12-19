@@ -75,6 +75,8 @@ class SpeakerRecognitionScreen extends StatefulWidget {
 
 class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
   bool _busy = false;
+  final Map<String, int> _sampleCounts = <String, int>{};
+  bool _countsResolved = false;
 
   AppConfigController? get _controller => widget.appConfig.controller;
 
@@ -82,6 +84,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
   void initState() {
     super.initState();
     _controller?.editor.addListener(_onChanged);
+    unawaited(_resolveSampleCounts());
   }
 
   @override
@@ -102,6 +105,35 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
 
   List<SpeakerVoice> _voices() =>
       List<SpeakerVoice>.of(widget.appConfig.values.diarizationVoices);
+
+  /// Resolves each voice's sample count from its storage references (server
+  /// assets) or inline base64 entries (or both).
+  Future<void> _resolveSampleCounts() async {
+    await Future<void>.value();
+    final client = widget.serverClient;
+    final counts = <String, int>{};
+    for (final voice in _voices()) {
+      if (client != null && voice.storageAssetNames.isNotEmpty) {
+        var total = 0;
+        for (final assetName in voice.storageAssetNames) {
+          total += (await fetchSpeakerAssetEmbeddings(
+            client,
+            assetName,
+          )).length;
+        }
+        counts[voice.speakerId] = total;
+      } else {
+        counts[voice.speakerId] = voice.base64EmbeddingEntries.length;
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _sampleCounts
+        ..clear()
+        ..addAll(counts);
+      _countsResolved = true;
+    });
+  }
 
   String _newSpeakerId() {
     final custom = widget.idGenerator;
@@ -247,7 +279,10 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
       name: name,
       storage: storage,
     );
-    await _applyVoices(<SpeakerVoice>[...voices, voice]);
+    final applied = await _applyVoices(<SpeakerVoice>[...voices, voice]);
+    if (applied && mounted) {
+      setState(() => _sampleCounts[speakerId] = 0);
+    }
   }
 
   Future<void> _renameVoice(SpeakerVoice voice) async {
@@ -266,14 +301,8 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     await _applyVoices(updated);
   }
 
-  Future<void> _setStorage(SpeakerVoice voice) async {
-    if (_busy) return;
-    final storage = await showDialog<String>(
-      context: context,
-      builder: (context) =>
-          _VoiceStorageDialog(name: voice.name, initial: voice.storage),
-    );
-    if (storage == null || storage == voice.storage || !mounted) return;
+  Future<void> _applyStorage(SpeakerVoice voice, String storage) async {
+    if (_busy || storage == voice.storage) return;
     if (voice.hasServerCopy && storage == 'local') {
       if (!await _deleteServerCopy(voice)) return;
       if (!mounted) return;
@@ -287,7 +316,9 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
             ? item.copyWith(storage: storage, embeddings: embeddings)
             : item,
     ];
-    await _applyVoices(updated);
+    if (await _applyVoices(updated)) {
+      await _resolveSampleCounts();
+    }
   }
 
   Future<void> _eraseSamples(SpeakerVoice voice) async {
@@ -300,7 +331,10 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
             ? item.copyWith(embeddings: const <String>[])
             : item,
     ];
-    await _applyVoices(updated);
+    final applied = await _applyVoices(updated);
+    if (applied && mounted) {
+      setState(() => _sampleCounts[voice.speakerId] = 0);
+    }
   }
 
   Future<void> _deleteVoice(SpeakerVoice voice) async {
@@ -309,7 +343,10 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     if (!mounted) return;
     final updated = _voices()
       ..removeWhere((item) => item.speakerId == voice.speakerId);
-    await _applyVoices(updated);
+    final applied = await _applyVoices(updated);
+    if (applied && mounted) {
+      setState(() => _sampleCounts.remove(voice.speakerId));
+    }
   }
 
   Future<void> _addSample(SpeakerVoice voice) async {
@@ -372,6 +409,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
       if (current == null) return;
       final client = widget.serverClient;
       final List<SpeakerVoice> updated;
+      final int newCount;
       if (client == null) {
         final entry = SpeakerVoice.encodeEmbedding(embedding);
         updated = <SpeakerVoice>[
@@ -380,6 +418,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
                 ? item.copyWith(embeddings: <String>[...item.embeddings, entry])
                 : item,
         ];
+        newCount = current.base64EmbeddingEntries.length + 1;
       } else {
         final assetName = 'speakers.${voice.speakerId}';
         final vectors = <Float32List>[
@@ -425,8 +464,12 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
                 ? item.copyWith(embeddings: <String>[reference])
                 : item,
         ];
+        newCount = vectors.length;
       }
-      await _commitVoices(updated);
+      final committed = await _commitVoices(updated);
+      if (committed && mounted) {
+        setState(() => _sampleCounts[voice.speakerId] = newCount);
+      }
     } on Object {
       if (mounted) _showMessage(l10n.speakerSampleAnalysisFailed);
     } finally {
@@ -509,12 +552,17 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
                   itemCount: voices.length,
                   itemBuilder: (context, index) {
                     final voice = voices[index];
+                    final sampleCount = _countsResolved
+                        ? (_sampleCounts[voice.speakerId] ?? voice.sampleCount)
+                        : voice.sampleCount;
                     return _SpeakerVoiceTile(
                       key: ValueKey<String>(voice.speakerId),
                       voice: voice,
+                      sampleCount: sampleCount,
                       busy: _busy,
                       onRename: () => unawaited(_renameVoice(voice)),
-                      onStorage: () => unawaited(_setStorage(voice)),
+                      onStorage: (storage) =>
+                          unawaited(_applyStorage(voice, storage)),
                       onAddSample: () => unawaited(_addSample(voice)),
                       onErase: () => unawaited(_eraseSamples(voice)),
                       onDelete: () => unawaited(_deleteVoice(voice)),
@@ -531,6 +579,7 @@ class _SpeakerVoiceTile extends StatelessWidget {
   const _SpeakerVoiceTile({
     super.key,
     required this.voice,
+    required this.sampleCount,
     required this.busy,
     required this.onRename,
     required this.onStorage,
@@ -540,12 +589,41 @@ class _SpeakerVoiceTile extends StatelessWidget {
   });
 
   final SpeakerVoice voice;
+  final int sampleCount;
   final bool busy;
   final VoidCallback onRename;
-  final VoidCallback onStorage;
+  final ValueChanged<String> onStorage;
   final VoidCallback onAddSample;
   final VoidCallback onErase;
   final VoidCallback onDelete;
+
+  PopupMenuItem<String> _storageItem(
+    BuildContext context, {
+    required String value,
+    required String label,
+    required IconData icon,
+  }) {
+    final tokens = AiuiTokens.of(context);
+    final selected = voice.storage == value;
+    return PopupMenuItem<String>(
+      key: Key('speaker-storage-option-$value'),
+      value: value,
+      child: Row(
+        children: <Widget>[
+          Icon(
+            selected
+                ? Icons.radio_button_checked
+                : Icons.radio_button_unchecked,
+            size: 20,
+          ),
+          SizedBox(width: tokens.spacing.small),
+          Expanded(child: Text(label)),
+          SizedBox(width: tokens.spacing.small),
+          Icon(icon, size: 20),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -575,12 +653,44 @@ class _SpeakerVoiceTile extends StatelessWidget {
                 runSpacing: tokens.spacing.extraSmall,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
-                  Chip(
-                    key: Key('speaker-storage-chip-${voice.speakerId}'),
-                    label: Text(_storageLabel(l10n, voice.storage)),
-                    visualDensity: VisualDensity.compact,
+                  PopupMenuButton<String>(
+                    key: Key('speaker-storage-menu-${voice.speakerId}'),
+                    enabled: !busy,
+                    onSelected: onStorage,
+                    itemBuilder: (context) => <PopupMenuEntry<String>>[
+                      _storageItem(
+                        context,
+                        value: 'server',
+                        label: l10n.speakerStorageServer,
+                        icon: Icons.cloud_outlined,
+                      ),
+                      _storageItem(
+                        context,
+                        value: 'local',
+                        label: l10n.speakerStorageLocal,
+                        icon: Icons.phone_android_outlined,
+                      ),
+                      _storageItem(
+                        context,
+                        value: 'both',
+                        label: l10n.speakerStorageBoth,
+                        icon: Icons.cloud_sync_outlined,
+                      ),
+                    ],
+                    child: Chip(
+                      key: Key('speaker-storage-chip-${voice.speakerId}'),
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Text(_storageLabel(l10n, voice.storage)),
+                          SizedBox(width: tokens.spacing.extraSmall),
+                          const Icon(Icons.arrow_drop_down, size: 18),
+                        ],
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
                   ),
-                  Text(l10n.speakerSampleCount(voice.sampleCount)),
+                  Text(l10n.speakerSampleCount(sampleCount)),
                 ],
               ),
             ),
@@ -599,12 +709,6 @@ class _SpeakerVoiceTile extends StatelessWidget {
                     onPressed: busy ? null : onRename,
                     icon: const Icon(Icons.edit_outlined),
                     label: Text(l10n.speakerRename),
-                  ),
-                  OutlinedButton.icon(
-                    key: Key('speaker-storage-${voice.speakerId}'),
-                    onPressed: busy ? null : onStorage,
-                    icon: const Icon(Icons.storage_outlined),
-                    label: Text(l10n.speakerStorage),
                   ),
                   OutlinedButton.icon(
                     key: Key('speaker-add-sample-${voice.speakerId}'),
@@ -702,93 +806,6 @@ class _VoiceNameDialogState extends State<_VoiceNameDialog> {
         FilledButton(
           key: const Key('speaker-name-save'),
           onPressed: _save,
-          child: Text(l10n.actionSave),
-        ),
-      ],
-    );
-  }
-}
-
-class _VoiceStorageDialog extends StatefulWidget {
-  const _VoiceStorageDialog({required this.name, required this.initial});
-
-  final String name;
-  final String initial;
-
-  @override
-  State<_VoiceStorageDialog> createState() => _VoiceStorageDialogState();
-}
-
-class _VoiceStorageDialogState extends State<_VoiceStorageDialog> {
-  late String _selected =
-      const <String>{'server', 'local', 'both'}.contains(widget.initial)
-      ? widget.initial
-      : 'both';
-
-  Widget _option(
-    BuildContext context,
-    String value,
-    String label,
-    IconData icon,
-  ) {
-    final selected = _selected == value;
-    return ListTile(
-      key: Key('speaker-storage-option-$value'),
-      leading: Icon(
-        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-      ),
-      title: Text(label),
-      trailing: Icon(icon),
-      selected: selected,
-      onTap: () => setState(() => _selected = value),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = aiuiL10n(context);
-    final tokens = AiuiTokens.of(context);
-    return AlertDialog(
-      key: const Key('speaker-storage-dialog'),
-      title: Text(l10n.speakerStorageTitle(widget.name)),
-      content: SizedBox(
-        width: 360,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(l10n.speakerStorageHint),
-            SizedBox(height: tokens.spacing.small),
-            _option(
-              context,
-              'server',
-              l10n.speakerStorageServer,
-              Icons.cloud_outlined,
-            ),
-            _option(
-              context,
-              'local',
-              l10n.speakerStorageLocal,
-              Icons.phone_android_outlined,
-            ),
-            _option(
-              context,
-              'both',
-              l10n.speakerStorageBoth,
-              Icons.cloud_sync_outlined,
-            ),
-          ],
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          key: const Key('speaker-storage-cancel'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.actionCancel),
-        ),
-        FilledButton(
-          key: const Key('speaker-storage-save'),
-          onPressed: () => Navigator.of(context).pop(_selected),
           child: Text(l10n.actionSave),
         ),
       ],

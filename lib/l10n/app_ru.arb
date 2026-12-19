@@ -1147,16 +1147,6 @@
   "speakerNameLabel": "Название голоса",
   "speakerNameRequired": "Введите название голоса.",
   "speakerRename": "Переименовать",
-  "speakerStorage": "Хранилище",
-  "speakerStorageTitle": "Хранилище — {name}",
-  "@speakerStorageTitle": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "speakerStorageHint": "Выберите, где хранятся образцы голоса. Хотя бы одно место должно оставаться выбранным.",
   "speakerStorageServer": "Сервер",
   "speakerStorageLocal": "Локально",
   "speakerStorageBoth": "Сервер и локально",

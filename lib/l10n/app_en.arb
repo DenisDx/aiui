@@ -1147,16 +1147,6 @@
   "speakerNameLabel": "Voice name",
   "speakerNameRequired": "Enter a voice name.",
   "speakerRename": "Rename",
-  "speakerStorage": "Storage",
-  "speakerStorageTitle": "Storage — {name}",
-  "@speakerStorageTitle": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "speakerStorageHint": "Choose where this voice's samples are stored. At least one location stays selected.",
   "speakerStorageServer": "Server",
   "speakerStorageLocal": "Local",
   "speakerStorageBoth": "Server and local",
