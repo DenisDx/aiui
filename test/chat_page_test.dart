@@ -362,23 +362,51 @@ void main() {
     expect(field.textAlignVertical, TextAlignVertical.top);
   });
 
-  testWidgets('Enter inserts a newline and does not send', (tester) async {
+  testWidgets('Enter sends and does not insert a newline', (tester) async {
     await pumpChat(tester);
+    final input = find.byKey(const Key('chat-input'));
+    await tester.tap(input);
+    await tester.enterText(input, 'hello');
+    final controller = tester.widget<TextField>(input).controller!;
+    controller.selection = const TextSelection.collapsed(offset: 2);
 
-    await tester.tap(find.byKey(const Key('chat-input')));
-    await tester.enterText(find.byKey(const Key('chat-input')), 'line 1');
-    // The multiline field receives Enter as a newline editing value.
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(
-        text: 'line 1\n',
-        selection: TextSelection.collapsed(offset: 7),
-      ),
-    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
 
-    final field = tester.widget<TextField>(find.byKey(const Key('chat-input')));
-    expect(field.textInputAction, TextInputAction.newline);
-    expect(field.controller!.text, contains('\n'));
+    expect(backend.calls, <String>['send:hello:0']);
+    expect(controller.text, isEmpty);
+  });
+
+  testWidgets('Alt+Enter and Shift+Enter insert a newline without sending', (
+    tester,
+  ) async {
+    await pumpChat(tester);
+    final input = find.byKey(const Key('chat-input'));
+    await tester.tap(input);
+    await tester.enterText(input, 'ab');
+    final controller = tester.widget<TextField>(input).controller!;
+    controller.selection = const TextSelection.collapsed(offset: 1);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await tester.pump();
+
+    expect(controller.text, 'a\nb');
+    expect(controller.selection, const TextSelection.collapsed(offset: 2));
+    expect(backend.calls, isEmpty);
+
+    await tester.enterText(input, 'hello');
+    controller.selection = const TextSelection(baseOffset: 1, extentOffset: 4);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pump();
+
+    expect(controller.text, 'h\no');
+    expect(controller.selection, const TextSelection.collapsed(offset: 2));
     expect(backend.calls, isEmpty);
   });
 

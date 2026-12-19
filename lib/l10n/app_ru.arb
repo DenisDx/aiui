@@ -1247,5 +1247,19 @@
       }
     }
   },
-  "serverRecognitionEnableNotSaved": "Настройка не сохранена на сервере."
+  "serverRecognitionEnableNotSaved": "Настройка не сохранена на сервере.",
+  "settingsSpeakerRecognitionTitle": "Распознавание говорящих",
+  "settingsSpeakerRecognitionLocal": "Локальное распознавание",
+  "settingsSpeakerRecognitionServer": "Серверное распознавание",
+  "settingsSpeakerRecognitionNoServerHint": "Подключитесь к серверу AIUI, чтобы изменить эту настройку.",
+  "settingsSpeakerRecognitionHelpTitle": "О распознавании говорящих",
+  "settingsSpeakerRecognitionHelpBody": "Локальное распознавание определяет говорящих на этом устройстве. Серверное распознавание определяет говорящих на сервере AIUI для общих устройств. Переключатели независимы.",
+  "settingsSpeakerRecognitionSaveFailed": "Не удалось сохранить настройку на сервере: {message}",
+  "@settingsSpeakerRecognitionSaveFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

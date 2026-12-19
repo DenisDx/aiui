@@ -2247,4 +2247,28 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get serverRecognitionEnableNotSaved => '設定未儲存到伺服器。';
+
+  @override
+  String get settingsSpeakerRecognitionTitle => '說話者識別';
+
+  @override
+  String get settingsSpeakerRecognitionLocal => '本機識別';
+
+  @override
+  String get settingsSpeakerRecognitionServer => '伺服器識別';
+
+  @override
+  String get settingsSpeakerRecognitionNoServerHint => '連接 AIUI 伺服器以更改呢個設定。';
+
+  @override
+  String get settingsSpeakerRecognitionHelpTitle => '關於說話者識別';
+
+  @override
+  String get settingsSpeakerRecognitionHelpBody =>
+      '本機識別會喺呢部裝置識別說話者。伺服器識別會喺 AIUI 伺服器為共享裝置識別說話者。兩個開關互相獨立。';
+
+  @override
+  String settingsSpeakerRecognitionSaveFailed(String message) {
+    return '無法儲存伺服器設定：$message';
+  }
 }

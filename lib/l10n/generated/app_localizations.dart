@@ -4126,6 +4126,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The setting was not saved to the server.'**
   String get serverRecognitionEnableNotSaved;
+
+  /// No description provided for @settingsSpeakerRecognitionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaker recognition'**
+  String get settingsSpeakerRecognitionTitle;
+
+  /// No description provided for @settingsSpeakerRecognitionLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local recognition'**
+  String get settingsSpeakerRecognitionLocal;
+
+  /// No description provided for @settingsSpeakerRecognitionServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server recognition'**
+  String get settingsSpeakerRecognitionServer;
+
+  /// No description provided for @settingsSpeakerRecognitionNoServerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to an AIUI server to change this setting.'**
+  String get settingsSpeakerRecognitionNoServerHint;
+
+  /// No description provided for @settingsSpeakerRecognitionHelpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'About speaker recognition'**
+  String get settingsSpeakerRecognitionHelpTitle;
+
+  /// No description provided for @settingsSpeakerRecognitionHelpBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Local recognition identifies speakers on this device. Server recognition identifies speakers on the AIUI server for shared devices. The two switches are independent.'**
+  String get settingsSpeakerRecognitionHelpBody;
+
+  /// No description provided for @settingsSpeakerRecognitionSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The server setting could not be saved: {message}'**
+  String settingsSpeakerRecognitionSaveFailed(String message);
 }
 
 class _AppLocalizationsDelegate

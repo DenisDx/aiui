@@ -2360,4 +2360,29 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get serverRecognitionEnableNotSaved =>
       'The setting was not saved to the server.';
+
+  @override
+  String get settingsSpeakerRecognitionTitle => 'Speaker recognition';
+
+  @override
+  String get settingsSpeakerRecognitionLocal => 'Local recognition';
+
+  @override
+  String get settingsSpeakerRecognitionServer => 'Server recognition';
+
+  @override
+  String get settingsSpeakerRecognitionNoServerHint =>
+      'Connect to an AIUI server to change this setting.';
+
+  @override
+  String get settingsSpeakerRecognitionHelpTitle => 'About speaker recognition';
+
+  @override
+  String get settingsSpeakerRecognitionHelpBody =>
+      'Local recognition identifies speakers on this device. Server recognition identifies speakers on the AIUI server for shared devices. The two switches are independent.';
+
+  @override
+  String settingsSpeakerRecognitionSaveFailed(String message) {
+    return 'The server setting could not be saved: $message';
+  }
 }

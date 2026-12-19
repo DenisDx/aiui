@@ -31,6 +31,7 @@ import '../nodes/qwen/qwen_config.dart'
 import '../server/aiui_server_client.dart';
 import '../server/server_config_sync.dart';
 import '../server/server_models.dart' show AiuiServerException, GraphTemplate;
+import 'server/voice_recognition_prompt.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/app_config_sync_version.dart';
@@ -80,6 +81,7 @@ const String _sectionAccount = 'account';
 const String _sectionMode = 'mode';
 const String _sectionProviders = 'providers';
 const String _sectionMcp = 'mcp';
+const String _sectionSpeakerRecognition = 'speaker-recognition';
 const String _sectionAppearance = 'appearance';
 const String _sectionSound = 'sound';
 const String _sectionServer = 'server';
@@ -999,6 +1001,19 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                               widget.accountSession?.apiToken != null,
                           onApply: applySettingsValues,
                           initiallyExpanded: forced(_sectionMcp),
+                        ),
+                      if (isAdvanced)
+                        _SpeakerRecognitionPanel(
+                          appConfig: widget.appConfig,
+                          busy: settingsBusy,
+                          onApply: applySettingsValues,
+                          serverConfigSync: widget.serverConfigSync,
+                          serverConnected:
+                              widget.serverConfigSync != null &&
+                              widget.accountSession?.apiToken != null,
+                          initiallyExpanded: forced(
+                            _sectionSpeakerRecognition,
+                          ),
                         ),
                       _AppearancePanel(
                         appConfig: widget.appConfig,
@@ -2447,6 +2462,162 @@ class _McpPanel extends StatelessWidget {
             icon: const Icon(Icons.add),
             label: Text(l10n.settingsMcpAddServer),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The "Speaker recognition" section: independent local and server toggles.
+///
+/// Local recognition writes `diarization.enabled` through the shared apply
+/// pipeline. Server recognition writes `voice_recognition.enabled` in the
+/// synced `server_config` branch through [ServerConfigSync.save]; without a
+/// syncer or an authenticated token there is no way to save it, so the switch
+/// stays disabled with a hint.
+class _SpeakerRecognitionPanel extends StatefulWidget {
+  const _SpeakerRecognitionPanel({
+    required this.appConfig,
+    required this.busy,
+    required this.onApply,
+    required this.serverConfigSync,
+    required this.serverConnected,
+    this.initiallyExpanded,
+  });
+
+  /// The main configuration runtime (`diarization` and `server_config`).
+  final AppConfigRuntime appConfig;
+
+  /// Whether an apply is in flight.
+  final bool busy;
+
+  /// Stages and applies configuration values through the shared pipeline.
+  final Future<void> Function(
+    Map<String, Object?> values, {
+    String? successMessage,
+  })
+  onApply;
+
+  /// The syncer behind the server toggle; `null` disables it.
+  final ServerConfigSync? serverConfigSync;
+
+  /// Whether a server sync and an active account token are available.
+  final bool serverConnected;
+
+  /// Whether the card starts open; `null` starts it collapsed.
+  final bool? initiallyExpanded;
+
+  @override
+  State<_SpeakerRecognitionPanel> createState() =>
+      _SpeakerRecognitionPanelState();
+}
+
+class _SpeakerRecognitionPanelState extends State<_SpeakerRecognitionPanel> {
+  /// Whether a `server_config` save is in flight.
+  bool _serverBusy = false;
+
+  /// Whether the server toggle can be saved.
+  bool get _canSaveServer =>
+      widget.serverConnected &&
+      widget.serverConfigSync != null &&
+      !_serverBusy &&
+      !widget.busy;
+
+  /// Saves `voice_recognition.enabled` into the synced server config.
+  Future<void> _toggleServerRecognition(bool value) async {
+    final sync = widget.serverConfigSync;
+    if (sync == null || !_canSaveServer) return;
+    final l10n = aiuiL10n(context);
+    final existing = widget.appConfig.serverConfigContent['voice_recognition'];
+    final content = <String, Object?>{
+      ...widget.appConfig.serverConfigContent,
+      'voice_recognition': <String, Object?>{
+        if (existing is Map)
+          for (final entry in existing.entries) '${entry.key}': entry.value,
+        'enabled': value,
+      },
+    };
+    setState(() => _serverBusy = true);
+    final result = await sync.save(content);
+    if (!mounted) return;
+    setState(() => _serverBusy = false);
+    switch (result) {
+      case ServerConfigSyncUploaded():
+      case ServerConfigSyncAdopted():
+        break;
+      case ServerConfigSyncFailed(:final error, :final message):
+        _showMessage(
+          l10n.settingsSpeakerRecognitionSaveFailed(error?.message ?? message),
+        );
+      case ServerConfigSyncConflict():
+      case ServerConfigSyncSkipped():
+        _showMessage(l10n.serverRecognitionEnableNotSaved);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final serverAvailable =
+        widget.serverConnected && widget.serverConfigSync != null;
+    final canToggleLocal = !widget.busy && !_serverBusy;
+    return ExpansionTile(
+      key: const Key('settings-speaker-recognition'),
+      initiallyExpanded: widget.initiallyExpanded ?? false,
+      title: Row(
+        children: <Widget>[
+          Expanded(child: Text(l10n.settingsSpeakerRecognitionTitle)),
+          HelpButton(
+            title: l10n.settingsSpeakerRecognitionHelpTitle,
+            body: l10n.settingsSpeakerRecognitionHelpBody,
+          ),
+        ],
+      ),
+      tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
+      childrenPadding: EdgeInsets.fromLTRB(
+        tokens.spacing.medium,
+        tokens.spacing.small,
+        tokens.spacing.medium,
+        tokens.spacing.medium,
+      ),
+      children: <Widget>[
+        SwitchListTile(
+          key: const Key('settings-speaker-recognition-local'),
+          contentPadding: EdgeInsets.zero,
+          value: widget.appConfig.values.diarizationEnabled,
+          onChanged: canToggleLocal
+              ? (value) => unawaited(
+                  widget.onApply(<String, Object?>{
+                    '/diarization/enabled': value,
+                  }),
+                )
+              : null,
+          title: Text(l10n.settingsSpeakerRecognitionLocal),
+        ),
+        SwitchListTile(
+          key: const Key('settings-speaker-recognition-server'),
+          contentPadding: EdgeInsets.zero,
+          value: voiceRecognitionEnabledInServerConfig(
+            widget.appConfig.serverConfigContent,
+          ),
+          onChanged: _canSaveServer
+              ? (value) => unawaited(_toggleServerRecognition(value))
+              : null,
+          title: Text(l10n.settingsSpeakerRecognitionServer),
+          subtitle: serverAvailable
+              ? null
+              : Text(l10n.settingsSpeakerRecognitionNoServerHint),
         ),
       ],
     );

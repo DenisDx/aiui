@@ -1247,5 +1247,19 @@
       }
     }
   },
-  "serverRecognitionEnableNotSaved": "The setting was not saved to the server."
+  "serverRecognitionEnableNotSaved": "The setting was not saved to the server.",
+  "settingsSpeakerRecognitionTitle": "Speaker recognition",
+  "settingsSpeakerRecognitionLocal": "Local recognition",
+  "settingsSpeakerRecognitionServer": "Server recognition",
+  "settingsSpeakerRecognitionNoServerHint": "Connect to an AIUI server to change this setting.",
+  "settingsSpeakerRecognitionHelpTitle": "About speaker recognition",
+  "settingsSpeakerRecognitionHelpBody": "Local recognition identifies speakers on this device. Server recognition identifies speakers on the AIUI server for shared devices. The two switches are independent.",
+  "settingsSpeakerRecognitionSaveFailed": "The server setting could not be saved: {message}",
+  "@settingsSpeakerRecognitionSaveFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -8,7 +8,10 @@ import 'package:aiset_core/aiset_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<AiuiRuntime> _bootstrap({required bool enabled}) => bootstrapAiui(
+Future<AiuiRuntime> _bootstrap({
+  required bool enabled,
+  bool serverEnabled = false,
+}) => bootstrapAiui(
   locale: 'en',
   taskStore: InMemoryTaskStore(),
   memoryStore: InMemoryMemoryStore(),
@@ -18,7 +21,8 @@ Future<AiuiRuntime> _bootstrap({required bool enabled}) => bootstrapAiui(
   appConfigOptions: AppConfigBootstrapOptions.memory(
     memoryStorage: AisetMemoryStorage(
       initialText:
-          '{ schema_version: 1, diarization: { enabled: $enabled, voices: [] } }',
+          '{ schema_version: 1, diarization: { enabled: $enabled, voices: [] }, '
+          'server_config: { voice_recognition: { enabled: $serverEnabled } } }',
     ),
   ),
 );
@@ -51,6 +55,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('aiui-menu-mcp')), findsOneWidget);
     expect(find.byKey(const Key('aiui-menu-speakers')), findsNothing);
+  });
+
+  testWidgets('the menu entry shows when the server toggle is on', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(enabled: false, serverEnabled: true);
+    _dispose(tester, runtime);
+    await _pumpApp(tester, runtime);
+
+    await tester.tap(find.byKey(const Key('aiui-menu')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('aiui-menu-speakers')), findsOneWidget);
   });
 
   testWidgets('the speaker recognition menu entry opens the screen', (

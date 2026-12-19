@@ -29,6 +29,7 @@ import '../server/aiui_server_client.dart';
 import '../server/server_config_sync.dart';
 import '../server/server_models.dart'
     show AiuiServerException, ServerFileDocument;
+import 'server/voice_recognition_prompt.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/app_config_sync_version.dart';
@@ -971,6 +972,16 @@ class _AiuiShellState extends State<AiuiShell> {
     _showSnack(aiuiL10n(context).balanceTopUpDebugStub);
   }
 
+  /// Whether the speaker-recognition screen is reachable from the menu.
+  ///
+  /// Shown when either the local `diarization.enabled` toggle or the server
+  /// `voice_recognition.enabled` toggle in the synced server config is on.
+  bool _speakerRecognitionEnabled(AiuiRuntime runtime) =>
+      runtime.appConfig.values.diarizationEnabled ||
+      voiceRecognitionEnabledInServerConfig(
+        runtime.appConfig.serverConfigContent,
+      );
+
   List<Widget> _appBarActions() {
     final runtime = _runtime;
     if (runtime == null) return const <Widget>[];
@@ -1020,7 +1031,7 @@ class _AiuiShellState extends State<AiuiShell> {
             onPressed: () => unawaited(_onMenuSelected('mcp')),
             child: Text(l10n.menuMcp),
           ),
-          if (runtime.appConfig.values.diarizationEnabled)
+          if (_speakerRecognitionEnabled(runtime))
             MenuItemButton(
               key: const Key('aiui-menu-speakers'),
               leadingIcon: const Icon(Icons.record_voice_over_outlined),
@@ -1626,7 +1637,7 @@ class _AiuiShellState extends State<AiuiShell> {
       ('load', 'load', Icons.folder_open_outlined, l10n.menuLoad),
       ('codices', 'codices', Icons.menu_book_outlined, l10n.menuCodices),
       ('mcp', 'mcp', Icons.hub_outlined, l10n.menuMcp),
-      if (runtime.appConfig.values.diarizationEnabled)
+      if (_speakerRecognitionEnabled(runtime))
         (
           'speakers',
           'speakers',

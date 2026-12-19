@@ -1241,5 +1241,19 @@
       }
     }
   },
-  "serverRecognitionEnableNotSaved": "设置未保存到服务器。"
+  "serverRecognitionEnableNotSaved": "设置未保存到服务器。",
+  "settingsSpeakerRecognitionTitle": "说话者识别",
+  "settingsSpeakerRecognitionLocal": "本地识别",
+  "settingsSpeakerRecognitionServer": "服务器识别",
+  "settingsSpeakerRecognitionNoServerHint": "连接 AIUI 服务器以更改此设置。",
+  "settingsSpeakerRecognitionHelpTitle": "关于说话者识别",
+  "settingsSpeakerRecognitionHelpBody": "本地识别会在此设备上识别说话者。服务器识别会在 AIUI 服务器上为共享设备识别说话者。这两个开关相互独立。",
+  "settingsSpeakerRecognitionSaveFailed": "无法保存服务器设置：{message}",
+  "@settingsSpeakerRecognitionSaveFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

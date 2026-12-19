@@ -15,7 +15,13 @@ import 'dart:math' as math;
 // minimum); aiui keeps the same Material library for type compatibility.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show
+        HardwareKeyboard,
+        KeyEvent,
+        KeyRepeatEvent,
+        KeyUpEvent,
+        LogicalKeyboardKey;
 
 import 'aiui_layout.dart';
 import 'chat_backend.dart';
@@ -194,6 +200,43 @@ class _ChatConversationState extends State<ChatConversation> {
     final hadAttachments = widget.model.stagedAttachments.isNotEmpty;
     widget.model.sendText(text);
     if (text.trim().isNotEmpty || hadAttachments) _input.clear();
+  }
+
+  /// Enter sends; Alt+Enter and Shift+Enter insert a newline.
+  ///
+  /// Handled on the focus ancestor so the key event is consumed before the
+  /// multiline [TextField] receives it as text input.
+  KeyEventResult _onComposerKeyEvent(FocusNode node, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.enter &&
+        event.logicalKey != LogicalKeyboardKey.numpadEnter) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    // Holding Enter must not repeat a send or fall through to a newline.
+    if (event is KeyRepeatEvent) return KeyEventResult.handled;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isAltPressed || keyboard.isShiftPressed) {
+      _insertNewline();
+    } else {
+      // Plain Enter, Ctrl+Enter and Cmd+Enter all send.
+      _send();
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// Replaces the selection (or caret) with a newline and moves the caret
+  /// after it.
+  void _insertNewline() {
+    final value = _input.value;
+    final text = value.text;
+    final selection = value.selection;
+    final start = selection.isValid ? selection.start : text.length;
+    final end = selection.isValid ? selection.end : text.length;
+    _input.value = value.copyWith(
+      text: text.replaceRange(start, end, '\n'),
+      selection: TextSelection.collapsed(offset: start + 1),
+      composing: TextRange.empty,
+    );
   }
 
   Future<void> _pickAttachment() async {
@@ -412,17 +455,10 @@ class _ChatConversationState extends State<ChatConversation> {
                 Expanded(
                   child: KeyedSubtree(
                     key: _composerInputKey,
-                    child: CallbackShortcuts(
-                      bindings: <ShortcutActivator, VoidCallback>{
-                        const SingleActivator(
-                          LogicalKeyboardKey.enter,
-                          control: true,
-                        ): _send,
-                        const SingleActivator(
-                          LogicalKeyboardKey.enter,
-                          meta: true,
-                        ): _send,
-                      },
+                    child: Focus(
+                      canRequestFocus: false,
+                      skipTraversal: true,
+                      onKeyEvent: _onComposerKeyEvent,
                       child: ConstrainedBox(
                         constraints: constraints,
                         child: TextField(

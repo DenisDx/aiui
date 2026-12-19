@@ -2246,6 +2246,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serverRecognitionEnableNotSaved => '設定未儲存到伺服器。';
+
+  @override
+  String get settingsSpeakerRecognitionTitle => '說話者識別';
+
+  @override
+  String get settingsSpeakerRecognitionLocal => '本機識別';
+
+  @override
+  String get settingsSpeakerRecognitionServer => '伺服器識別';
+
+  @override
+  String get settingsSpeakerRecognitionNoServerHint => '連接 AIUI 伺服器以變更此設定。';
+
+  @override
+  String get settingsSpeakerRecognitionHelpTitle => '關於說話者識別';
+
+  @override
+  String get settingsSpeakerRecognitionHelpBody =>
+      '本機識別會在此裝置上識別說話者。伺服器識別會在 AIUI 伺服器上為共享裝置識別說話者。這兩個開關互相獨立。';
+
+  @override
+  String settingsSpeakerRecognitionSaveFailed(String message) {
+    return '無法儲存伺服器設定：$message';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -4487,4 +4511,28 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get serverRecognitionEnableNotSaved => '设置未保存到服务器。';
+
+  @override
+  String get settingsSpeakerRecognitionTitle => '说话者识别';
+
+  @override
+  String get settingsSpeakerRecognitionLocal => '本地识别';
+
+  @override
+  String get settingsSpeakerRecognitionServer => '服务器识别';
+
+  @override
+  String get settingsSpeakerRecognitionNoServerHint => '连接 AIUI 服务器以更改此设置。';
+
+  @override
+  String get settingsSpeakerRecognitionHelpTitle => '关于说话者识别';
+
+  @override
+  String get settingsSpeakerRecognitionHelpBody =>
+      '本地识别会在此设备上识别说话者。服务器识别会在 AIUI 服务器上为共享设备识别说话者。这两个开关相互独立。';
+
+  @override
+  String settingsSpeakerRecognitionSaveFailed(String message) {
+    return '无法保存服务器设置：$message';
+  }
 }

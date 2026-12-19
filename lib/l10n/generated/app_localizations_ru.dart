@@ -2368,4 +2368,29 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get serverRecognitionEnableNotSaved =>
       'Настройка не сохранена на сервере.';
+
+  @override
+  String get settingsSpeakerRecognitionTitle => 'Распознавание говорящих';
+
+  @override
+  String get settingsSpeakerRecognitionLocal => 'Локальное распознавание';
+
+  @override
+  String get settingsSpeakerRecognitionServer => 'Серверное распознавание';
+
+  @override
+  String get settingsSpeakerRecognitionNoServerHint =>
+      'Подключитесь к серверу AIUI, чтобы изменить эту настройку.';
+
+  @override
+  String get settingsSpeakerRecognitionHelpTitle => 'О распознавании говорящих';
+
+  @override
+  String get settingsSpeakerRecognitionHelpBody =>
+      'Локальное распознавание определяет говорящих на этом устройстве. Серверное распознавание определяет говорящих на сервере AIUI для общих устройств. Переключатели независимы.';
+
+  @override
+  String settingsSpeakerRecognitionSaveFailed(String message) {
+    return 'Не удалось сохранить настройку на сервере: $message';
+  }
 }
