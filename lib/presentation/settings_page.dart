@@ -35,6 +35,7 @@ import 'server/voice_recognition_prompt.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/app_config_sync_version.dart';
+import '../settings/server_config_store.dart';
 import '../settings/settings_file_picker.dart';
 import '../tools/http_client.dart';
 import 'account/account_settings_section.dart';
@@ -60,7 +61,7 @@ import 'ui_content.dart';
 const double _kSettingsFormMaxWidth = 840;
 
 /// Fixed server file-store key of the whole client configuration.
-const String _settingsFileName = 'app_settings';
+const String _settingsFileName = serverSettingsFileKey;
 
 /// Progressive-disclosure level of the settings screen.
 ///
@@ -747,88 +748,42 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     final l10n = aiuiL10n(context);
     setState(() => _settingsFileBusy = true);
     try {
-      final values = widget.appConfig.values;
-      final bumpedRevision = values.configRevision + 1;
-      final bumpedTimestamp = DateTime.now().millisecondsSinceEpoch;
-
-      // Overwrite an existing copy by passing its revision; an absent file
-      // uses the create-exclusive null revision.
-      String? expectedRevision;
-      var serverConfigRevision = 0;
-      var serverFileExists = false;
-      try {
-        final file = await client.fetchFile(_settingsFileName);
-        expectedRevision = file.revision;
-        serverFileExists = true;
-        try {
-          final serverText = utf8.decode(base64Decode(file.source));
-          serverConfigRevision = ConfigSyncVersion.fromRoot(
-            parse(serverText).storedValue(),
-          ).revision;
-        } on Object {
-          // An unreadable legacy copy compares as revision 0.
-          serverConfigRevision = 0;
-        }
-      } on AiuiServerException catch (error) {
-        if (error.code == 'FILE_EMPTY' || error.statusCode == 404) {
-          expectedRevision = null;
-        } else {
-          rethrow;
-        }
-      }
-
-      // Protect a same-or-newer server copy saved by another device.
-      if (serverFileExists && serverConfigRevision >= bumpedRevision) {
-        if (!mounted) return;
-        final overwrite = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            key: const Key('settings-store-overwrite-confirm'),
-            title: Text(l10n.settingsStoreOverwriteTitle),
-            content: Text(l10n.settingsStoreOverwriteBody),
-            actions: <Widget>[
-              TextButton(
-                key: const Key('settings-store-overwrite-cancel'),
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: Text(l10n.serverConfigResetConfirmCancel),
-              ),
-              FilledButton(
-                key: const Key('settings-store-overwrite-proceed'),
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: Text(l10n.settingsStoreOverwriteProceed),
-              ),
-            ],
-          ),
-        );
-        if (overwrite != true || !mounted) return;
-      }
-
-      final bumped = await controller.writeConfigVersion(
-        revision: bumpedRevision,
-        timestamp: bumpedTimestamp,
+      await storeServerConfig(
+        client: client,
+        controller: controller,
+        fileName: _settingsFileName,
+        confirmOverwrite: () async {
+          if (!mounted) return false;
+          final overwrite = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              key: const Key('settings-store-overwrite-confirm'),
+              title: Text(l10n.settingsStoreOverwriteTitle),
+              content: Text(l10n.settingsStoreOverwriteBody),
+              actions: <Widget>[
+                TextButton(
+                  key: const Key('settings-store-overwrite-cancel'),
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: Text(l10n.serverConfigResetConfirmCancel),
+                ),
+                FilledButton(
+                  key: const Key('settings-store-overwrite-proceed'),
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: Text(l10n.settingsStoreOverwriteProceed),
+                ),
+              ],
+            ),
+          );
+          return overwrite == true && mounted;
+        },
+        showMessage: _showSettingsFileMessage,
+        storedMessage: () => l10n.settingsStoredOnServer,
+        failureMessage: (failure) => failure is AiuiServerException
+            ? '${l10n.settingsStoreFailed} ${failure.message}'
+            : failure is String
+            ? failure
+            : l10n.settingsStoreFailed,
       );
-      if (!bumped) {
-        _showSettingsFileMessage(l10n.settingsStoreFailed);
-        return;
-      }
-      final export = await controller.export();
-      final text = export.sourceText;
-      if (text == null) {
-        _showSettingsFileMessage(
-          export.failureMessage ?? l10n.settingsStoreFailed,
-        );
-        return;
-      }
-      await client.putFile(
-        _settingsFileName,
-        base64Encode(utf8.encode(text)),
-        expectedRevision: expectedRevision,
-      );
-      _showSettingsFileMessage(l10n.settingsStoredOnServer);
-    } on AiuiServerException catch (error) {
-      _showSettingsFileMessage('${l10n.settingsStoreFailed} ${error.message}');
-    } on Object {
-      _showSettingsFileMessage(l10n.settingsStoreFailed);
     } finally {
       if (mounted) setState(() => _settingsFileBusy = false);
     }

@@ -3959,6 +3959,12 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{No samples} =1{1 sample} other{{count} samples}}'**
   String speakerSampleCount(int count);
 
+  /// No description provided for @speakerMinSamplesNote.
+  ///
+  /// In en, this message translates to:
+  /// **'3 or more samples are needed for recognition.'**
+  String get speakerMinSamplesNote;
+
   /// No description provided for @speakerAddSample.
   ///
   /// In en, this message translates to:
@@ -4067,6 +4073,12 @@ abstract class AppLocalizations {
   /// **'Record again'**
   String get speakerTestRetry;
 
+  /// No description provided for @speakerTestTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'The recording was too short.'**
+  String get speakerTestTooShort;
+
   /// No description provided for @speakerTestNoVoices.
   ///
   /// In en, this message translates to:
@@ -4084,6 +4096,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete voice'**
   String get speakerDelete;
+
+  /// No description provided for @speakerSaveConfigToServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Save configuration to server'**
+  String get speakerSaveConfigToServer;
+
+  /// No description provided for @speakerSampleProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing sample…'**
+  String get speakerSampleProcessing;
 
   /// No description provided for @speakerServerDeleteFailed.
   ///

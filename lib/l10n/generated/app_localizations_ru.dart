@@ -2265,6 +2265,10 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get speakerMinSamplesNote =>
+      'Для распознавания нужно три образца или больше.';
+
+  @override
   String get speakerAddSample => 'Добавить образец';
 
   @override
@@ -2337,6 +2341,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get speakerTestRetry => 'Записать ещё раз';
 
   @override
+  String get speakerTestTooShort => 'Запись слишком короткая.';
+
+  @override
   String get speakerTestNoVoices => 'Сначала добавьте голос';
 
   @override
@@ -2344,6 +2351,12 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get speakerDelete => 'Удалить голос';
+
+  @override
+  String get speakerSaveConfigToServer => 'Сохранить конфигурацию на сервере';
+
+  @override
+  String get speakerSampleProcessing => 'Обработка образца…';
 
   @override
   String speakerServerDeleteFailed(String message) {

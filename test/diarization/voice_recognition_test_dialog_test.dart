@@ -163,7 +163,7 @@ void main() {
     expect(find.text('Duration: 3 s'), findsOneWidget);
   });
 
-  testWidgets('a too-short recording shows a message without extracting', (
+  testWidgets('a too-short recording is analyzed and notes its length', (
     tester,
   ) async {
     final backend = FakePlatformAudioBackend();
@@ -184,13 +184,41 @@ void main() {
     await tester.tap(find.byKey(const Key('speaker-test-record')));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('speaker-test-error')), findsOneWidget);
-    expect(
-      find.text('The sample is too short. Record at least 2.5 s.'),
-      findsOneWidget,
+    expect(service.extractCalls, 1);
+    expect(find.byKey(const Key('speaker-test-result')), findsOneWidget);
+    expect(find.text('Recognized: Alice'), findsOneWidget);
+    expect(find.byKey(const Key('speaker-test-too-short')), findsOneWidget);
+    expect(find.text('The recording was too short.'), findsOneWidget);
+    expect(find.byKey(const Key('speaker-test-error')), findsNothing);
+    expect(find.text('Record again'), findsOneWidget);
+  });
+
+  testWidgets('a too-short recording with no embedding shows the note', (
+    tester,
+  ) async {
+    final backend = FakePlatformAudioBackend();
+    final service = _FakeEmbeddingService(Float32List(0));
+    await _pumpDialog(
+      tester,
+      backend: backend,
+      loader: () async => service,
+      voices: <String, List<Float32List>>{
+        'Alice': <Float32List>[_oneHot(0)],
+      },
     );
-    expect(service.extractCalls, 0);
-    expect(find.text('Record'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('speaker-test-record')));
+    await tester.pumpAndSettle();
+    backend.capture(pcm16Tone(sampleCount: 16000, amplitude: 0.5));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('speaker-test-record')));
+    await tester.pumpAndSettle();
+
+    expect(service.extractCalls, 1);
+    expect(find.byKey(const Key('speaker-test-result')), findsOneWidget);
+    expect(find.text('No voice recognized'), findsOneWidget);
+    expect(find.byKey(const Key('speaker-test-too-short')), findsOneWidget);
+    expect(find.byKey(const Key('speaker-test-error')), findsNothing);
   });
 
   testWidgets('the close X stops capture and dismisses the dialog', (

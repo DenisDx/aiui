@@ -1152,6 +1152,7 @@
       }
     }
   },
+  "speakerMinSamplesNote": "需要三个或更多样本才能进行识别。",
   "speakerAddSample": "添加样本",
   "speakerSampleTitle": "录制样本 — {name}",
   "@speakerSampleTitle": {
@@ -1232,9 +1233,12 @@
   },
   "speakerTestUnknown": "未识别出声音",
   "speakerTestRetry": "重新录制",
+  "speakerTestTooShort": "录音太短。",
   "speakerTestNoVoices": "请先添加声音",
   "speakerEraseSamples": "清除所有样本",
   "speakerDelete": "删除声音",
+  "speakerSaveConfigToServer": "将配置保存到服务器",
+  "speakerSampleProcessing": "正在处理样本…",
   "speakerServerDeleteFailed": "无法删除服务器副本：{message}",
   "@speakerServerDeleteFailed": {
     "placeholders": {

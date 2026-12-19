@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -164,6 +165,41 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('speaker-voice-voice-1')), findsNothing);
     expect(runtime.appConfig.values.diarizationVoices, isEmpty);
+  });
+
+  testWidgets('voices with fewer than 3 samples are marked inactive', (
+    tester,
+  ) async {
+    for (final count in <int>[0, 1, 2, 3]) {
+      final embeddings = List<String>.generate(
+        count,
+        (index) => SpeakerVoice.encodeEmbedding(
+          Float32List.fromList(<double>[1.0, index.toDouble()]),
+        ),
+      );
+      final runtime = await _bootstrap(
+        stored: _storedVoice(storage: 'local', embeddings: embeddings),
+      );
+      _dispose(tester, runtime);
+      await _pump(tester, runtime);
+      final note = find.byKey(const Key('speaker-min-samples-voice-1'));
+      if (count < 3) {
+        expect(note, findsOneWidget, reason: 'sampleCount=$count');
+        expect(
+          find.text('3 or more samples are needed for recognition.'),
+          findsOneWidget,
+          reason: 'sampleCount=$count',
+        );
+      } else {
+        expect(note, findsNothing, reason: 'sampleCount=$count');
+        expect(
+          find.text('3 or more samples are needed for recognition.'),
+          findsNothing,
+          reason: 'sampleCount=$count',
+        );
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('storage changes and deletes manage the server asset copy', (
@@ -525,8 +561,14 @@ void main() {
     expect(find.text('2 samples'), findsOneWidget);
     final voices = runtime.appConfig.values.diarizationVoices;
     expect(voices.single.embeddings, <String>['storage:speakers.voice-1']);
+    // Two asset reads (initial sample count and the add-sample resolve); the
+    // `/api/v1/assets` listing is a separate discovery request.
     expect(
-      http.requests.where((request) => request.method == 'GET'),
+      http.requests.where(
+        (request) =>
+            request.method == 'GET' &&
+            request.url.path == '/api/v1/assets/speakers.voice-1',
+      ),
       hasLength(2),
     );
     final puts = http.requests
@@ -646,9 +688,7 @@ void main() {
     expect(voices.single.speakerId, 'voice-remote');
     expect(voices.single.name, 'Remote Alice');
     expect(voices.single.storage, 'both');
-    expect(voices.single.embeddings, <String>[
-      'storage:speakers.voice-remote',
-    ]);
+    expect(voices.single.embeddings, <String>['storage:speakers.voice-remote']);
   });
 
   testWidgets(
@@ -705,4 +745,283 @@ void main() {
       );
     },
   );
+  testWidgets('adding a server-copy voice uploads its metadata immediately', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _dispose(tester, runtime);
+    Map<String, Object?>? uploaded;
+    final http = FakeHttpClient((request) {
+      final path = request.url.path;
+      if (request.method == 'GET' && path == '/api/v1/assets') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'files': <Object?>[],
+        });
+      }
+      if (request.method == 'GET' &&
+          path == '/api/v1/assets/speakers.voice-1') {
+        return errorResponse('ASSET_NOT_FOUND', 'missing', status: 404);
+      }
+      if (request.method == 'PUT' &&
+          path == '/api/v1/assets/speakers.voice-1') {
+        uploaded =
+            jsonDecode(utf8.decode(request.bodyBytes!)) as Map<String, Object?>;
+        return jsonResponse(<String, Object?>{'ok': true});
+      }
+      return errorResponse(
+        'UNEXPECTED',
+        'unexpected ${request.method} $path',
+        status: 500,
+      );
+    });
+    await _pump(
+      tester,
+      runtime,
+      serverClient: _fakeServerClient(http),
+      idGenerator: () => 'voice-1',
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-add-voice')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('speaker-name-input')),
+      'Alice',
+    );
+    await tester.tap(find.byKey(const Key('speaker-name-save')));
+    await tester.pumpAndSettle();
+
+    expect(uploaded, isNotNull);
+    expect(uploaded!['name'], 'Alice');
+    expect(uploaded!['storage'], 'both');
+    expect(uploaded!['embeddings'], isEmpty);
+    expect(runtime.appConfig.values.diarizationVoices.single.storage, 'both');
+  });
+
+  testWidgets('renaming a server-copy voice updates the server JSON', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(
+      stored: _storedVoice(
+        storage: 'both',
+        embeddings: <String>['storage:speakers.voice-1'],
+      ),
+    );
+    _dispose(tester, runtime);
+    Map<String, Object?>? uploaded;
+    final http = FakeHttpClient((request) {
+      final path = request.url.path;
+      if (request.method == 'GET' &&
+          path == '/api/v1/assets/speakers.voice-1') {
+        return jsonResponse(<String, Object?>{
+          'name': 'Alice',
+          'storage': 'both',
+          'embeddings': <Object?>[
+            <Object?>[1.0, 0.0],
+          ],
+        });
+      }
+      if (request.method == 'PUT' &&
+          path == '/api/v1/assets/speakers.voice-1') {
+        uploaded =
+            jsonDecode(utf8.decode(request.bodyBytes!)) as Map<String, Object?>;
+        return jsonResponse(<String, Object?>{'ok': true});
+      }
+      if (request.method == 'GET' && path == '/api/v1/assets') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'files': <Object?>[],
+        });
+      }
+      return errorResponse(
+        'UNEXPECTED',
+        'unexpected ${request.method} $path',
+        status: 500,
+      );
+    });
+    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+    expect(find.text('1 sample'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('speaker-rename-voice-1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('speaker-name-input')),
+      'Alicia',
+    );
+    await tester.tap(find.byKey(const Key('speaker-name-save')));
+    await tester.pumpAndSettle();
+
+    expect(uploaded, isNotNull);
+    expect(uploaded!['name'], 'Alicia');
+    expect(uploaded!['storage'], 'both');
+    expect(uploaded!['embeddings'], hasLength(1));
+  });
+
+  testWidgets('save configuration stores the settings file on the server', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _dispose(tester, runtime);
+    Map<String, Object?>? putBody;
+    final http = FakeHttpClient((request) {
+      final path = request.url.path;
+      if (path == '/api/v1/assets') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'files': <Object?>[],
+        });
+      }
+      if (request.method == 'GET' && path == '/api/v1/files/app_settings') {
+        return errorResponse('FILE_EMPTY', 'no file', status: 404);
+      }
+      if (request.method == 'PUT' && path == '/api/v1/files/app_settings') {
+        putBody = jsonDecode(request.body!) as Map<String, Object?>;
+        return jsonResponse(<String, Object?>{'ok': true, 'revision': 'rev-1'});
+      }
+      return errorResponse(
+        'UNEXPECTED',
+        'unexpected ${request.method} $path',
+        status: 500,
+      );
+    });
+    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+
+    final save = find.byKey(const Key('speaker-save-config-server'));
+    expect(tester.widget<OutlinedButton>(save).onPressed, isNotNull);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(putBody, isNotNull);
+    expect(putBody!['expected_revision'], isNull);
+    final text = utf8.decode(base64Decode(putBody!['source']! as String));
+    expect(text, contains('diarization:'));
+    final root = parse(text).storedValue() as Map;
+    expect(root['revision'], 1);
+    expect(root['timestamp'], runtime.appConfig.values.configTimestamp);
+    expect(find.text('Settings stored on the server.'), findsOneWidget);
+  });
+
+  testWidgets('shows a processing dialog while a sample is analyzed', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(stored: _storedVoice(storage: 'local'));
+    _dispose(tester, runtime);
+    final backend = FakePlatformAudioBackend();
+    final service = _FakeEmbeddingService(Float32List(192));
+    final loader = Completer<SpeakerEmbeddingService>();
+    await _pump(
+      tester,
+      runtime,
+      audioBackend: backend,
+      embeddingServiceLoader: () => loader.future,
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-add-sample-voice-1')));
+    await tester.pumpAndSettle();
+    backend.capture(pcm16Tone(sampleCount: 48000, amplitude: 0.5));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('speaker-sample-stop')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.byKey(const Key('speaker-sample-processing')), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    loader.complete(service);
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('speaker-sample-processing')), findsNothing);
+    expect(find.text('1 sample'), findsOneWidget);
+  });
+
+  testWidgets('processing dialog is removed after analysis failure', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(stored: _storedVoice(storage: 'local'));
+    _dispose(tester, runtime);
+    final backend = FakePlatformAudioBackend();
+    final loader = Completer<SpeakerEmbeddingService>();
+    await _pump(
+      tester,
+      runtime,
+      audioBackend: backend,
+      embeddingServiceLoader: () => loader.future,
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-add-sample-voice-1')));
+    await tester.pumpAndSettle();
+    backend.capture(pcm16Tone(sampleCount: 48000, amplitude: 0.5));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('speaker-sample-stop')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('speaker-sample-processing')), findsOneWidget);
+
+    loader.completeError(StateError('analysis failed'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('speaker-sample-processing')), findsNothing);
+    expect(find.text('The sample could not be analyzed.'), findsOneWidget);
+  });
+
+  testWidgets(
+    'voice action buttons have equal width at wide and narrow sizes',
+    (tester) async {
+      final runtime = await _bootstrap(stored: _storedVoice(storage: 'local'));
+      _dispose(tester, runtime);
+      await _pump(tester, runtime);
+      final keys = <String>[
+        'speaker-rename-voice-1',
+        'speaker-add-sample-voice-1',
+        'speaker-erase-voice-1',
+        'speaker-delete-voice-1',
+      ];
+      void expectUniformWidth() {
+        expect(tester.takeException(), isNull);
+        final widths = <double>[
+          for (final key in keys) tester.getSize(find.byKey(Key(key))).width,
+        ];
+        for (final width in widths) {
+          expect(width, closeTo(widths.first, 0.01));
+        }
+      }
+
+      expectUniformWidth();
+      tester.view.physicalSize = const Size(360, 1400);
+      await tester.pumpAndSettle();
+      expectUniformWidth();
+    },
+  );
+
+  testWidgets('processing dialog is removed when the screen is disposed', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(stored: _storedVoice(storage: 'local'));
+    _dispose(tester, runtime);
+    final backend = FakePlatformAudioBackend();
+    final service = _FakeEmbeddingService(Float32List(192));
+    final loader = Completer<SpeakerEmbeddingService>();
+    await _pump(
+      tester,
+      runtime,
+      audioBackend: backend,
+      embeddingServiceLoader: () => loader.future,
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-add-sample-voice-1')));
+    await tester.pumpAndSettle();
+    backend.capture(pcm16Tone(sampleCount: 48000, amplitude: 0.5));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('speaker-sample-stop')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const Key('speaker-sample-processing')), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump();
+    expect(find.byKey(const Key('speaker-sample-processing')), findsNothing);
+    loader.complete(service);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
 }

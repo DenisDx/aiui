@@ -1158,6 +1158,7 @@
       }
     }
   },
+  "speakerMinSamplesNote": "3 or more samples are needed for recognition.",
   "speakerAddSample": "Add sample",
   "speakerSampleTitle": "Record a sample — {name}",
   "@speakerSampleTitle": {
@@ -1238,9 +1239,12 @@
   },
   "speakerTestUnknown": "No voice recognized",
   "speakerTestRetry": "Record again",
+  "speakerTestTooShort": "The recording was too short.",
   "speakerTestNoVoices": "Enroll a voice first",
   "speakerEraseSamples": "Erase all samples",
   "speakerDelete": "Delete voice",
+  "speakerSaveConfigToServer": "Save configuration to server",
+  "speakerSampleProcessing": "Processing sample…",
   "speakerServerDeleteFailed": "The server copy could not be deleted: {message}",
   "@speakerServerDeleteFailed": {
     "placeholders": {

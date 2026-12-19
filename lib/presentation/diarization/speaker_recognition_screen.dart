@@ -33,6 +33,7 @@ import '../../server/aiui_server_client.dart';
 import '../../server/server_models.dart';
 import '../../settings/app_config_runtime.dart';
 import '../../settings/app_config_schema.dart';
+import '../../settings/server_config_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'sample_recording_dialog.dart';
@@ -79,6 +80,8 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
   bool _syncingVoices = false;
   final Map<String, int> _sampleCounts = <String, int>{};
   bool _countsResolved = false;
+  NavigatorState? _processingNavigator;
+  Route<void>? _processingRoute;
 
   AppConfigController? get _controller => widget.appConfig.controller;
 
@@ -92,6 +95,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
 
   @override
   void dispose() {
+    _hideProcessingDialog();
     _controller?.editor.removeListener(_onChanged);
     super.dispose();
   }
@@ -104,6 +108,101 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)
         ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Shows the modal, non-dismissible analysis progress dialog.
+  void _showProcessingDialog() {
+    if (!mounted || _processingRoute != null) return;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final l10n = aiuiL10n(dialogContext);
+        return Dialog(
+          key: const Key('speaker-sample-processing'),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 3),
+                ),
+                const SizedBox(width: 16),
+                Flexible(child: Text(l10n.speakerSampleProcessing)),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    _processingNavigator = navigator;
+    _processingRoute = route;
+    unawaited(navigator.push(route));
+  }
+
+  /// Removes the analysis progress dialog if it is still shown.
+  void _hideProcessingDialog() {
+    final route = _processingRoute;
+    final navigator = _processingNavigator;
+    _processingRoute = null;
+    _processingNavigator = null;
+    if (route == null || navigator == null) return;
+    if (route.isActive && navigator.mounted) {
+      navigator.removeRoute(route);
+    }
+  }
+
+  Future<void> _saveConfigToServer() async {
+    if (_busy) return;
+    final client = widget.serverClient;
+    final controller = _controller;
+    if (client == null || controller == null) return;
+    final l10n = aiuiL10n(context);
+    setState(() => _busy = true);
+    try {
+      await storeServerConfig(
+        client: client,
+        controller: controller,
+        fileName: serverSettingsFileKey,
+        confirmOverwrite: () async {
+          if (!mounted) return false;
+          final overwrite = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              key: const Key('settings-store-overwrite-confirm'),
+              title: Text(l10n.settingsStoreOverwriteTitle),
+              content: Text(l10n.settingsStoreOverwriteBody),
+              actions: <Widget>[
+                TextButton(
+                  key: const Key('settings-store-overwrite-cancel'),
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: Text(l10n.serverConfigResetConfirmCancel),
+                ),
+                FilledButton(
+                  key: const Key('settings-store-overwrite-proceed'),
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: Text(l10n.settingsStoreOverwriteProceed),
+                ),
+              ],
+            ),
+          );
+          return overwrite == true && mounted;
+        },
+        showMessage: _showMessage,
+        storedMessage: () => l10n.settingsStoredOnServer,
+        failureMessage: (failure) => failure is AiuiServerException
+            ? '${l10n.settingsStoreFailed} ${failure.message}'
+            : failure is String
+            ? failure
+            : l10n.settingsStoreFailed,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   List<SpeakerVoice> _voices() =>
@@ -326,6 +425,60 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     return true;
   }
 
+  /// Uploads [voice]'s current embeddings and metadata to its server asset.
+  ///
+  /// Returns `false` when the voice has no server copy or no server client is
+  /// available, and on an upload failure (reported through a snackbar).
+  /// [extraEmbeddings] are appended to the resolved vectors before upload;
+  /// [onUploaded] receives the uploaded vector count.
+  Future<bool> _uploadServerCopy(
+    SpeakerVoice voice, {
+    List<Float32List> extraEmbeddings = const <Float32List>[],
+    ValueChanged<int>? onUploaded,
+  }) async {
+    final client = widget.serverClient;
+    if (!voice.hasServerCopy || client == null) return false;
+    final assetName = 'speakers.${voice.speakerId}';
+    final vectors = <Float32List>[
+      ...await resolveSpeakerVoiceEmbeddings(voice, client),
+    ];
+    if (!voice.storageAssetNames.contains(assetName)) {
+      vectors.addAll(await fetchSpeakerAssetEmbeddings(client, assetName));
+    }
+    vectors.addAll(extraEmbeddings);
+    final payload = utf8.encode(
+      jsonEncode(<String, Object?>{
+        'name': voice.name,
+        'storage': voice.storage,
+        'embeddings': <Object?>[
+          for (final vector in vectors)
+            <double>[for (final value in vector) value],
+        ],
+      }),
+    );
+    try {
+      await client.putAsset(assetName, Uint8List.fromList(payload));
+      onUploaded?.call(vectors.length);
+      return true;
+    } on AiuiServerException catch (error) {
+      if (mounted) {
+        _showMessage(
+          aiuiL10n(context).speakerSampleUploadFailed(
+            error.message.isEmpty ? error.code : error.message,
+          ),
+        );
+      }
+      return false;
+    } on Object catch (error) {
+      if (mounted) {
+        _showMessage(
+          aiuiL10n(context).speakerSampleUploadFailed('${error.runtimeType}'),
+        );
+      }
+      return false;
+    }
+  }
+
   Future<void> _addVoice() async {
     if (_busy) return;
     final l10n = aiuiL10n(context);
@@ -352,8 +505,10 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
       storage: storage,
     );
     final applied = await _applyVoices(<SpeakerVoice>[...voices, voice]);
-    if (applied && mounted) {
-      setState(() => _sampleCounts[speakerId] = 0);
+    if (!applied || !mounted) return;
+    setState(() => _sampleCounts[speakerId] = 0);
+    if (voice.hasServerCopy) {
+      await _uploadServerCopy(voice);
     }
   }
 
@@ -366,29 +521,47 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
           _VoiceNameDialog(title: l10n.speakerRenameTitle, initial: voice.name),
     );
     if (name == null || !mounted) return;
-    final updated = <SpeakerVoice>[
-      for (final item in _voices())
-        item.speakerId == voice.speakerId ? item.copyWith(name: name) : item,
-    ];
-    await _applyVoices(updated);
+    SpeakerVoice? renamed;
+    final updated = <SpeakerVoice>[];
+    for (final item in _voices()) {
+      if (item.speakerId == voice.speakerId) {
+        renamed = item.copyWith(name: name);
+        updated.add(renamed);
+      } else {
+        updated.add(item);
+      }
+    }
+    final applied = await _applyVoices(updated);
+    if (!applied || !mounted) return;
+    if (renamed != null && renamed.hasServerCopy) {
+      await _uploadServerCopy(renamed);
+    }
   }
 
   Future<void> _applyStorage(SpeakerVoice voice, String storage) async {
     if (_busy || storage == voice.storage) return;
-    if (voice.hasServerCopy && storage == 'local') {
+    final hadServerCopy = voice.hasServerCopy;
+    if (hadServerCopy && storage == 'local') {
       if (!await _deleteServerCopy(voice)) return;
       if (!mounted) return;
     }
     final embeddings = storage == 'server'
         ? const <String>[]
         : voice.embeddings;
-    final updated = <SpeakerVoice>[
-      for (final item in _voices())
-        item.speakerId == voice.speakerId
-            ? item.copyWith(storage: storage, embeddings: embeddings)
-            : item,
-    ];
+    SpeakerVoice? changed;
+    final updated = <SpeakerVoice>[];
+    for (final item in _voices()) {
+      if (item.speakerId == voice.speakerId) {
+        changed = item.copyWith(storage: storage, embeddings: embeddings);
+        updated.add(changed);
+      } else {
+        updated.add(item);
+      }
+    }
     if (await _applyVoices(updated)) {
+      if (!hadServerCopy && changed != null && changed.hasServerCopy) {
+        await _uploadServerCopy(changed);
+      }
       await _resolveSampleCounts();
     }
   }
@@ -450,6 +623,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     );
     if (recording == null || !mounted || _busy) return;
     setState(() => _busy = true);
+    _showProcessingDialog();
     try {
       final samples = recording.sampleRate == SpeakerEmbeddingService.sampleRate
           ? recording.samples
@@ -482,7 +656,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
       final client = widget.serverClient;
       final List<SpeakerVoice> updated;
       final int newCount;
-      if (client == null) {
+      if (client == null || !current.hasServerCopy) {
         final entry = SpeakerVoice.encodeEmbedding(embedding);
         updated = <SpeakerVoice>[
           for (final item in voices)
@@ -493,42 +667,13 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
         newCount = current.base64EmbeddingEntries.length + 1;
       } else {
         final assetName = 'speakers.${voice.speakerId}';
-        final vectors = <Float32List>[
-          ...await resolveSpeakerVoiceEmbeddings(current, client),
-        ];
-        if (!current.storageAssetNames.contains(assetName)) {
-          vectors.addAll(await fetchSpeakerAssetEmbeddings(client, assetName));
-        }
-        vectors.add(embedding);
-        final payload = utf8.encode(
-          jsonEncode(<String, Object?>{
-            'name': current.name,
-            'storage': current.storage,
-            'embeddings': <Object?>[
-              for (final vector in vectors)
-                <double>[for (final value in vector) value],
-            ],
-          }),
+        var uploadedCount = 0;
+        final uploaded = await _uploadServerCopy(
+          current,
+          extraEmbeddings: <Float32List>[embedding],
+          onUploaded: (count) => uploadedCount = count,
         );
-        try {
-          await client.putAsset(assetName, Uint8List.fromList(payload));
-        } on AiuiServerException catch (error) {
-          if (mounted) {
-            _showMessage(
-              l10n.speakerSampleUploadFailed(
-                error.message.isEmpty ? error.code : error.message,
-              ),
-            );
-          }
-          return;
-        } on Object catch (error) {
-          if (mounted) {
-            _showMessage(
-              l10n.speakerSampleUploadFailed('${error.runtimeType}'),
-            );
-          }
-          return;
-        }
+        if (!uploaded) return;
         final reference = SpeakerVoice.storageReferenceFor(assetName);
         updated = <SpeakerVoice>[
           for (final item in voices)
@@ -536,7 +681,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
                 ? item.copyWith(embeddings: <String>[reference])
                 : item,
         ];
-        newCount = vectors.length;
+        newCount = uploadedCount;
       }
       final committed = await _commitVoices(updated);
       if (committed && mounted) {
@@ -545,6 +690,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     } on Object {
       if (mounted) _showMessage(l10n.speakerSampleAnalysisFailed);
     } finally {
+      _hideProcessingDialog();
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -641,6 +787,14 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
                 icon: const Icon(Icons.fact_check_outlined),
                 label: Text(l10n.speakerTestButton),
               ),
+              OutlinedButton.icon(
+                key: const Key('speaker-save-config-server'),
+                onPressed: widget.serverClient != null && !_busy
+                    ? () => unawaited(_saveConfigToServer())
+                    : null,
+                icon: const Icon(Icons.cloud_upload_outlined),
+                label: Text(l10n.speakerSaveConfigToServer),
+              ),
             ],
           ),
         ),
@@ -702,6 +856,12 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
   }
 }
 
+/// Minimum sample count before a voice becomes active in recognition.
+///
+/// Must match the server's `ACTIVE_MIN_EMBEDDINGS` activation minimum.
+// ignore: constant_identifier_names
+const int ACTIVE_MIN_EMBEDDINGS = 3;
+
 class _SpeakerVoiceTile extends StatelessWidget {
   const _SpeakerVoiceTile({
     super.key,
@@ -756,15 +916,21 @@ class _SpeakerVoiceTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = aiuiL10n(context);
     final tokens = AiuiTokens.of(context);
+    final inactive = sampleCount < ACTIVE_MIN_EMBEDDINGS;
+    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: EdgeInsets.symmetric(vertical: tokens.spacing.extraSmall),
       child: Material(
-        color: tokens.palette.surface,
+        color: inactive
+            ? scheme.errorContainer.withValues(alpha: 0.12)
+            : tokens.palette.surface,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(tokens.geometry.radiusMedium),
           side: BorderSide(
-            color: tokens.palette.outline.withValues(alpha: 0.4),
+            color: inactive
+                ? scheme.error.withValues(alpha: 0.6)
+                : tokens.palette.outline.withValues(alpha: 0.4),
             width: tokens.geometry.borderWidth,
           ),
         ),
@@ -821,39 +987,82 @@ class _SpeakerVoiceTile extends StatelessWidget {
                 ],
               ),
             ),
+            if (inactive)
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  tokens.spacing.medium,
+                  0,
+                  tokens.spacing.medium,
+                  tokens.spacing.small,
+                ),
+                child: Text(
+                  l10n.speakerMinSamplesNote,
+                  key: Key('speaker-min-samples-${voice.speakerId}'),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.copyWith(color: scheme.error),
+                ),
+              ),
             Divider(
               height: 1,
               color: tokens.palette.outline.withValues(alpha: 0.4),
             ),
             Padding(
               padding: EdgeInsets.all(tokens.spacing.small),
-              child: Wrap(
-                spacing: tokens.spacing.small,
-                runSpacing: tokens.spacing.extraSmall,
+              child: Row(
+                spacing: tokens.spacing.extraSmall,
                 children: <Widget>[
-                  OutlinedButton.icon(
-                    key: Key('speaker-rename-${voice.speakerId}'),
-                    onPressed: busy ? null : onRename,
-                    icon: const Icon(Icons.edit_outlined),
-                    label: Text(l10n.speakerRename),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: Key('speaker-rename-${voice.speakerId}'),
+                      style: _voiceActionStyle,
+                      onPressed: busy ? null : onRename,
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: Text(
+                        l10n.speakerRename,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
-                  OutlinedButton.icon(
-                    key: Key('speaker-add-sample-${voice.speakerId}'),
-                    onPressed: busy ? null : onAddSample,
-                    icon: const Icon(Icons.mic_none_outlined),
-                    label: Text(l10n.speakerAddSample),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: Key('speaker-add-sample-${voice.speakerId}'),
+                      style: _voiceActionStyle,
+                      onPressed: busy ? null : onAddSample,
+                      icon: const Icon(Icons.mic_none_outlined, size: 18),
+                      label: Text(
+                        l10n.speakerAddSample,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
-                  OutlinedButton.icon(
-                    key: Key('speaker-erase-${voice.speakerId}'),
-                    onPressed: busy ? null : onErase,
-                    icon: const Icon(Icons.clear_all),
-                    label: Text(l10n.speakerEraseSamples),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: Key('speaker-erase-${voice.speakerId}'),
+                      style: _voiceActionStyle,
+                      onPressed: busy ? null : onErase,
+                      icon: const Icon(Icons.clear_all, size: 18),
+                      label: Text(
+                        l10n.speakerEraseSamples,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
-                  OutlinedButton.icon(
-                    key: Key('speaker-delete-${voice.speakerId}'),
-                    onPressed: busy ? null : onDelete,
-                    icon: const Icon(Icons.delete_outline),
-                    label: Text(l10n.speakerDelete),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      key: Key('speaker-delete-${voice.speakerId}'),
+                      style: _voiceActionStyle,
+                      onPressed: busy ? null : onDelete,
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: Text(
+                        l10n.speakerDelete,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -871,6 +1080,14 @@ String _storageLabel(AppLocalizations l10n, String storage) =>
       'local' => l10n.speakerStorageLocal,
       _ => l10n.speakerStorageBoth,
     };
+
+const ButtonStyle _voiceActionStyle = ButtonStyle(
+  minimumSize: WidgetStatePropertyAll<Size>(Size(0, 40)),
+  padding: WidgetStatePropertyAll<EdgeInsetsGeometry>(
+    EdgeInsets.symmetric(horizontal: 4),
+  ),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+);
 
 class _VoiceNameDialog extends StatefulWidget {
   const _VoiceNameDialog({required this.title, this.initial});

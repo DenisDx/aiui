@@ -2148,6 +2148,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get speakerMinSamplesNote => '需要三個或更多樣本才能進行辨識。';
+
+  @override
   String get speakerAddSample => '新增樣本';
 
   @override
@@ -2218,6 +2221,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get speakerTestRetry => '重新錄製';
 
   @override
+  String get speakerTestTooShort => '錄音太短。';
+
+  @override
   String get speakerTestNoVoices => '請先新增聲音';
 
   @override
@@ -2225,6 +2231,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get speakerDelete => '刪除聲音';
+
+  @override
+  String get speakerSaveConfigToServer => '將設定儲存到伺服器';
+
+  @override
+  String get speakerSampleProcessing => '正在處理樣本…';
 
   @override
   String speakerServerDeleteFailed(String message) {
@@ -4438,6 +4450,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
+  String get speakerMinSamplesNote => '需要三个或更多样本才能进行识别。';
+
+  @override
   String get speakerAddSample => '添加样本';
 
   @override
@@ -4508,6 +4523,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get speakerTestRetry => '重新录制';
 
   @override
+  String get speakerTestTooShort => '录音太短。';
+
+  @override
   String get speakerTestNoVoices => '请先添加声音';
 
   @override
@@ -4515,6 +4533,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get speakerDelete => '删除声音';
+
+  @override
+  String get speakerSaveConfigToServer => '将配置保存到服务器';
+
+  @override
+  String get speakerSampleProcessing => '正在处理样本…';
 
   @override
   String speakerServerDeleteFailed(String message) {

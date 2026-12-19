@@ -1158,6 +1158,7 @@
       }
     }
   },
+  "speakerMinSamplesNote": "Для распознавания нужно три образца или больше.",
   "speakerAddSample": "Добавить образец",
   "speakerSampleTitle": "Запись образца — {name}",
   "@speakerSampleTitle": {
@@ -1238,9 +1239,12 @@
   },
   "speakerTestUnknown": "Голос не распознан",
   "speakerTestRetry": "Записать ещё раз",
+  "speakerTestTooShort": "Запись слишком короткая.",
   "speakerTestNoVoices": "Сначала добавьте голос",
   "speakerEraseSamples": "Стереть все образцы",
   "speakerDelete": "Удалить голос",
+  "speakerSaveConfigToServer": "Сохранить конфигурацию на сервере",
+  "speakerSampleProcessing": "Обработка образца…",
   "speakerServerDeleteFailed": "Не удалось удалить серверную копию: {message}",
   "@speakerServerDeleteFailed": {
     "placeholders": {

@@ -2258,6 +2258,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get speakerMinSamplesNote =>
+      '3 or more samples are needed for recognition.';
+
+  @override
   String get speakerAddSample => 'Add sample';
 
   @override
@@ -2328,6 +2332,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get speakerTestRetry => 'Record again';
 
   @override
+  String get speakerTestTooShort => 'The recording was too short.';
+
+  @override
   String get speakerTestNoVoices => 'Enroll a voice first';
 
   @override
@@ -2335,6 +2342,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get speakerDelete => 'Delete voice';
+
+  @override
+  String get speakerSaveConfigToServer => 'Save configuration to server';
+
+  @override
+  String get speakerSampleProcessing => 'Processing sample…';
 
   @override
   String speakerServerDeleteFailed(String message) {

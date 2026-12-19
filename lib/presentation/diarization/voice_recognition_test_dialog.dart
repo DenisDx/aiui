@@ -33,9 +33,9 @@ class VoiceRecognitionTestDialog extends StatefulWidget {
   ///
   /// [voices] maps resolved voice names to their reference embeddings;
   /// [threshold] is the minimum cosine similarity for a match. Recordings
-  /// shorter than [minAudioSeconds] are rejected, and recording stops
-  /// automatically after [maxDuration]. [deviceId] selects a capture device,
-  /// or the platform default when `null`/empty.
+  /// shorter than [minAudioSeconds] are still analyzed and flagged as too
+  /// short; recording stops automatically after [maxDuration]. [deviceId]
+  /// selects a capture device, or the platform default when `null`/empty.
   const VoiceRecognitionTestDialog({
     super.key,
     required this.backend,
@@ -89,6 +89,7 @@ class _VoiceRecognitionTestDialogState
   String? _recognizedName;
   int? _scorePercent;
   Duration _recordingDuration = Duration.zero;
+  bool _tooShort = false;
 
   @override
   void dispose() {
@@ -116,6 +117,7 @@ class _VoiceRecognitionTestDialogState
       _recognizedName = null;
       _scorePercent = null;
       _recordingDuration = Duration.zero;
+      _tooShort = false;
       _buffer.clear();
     });
     try {
@@ -220,14 +222,7 @@ class _VoiceRecognitionTestDialogState
       microseconds: math.max(1, (widget.minAudioSeconds * 1000000).round()),
     );
     final duration = _buffer.duration;
-    if (duration < minDuration) {
-      setState(() {
-        _finishing = false;
-        _phase = _TestPhase.idle;
-        _error = l10n.speakerSampleTooShort(_formatSeconds(minDuration));
-      });
-      return;
-    }
+    final tooShort = duration < minDuration;
     try {
       final rate = _buffer.sampleRate;
       final raw = _buffer.all();
@@ -240,11 +235,9 @@ class _VoiceRecognitionTestDialogState
             );
       final service = await widget.embeddingServiceLoader();
       final embedding = service.extract(samples);
-      final result = matchSpeakerEmbedding(
-        embedding,
-        widget.voices,
-        widget.threshold,
-      );
+      final result = embedding.length == SpeakerEmbeddingService.embeddingDim
+          ? matchSpeakerEmbedding(embedding, widget.voices, widget.threshold)
+          : null;
       if (!mounted || _closed) return;
       setState(() {
         _finishing = false;
@@ -252,6 +245,7 @@ class _VoiceRecognitionTestDialogState
         _recognizedName = result?.name;
         _scorePercent = result == null ? null : (result.score * 100).round();
         _recordingDuration = duration;
+        _tooShort = tooShort;
       });
     } on Object {
       if (!mounted || _closed) return;
@@ -382,6 +376,15 @@ class _VoiceRecognitionTestDialogState
                     l10n.speakerTestDuration(elapsedLabel),
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
+                  if (_tooShort) ...<Widget>[
+                    SizedBox(height: tokens.spacing.extraSmall),
+                    Text(
+                      l10n.speakerTestTooShort,
+                      key: const Key('speaker-test-too-short'),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: scheme.error),
+                    ),
+                  ],
                 ],
               ),
             ],

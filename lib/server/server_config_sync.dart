@@ -481,19 +481,22 @@ final class ServerConfigSync extends ChangeNotifier {
   }
 
   ServerConfigSyncResult _finish(ServerConfigSyncResult result) {
+    final previous = _pendingConflict;
     if (result is ServerConfigSyncConflict) {
-      _setPending(result);
+      _pendingConflict = result;
     } else if (result is ServerConfigSyncAdopted ||
         result is ServerConfigSyncUploaded) {
-      _setPending(null);
+      _pendingConflict = null;
+    }
+    // Listeners also observe successful adopt/upload: the local `server_config`
+    // branch changed even when the pending conflict stayed null.
+    if (!_disposed &&
+        (!identical(previous, _pendingConflict) ||
+            result is ServerConfigSyncAdopted ||
+            result is ServerConfigSyncUploaded)) {
+      notifyListeners();
     }
     return result;
-  }
-
-  void _setPending(ServerConfigSyncConflict? conflict) {
-    if (_disposed || identical(_pendingConflict, conflict)) return;
-    _pendingConflict = conflict;
-    notifyListeners();
   }
 
   @override

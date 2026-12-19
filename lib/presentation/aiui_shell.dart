@@ -333,11 +333,22 @@ class _AiuiShellState extends State<AiuiShell> {
   /// Mirrors the app root (`main.dart`): the editor is the change source, and
   /// the effective values are read from the runtime on every notification.
   void _bindServerOrigin() {
-    final editor = _runtime?.appConfig.controller?.editor;
-    if (editor == null) return;
-    _boundEditor = editor;
-    editor.addListener(_onConfigEditorChanged);
+    _bindConfigEditor();
     _syncServerOrigin();
+  }
+
+  /// Keeps the shell subscribed to the current configuration editor.
+  ///
+  /// [AppConfigRuntime.controller] can be absent at first or be replaced when
+  /// an unusable document is repaired; binding only in [initState] would leave
+  /// the shell listening to a stale or missing editor, so config loads and
+  /// syncs would not recompute the menu.
+  void _bindConfigEditor() {
+    final editor = _runtime?.appConfig.controller?.editor;
+    if (identical(editor, _boundEditor)) return;
+    _boundEditor?.removeListener(_onConfigEditorChanged);
+    _boundEditor = editor;
+    editor?.addListener(_onConfigEditorChanged);
   }
 
   void _unbindServerOrigin() {
@@ -346,6 +357,7 @@ class _AiuiShellState extends State<AiuiShell> {
   }
 
   void _onConfigEditorChanged() {
+    _bindConfigEditor();
     _syncServerOrigin();
     if (mounted) setState(() {});
   }
@@ -408,12 +420,13 @@ class _AiuiShellState extends State<AiuiShell> {
     stats.setApiToken(token);
   }
 
-  /// Subscribes the shell to the `server_config` sync conflict.
+  /// Subscribes the shell to the `server_config` sync.
   ///
   /// [ServerConfigSync] is a [ChangeNotifier] whose `pendingConflict` drives
-  /// the conflict dialog; the only notification is a pending-conflict change.
-  /// The immediate check covers a conflict the startup sync raised before the
-  /// shell began listening.
+  /// the conflict dialog and whose successful adopt/upload notifications mark
+  /// the branch changed, so the shell recomputes the speakers menu and other
+  /// server-config-driven UI. The immediate check covers a conflict the
+  /// startup sync raised before the shell began listening.
   void _bindServerConfigSync() {
     final sync = _runtime?.serverConfigSync;
     if (sync == null) return;
@@ -427,7 +440,10 @@ class _AiuiShellState extends State<AiuiShell> {
     _boundServerConfigSync = null;
   }
 
-  void _onServerConfigSyncChanged() => _maybeShowServerConfigConflict();
+  void _onServerConfigSyncChanged() {
+    if (mounted) setState(() {});
+    _maybeShowServerConfigConflict();
+  }
 
   /// Presents the conflict dialog once while a conflict is pending.
   ///
@@ -1704,6 +1720,7 @@ class _AiuiShellState extends State<AiuiShell> {
 
   @override
   Widget build(BuildContext context) {
+    _bindConfigEditor();
     final runtime = _runtime;
     if (runtime == null) return const ChatPreparedDemoPage();
     // A settings-driven rebuild swaps the graph asynchronously; listening to

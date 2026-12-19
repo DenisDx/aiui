@@ -83,4 +83,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SpeakerRecognitionScreen), findsOneWidget);
   });
+  testWidgets('the speakers menu entry appears after restoring a config', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(enabled: false);
+    _dispose(tester, runtime);
+    await _pumpApp(tester, runtime);
+    expect(runtime.appConfig.values.diarizationEnabled, isFalse);
+    expect(
+      runtime.appConfig.serverConfigContent['voice_recognition'],
+      isNotNull,
+    );
+
+    final result = await runtime.appConfig.controller!.loadText(
+      '{ schema_version: 1, diarization: { enabled: false, voices: [] }, '
+      'server_config: { voice_recognition: { enabled: true } }, revision: 2 }',
+    );
+    expect(result.stored, isTrue);
+    await tester.pumpAndSettle();
+    expect(
+      runtime.appConfig.serverConfigContent['voice_recognition'],
+      isNotNull,
+    );
+
+    await tester.tap(find.byKey(const Key('aiui-menu')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('aiui-menu-speakers')), findsOneWidget);
+  });
 }

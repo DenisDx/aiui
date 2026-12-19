@@ -1152,6 +1152,7 @@
       }
     }
   },
+  "speakerMinSamplesNote": "要三個或更多樣本先可以辨識。",
   "speakerAddSample": "新增樣本",
   "speakerSampleTitle": "錄製樣本 — {name}",
   "@speakerSampleTitle": {
@@ -1232,9 +1233,12 @@
   },
   "speakerTestUnknown": "認唔到聲線",
   "speakerTestRetry": "再錄過",
+  "speakerTestTooShort": "錄音太短。",
   "speakerTestNoVoices": "請先新增聲線",
   "speakerEraseSamples": "清除所有樣本",
   "speakerDelete": "刪除聲線",
+  "speakerSaveConfigToServer": "將設定儲存到伺服器",
+  "speakerSampleProcessing": "處理緊樣本…",
   "speakerServerDeleteFailed": "刪除唔到伺服器副本：{message}",
   "@speakerServerDeleteFailed": {
     "placeholders": {

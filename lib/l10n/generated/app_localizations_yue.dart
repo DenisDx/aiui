@@ -2149,6 +2149,9 @@ class AppLocalizationsYue extends AppLocalizations {
   }
 
   @override
+  String get speakerMinSamplesNote => '要三個或更多樣本先可以辨識。';
+
+  @override
   String get speakerAddSample => '新增樣本';
 
   @override
@@ -2219,6 +2222,9 @@ class AppLocalizationsYue extends AppLocalizations {
   String get speakerTestRetry => '再錄過';
 
   @override
+  String get speakerTestTooShort => '錄音太短。';
+
+  @override
   String get speakerTestNoVoices => '請先新增聲線';
 
   @override
@@ -2226,6 +2232,12 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get speakerDelete => '刪除聲線';
+
+  @override
+  String get speakerSaveConfigToServer => '將設定儲存到伺服器';
+
+  @override
+  String get speakerSampleProcessing => '處理緊樣本…';
 
   @override
   String speakerServerDeleteFailed(String message) {
