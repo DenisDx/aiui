@@ -12,15 +12,15 @@ document is the complete task for the aiui client. The client:
 - transfers server-side embeddings to the server through the universal file
   store, and stores local embeddings inside the client config (base64).
 
-Uses the **CAM++** speaker-embedding model (192-dim float vectors). Two
-runtimes, behind one service interface:
+Uses the **CAM++** speaker-embedding model (192-dim float vectors). One
+service interface over `onnxruntime_core` with platform runtimes:
 
-- **native** — **sherpa-onnx** (FFI binding) does the feature extraction and
-  inference;
-- **web** — **onnxruntime** (`onnxruntime-web` / `onnxruntime_core` WASM) runs
-  the same model. The client computes the 80-dim mel-filterbank (fbank) features
-  and CMVN in Dart first, because `sherpa_onnx_web` does not export the
-  speaker-embedding APIs and a raw onnxruntime needs the features precomputed.
+- **native** — the native runtime from `onnxruntime_binaries` (code asset);
+- **web** — the `onnxruntime_web` WASM runtime.
+
+Both backends compute the 80-bin Kaldi mel-filterbank (fbank) features and
+CMVN in Dart first, then run the same model, so native and web produce
+identical embeddings.
 
 The microphone audio is resampled to PCM16LE 16 kHz before feature extraction.
 Web support is **required** (not optional): the client ships primarily as
@@ -179,10 +179,11 @@ The "enable" button turns on the server config toggle
 - [x] **Stage 1 — client config**: add the `diarization` branch (`enabled`,
   `threshold`, `min_audio_seconds`, `max_audio_seconds`) to the client config
   descriptor + defaults + getters; visible in the full-mode aiset tree editor.
-- [x] **Stage 2 — embedding runtimes**: native sherpa-onnx (FFI) + web
-  onnxruntime (`onnxruntime_core`/`onnxruntime_web`) with Dart fbank features;
-  CAM++ model bundled; `SpeakerEmbeddingService` facade with native/web
-  backends (extract 192-dim, match via cosine / `SpeakerEmbeddingManager`).
+- [x] **Stage 2 — embedding runtimes**: native and web both use
+  `onnxruntime_core` (`onnxruntime_binaries` native code asset /
+  `onnxruntime_web` WASM) with the shared Dart fbank frontend; CAM++ model
+  bundled; `SpeakerEmbeddingService` facade with native/web backends (extract
+  192-dim, match via mean-pooled cosine similarity).
 - [x] **Stage 3 — enrollment screen**: voice list (name + storage), the
   "add sample" popup (accumulating amplitude, 16 kHz capture, length check),
   and per-voice add/erase/delete actions.

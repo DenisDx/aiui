@@ -68,13 +68,11 @@ dependencies:
   image: ^4.13.1
 
   # Speaker recognition (proposal_diarization_client.md Stage 2): CAM++
-  # speaker-embedding extraction via sherpa-onnx (FFI on native, WASM on Web).
-  sherpa_onnx: ^2.0.4
-  sherpa_onnx_web: ^2.0.4
-  # Web speaker-embedding extraction (sherpa_onnx_web 2.0.4 does not export the
-  # speaker-embedding API): onnxruntime_core runs the ONNX model in the browser
-  # using the WASM runtime bundled by onnxruntime_web.
+  # speaker-embedding extraction via onnxruntime everywhere — native uses the
+  # `onnxruntime_binaries` code asset, web uses the `onnxruntime_web` WASM
+  # runtime. Both share the Dart 80-bin fbank frontend.
   onnxruntime_core: ^0.1.0+onnxruntime-1.29.0
+  onnxruntime_binaries: ^1.29.0+1
   onnxruntime_web: ^1.29.0+1
 
   # Plugin path dependencies inserted here by tool/aiui.py.

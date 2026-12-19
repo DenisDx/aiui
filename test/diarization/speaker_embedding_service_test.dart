@@ -1,39 +1,8 @@
-import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:aiui/diarization/speaker_embedding_service.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
-
-/// Locates the sherpa_onnx_linux native library directory for the host.
-///
-/// Flutter tests do not link the Flutter plugin's native library into the test
-/// binary, so the binding must be initialized with an explicit path.
-String? _findSherpaOnnxLibDir() {
-  if (!Platform.isLinux) {
-    return null;
-  }
-  final configFile = File('.dart_tool/package_config.json');
-  if (!configFile.existsSync()) {
-    return null;
-  }
-  final config =
-      jsonDecode(configFile.readAsStringSync()) as Map<String, dynamic>;
-  for (final package in config['packages'] as List<dynamic>) {
-    if (package is Map && package['name'] == 'sherpa_onnx_linux') {
-      final root = Uri.parse(package['rootUri'] as String).toFilePath();
-      for (final arch in const ['x64', 'aarch64']) {
-        final dir = '$root/linux/$arch';
-        if (File('$dir/libsherpa-onnx-c-api.so').existsSync()) {
-          return dir;
-        }
-      }
-    }
-  }
-  return null;
-}
 
 /// 2 s of a 440 Hz sine followed by 1 s of silence at 16 kHz.
 Float32List _syntheticAudio() {
@@ -48,17 +17,7 @@ Float32List _syntheticAudio() {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  final libDir = _findSherpaOnnxLibDir();
-  final skipReason = libDir == null
-      ? 'sherpa-onnx native library is not available on this host'
-      : null;
   late SpeakerEmbeddingService service;
-
-  setUpAll(() async {
-    if (libDir != null) {
-      await sherpa.initBindingsAsync(libDir);
-    }
-  });
 
   setUp(() {
     service = SpeakerEmbeddingService();
@@ -74,7 +33,7 @@ void main() {
     expect(embedding, isA<Float32List>());
     expect(embedding.length, SpeakerEmbeddingService.embeddingDim);
     expect(embedding.any((value) => value.isFinite && value != 0), isTrue);
-  }, skip: skipReason);
+  });
 
   test(
     'match returns null with no voices and matches an identical voice',
@@ -96,7 +55,6 @@ void main() {
         'alice',
       );
     },
-    skip: skipReason,
   );
 
   test('dispose releases resources and rejects later use', () async {
@@ -112,5 +70,5 @@ void main() {
       throwsStateError,
     );
     await expectLater(service.initialize(), throwsStateError);
-  }, skip: skipReason);
+  });
 }

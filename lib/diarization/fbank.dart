@@ -1,8 +1,8 @@
 /// Kaldi-compatible 80-bin log-mel fbank frontend for CAM++ speaker
 /// embeddings.
 ///
-/// Matches the sherpa-onnx feature extractor configuration used by the native
-/// `SpeakerEmbeddingExtractor` for 3D-Speaker models:
+/// Matches the sherpa-onnx feature extractor configuration for 3D-Speaker
+/// models:
 /// - 16 kHz mono float samples in `[-1, 1]`
 /// - 25 ms frames (400 samples), 10 ms hop (160 samples), snip_edges=false
 ///   (reflected edges, frame count rounded to the nearest length/hop)

@@ -9,17 +9,17 @@ import 'speaker_embedding_backend_stub.dart'
 /// voices.
 ///
 /// Model: [modelAssetPath] is the int8 CAM++ zh/en speaker-embedding model
-/// (192-dim, 16 kHz input, Apache-2.0), repackaged for sherpa-onnx from
-/// 3D-Speaker `speech_campplus_sv_zh_en_16k_common_advanced` at
+/// (192-dim, 16 kHz input, Apache-2.0), repackaged from 3D-Speaker
+/// `speech_campplus_sv_zh_en_16k_common_advanced` at
 /// https://huggingface.co/Luigi/campplus-zh-en-onnx.
 ///
-/// Two platform backends are selected at compile time:
-/// - native: sherpa-onnx FFI `SpeakerEmbeddingExtractor` /
-///   `SpeakerEmbeddingManager`;
-/// - web: `onnxruntime_core` with the `onnxruntime_web` WASM runtime, feeding
-///   80-bin fbank features from [fbank] and matching with Dart cosine
-///   similarity (sherpa_onnx 2.0.4's web binding does not export speaker
-///   embedding APIs).
+/// Both platform backends compute the same 80-bin Kaldi fbank features in Dart
+/// and run the same ONNX model through `onnxruntime_core`:
+/// - native: native runtime from the `onnxruntime_binaries` code asset;
+/// - web: `onnxruntime_web` WASM runtime.
+///
+/// Matching mean-pools each voice's reference embeddings and compares them with
+/// cosine similarity in Dart on both platforms.
 ///
 /// Call [initialize] before [extract] or [match]. Both platform
 /// implementations share the same public API and error behavior.
@@ -60,11 +60,11 @@ class SpeakerEmbeddingService {
   /// Matches [embedding] against [voices] (name -> reference embeddings) and
   /// returns the best matching voice above [threshold], or `null`.
   ///
-  /// Native uses `SpeakerEmbeddingManager` (`addMulti` per voice, `search`);
-  /// web mean-pools each voice's reference embeddings and compares them with
-  /// cosine similarity. Returns `null` when [voices] is empty or no voice
-  /// reaches [threshold]. Throws [ArgumentError] for embeddings whose length
-  /// is not [embeddingDim] and [StateError] when not initialized or disposed.
+  /// Mean-pools each voice's reference embeddings and compares them with
+  /// [embedding] by cosine similarity. Returns `null` when [voices] is empty
+  /// or no voice reaches [threshold]. Throws [ArgumentError] for embeddings
+  /// whose length is not [embeddingDim] and [StateError] when not initialized
+  /// or disposed.
   String? match(
     Float32List embedding,
     Map<String, List<Float32List>> voices,
