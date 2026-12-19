@@ -2295,6 +2295,42 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get speakerTestButton => 'Test recognition';
+
+  @override
+  String get speakerTestTitle => 'Test voice recognition';
+
+  @override
+  String get speakerTestHint => 'Press Record, say something, then press Stop.';
+
+  @override
+  String get speakerTestRecord => 'Record';
+
+  @override
+  String speakerTestRecognized(String name) {
+    return 'Recognized: $name';
+  }
+
+  @override
+  String speakerTestConfidence(int percent) {
+    return 'Confidence: $percent%';
+  }
+
+  @override
+  String speakerTestDuration(String seconds) {
+    return 'Duration: $seconds s';
+  }
+
+  @override
+  String get speakerTestUnknown => 'No voice recognized';
+
+  @override
+  String get speakerTestRetry => 'Record again';
+
+  @override
+  String get speakerTestNoVoices => 'Enroll a voice first';
+
+  @override
   String get speakerEraseSamples => 'Erase all samples';
 
   @override

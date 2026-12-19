@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
@@ -6,6 +5,7 @@ import 'package:onnxruntime_core/onnxruntime_core.dart';
 import 'package:onnxruntime_web/onnxruntime_web.dart' as ort_assets;
 
 import 'fbank.dart';
+import 'speaker_embedding_match.dart';
 
 /// Web implementation of the speaker-embedding service.
 ///
@@ -141,35 +141,12 @@ class SpeakerEmbeddingBackend {
     double threshold,
   ) {
     _requireSession();
-    _validateEmbedding(embedding, 'embedding');
-    String? bestName;
-    double? bestScore;
-    for (final entry in voices.entries) {
-      final list = entry.value;
-      if (list.isEmpty) {
-        continue;
-      }
-      final mean = Float32List(embeddingDim);
-      for (final voice in list) {
-        _validateEmbedding(voice, 'voices["${entry.key}"] embedding');
-        for (var i = 0; i < embeddingDim; i++) {
-          mean[i] += voice[i];
-        }
-      }
-      final count = list.length.toDouble();
-      for (var i = 0; i < embeddingDim; i++) {
-        mean[i] /= count;
-      }
-      final score = _cosine(embedding, mean);
-      if (bestScore == null || score > bestScore) {
-        bestScore = score;
-        bestName = entry.key;
-      }
-    }
-    if (bestName == null || bestScore! < threshold) {
-      return null;
-    }
-    return bestName;
+    return matchSpeakerEmbedding(
+      embedding,
+      voices,
+      threshold,
+      embeddingDim: embeddingDim,
+    )?.name;
   }
 
   void dispose() {
@@ -178,16 +155,6 @@ class SpeakerEmbeddingBackend {
     _session = null;
     _inputName = null;
     _outputName = null;
-  }
-
-  void _validateEmbedding(Float32List embedding, String name) {
-    if (embedding.length != embeddingDim) {
-      throw ArgumentError.value(
-        embedding.length,
-        '$name.length',
-        'Expected $embeddingDim',
-      );
-    }
   }
 
   Session _requireSession() {
@@ -201,21 +168,4 @@ class SpeakerEmbeddingBackend {
     }
     return session;
   }
-}
-
-double _cosine(Float32List a, Float32List b) {
-  var dot = 0.0;
-  var normA = 0.0;
-  var normB = 0.0;
-  for (var i = 0; i < a.length; i++) {
-    final x = a[i];
-    final y = b[i];
-    dot += x * y;
-    normA += x * x;
-    normB += y * y;
-  }
-  if (normA == 0.0 || normB == 0.0) {
-    return 0.0;
-  }
-  return dot / (math.sqrt(normA) * math.sqrt(normB));
 }

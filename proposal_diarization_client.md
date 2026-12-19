@@ -113,6 +113,9 @@ when either recognition toggle is on (otherwise hidden).
   too short is rejected with a message. On success the embedding vector is added
   and the voice's embedding count increments. Noise and speech-quality checks
   are deferred to a later milestone.
+- **"test recognition"** — a popup that records a short utterance, matches it
+  against all enrolled voices, and shows the matched voice, confidence and
+  recording duration (or "no voice recognized").
 - **Per-voice actions** — two buttons per voice: **"add sample"** and **"erase
   all samples"**, plus a button to **delete the voice** itself. "erase all
   samples" clears the voice's embeddings, and "delete voice" removes the voice,

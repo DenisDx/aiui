@@ -4013,6 +4013,66 @@ abstract class AppLocalizations {
   /// **'The sample could not be saved to the server: {message}'**
   String speakerSampleUploadFailed(String message);
 
+  /// No description provided for @speakerTestButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Test recognition'**
+  String get speakerTestButton;
+
+  /// No description provided for @speakerTestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Test voice recognition'**
+  String get speakerTestTitle;
+
+  /// No description provided for @speakerTestHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Press Record, say something, then press Stop.'**
+  String get speakerTestHint;
+
+  /// No description provided for @speakerTestRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Record'**
+  String get speakerTestRecord;
+
+  /// No description provided for @speakerTestRecognized.
+  ///
+  /// In en, this message translates to:
+  /// **'Recognized: {name}'**
+  String speakerTestRecognized(String name);
+
+  /// No description provided for @speakerTestConfidence.
+  ///
+  /// In en, this message translates to:
+  /// **'Confidence: {percent}%'**
+  String speakerTestConfidence(int percent);
+
+  /// No description provided for @speakerTestDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration: {seconds} s'**
+  String speakerTestDuration(String seconds);
+
+  /// No description provided for @speakerTestUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'No voice recognized'**
+  String get speakerTestUnknown;
+
+  /// No description provided for @speakerTestRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Record again'**
+  String get speakerTestRetry;
+
+  /// No description provided for @speakerTestNoVoices.
+  ///
+  /// In en, this message translates to:
+  /// **'Enroll a voice first'**
+  String get speakerTestNoVoices;
+
   /// No description provided for @speakerEraseSamples.
   ///
   /// In en, this message translates to:

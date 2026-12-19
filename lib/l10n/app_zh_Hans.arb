@@ -1202,6 +1202,37 @@
       }
     }
   },
+  "speakerTestButton": "测试识别",
+  "speakerTestTitle": "测试声音识别",
+  "speakerTestHint": "按“录制”，说些什么，然后按“停止”。",
+  "speakerTestRecord": "录制",
+  "speakerTestRecognized": "已识别：{name}",
+  "@speakerTestRecognized": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerTestConfidence": "置信度：{percent}%",
+  "@speakerTestConfidence": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "speakerTestDuration": "时长：{seconds} 秒",
+  "@speakerTestDuration": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerTestUnknown": "未识别出声音",
+  "speakerTestRetry": "重新录制",
+  "speakerTestNoVoices": "请先添加声音",
   "speakerEraseSamples": "清除所有样本",
   "speakerDelete": "删除声音",
   "speakerServerDeleteFailed": "无法删除服务器副本：{message}",

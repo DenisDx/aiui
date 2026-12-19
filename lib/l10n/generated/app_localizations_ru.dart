@@ -2303,6 +2303,43 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get speakerTestButton => 'Проверка распознавания';
+
+  @override
+  String get speakerTestTitle => 'Проверка распознавания голоса';
+
+  @override
+  String get speakerTestHint =>
+      'Нажмите «Запись», скажите что-нибудь, затем нажмите «Остановить».';
+
+  @override
+  String get speakerTestRecord => 'Запись';
+
+  @override
+  String speakerTestRecognized(String name) {
+    return 'Распознан: $name';
+  }
+
+  @override
+  String speakerTestConfidence(int percent) {
+    return 'Уверенность: $percent%';
+  }
+
+  @override
+  String speakerTestDuration(String seconds) {
+    return 'Длительность: $seconds с';
+  }
+
+  @override
+  String get speakerTestUnknown => 'Голос не распознан';
+
+  @override
+  String get speakerTestRetry => 'Записать ещё раз';
+
+  @override
+  String get speakerTestNoVoices => 'Сначала добавьте голос';
+
+  @override
   String get speakerEraseSamples => 'Стереть все образцы';
 
   @override

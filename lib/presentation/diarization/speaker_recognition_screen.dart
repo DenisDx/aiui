@@ -36,6 +36,7 @@ import '../../settings/app_config_schema.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'sample_recording_dialog.dart';
+import 'voice_recognition_test_dialog.dart';
 
 /// The speaker-recognition screen.
 class SpeakerRecognitionScreen extends StatefulWidget {
@@ -477,6 +478,44 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     }
   }
 
+  Future<void> _testRecognition() async {
+    if (_busy) return;
+    final backend = widget.audioBackend;
+    final loader = widget.embeddingServiceLoader;
+    if (backend == null || loader == null) return;
+    final l10n = aiuiL10n(context);
+    final resolved = <String, List<Float32List>>{};
+    for (final voice in _voices()) {
+      final embeddings = await resolveSpeakerVoiceEmbeddings(
+        voice,
+        widget.serverClient,
+      );
+      if (embeddings.isEmpty) continue;
+      resolved
+          .putIfAbsent(voice.name, () => <Float32List>[])
+          .addAll(embeddings);
+    }
+    if (!mounted) return;
+    if (resolved.isEmpty) {
+      _showMessage(l10n.speakerTestNoVoices);
+      return;
+    }
+    final values = widget.appConfig.values;
+    final deviceId = values.audioCaptureDeviceId;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => VoiceRecognitionTestDialog(
+        backend: backend,
+        embeddingServiceLoader: loader,
+        voices: resolved,
+        threshold: values.diarizationThreshold,
+        minAudioSeconds: values.diarizationMinAudioSeconds,
+        deviceId: deviceId.isEmpty ? null : deviceId,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = aiuiL10n(context);
@@ -510,11 +549,28 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
             tokens.spacing.medium,
             tokens.spacing.extraSmall,
           ),
-          child: FilledButton.icon(
-            key: const Key('speaker-add-voice'),
-            onPressed: _busy ? null : () => unawaited(_addVoice()),
-            icon: const Icon(Icons.add),
-            label: Text(l10n.speakerAddVoice),
+          child: Wrap(
+            spacing: tokens.spacing.small,
+            runSpacing: tokens.spacing.extraSmall,
+            children: <Widget>[
+              FilledButton.icon(
+                key: const Key('speaker-add-voice'),
+                onPressed: _busy ? null : () => unawaited(_addVoice()),
+                icon: const Icon(Icons.add),
+                label: Text(l10n.speakerAddVoice),
+              ),
+              OutlinedButton.icon(
+                key: const Key('speaker-test-button'),
+                onPressed:
+                    !_busy &&
+                        widget.audioBackend != null &&
+                        widget.embeddingServiceLoader != null
+                    ? () => unawaited(_testRecognition())
+                    : null,
+                icon: const Icon(Icons.fact_check_outlined),
+                label: Text(l10n.speakerTestButton),
+              ),
+            ],
           ),
         ),
         Expanded(

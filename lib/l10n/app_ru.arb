@@ -1208,6 +1208,37 @@
       }
     }
   },
+  "speakerTestButton": "Проверка распознавания",
+  "speakerTestTitle": "Проверка распознавания голоса",
+  "speakerTestHint": "Нажмите «Запись», скажите что-нибудь, затем нажмите «Остановить».",
+  "speakerTestRecord": "Запись",
+  "speakerTestRecognized": "Распознан: {name}",
+  "@speakerTestRecognized": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerTestConfidence": "Уверенность: {percent}%",
+  "@speakerTestConfidence": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "speakerTestDuration": "Длительность: {seconds} с",
+  "@speakerTestDuration": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerTestUnknown": "Голос не распознан",
+  "speakerTestRetry": "Записать ещё раз",
+  "speakerTestNoVoices": "Сначала добавьте голос",
   "speakerEraseSamples": "Стереть все образцы",
   "speakerDelete": "Удалить голос",
   "speakerServerDeleteFailed": "Не удалось удалить серверную копию: {message}",

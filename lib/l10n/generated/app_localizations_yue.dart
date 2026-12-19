@@ -2186,6 +2186,42 @@ class AppLocalizationsYue extends AppLocalizations {
   }
 
   @override
+  String get speakerTestButton => '測試識別';
+
+  @override
+  String get speakerTestTitle => '測試聲線識別';
+
+  @override
+  String get speakerTestHint => '撳「錄音」，講啲嘢，然後撳「停止」。';
+
+  @override
+  String get speakerTestRecord => '錄音';
+
+  @override
+  String speakerTestRecognized(String name) {
+    return '識別到：$name';
+  }
+
+  @override
+  String speakerTestConfidence(int percent) {
+    return '信心：$percent%';
+  }
+
+  @override
+  String speakerTestDuration(String seconds) {
+    return '時長：$seconds 秒';
+  }
+
+  @override
+  String get speakerTestUnknown => '認唔到聲線';
+
+  @override
+  String get speakerTestRetry => '再錄過';
+
+  @override
+  String get speakerTestNoVoices => '請先新增聲線';
+
+  @override
   String get speakerEraseSamples => '清除所有樣本';
 
   @override

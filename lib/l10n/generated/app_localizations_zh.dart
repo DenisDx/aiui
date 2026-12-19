@@ -2185,6 +2185,42 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get speakerTestButton => '測試辨識';
+
+  @override
+  String get speakerTestTitle => '測試聲音辨識';
+
+  @override
+  String get speakerTestHint => '按下「錄製」，說些話，然後按「停止」。';
+
+  @override
+  String get speakerTestRecord => '錄製';
+
+  @override
+  String speakerTestRecognized(String name) {
+    return '已辨識：$name';
+  }
+
+  @override
+  String speakerTestConfidence(int percent) {
+    return '信心度：$percent%';
+  }
+
+  @override
+  String speakerTestDuration(String seconds) {
+    return '時長：$seconds 秒';
+  }
+
+  @override
+  String get speakerTestUnknown => '未辨識出聲音';
+
+  @override
+  String get speakerTestRetry => '重新錄製';
+
+  @override
+  String get speakerTestNoVoices => '請先新增聲音';
+
+  @override
   String get speakerEraseSamples => '清除所有樣本';
 
   @override
@@ -4437,6 +4473,42 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String speakerSampleUploadFailed(String message) {
     return '无法将样本保存到服务器：$message';
   }
+
+  @override
+  String get speakerTestButton => '测试识别';
+
+  @override
+  String get speakerTestTitle => '测试声音识别';
+
+  @override
+  String get speakerTestHint => '按“录制”，说些什么，然后按“停止”。';
+
+  @override
+  String get speakerTestRecord => '录制';
+
+  @override
+  String speakerTestRecognized(String name) {
+    return '已识别：$name';
+  }
+
+  @override
+  String speakerTestConfidence(int percent) {
+    return '置信度：$percent%';
+  }
+
+  @override
+  String speakerTestDuration(String seconds) {
+    return '时长：$seconds 秒';
+  }
+
+  @override
+  String get speakerTestUnknown => '未识别出声音';
+
+  @override
+  String get speakerTestRetry => '重新录制';
+
+  @override
+  String get speakerTestNoVoices => '请先添加声音';
 
   @override
   String get speakerEraseSamples => '清除所有样本';

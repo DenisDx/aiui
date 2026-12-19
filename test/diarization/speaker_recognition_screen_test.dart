@@ -549,4 +549,62 @@ void main() {
       expect((added[index]! as num).toDouble(), closeTo(expected[index], 1e-6));
     }
   });
+
+  testWidgets('test recognition resolves enrolled voices and shows the match', (
+    tester,
+  ) async {
+    final vector = Float32List.fromList(
+      List<double>.generate(192, (index) => index == 0 ? 1 : 0),
+    );
+    final stored = _storedVoice(
+      storage: 'local',
+      embeddings: <String>[SpeakerVoice.encodeEmbedding(vector)],
+    );
+    final runtime = await _bootstrap(stored: stored);
+    _dispose(tester, runtime);
+    final backend = FakePlatformAudioBackend();
+    final service = _FakeEmbeddingService(vector);
+    await _pump(
+      tester,
+      runtime,
+      audioBackend: backend,
+      embeddingServiceLoader: () async => service,
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-test-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('speaker-test-dialog')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('speaker-test-record')));
+    await tester.pumpAndSettle();
+    backend.capture(pcm16Tone(sampleCount: 48000, amplitude: 0.5));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('speaker-test-record')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recognized: Alice'), findsOneWidget);
+    expect(find.text('Confidence: 100%'), findsOneWidget);
+    expect(find.text('Duration: 3 s'), findsOneWidget);
+  });
+
+  testWidgets(
+    'test recognition asks to enroll a voice when none have samples',
+    (tester) async {
+      final runtime = await _bootstrap(stored: _storedVoice(storage: 'local'));
+      _dispose(tester, runtime);
+      final backend = FakePlatformAudioBackend();
+      final service = _FakeEmbeddingService(Float32List(192));
+      await _pump(
+        tester,
+        runtime,
+        audioBackend: backend,
+        embeddingServiceLoader: () async => service,
+      );
+
+      await tester.tap(find.byKey(const Key('speaker-test-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('speaker-test-dialog')), findsNothing);
+      expect(find.text('Enroll a voice first'), findsOneWidget);
+    },
+  );
 }

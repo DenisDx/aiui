@@ -1202,6 +1202,37 @@
       }
     }
   },
+  "speakerTestButton": "測試識別",
+  "speakerTestTitle": "測試聲線識別",
+  "speakerTestHint": "撳「錄音」，講啲嘢，然後撳「停止」。",
+  "speakerTestRecord": "錄音",
+  "speakerTestRecognized": "識別到：{name}",
+  "@speakerTestRecognized": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerTestConfidence": "信心：{percent}%",
+  "@speakerTestConfidence": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "speakerTestDuration": "時長：{seconds} 秒",
+  "@speakerTestDuration": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerTestUnknown": "認唔到聲線",
+  "speakerTestRetry": "再錄過",
+  "speakerTestNoVoices": "請先新增聲線",
   "speakerEraseSamples": "清除所有樣本",
   "speakerDelete": "刪除聲線",
   "speakerServerDeleteFailed": "刪除唔到伺服器副本：{message}",

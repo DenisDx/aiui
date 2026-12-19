@@ -1208,6 +1208,37 @@
       }
     }
   },
+  "speakerTestButton": "Test recognition",
+  "speakerTestTitle": "Test voice recognition",
+  "speakerTestHint": "Press Record, say something, then press Stop.",
+  "speakerTestRecord": "Record",
+  "speakerTestRecognized": "Recognized: {name}",
+  "@speakerTestRecognized": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerTestConfidence": "Confidence: {percent}%",
+  "@speakerTestConfidence": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "speakerTestDuration": "Duration: {seconds} s",
+  "@speakerTestDuration": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerTestUnknown": "No voice recognized",
+  "speakerTestRetry": "Record again",
+  "speakerTestNoVoices": "Enroll a voice first",
   "speakerEraseSamples": "Erase all samples",
   "speakerDelete": "Delete voice",
   "speakerServerDeleteFailed": "The server copy could not be deleted: {message}",
