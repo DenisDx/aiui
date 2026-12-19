@@ -1,6 +1,6 @@
 # Speaker recognition and multi-account Xiaozhi (client)
 
-Status: draft
+Status: in_progress
 
 Client-side companion to `proposal_diarization.md` (the server work). This
 document is the complete task for the aiui client. The client:
@@ -12,11 +12,19 @@ document is the complete task for the aiui client. The client:
 - transfers server-side embeddings to the server through the universal file
   store, and stores local embeddings inside the client config (base64).
 
-Uses **sherpa-onnx** (Dart package) with the **CAM++** model; embeddings are
-192-dim float vectors. On web this runs through the `sherpa_onnx_web` WASM
-binding (the CAM++ model + WASM are bundled as assets and loaded via
-`initBindingsAsync()`); on native it uses the FFI binding. The microphone audio
-is resampled to PCM16LE 16 kHz before extraction.
+Uses the **CAM++** speaker-embedding model (192-dim float vectors). Two
+runtimes, behind one service interface:
+
+- **native** — **sherpa-onnx** (FFI binding) does the feature extraction and
+  inference;
+- **web** — **onnxruntime** (`onnxruntime-web` / `onnxruntime_core` WASM) runs
+  the same model. The client computes the 80-dim mel-filterbank (fbank) features
+  and CMVN in Dart first, because `sherpa_onnx_web` does not export the
+  speaker-embedding APIs and a raw onnxruntime needs the features precomputed.
+
+The microphone audio is resampled to PCM16LE 16 kHz before feature extraction.
+Web support is **required** (not optional): the client ships primarily as
+Flutter web.
 
 ## 1. Universal file API (shared contract)
 
@@ -155,6 +163,26 @@ must be enabled for shared devices to work, with an **"enable"** button. Below
 it, a line "you can skip this and do it later", where **"skip"** is a link that
 closes the window. The "enable" button turns on the server config toggle
 (`voice_recognition.enabled`, via the existing config PUT).
+
+## Implementation plan
+
+- [x] **Stage 1 — client config**: add the `diarization` branch (`enabled`,
+  `threshold`, `min_audio_seconds`, `max_audio_seconds`) to the client config
+  descriptor + defaults + getters; visible in the full-mode aiset tree editor.
+- [x] **Stage 2 — embedding runtimes**: native sherpa-onnx (FFI) + web
+  onnxruntime (`onnxruntime_core`/`onnxruntime_web`) with Dart fbank features;
+  CAM++ model bundled; `SpeakerEmbeddingService` facade with native/web
+  backends (extract 192-dim, match via cosine / `SpeakerEmbeddingManager`).
+- [ ] **Stage 3 — enrollment screen**: voice list (name + storage), the
+  "add sample" popup (accumulating amplitude, 16 kHz capture, length check),
+  and per-voice add/erase/delete actions.
+- [ ] **Stage 4 — local recognition**: the `sound_device` node extracts an
+  embedding from the first utterance, matches against local/`both` voices, and
+  attaches the speaker (name or status) to the audio packets.
+- [ ] **Stage 5 — assets client** (after the server finalizes
+  `proposal_diarization.md`): `/api/v1/assets` list/get/put/delete methods.
+- [ ] **Stage 6 — share + enable prompt** (after the server share API): the
+  multi-account share flow and the "enable recognition" prompt.
 
 ## 7. Acceptance and verification
 

@@ -4,8 +4,8 @@
 /// One `AppConfig` document holds every persistent setting. Its descriptor is
 /// English-only in Stage 1 and describes the branches fixed by SPEC §10.4:
 /// `application`, `execution`, `providers`, `server`, `ui`, `audio`,
-/// `nodes` (the graph), `barge_in`, `activation` (reserved), `codices`,
-/// `dialogue`, `speech_output`, `tools`, `policies`, `diagnostics`,
+/// `nodes` (the graph), `barge_in`, `diarization`, `activation` (reserved),
+/// `codices`, `dialogue`, `speech_output`, `tools`, `policies`, `diagnostics`,
 /// `plugins` and `server_config` (the config sent to the account server).
 /// `schema_version` is the whole-document version used by the migration hook.
 ///
@@ -43,6 +43,7 @@ const List<String> appConfigBranches = <String>[
   'ui',
   'audio',
   'barge_in',
+  'diarization',
   'activation',
   'codices',
   'dialogue',
@@ -429,6 +430,45 @@ final class AppConfigValues {
   int get vadSilenceMs {
     final value = _asInt(audioVad['silence_ms']);
     return value == null || value < 50 || value > 10000 ? 600 : value;
+  }
+
+  /// `diarization` branch with schema defaults applied.
+  Map<String, Object?> get diarization =>
+      _asMap(root['diarization']) ?? const <String, Object?>{};
+
+  /// `diarization.enabled`: local speaker recognition in the client graph.
+  ///
+  /// Defaults to `false`; independent of the server `voice_recognition`
+  /// toggle.
+  bool get diarizationEnabled => _asBool(diarization['enabled']) ?? false;
+
+  /// `diarization.threshold`: cosine-similarity match threshold.
+  ///
+  /// Valid range is 0–1 (exclusive), default `0.65`. A missing or
+  /// out-of-range stored value falls back to the default.
+  double get diarizationThreshold {
+    final value = _asDouble(diarization['threshold']);
+    return value == null || !value.isFinite || value <= 0 || value >= 1
+        ? 0.65
+        : value;
+  }
+
+  /// `diarization.min_audio_seconds`: minimum speech before a decision.
+  ///
+  /// Must be positive, default `2.5` seconds. A missing or out-of-range stored
+  /// value falls back to the default.
+  double get diarizationMinAudioSeconds {
+    final value = _asDouble(diarization['min_audio_seconds']);
+    return value == null || !value.isFinite || value <= 0 ? 2.5 : value;
+  }
+
+  /// `diarization.max_audio_seconds`: cap on buffered recognition speech.
+  ///
+  /// Must be positive, default `10` seconds. A missing or out-of-range stored
+  /// value falls back to the default.
+  double get diarizationMaxAudioSeconds {
+    final value = _asDouble(diarization['max_audio_seconds']);
+    return value == null || !value.isFinite || value <= 0 ? 10.0 : value;
   }
 
   /// Schema version from the effective document.
@@ -1846,6 +1886,45 @@ Map<String, Object?> _descriptorMap({
         title: 'Barge-in',
         apply: 'live',
       ),
+      'diarization': _object(
+        <String, Object?>{
+          'enabled': _boolNode(
+            defaultValue: false,
+            apply: 'live',
+            title: 'Local speaker recognition',
+            description:
+                'Enable speaker recognition in the client graph. Independent '
+                'of the server voice_recognition toggle.',
+          ),
+          'threshold': _numberNode(
+            defaultValue: 0.65,
+            minimum: 0,
+            maximum: 1,
+            apply: 'live',
+            title: 'Match threshold',
+            description:
+                'Cosine similarity a voice must reach to count as a match.',
+          ),
+          'min_audio_seconds': _numberNode(
+            defaultValue: 2.5,
+            minimum: 0,
+            apply: 'live',
+            title: 'Minimum audio (s)',
+            description: 'Minimum speech audio before a recognition decision.',
+          ),
+          'max_audio_seconds': _numberNode(
+            defaultValue: 10,
+            minimum: 0,
+            apply: 'live',
+            title: 'Maximum audio (s)',
+            description:
+                'Maximum speech audio buffered before forcing a fallback '
+                'decision.',
+          ),
+        },
+        title: 'Speaker recognition',
+        apply: 'live',
+      ),
       'activation': _object(
         <String, Object?>{
           'mode': _stringNode(
@@ -2452,6 +2531,7 @@ Map<String, Object?> _numberNode({
   num? maximum,
   String apply = 'restart',
   String? title,
+  String? description,
 }) => <String, Object?>{
   'type': 'number',
   'default': ?defaultValue,
@@ -2459,6 +2539,7 @@ Map<String, Object?> _numberNode({
   'maximum': ?maximum,
   'apply': apply,
   'title': ?title,
+  'description': ?description,
 };
 
 Map<String, Object?> _stringNode({
@@ -2701,6 +2782,12 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
       'trigger': 'any_speech',
       'min_speech_ms': 200,
       'cancel_generation': true,
+    },
+    'diarization': <String, Object?>{
+      'enabled': false,
+      'threshold': 0.65,
+      'min_audio_seconds': 2.5,
+      'max_audio_seconds': 10.0,
     },
     'activation': <String, Object?>{
       'mode': 'open_mic',

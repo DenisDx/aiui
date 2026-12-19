@@ -67,6 +67,16 @@ dependencies:
   zxing2: ^0.2.4
   image: ^4.13.1
 
+  # Speaker recognition (proposal_diarization_client.md Stage 2): CAM++
+  # speaker-embedding extraction via sherpa-onnx (FFI on native, WASM on Web).
+  sherpa_onnx: ^2.0.4
+  sherpa_onnx_web: ^2.0.4
+  # Web speaker-embedding extraction (sherpa_onnx_web 2.0.4 does not export the
+  # speaker-embedding API): onnxruntime_core runs the ONNX model in the browser
+  # using the WASM runtime bundled by onnxruntime_web.
+  onnxruntime_core: ^0.1.0+onnxruntime-1.29.0
+  onnxruntime_web: ^1.29.0+1
+
   # Plugin path dependencies inserted here by tool/aiui.py.
   # aiui:plugin-dependencies
 
@@ -93,6 +103,10 @@ flutter:
   assets:
     - assets/themes.json
     - assets/voice_graph.json5
+    # CAM++ speaker-embedding model (int8, 192-dim, 16 kHz input).
+    # Source: https://huggingface.co/Luigi/campplus-zh-en-onnx
+    # (Apache-2.0; repackaged 3D-Speaker speech_campplus_sv_zh_en_16k-common_advanced).
+    - assets/models/speaker/campplus.onnx
   # Localization generation is enabled so `flutter gen-l10n`/builds can
   # regenerate `lib/l10n/generated/` from `l10n.yaml`. The generated Dart is
   # still COMMITTED (deterministic diffs, CI `gen-l10n` check); rerun

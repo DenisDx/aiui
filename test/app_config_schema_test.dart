@@ -379,6 +379,82 @@ void main() {
       expect(issues.map((issue) => issue.path), contains('/barge_in/enabled'));
     });
 
+    test('declares the diarization settings and resolves safe defaults', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      final enabled = descriptor.nodeAt('/diarization/enabled');
+      expect(enabled, isNotNull);
+      expect(enabled!.type, 'bool');
+      expect(enabled.defaultValue, isFalse);
+      expect(enabled.apply, 'live');
+      for (final entry in <String, num>{
+        'threshold': 0.65,
+        'min_audio_seconds': 2.5,
+        'max_audio_seconds': 10,
+      }.entries) {
+        final node = descriptor.nodeAt('/diarization/${entry.key}');
+        expect(node, isNotNull, reason: entry.key);
+        expect(node!.type, 'number', reason: entry.key);
+        expect(node.defaultValue, entry.value, reason: entry.key);
+        expect(node.apply, 'live', reason: entry.key);
+        expect(node.title, isNotNull, reason: entry.key);
+        expect(node.description, isNotNull, reason: entry.key);
+      }
+
+      final map = defaults();
+      final section = map['diarization']! as Map<String, Object?>;
+      expect(section, <String, Object?>{
+        'enabled': false,
+        'threshold': 0.65,
+        'min_audio_seconds': 2.5,
+        'max_audio_seconds': 10.0,
+      });
+
+      final absent = AppConfigValues.fromRoot(const <String, Object?>{});
+      expect(absent.diarizationEnabled, isFalse);
+      expect(absent.diarizationThreshold, 0.65);
+      expect(absent.diarizationMinAudioSeconds, 2.5);
+      expect(absent.diarizationMaxAudioSeconds, 10);
+
+      final configured = AppConfigValues.fromRoot(<String, Object?>{
+        'diarization': <String, Object?>{
+          'enabled': true,
+          'threshold': 0.8,
+          'min_audio_seconds': 3.5,
+          'max_audio_seconds': 12.5,
+        },
+      });
+      expect(configured.diarizationEnabled, isTrue);
+      expect(configured.diarizationThreshold, 0.8);
+      expect(configured.diarizationMinAudioSeconds, 3.5);
+      expect(configured.diarizationMaxAudioSeconds, 12.5);
+
+      final invalid = AppConfigValues.fromRoot(<String, Object?>{
+        'diarization': <String, Object?>{
+          'enabled': 'yes',
+          'threshold': 1.5,
+          'min_audio_seconds': 0,
+          'max_audio_seconds': -1,
+        },
+      });
+      expect(invalid.diarizationEnabled, isFalse);
+      expect(invalid.diarizationThreshold, 0.65);
+      expect(invalid.diarizationMinAudioSeconds, 2.5);
+      expect(invalid.diarizationMaxAudioSeconds, 10);
+
+      final nonFinite = AppConfigValues.fromRoot(<String, Object?>{
+        'diarization': <String, Object?>{
+          'threshold': double.nan,
+          'min_audio_seconds': double.infinity,
+          'max_audio_seconds': 'broken',
+        },
+      });
+      expect(nonFinite.diarizationThreshold, 0.65);
+      expect(nonFinite.diarizationMinAudioSeconds, 2.5);
+      expect(nonFinite.diarizationMaxAudioSeconds, 10);
+    });
+
     test('an enabled Realtime Qwen provider requires a workspace', () {
       final map = defaults();
       final qwen =
