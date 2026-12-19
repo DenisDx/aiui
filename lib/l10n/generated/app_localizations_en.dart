@@ -1070,6 +1070,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatAnswered => 'answered';
 
   @override
+  String get chatNote => 'Note';
+
+  @override
   String get chatSessionError => 'Session error';
 
   @override

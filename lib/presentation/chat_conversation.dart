@@ -302,28 +302,37 @@ class _ChatConversationState extends State<ChatConversation> {
         ),
       );
     }
+    final pinnedNote = widget.model.pinnedNote;
     // Wide screens keep the readable conversation width (SPEC §16.1): the
     // list is capped and centred instead of spreading bubbles to the window
     // edges. The list is reversed so a short conversation sits on the
     // composer rather than leaving dead space above it, and the newest item
-    // stays in view while an answer streams.
+    // stays in view while an answer streams. The pinned note banner sits
+    // above the list so it never scrolls away.
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: tokens.layout.conversationMaxWidth,
         ),
-        child: SelectionArea(
-          child: ListView.builder(
-            key: const Key('chat-message-list'),
-            reverse: true,
-            padding: EdgeInsets.all(
-              tokens.spacing.medium * tokens.density.scale,
+        child: Column(
+          children: <Widget>[
+            if (pinnedNote != null) _PinnedNoteBanner(text: pinnedNote.text),
+            Expanded(
+              child: SelectionArea(
+                child: ListView.builder(
+                  key: const Key('chat-message-list'),
+                  reverse: true,
+                  padding: EdgeInsets.all(
+                    tokens.spacing.medium * tokens.density.scale,
+                  ),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) =>
+                      _ChatItemTile(item: items[items.length - 1 - index]),
+                ),
+              ),
             ),
-            itemCount: items.length,
-            itemBuilder: (context, index) =>
-                _ChatItemTile(item: items[items.length - 1 - index]),
-          ),
+          ],
         ),
       ),
     );
@@ -696,6 +705,48 @@ class _ChatItemTile extends StatelessWidget {
           ),
           subtitle: Text(target),
         );
+      case ChatNoteItem(:final text):
+        return Container(
+          margin: EdgeInsets.symmetric(vertical: tokens.spacing.extraSmall),
+          padding: EdgeInsets.all(tokens.spacing.small),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.5,
+            ),
+            borderRadius: BorderRadius.circular(tokens.geometry.radiusMedium),
+            border: Border.all(
+              color: theme.colorScheme.tertiary,
+              width: tokens.geometry.borderWidth,
+            ),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(
+                Icons.sticky_note_2_outlined,
+                size: 18,
+                color: theme.colorScheme.tertiary,
+              ),
+              SizedBox(width: tokens.spacing.small),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      l10n.chatNote,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.tertiary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    SizedBox(height: tokens.spacing.extraSmall),
+                    Text(text),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
       case ChatErrorItem(:final code, :final text):
         return Semantics(
           label: l10n.a11yErrorMessage,
@@ -709,6 +760,71 @@ class _ChatItemTile extends StatelessWidget {
           ),
         );
     }
+  }
+}
+
+/// The latest note, shown above the message list until another note replaces
+/// it.
+class _PinnedNoteBanner extends StatelessWidget {
+  const _PinnedNoteBanner({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tokens = AiuiTokens.of(context);
+    final l10n = aiuiL10n(context);
+    final inset = tokens.spacing.medium * tokens.density.scale;
+    return Container(
+      key: const Key('chat-pinned-note'),
+      width: double.infinity,
+      margin: EdgeInsets.fromLTRB(
+        inset,
+        inset,
+        inset,
+        tokens.spacing.extraSmall,
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.tertiaryContainer,
+        borderRadius: BorderRadius.circular(tokens.geometry.radiusMedium),
+        border: Border.all(
+          color: theme.colorScheme.tertiary,
+          width: tokens.geometry.borderWidth,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(
+            Icons.push_pin_outlined,
+            size: 18,
+            color: theme.colorScheme.onTertiaryContainer,
+          ),
+          SizedBox(width: tokens.spacing.small),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  l10n.chatNote,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onTertiaryContainer,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: tokens.spacing.extraSmall),
+                Text(text),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -1507,6 +1507,9 @@ abstract final class EventKinds {
   /// `text.final`.
   static const String textFinal = "text.final";
 
+  /// `text.note`.
+  static const String textNote = "text.note";
+
   /// `transcript.partial`.
   static const String transcriptPartial = "transcript.partial";
 
@@ -1595,6 +1598,7 @@ abstract final class EventKinds {
     textInput,
     textDelta,
     textFinal,
+    textNote,
     transcriptPartial,
     transcriptFinal,
     annotation,

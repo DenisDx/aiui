@@ -301,6 +301,60 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a text.note pins the latest note above the list', (
+    tester,
+  ) async {
+    await pumpChat(
+      tester,
+      prepared: <EventPacket>[
+        _event(
+          EventKinds.textNote,
+          payload: const <String, Object?>{'text': 'first note'},
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+
+    final banner = find.byKey(const Key('chat-pinned-note'));
+    expect(banner, findsOneWidget);
+    expect(
+      find.descendant(of: banner, matching: find.text('first note')),
+      findsOneWidget,
+    );
+
+    backend.emit(
+      _event(
+        EventKinds.textNote,
+        payload: const <String, Object?>{'text': 'second note'},
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: banner, matching: find.text('second note')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: banner, matching: find.text('first note')),
+      findsNothing,
+    );
+    // The older note remains as a normal history item; the newer one is shown
+    // in both the banner and the history.
+    expect(find.text('first note'), findsOneWidget);
+    expect(find.text('second note'), findsNWidgets(2));
+
+    model.clearConversation();
+    await tester.pump();
+    expect(banner, findsNothing);
+  });
+
+  testWidgets('no pinned banner appears without notes', (tester) async {
+    await pumpChat(tester, prepared: _prepared());
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('chat-pinned-note')), findsNothing);
+  });
+
   testWidgets('the composer input aligns text to the top', (tester) async {
     await pumpChat(tester);
 

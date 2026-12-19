@@ -35,6 +35,9 @@ enum ChatItemKind {
 
   /// A session error.
   error,
+
+  /// A display-only note pinned to the top of the conversation.
+  note,
 }
 
 /// One immutable dialog entry.
@@ -244,6 +247,19 @@ final class ChatConfirmationItem extends ChatItem {
   );
 }
 
+/// A display-only note shown in the dialog and pinned at the top.
+final class ChatNoteItem extends ChatItem {
+  /// Creates a note entry.
+  const ChatNoteItem({
+    required super.id,
+    required super.createdAt,
+    required this.text,
+  }) : super(kind: ChatItemKind.note);
+
+  /// Note text.
+  final String text;
+}
+
 /// A session error shown in the dialog.
 final class ChatErrorItem extends ChatItem {
   /// Creates an error entry.
@@ -334,6 +350,14 @@ final class ChatPresentationModel extends ChangeNotifier {
 
   /// Dialog entries in display order.
   List<ChatItem> get items => List<ChatItem>.unmodifiable(_items);
+
+  /// The most recent note, pinned above the conversation; `null` when none.
+  ChatNoteItem? get pinnedNote {
+    for (final item in _items.reversed) {
+      if (item is ChatNoteItem) return item;
+    }
+    return null;
+  }
 
   /// Attachments staged for the next message.
   List<StagedAttachment> get stagedAttachments =>
@@ -448,6 +472,14 @@ final class ChatPresentationModel extends ChangeNotifier {
         _applyAssistantDelta(event, payload);
       case EventKinds.textFinal:
         _applyAssistantFinal(event, payload);
+      case EventKinds.textNote:
+        _add(
+          ChatNoteItem(
+            id: _nextId('note'),
+            createdAt: _now(),
+            text: _stringValue(payload['text']),
+          ),
+        );
       case EventKinds.responseStarted:
         _streaming = true;
         _activeResponseId = event.responseId;

@@ -1074,6 +1074,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get chatAnswered => 'ответ получен';
 
   @override
+  String get chatNote => 'Заметка';
+
+  @override
   String get chatSessionError => 'Ошибка сеанса';
 
   @override

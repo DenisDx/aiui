@@ -53,6 +53,7 @@ final class NodeScreenChat implements Node, HostedNode, ChatBackend {
   final Set<String> supportedEvents = const <String>{
     EventKinds.textDelta,
     EventKinds.textFinal,
+    EventKinds.textNote,
     EventKinds.transcriptPartial,
     EventKinds.transcriptFinal,
     EventKinds.thinking,

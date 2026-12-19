@@ -1018,6 +1018,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatAnswered => '已回答';
 
   @override
+  String get chatNote => '备注';
+
+  @override
   String get chatSessionError => '会话错误';
 
   @override
@@ -3254,6 +3257,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get chatAnswered => '已回答';
+
+  @override
+  String get chatNote => '备注';
 
   @override
   String get chatSessionError => '会话错误';

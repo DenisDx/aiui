@@ -512,10 +512,11 @@ void main() {
 
     test('the catalog exposes the Stage 1 names', () {
       expect(EventKinds.textInput, 'text.input');
+      expect(EventKinds.textNote, 'text.note');
       expect(EventKinds.cancel, 'cancel');
       expect(EventKinds.pluginEvent, 'plugin.event');
       expect(EventKinds.values, contains('session.started'));
-      expect(EventKinds.values, hasLength(34));
+      expect(EventKinds.values, hasLength(35));
     });
   });
 

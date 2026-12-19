@@ -125,6 +125,7 @@ final class NodeAIUIGraph implements Node, HostedNode {
       'transcript.final',
       'text.delta',
       'text.final',
+      'text.note',
       'response.started',
       'response.completed',
       'response.cancelled',

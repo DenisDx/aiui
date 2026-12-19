@@ -517,6 +517,7 @@
     }
   },
   "chatAnswered": "answered",
+  "chatNote": "Note",
   "chatSessionError": "Session error",
   "chatErrorCode": "Error code: {code}",
   "@chatErrorCode": {

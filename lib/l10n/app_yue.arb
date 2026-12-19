@@ -511,6 +511,7 @@
     }
   },
   "chatAnswered": "已回答",
+  "chatNote": "備註",
   "chatSessionError": "工作階段錯誤",
   "chatErrorCode": "錯誤代碼：{code}",
   "@chatErrorCode": {

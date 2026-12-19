@@ -97,6 +97,7 @@
         "text.input",
         "text.delta",
         "text.final",
+        "text.note",
         "transcript.partial",
         "transcript.final",
         "annotation",

@@ -206,6 +206,7 @@ final class NodeAIUILiveSoundLLM implements NodeLLM, HostedNode {
       'transcript.final',
       'text.delta',
       'text.final',
+      'text.note',
       'response.started',
       'response.completed',
       'response.cancelled',

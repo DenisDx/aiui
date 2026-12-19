@@ -1018,6 +1018,9 @@ class AppLocalizationsYue extends AppLocalizations {
   String get chatAnswered => '已回答';
 
   @override
+  String get chatNote => '備註';
+
+  @override
   String get chatSessionError => '工作階段錯誤';
 
   @override

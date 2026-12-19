@@ -331,6 +331,36 @@ void main() {
     },
   );
 
+  test('text.note appends notes and pins the latest one', () async {
+    backend.push(
+      _event(
+        EventKinds.textNote,
+        payload: const <String, Object?>{'text': 'first note'},
+      ),
+    );
+    await pumpEventQueue();
+
+    final first = model.items.single as ChatNoteItem;
+    expect(first.kind, ChatItemKind.note);
+    expect(first.text, 'first note');
+    expect(model.pinnedNote?.text, 'first note');
+
+    backend.push(
+      _event(
+        EventKinds.textNote,
+        payload: const <String, Object?>{'text': 'second note'},
+      ),
+    );
+    await pumpEventQueue();
+
+    final notes = model.items.whereType<ChatNoteItem>().toList();
+    expect(
+      notes.map((note) => note.text),
+      <String>['first note', 'second note'],
+    );
+    expect(model.pinnedNote?.text, 'second note');
+  });
+
   test('prepared events seed state before subscription', () {
     final prepared = ChatPresentationModel(
       backend: _FakeBackend(),

@@ -517,6 +517,7 @@
     }
   },
   "chatAnswered": "ответ получен",
+  "chatNote": "Заметка",
   "chatSessionError": "Ошибка сеанса",
   "chatErrorCode": "Код ошибки: {code}",
   "@chatErrorCode": {

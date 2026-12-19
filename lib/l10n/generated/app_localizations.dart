@@ -1937,6 +1937,12 @@ abstract class AppLocalizations {
   /// **'answered'**
   String get chatAnswered;
 
+  /// No description provided for @chatNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get chatNote;
+
   /// No description provided for @chatSessionError.
   ///
   /// In en, this message translates to:

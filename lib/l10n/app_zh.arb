@@ -511,6 +511,7 @@
     }
   },
   "chatAnswered": "已回答",
+  "chatNote": "备注",
   "chatSessionError": "会话错误",
   "chatErrorCode": "错误代码：{code}",
   "@chatErrorCode": {
