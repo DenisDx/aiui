@@ -365,6 +365,32 @@ final class ServerFileDocument {
   final String revision;
 }
 
+/// Metadata for one raw file in the universal per-account asset store.
+///
+/// Unlike the encrypted [ServerFileInfo] store, the wire shape is
+/// `{name, size, updated}` where [updated] is an ISO-8601 timestamp string.
+@immutable
+final class ServerAssetInfo {
+  /// Creates asset metadata.
+  const ServerAssetInfo({required this.name, required this.size, this.updated});
+
+  /// Slash-free asset name (for example `speakers.<id>`).
+  final String name;
+
+  /// Stored byte count.
+  final int size;
+
+  /// Server-side last-modified ISO-8601 timestamp, when reported.
+  final String? updated;
+
+  /// Parses [updated] as a UTC/local [DateTime], or `null` when absent or
+  /// unparseable.
+  DateTime? get updatedAt {
+    final raw = updated;
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+}
+
 /// One Xiaozhi voice device bound to the current account.
 ///
 /// [mac] is the normalized (`xx:xx:xx:xx:xx:xx`) device address; [clientId] is

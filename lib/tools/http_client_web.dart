@@ -17,6 +17,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
+import 'dart:typed_data';
 
 import 'http_client.dart';
 
@@ -44,7 +45,7 @@ extension type _FetchInit._(JSObject _) implements JSObject {
   external factory _FetchInit();
   external set method(JSString value);
   external set headers(_Headers value);
-  external set body(JSString? value);
+  external set body(JSAny? value);
   external set signal(_AbortSignal value);
   external set redirect(JSString value);
 }
@@ -144,7 +145,12 @@ final class WebHttpClient implements HttpClientPort {
         ..signal = controller.signal
         ..redirect = 'error'.toJS;
       final body = request.body;
-      if (body != null) init.body = body.toJS;
+      final bodyBytes = request.bodyBytes;
+      if (body != null) {
+        init.body = body.toJS;
+      } else if (bodyBytes != null) {
+        init.body = bodyBytes.toJS;
+      }
 
       final response = await _fetch(request.url.toString().toJS, init).toDart;
       final responseHeaders = <String, String>{};
@@ -155,13 +161,16 @@ final class WebHttpClient implements HttpClientPort {
       );
       final contentType = _contentType(responseHeaders);
       final buffer = StringBuffer();
+      final raw = BytesBuilder(copy: false);
       final reader = response.body?.getReader();
 
       if (reader == null) {
         // No stream (typically an empty 204/304 body): read the text fallback
         // and apply the cap after the platform has produced it.
         final text = (await response.text().toDart).toDart;
-        _checkSize(utf8.encode(text).length, maxResponseBytes);
+        final textBytes = utf8.encode(text);
+        _checkSize(textBytes.length, maxResponseBytes);
+        raw.add(textBytes);
         if (text.isNotEmpty) onChunk(text, contentType);
         buffer.write(text);
       } else {
@@ -183,6 +192,7 @@ final class WebHttpClient implements HttpClientPort {
                 'the response exceeded the maximum size',
               );
             }
+            raw.add(chunk);
             final text = decoder.decode(typed, options).toDart;
             if (text.isEmpty) continue;
             buffer.write(text);
@@ -209,6 +219,7 @@ final class WebHttpClient implements HttpClientPort {
         statusCode: response.status,
         headers: responseHeaders,
         body: buffer.toString(),
+        bodyBytes: raw.takeBytes(),
       );
     } on HttpTransportException {
       rethrow;

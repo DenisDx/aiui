@@ -3820,6 +3820,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Minimum speech duration: how long speech must be heard before the system treats it as the start of a message; short noises are filtered out. Silence duration: how long silence must last before the system treats the message as finished; this pause ends a message.'**
   String get settingsVadHelpBody;
+
+  /// No description provided for @menuSpeakers.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaker recognition…'**
+  String get menuSpeakers;
+
+  /// No description provided for @speakerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaker recognition'**
+  String get speakerTitle;
+
+  /// No description provided for @speakerConfigUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The configuration is unavailable, so voices cannot be edited.'**
+  String get speakerConfigUnavailable;
+
+  /// No description provided for @speakerEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No voices yet. Add a voice to store speaker samples.'**
+  String get speakerEmpty;
+
+  /// No description provided for @speakerAddVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Add voice'**
+  String get speakerAddVoice;
+
+  /// No description provided for @speakerAddVoiceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add voice'**
+  String get speakerAddVoiceTitle;
+
+  /// No description provided for @speakerRenameTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename voice'**
+  String get speakerRenameTitle;
+
+  /// No description provided for @speakerNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice name'**
+  String get speakerNameLabel;
+
+  /// No description provided for @speakerNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a voice name.'**
+  String get speakerNameRequired;
+
+  /// No description provided for @speakerRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get speakerRename;
+
+  /// No description provided for @speakerStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage'**
+  String get speakerStorage;
+
+  /// No description provided for @speakerStorageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage — {name}'**
+  String speakerStorageTitle(String name);
+
+  /// No description provided for @speakerStorageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where this voice\'s samples are stored. At least one location stays selected.'**
+  String get speakerStorageHint;
+
+  /// No description provided for @speakerStorageServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server'**
+  String get speakerStorageServer;
+
+  /// No description provided for @speakerStorageLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get speakerStorageLocal;
+
+  /// No description provided for @speakerStorageBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Server and local'**
+  String get speakerStorageBoth;
+
+  /// No description provided for @speakerSampleCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No samples} =1{1 sample} other{{count} samples}}'**
+  String speakerSampleCount(int count);
+
+  /// No description provided for @speakerAddSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Add sample'**
+  String get speakerAddSample;
+
+  /// No description provided for @speakerSampleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Record a sample — {name}'**
+  String speakerSampleTitle(String name);
+
+  /// No description provided for @speakerSampleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak clearly for at least {minSeconds} s (maximum {maxSeconds} s).'**
+  String speakerSampleHint(String minSeconds, String maxSeconds);
+
+  /// No description provided for @speakerSampleStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get speakerSampleStop;
+
+  /// No description provided for @speakerSampleRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Record again'**
+  String get speakerSampleRetry;
+
+  /// No description provided for @speakerSampleElapsed.
+  ///
+  /// In en, this message translates to:
+  /// **'{elapsed} / {max} s'**
+  String speakerSampleElapsed(String elapsed, String max);
+
+  /// No description provided for @speakerSampleTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'The sample is too short. Record at least {seconds} s.'**
+  String speakerSampleTooShort(String seconds);
+
+  /// No description provided for @speakerSampleAnalysisFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The sample could not be analyzed.'**
+  String get speakerSampleAnalysisFailed;
+
+  /// No description provided for @speakerSampleUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The sample could not be saved to the server: {message}'**
+  String speakerSampleUploadFailed(String message);
+
+  /// No description provided for @speakerEraseSamples.
+  ///
+  /// In en, this message translates to:
+  /// **'Erase all samples'**
+  String get speakerEraseSamples;
+
+  /// No description provided for @speakerDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete voice'**
+  String get speakerDelete;
+
+  /// No description provided for @speakerServerDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The server copy could not be deleted: {message}'**
+  String speakerServerDeleteFailed(String message);
 }
 
 class _AppLocalizationsDelegate

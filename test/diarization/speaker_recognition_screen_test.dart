@@ -1,0 +1,512 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:aiui/app/bootstrap.dart';
+import 'package:aiui/audio/pcm_converter.dart';
+import 'package:aiui/audio/platform_audio_backend.dart';
+import 'package:aiui/diarization/speaker_embedding_service.dart';
+import 'package:aiui/presentation/diarization/speaker_recognition_screen.dart';
+import 'package:aiui/server/aiui_server_client.dart';
+import 'package:aiui/settings/app_config_runtime.dart';
+import 'package:aiui/settings/app_config_schema.dart';
+import 'package:aiui/tools/http_client.dart';
+import 'package:aiui_core/aiui_core.dart';
+import 'package:aiset_core/aiset_core.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../server/fake_server_http.dart';
+import '../sound_device_fakes.dart';
+
+const String _emptyStored = '''
+{ schema_version: 1, diarization: { enabled: true, voices: [] } }
+''';
+
+Future<AiuiRuntime> _bootstrap({String? stored}) => bootstrapAiui(
+  locale: 'en',
+  taskStore: InMemoryTaskStore(),
+  memoryStore: InMemoryMemoryStore(),
+  braveToolsEnabled: false,
+  // Avoid loading the bundled graph asset through rootBundle between tests.
+  voiceGraphJson5: 'not a graph',
+  appConfigOptions: AppConfigBootstrapOptions.memory(
+    memoryStorage: AisetMemoryStorage(initialText: stored ?? _emptyStored),
+  ),
+);
+
+void _dispose(WidgetTester tester, AiuiRuntime runtime) {
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(runtime.dispose);
+  });
+}
+
+Future<void> _pump(
+  WidgetTester tester,
+  AiuiRuntime runtime, {
+  AiuiServerClient? serverClient,
+  String Function()? idGenerator,
+  PlatformAudioBackend? audioBackend,
+  Future<SpeakerEmbeddingService> Function()? embeddingServiceLoader,
+}) async {
+  tester.view.physicalSize = const Size(1000, 1400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: SpeakerRecognitionScreen(
+        appConfig: runtime.appConfig,
+        serverClient: serverClient,
+        audioBackend: audioBackend,
+        embeddingServiceLoader: embeddingServiceLoader,
+        idGenerator: idGenerator,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+AiuiServerClient _fakeServerClient(FakeHttpClient http) => AiuiServerClient(
+  origin: Uri.parse('https://server.test'),
+  apiToken: 'test-token',
+  httpClient: http,
+);
+
+String _storedVoice({
+  required String storage,
+  List<String> embeddings = const <String>[],
+}) => jsonEncode(<String, Object?>{
+  'schema_version': 1,
+  'server': <String, Object?>{'endpoint': ''},
+  'diarization': <String, Object?>{
+    'enabled': true,
+    'voices': <Object?>[
+      <String, Object?>{
+        'speaker_id': 'voice-1',
+        'name': 'Alice',
+        'storage': storage,
+        'embeddings': <Object?>[...embeddings],
+      },
+    ],
+  },
+});
+
+final class _FakeEmbeddingService extends SpeakerEmbeddingService {
+  _FakeEmbeddingService(this.embedding, {this.onExtract});
+
+  final Float32List embedding;
+  final void Function(Float32List pcm)? onExtract;
+  int extractCalls = 0;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  Float32List extract(Float32List pcm16le16khz) {
+    extractCalls++;
+    onExtract?.call(pcm16le16khz);
+    return embedding;
+  }
+
+  @override
+  void dispose() {}
+}
+
+void main() {
+  testWidgets('creates, renames and deletes a voice through AppConfig', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _dispose(tester, runtime);
+    await _pump(tester, runtime, idGenerator: () => 'voice-1');
+
+    expect(find.byKey(const Key('speaker-voice-voice-1')), findsNothing);
+    await tester.tap(find.byKey(const Key('speaker-add-voice')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('speaker-name-dialog')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('speaker-name-input')),
+      'Alice',
+    );
+    await tester.tap(find.byKey(const Key('speaker-name-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('speaker-voice-voice-1')), findsOneWidget);
+    expect(find.text('Alice'), findsOneWidget);
+    expect(find.text('Server and local'), findsOneWidget);
+    expect(find.text('No samples'), findsOneWidget);
+    var voices = runtime.appConfig.values.diarizationVoices;
+    expect(voices, hasLength(1));
+    expect(voices.single.speakerId, 'voice-1');
+    expect(voices.single.name, 'Alice');
+    expect(voices.single.storage, 'both');
+    expect(voices.single.embeddings, isEmpty);
+
+    await tester.tap(find.byKey(const Key('speaker-rename-voice-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('speaker-name-dialog')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('speaker-name-input')),
+      'Alicia',
+    );
+    await tester.tap(find.byKey(const Key('speaker-name-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Alicia'), findsOneWidget);
+    expect(find.text('Alice'), findsNothing);
+    voices = runtime.appConfig.values.diarizationVoices;
+    expect(voices.single.name, 'Alicia');
+
+    await tester.tap(find.byKey(const Key('speaker-delete-voice-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('speaker-voice-voice-1')), findsNothing);
+    expect(runtime.appConfig.values.diarizationVoices, isEmpty);
+  });
+
+  testWidgets('storage changes and deletes manage the server asset copy', (
+    tester,
+  ) async {
+    final embedding = SpeakerVoice.encodeEmbedding(
+      Float32List.fromList(<double>[0.5, -0.25]),
+    );
+    final stored = jsonEncode(<String, Object?>{
+      'schema_version': 1,
+      'diarization': <String, Object?>{
+        'enabled': true,
+        'voices': <Object?>[
+          <String, Object?>{
+            'speaker_id': 'voice-1',
+            'name': 'Alice',
+            'storage': 'both',
+            'embeddings': <Object?>[embedding],
+          },
+        ],
+      },
+    });
+    final runtime = await _bootstrap(stored: stored);
+    _dispose(tester, runtime);
+    final http = FakeHttpClient(
+      (request) => jsonResponse(<String, Object?>{'ok': true}),
+    );
+    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+
+    expect(find.text('Alice'), findsOneWidget);
+    expect(find.text('1 sample'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('speaker-storage-voice-1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('speaker-storage-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('speaker-storage-option-local')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('speaker-storage-save')));
+    await tester.pumpAndSettle();
+
+    var voices = runtime.appConfig.values.diarizationVoices;
+    expect(voices.single.storage, 'local');
+    expect(voices.single.sampleCount, 1);
+    expect(
+      http.requests.where(
+        (request) =>
+            request.method == 'DELETE' &&
+            request.url.path == '/api/v1/assets/speakers.voice-1',
+      ),
+      hasLength(1),
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-erase-voice-1')));
+    await tester.pumpAndSettle();
+    voices = runtime.appConfig.values.diarizationVoices;
+    expect(voices.single.embeddings, isEmpty);
+    expect(find.text('No samples'), findsOneWidget);
+    // Local-only after the storage switch: erasing does not call the server.
+    expect(
+      http.requests.where((request) => request.method == 'DELETE'),
+      hasLength(1),
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-storage-voice-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('speaker-storage-option-server')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('speaker-storage-save')));
+    await tester.pumpAndSettle();
+    expect(runtime.appConfig.values.diarizationVoices.single.storage, 'server');
+
+    await tester.tap(find.byKey(const Key('speaker-delete-voice-1')));
+    await tester.pumpAndSettle();
+    expect(runtime.appConfig.values.diarizationVoices, isEmpty);
+    expect(
+      http.requests.where(
+        (request) =>
+            request.method == 'DELETE' &&
+            request.url.path == '/api/v1/assets/speakers.voice-1',
+      ),
+      hasLength(2),
+    );
+  });
+
+  testWidgets('erase and delete remove storage-reference assets', (
+    tester,
+  ) async {
+    final stored = jsonEncode(<String, Object?>{
+      'schema_version': 1,
+      'diarization': <String, Object?>{
+        'enabled': true,
+        'voices': <Object?>[
+          <String, Object?>{
+            'speaker_id': 'voice-ref',
+            'name': 'Ref Voice',
+            'storage': 'both',
+            'embeddings': <Object?>['storage:speakers.voice-ref'],
+          },
+          <String, Object?>{
+            'speaker_id': 'voice-local-ref',
+            'name': 'Local Ref',
+            'storage': 'local',
+            'embeddings': <Object?>['storage:speakers.voice-local-ref'],
+          },
+        ],
+      },
+    });
+    final runtime = await _bootstrap(stored: stored);
+    _dispose(tester, runtime);
+    final http = FakeHttpClient(
+      (request) => jsonResponse(<String, Object?>{'ok': true}),
+    );
+    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+
+    expect(find.text('Ref Voice'), findsOneWidget);
+    expect(find.text('Local Ref'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('speaker-erase-voice-ref')));
+    await tester.pumpAndSettle();
+    var voices = runtime.appConfig.values.diarizationVoices;
+    expect(voices.first.embeddings, isEmpty);
+    expect(
+      http.requests.where(
+        (request) =>
+            request.method == 'DELETE' &&
+            request.url.path == '/api/v1/assets/speakers.voice-ref',
+      ),
+      hasLength(1),
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-delete-voice-local-ref')));
+    await tester.pumpAndSettle();
+    voices = runtime.appConfig.values.diarizationVoices;
+    expect(voices.map((voice) => voice.speakerId), <String>['voice-ref']);
+    expect(
+      http.requests.where(
+        (request) =>
+            request.method == 'DELETE' &&
+            request.url.path == '/api/v1/assets/speakers.voice-local-ref',
+      ),
+      hasLength(1),
+    );
+  });
+
+  testWidgets('defaults a new voice to local without a server', (tester) async {
+    final runtime = await _bootstrap(
+      stored: '''
+{ schema_version: 1,
+  server: { endpoint: "" },
+  diarization: { enabled: true, voices: [] } }
+''',
+    );
+    _dispose(tester, runtime);
+    await _pump(tester, runtime, idGenerator: () => 'voice-local');
+
+    await tester.tap(find.byKey(const Key('speaker-add-voice')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('speaker-name-input')),
+      'Local voice',
+    );
+    await tester.tap(find.byKey(const Key('speaker-name-save')));
+    await tester.pumpAndSettle();
+
+    final voices = runtime.appConfig.values.diarizationVoices;
+    expect(voices, hasLength(1));
+    expect(voices.single.storage, 'local');
+    expect(find.text('Local'), findsOneWidget);
+  });
+
+  testWidgets(
+    'add sample resamples, appends a base64 embedding offline and updates count',
+    (tester) async {
+      final runtime = await _bootstrap(stored: _storedVoice(storage: 'local'));
+      _dispose(tester, runtime);
+      final backend = FakePlatformAudioBackend(
+        captureFormat: PcmFormat(sampleRate: 48000),
+      );
+      final expected = Float32List.fromList(
+        List<double>.generate(192, (index) => (index - 96) / 256),
+      );
+      Float32List? extractedFrom;
+      final service = _FakeEmbeddingService(
+        expected,
+        onExtract: (pcm) => extractedFrom = pcm,
+      );
+      await _pump(
+        tester,
+        runtime,
+        audioBackend: backend,
+        embeddingServiceLoader: () async => service,
+      );
+
+      await tester.tap(find.byKey(const Key('speaker-add-sample-voice-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('speaker-sample-dialog')), findsOneWidget);
+      expect(find.byKey(const Key('speaker-sample-waveform')), findsOneWidget);
+      expect(backend.startCaptureCalls, 1);
+      expect(backend.request?.format.sampleRate, 16000);
+      expect(backend.request?.format.channels, 1);
+
+      // 3 s at 48 kHz: the dialog accumulates the frames and resamples on stop.
+      backend.capture(pcm16Tone(sampleCount: 144000, amplitude: 0.5));
+      await tester.pump();
+      expect(find.text('3 / 30 s'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('speaker-sample-stop')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('speaker-sample-dialog')), findsNothing);
+      expect(backend.stopCaptureCalls, 1);
+      expect(service.extractCalls, 1);
+      expect(extractedFrom, isNotNull);
+      expect(extractedFrom!.length, inInclusiveRange(47990, 48010));
+
+      final voices = runtime.appConfig.values.diarizationVoices;
+      expect(voices.single.embeddings, hasLength(1));
+      expect(
+        SpeakerVoice.isStorageReference(voices.single.embeddings.single),
+        isFalse,
+      );
+      final decoded = SpeakerVoice.decodeEmbedding(
+        voices.single.embeddings.single,
+      );
+      expect(decoded, orderedEquals(expected));
+      expect(find.text('1 sample'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a too-short sample is rejected with a message', (tester) async {
+    final runtime = await _bootstrap(stored: _storedVoice(storage: 'local'));
+    _dispose(tester, runtime);
+    final backend = FakePlatformAudioBackend();
+    final service = _FakeEmbeddingService(Float32List(192));
+    await _pump(
+      tester,
+      runtime,
+      audioBackend: backend,
+      embeddingServiceLoader: () async => service,
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-add-sample-voice-1')));
+    await tester.pumpAndSettle();
+    // 1 s is below the default 2.5 s minimum.
+    backend.capture(pcm16Tone(sampleCount: 16000, amplitude: 0.5));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('speaker-sample-stop')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('speaker-sample-dialog')), findsOneWidget);
+    expect(find.byKey(const Key('speaker-sample-error')), findsOneWidget);
+    expect(
+      find.text('The sample is too short. Record at least 2.5 s.'),
+      findsOneWidget,
+    );
+    expect(service.extractCalls, 0);
+    expect(
+      runtime.appConfig.values.diarizationVoices.single.embeddings,
+      isEmpty,
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-sample-retry')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('speaker-sample-error')), findsNothing);
+    expect(backend.startCaptureCalls, 2);
+  });
+
+  testWidgets('server path uploads embeddings and stores a storage reference', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(
+      stored: _storedVoice(
+        storage: 'both',
+        embeddings: <String>['storage:speakers.voice-1'],
+      ),
+    );
+    _dispose(tester, runtime);
+    final backend = FakePlatformAudioBackend();
+    final expected = Float32List.fromList(
+      List<double>.generate(192, (index) => (index - 96) / 256),
+    );
+    final service = _FakeEmbeddingService(expected);
+    final http = FakeHttpClient((request) {
+      if (request.method == 'GET' &&
+          request.url.path == '/api/v1/assets/speakers.voice-1') {
+        return HttpTransportResponse(
+          statusCode: 200,
+          headers: const <String, String>{
+            'content-type': 'application/octet-stream',
+          },
+          body: jsonEncode(<String, Object?>{
+            'name': 'Alice',
+            'storage': 'both',
+            'embeddings': <Object?>[
+              <Object?>[1.0, 0.0],
+            ],
+          }),
+        );
+      }
+      if (request.method == 'PUT' &&
+          request.url.path == '/api/v1/assets/speakers.voice-1') {
+        return jsonResponse(<String, Object?>{'ok': true});
+      }
+      return errorResponse('UNEXPECTED', 'unexpected request', status: 500);
+    });
+    await _pump(
+      tester,
+      runtime,
+      serverClient: _fakeServerClient(http),
+      audioBackend: backend,
+      embeddingServiceLoader: () async => service,
+    );
+
+    await tester.tap(find.byKey(const Key('speaker-add-sample-voice-1')));
+    await tester.pumpAndSettle();
+    backend.capture(pcm16Tone(sampleCount: 48000, amplitude: 0.5));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('speaker-sample-stop')));
+    await tester.pumpAndSettle();
+
+    final voices = runtime.appConfig.values.diarizationVoices;
+    expect(voices.single.embeddings, <String>['storage:speakers.voice-1']);
+    expect(
+      http.requests.where((request) => request.method == 'GET'),
+      hasLength(1),
+    );
+    final puts = http.requests
+        .where((request) => request.method == 'PUT')
+        .toList();
+    expect(puts, hasLength(1));
+    final payload =
+        jsonDecode(utf8.decode(puts.single.bodyBytes!)) as Map<String, Object?>;
+    expect(payload['name'], 'Alice');
+    expect(payload['storage'], 'both');
+    final vectors = payload['embeddings']! as List<Object?>;
+    expect(vectors, hasLength(2));
+    final existing = vectors[0]! as List<Object?>;
+    expect(existing, hasLength(2));
+    expect((existing[0]! as num).toDouble(), 1.0);
+    expect((existing[1]! as num).toDouble(), 0.0);
+    final added = vectors[1]! as List<Object?>;
+    expect(added, hasLength(192));
+    for (var index = 0; index < 192; index++) {
+      expect((added[index]! as num).toDouble(), closeTo(expected[index], 1e-6));
+    }
+  });
+}

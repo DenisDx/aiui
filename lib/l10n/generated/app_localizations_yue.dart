@@ -2066,4 +2066,114 @@ class AppLocalizationsYue extends AppLocalizations {
   @override
   String get settingsVadHelpBody =>
       '最短語音持續時間：語音要持續幾耐，系統先會當係訊息開始；短暫噪音會被過濾。靜音持續時間：靜音要持續幾耐，系統先會當訊息完咗；呢段停頓會結束訊息。';
+
+  @override
+  String get menuSpeakers => '說話者識別…';
+
+  @override
+  String get speakerTitle => '說話者識別';
+
+  @override
+  String get speakerConfigUnavailable => '設定不可用，改唔到聲線。';
+
+  @override
+  String get speakerEmpty => '仲未有任何聲線。新增聲線嚟儲存說話者樣本。';
+
+  @override
+  String get speakerAddVoice => '新增聲線';
+
+  @override
+  String get speakerAddVoiceTitle => '新增聲線';
+
+  @override
+  String get speakerRenameTitle => '重新命名聲線';
+
+  @override
+  String get speakerNameLabel => '聲線名稱';
+
+  @override
+  String get speakerNameRequired => '請輸入聲線名稱。';
+
+  @override
+  String get speakerRename => '重新命名';
+
+  @override
+  String get speakerStorage => '儲存位置';
+
+  @override
+  String speakerStorageTitle(String name) {
+    return '儲存位置 — $name';
+  }
+
+  @override
+  String get speakerStorageHint => '揀呢條聲線嘅樣本存放位置。最少要保留一個位置。';
+
+  @override
+  String get speakerStorageServer => '伺服器';
+
+  @override
+  String get speakerStorageLocal => '本機';
+
+  @override
+  String get speakerStorageBoth => '伺服器同本機';
+
+  @override
+  String speakerSampleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個樣本',
+      one: '1 個樣本',
+      zero: '冇樣本',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get speakerAddSample => '新增樣本';
+
+  @override
+  String speakerSampleTitle(String name) {
+    return '錄製樣本 — $name';
+  }
+
+  @override
+  String speakerSampleHint(String minSeconds, String maxSeconds) {
+    return '請清楚講嘢至少 $minSeconds 秒（最多 $maxSeconds 秒）。';
+  }
+
+  @override
+  String get speakerSampleStop => '停止';
+
+  @override
+  String get speakerSampleRetry => '再錄過';
+
+  @override
+  String speakerSampleElapsed(String elapsed, String max) {
+    return '$elapsed / $max 秒';
+  }
+
+  @override
+  String speakerSampleTooShort(String seconds) {
+    return '樣本太短。請至少錄 $seconds 秒。';
+  }
+
+  @override
+  String get speakerSampleAnalysisFailed => '分析唔到呢個樣本。';
+
+  @override
+  String speakerSampleUploadFailed(String message) {
+    return '儲存樣本到伺服器失敗：$message';
+  }
+
+  @override
+  String get speakerEraseSamples => '清除所有樣本';
+
+  @override
+  String get speakerDelete => '刪除聲線';
+
+  @override
+  String speakerServerDeleteFailed(String message) {
+    return '刪除唔到伺服器副本：$message';
+  }
 }

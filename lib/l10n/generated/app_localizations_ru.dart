@@ -2176,4 +2176,118 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get settingsVadHelpBody =>
       'Минимальная длительность речи: сколько должна длиться речь, чтобы система приняла её за начало сообщения; короткие шумы отфильтровываются. Длительность тишины: сколько должна длиться тишина, чтобы система посчитала сообщение завершённым; эта пауза заканчивает сообщение.';
+
+  @override
+  String get menuSpeakers => 'Распознавание говорящих…';
+
+  @override
+  String get speakerTitle => 'Распознавание говорящих';
+
+  @override
+  String get speakerConfigUnavailable =>
+      'Конфигурация недоступна, поэтому голоса нельзя редактировать.';
+
+  @override
+  String get speakerEmpty =>
+      'Голосов пока нет. Добавьте голос, чтобы хранить образцы говорящего.';
+
+  @override
+  String get speakerAddVoice => 'Добавить голос';
+
+  @override
+  String get speakerAddVoiceTitle => 'Добавить голос';
+
+  @override
+  String get speakerRenameTitle => 'Переименовать голос';
+
+  @override
+  String get speakerNameLabel => 'Название голоса';
+
+  @override
+  String get speakerNameRequired => 'Введите название голоса.';
+
+  @override
+  String get speakerRename => 'Переименовать';
+
+  @override
+  String get speakerStorage => 'Хранилище';
+
+  @override
+  String speakerStorageTitle(String name) {
+    return 'Хранилище — $name';
+  }
+
+  @override
+  String get speakerStorageHint =>
+      'Выберите, где хранятся образцы голоса. Хотя бы одно место должно оставаться выбранным.';
+
+  @override
+  String get speakerStorageServer => 'Сервер';
+
+  @override
+  String get speakerStorageLocal => 'Локально';
+
+  @override
+  String get speakerStorageBoth => 'Сервер и локально';
+
+  @override
+  String speakerSampleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Образцов: $count',
+      one: '1 образец',
+      zero: 'Нет образцов',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get speakerAddSample => 'Добавить образец';
+
+  @override
+  String speakerSampleTitle(String name) {
+    return 'Запись образца — $name';
+  }
+
+  @override
+  String speakerSampleHint(String minSeconds, String maxSeconds) {
+    return 'Говорите чётко не менее $minSeconds с (максимум $maxSeconds с).';
+  }
+
+  @override
+  String get speakerSampleStop => 'Остановить';
+
+  @override
+  String get speakerSampleRetry => 'Записать снова';
+
+  @override
+  String speakerSampleElapsed(String elapsed, String max) {
+    return '$elapsed / $max с';
+  }
+
+  @override
+  String speakerSampleTooShort(String seconds) {
+    return 'Образец слишком короткий. Запишите не менее $seconds с.';
+  }
+
+  @override
+  String get speakerSampleAnalysisFailed =>
+      'Не удалось проанализировать образец.';
+
+  @override
+  String speakerSampleUploadFailed(String message) {
+    return 'Не удалось сохранить образец на сервере: $message';
+  }
+
+  @override
+  String get speakerEraseSamples => 'Стереть все образцы';
+
+  @override
+  String get speakerDelete => 'Удалить голос';
+
+  @override
+  String speakerServerDeleteFailed(String message) {
+    return 'Не удалось удалить серверную копию: $message';
+  }
 }

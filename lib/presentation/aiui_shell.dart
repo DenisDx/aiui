@@ -21,7 +21,6 @@ import 'package:aiset_core/aiset_core.dart'
     show AisetOperation, AisetOperationKind;
 
 import '../app/bootstrap.dart';
-import '../audio/platform_audio_backend.dart';
 import '../auth/account_session.dart';
 import '../auth/mnemonic.dart';
 import '../nodes/node_sound_device.dart';
@@ -44,6 +43,7 @@ import 'account/registration_dialog.dart';
 import 'account/start_screen.dart';
 import 'chat_demo.dart';
 import 'codex/codex_screen.dart';
+import 'diarization/speaker_recognition_screen.dart';
 import 'l10n/l10n.dart';
 import 'mcp_servers_page.dart';
 import 'panel_workspace.dart';
@@ -85,7 +85,9 @@ class _AiuiShellState extends State<AiuiShell> {
 
   /// Keeps the start screen mounted while the onboarding new-user step creates
   /// a recovery key and opens registration on top of it.
-  final ValueNotifier<bool> _onboardingKeyGenerated = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _onboardingKeyGenerated = ValueNotifier<bool>(
+    false,
+  );
 
   /// Bumped after a successful Xiaozhi bind so an open device list refetches.
   final ValueNotifier<int> _devicesRevision = ValueNotifier<int>(0);
@@ -328,13 +330,35 @@ class _AiuiShellState extends State<AiuiShell> {
     final editor = _runtime?.appConfig.controller?.editor;
     if (editor == null) return;
     _boundEditor = editor;
-    editor.addListener(_syncServerOrigin);
+    editor.addListener(_onConfigEditorChanged);
     _syncServerOrigin();
   }
 
   void _unbindServerOrigin() {
-    _boundEditor?.removeListener(_syncServerOrigin);
+    _boundEditor?.removeListener(_onConfigEditorChanged);
     _boundEditor = null;
+  }
+
+  void _onConfigEditorChanged() {
+    _syncServerOrigin();
+    if (mounted) setState(() {});
+  }
+
+  /// Builds a bearer client for account-scoped server requests, or `null` when
+  /// no origin or account token is available.
+  AiuiServerClient? _serverAssetClient(AiuiRuntime runtime) {
+    final origin = _resolveServerOrigin(runtime);
+    final token = runtime.accountSession?.apiToken?.trim();
+    if (origin == null || token == null || token.isEmpty) return null;
+    try {
+      return AiuiServerClient(
+        origin: origin,
+        apiToken: token,
+        httpClient: runtime.httpClient,
+      );
+    } on ArgumentError {
+      return null;
+    }
   }
 
   /// Re-resolves the account/stats server origin from the CURRENT config.
@@ -620,9 +644,8 @@ class _AiuiShellState extends State<AiuiShell> {
         onboarding: isOnboarding,
         onClose: closeDialog,
         onSelectLocale: _setLocale,
-        onEnterRecoveryKey: () => unawaited(
-          _openRecoveryKeyEntry(session, store),
-        ),
+        onEnterRecoveryKey: () =>
+            unawaited(_openRecoveryKeyEntry(session, store)),
         onViewCurrentKey: isOnboarding
             ? () => unawaited(_openCurrentKeyFlow(session, store))
             : null,
@@ -725,9 +748,8 @@ class _AiuiShellState extends State<AiuiShell> {
 
   /// Shows [message] as a snack bar on the shell's scaffold, if there is one.
   void _showSnack(String message) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Persists a manual UI-language choice through the one `AppConfig`.
@@ -800,8 +822,7 @@ class _AiuiShellState extends State<AiuiShell> {
     final sound = runtime.voiceGraph?.sound;
     // The registered platform backend is available even before a voice graph
     // exists, so the Sound section can always help fix a microphone problem.
-    final audioBackend =
-        sound?.backend ?? runtime.registry.services.get<PlatformAudioBackend>();
+    final audioBackend = runtime.audioBackend;
     final capturing =
         sound != null &&
         (sound.state == LocalSoundState.listening ||
@@ -901,9 +922,8 @@ class _AiuiShellState extends State<AiuiShell> {
       barrierDismissible: false,
       builder: (dialogContext) => KeyCreatedDialog(
         onClose: () => Navigator.of(dialogContext).pop(),
-        onViewKey: () => unawaited(
-          _openCurrentKeyFlow(session, runtime.recoveryKeyStore),
-        ),
+        onViewKey: () =>
+            unawaited(_openCurrentKeyFlow(session, runtime.recoveryKeyStore)),
         onSelectLocale: _setLocale,
       ),
     );
@@ -995,6 +1015,13 @@ class _AiuiShellState extends State<AiuiShell> {
             onPressed: () => unawaited(_onMenuSelected('mcp')),
             child: Text(l10n.menuMcp),
           ),
+          if (runtime.appConfig.values.diarizationEnabled)
+            MenuItemButton(
+              key: const Key('aiui-menu-speakers'),
+              leadingIcon: const Icon(Icons.record_voice_over_outlined),
+              onPressed: () => unawaited(_onMenuSelected('speakers')),
+              child: Text(l10n.menuSpeakers),
+            ),
           SubmenuButton(
             key: const Key('aiui-menu-server'),
             leadingIcon: const Icon(Icons.dns_outlined),
@@ -1090,6 +1117,19 @@ class _AiuiShellState extends State<AiuiShell> {
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (context) => McpServersScreen(appConfig: runtime.appConfig),
+        ),
+      );
+      return;
+    }
+    if (value == 'speakers') {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) => SpeakerRecognitionScreen(
+            appConfig: runtime.appConfig,
+            serverClient: _serverAssetClient(runtime),
+            audioBackend: runtime.audioBackend,
+            embeddingServiceLoader: runtime.ensureSpeakerEmbeddingService,
+          ),
         ),
       );
       return;
@@ -1577,6 +1617,13 @@ class _AiuiShellState extends State<AiuiShell> {
       ('load', 'load', Icons.folder_open_outlined, l10n.menuLoad),
       ('codices', 'codices', Icons.menu_book_outlined, l10n.menuCodices),
       ('mcp', 'mcp', Icons.hub_outlined, l10n.menuMcp),
+      if (runtime.appConfig.values.diarizationEnabled)
+        (
+          'speakers',
+          'speakers',
+          Icons.record_voice_over_outlined,
+          l10n.menuSpeakers,
+        ),
       for (final item in runtime.registry.menuItems)
         (
           'route:${item.route}',

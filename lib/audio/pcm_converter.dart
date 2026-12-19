@@ -155,6 +155,45 @@ final class DefaultAudioConverterFactory implements AudioConverterFactory {
   }
 }
 
+/// Resamples normalized mono [samples] in `-1..1` between sample rates.
+///
+/// Returns [samples] unchanged when the rates are equal or the input is empty.
+/// Uses [WindowedSincPcmResampler] over F32LE bytes so the full normalized
+/// range survives without PCM16 quantization.
+Float32List resampleNormalizedSamples(
+  Float32List samples, {
+  required int inputSampleRate,
+  required int outputSampleRate,
+}) {
+  if (samples.isEmpty || inputSampleRate == outputSampleRate) return samples;
+  final inputFormat = PcmFormat(
+    sampleRate: inputSampleRate,
+    sampleFormat: PcmSampleFormat.f32le,
+  );
+  final outputFormat = PcmFormat(
+    sampleRate: outputSampleRate,
+    sampleFormat: PcmSampleFormat.f32le,
+  );
+  final converter = const DefaultAudioConverterFactory().converterFor(
+    inputFormat,
+    outputFormat,
+  );
+  final data = ByteData(samples.length * 4);
+  for (var index = 0; index < samples.length; index++) {
+    data.setFloat32(index * 4, samples[index], Endian.little);
+  }
+  final builder = BytesBuilder(copy: false)
+    ..add(converter.convert(data.buffer.asUint8List()))
+    ..add(converter.flush());
+  final output = builder.takeBytes();
+  final outputData = ByteData.sublistView(output);
+  final result = Float32List(output.length ~/ 4);
+  for (var index = 0; index < result.length; index++) {
+    result[index] = outputData.getFloat32(index * 4, Endian.little);
+  }
+  return result;
+}
+
 /// A pass-through converter for identical formats.
 final class IdentityAudioConverter implements AudioConverter {
   /// Creates an identity converter for [format].

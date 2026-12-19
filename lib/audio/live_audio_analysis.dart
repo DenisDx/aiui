@@ -204,3 +204,119 @@ final class AudioSampleRingBuffer {
     _sampleRate = 0;
   }
 }
+
+/// Append-only sample storage for one in-progress recording.
+///
+/// Unlike [AudioSampleRingBuffer], samples are never dropped before
+/// [clear] (up to [maxDuration]), and [envelope] maps the recorded time across
+/// the full [maxDuration] span from left to right, so the waveform grows with
+/// the recording instead of scrolling.
+final class AccumulatingAudioBuffer {
+  /// Creates an empty buffer bounded by [maxDuration] and [maxCapacity].
+  AccumulatingAudioBuffer({
+    this.maxDuration = const Duration(seconds: 30),
+    this.maxCapacity = 48000 * 30,
+  }) : assert(!maxDuration.isNegative, 'maxDuration must not be negative'),
+       assert(maxCapacity > 0, 'maxCapacity must be positive');
+
+  /// Maximum recorded span retained before further samples are ignored.
+  final Duration maxDuration;
+
+  /// Hard sample bound independent of the sample rate.
+  final int maxCapacity;
+
+  Float32List _data = Float32List(0);
+  int _length = 0;
+  int _sampleRate = 0;
+  int _columns = 0;
+  List<double> _mins = const <double>[];
+  List<double> _maxs = const <double>[];
+  int _folded = 0;
+
+  /// Sample rate of the retained samples, or zero while empty.
+  int get sampleRate => _sampleRate;
+
+  /// Number of retained samples.
+  int get length => _length;
+
+  /// Whether the buffer holds no samples.
+  bool get isEmpty => _length == 0;
+
+  /// Buffered recording length at [sampleRate].
+  Duration get duration => _sampleRate <= 0
+      ? Duration.zero
+      : Duration(microseconds: _length * 1000000 ~/ _sampleRate);
+
+  /// Capacity in samples for the active sample rate.
+  int get capacity => _data.length;
+
+  /// Appends [samples] captured at [sampleRate].
+  ///
+  /// Samples beyond the capacity for [maxDuration] are ignored. A sample-rate
+  /// change starts a fresh buffer instead of mixing timelines.
+  void add(Float32List samples, {required int sampleRate}) {
+    if (samples.isEmpty || sampleRate <= 0) return;
+    if (_sampleRate != sampleRate) {
+      clear();
+      _sampleRate = sampleRate;
+      final wanted = sampleRate * maxDuration.inMicroseconds ~/ 1000000;
+      _data = Float32List(math.min(maxCapacity, math.max(1, wanted)));
+    }
+    final capacity = _data.length;
+    if (_length >= capacity) return;
+    final room = capacity - _length;
+    final count = math.min(room, samples.length);
+    for (var index = 0; index < count; index++) {
+      final sample = samples[index];
+      _data[_length++] = sample.isFinite ? sample.clamp(-1.0, 1.0) : 0.0;
+    }
+  }
+
+  /// Copies every retained sample, oldest first.
+  Float32List all() => _data.sublist(0, _length);
+
+  /// Splits the recorded samples into [columns] peak-envelope buckets.
+  ///
+  /// Columns span the full [maxDuration] from left to right: the newest sample
+  /// sits at its position on the recording timeline, so the drawn waveform
+  /// lengthens as samples accumulate. Buckets without data are silent.
+  List<WaveformColumn> envelope(int columns) {
+    if (columns <= 0) return const <WaveformColumn>[];
+    if (_columns != columns) {
+      _columns = columns;
+      _mins = List<double>.filled(columns, double.infinity);
+      _maxs = List<double>.filled(columns, double.negativeInfinity);
+      _folded = 0;
+    }
+    final capacity = _data.length;
+    if (capacity > 0) {
+      for (var index = _folded; index < _length; index++) {
+        final value = _data[index];
+        var column = (index * columns) ~/ capacity;
+        if (column >= columns) column = columns - 1;
+        if (value < _mins[column]) _mins[column] = value;
+        if (value > _maxs[column]) _maxs[column] = value;
+      }
+    }
+    _folded = _length;
+    return List<WaveformColumn>.generate(columns, (column) {
+      final low = _mins[column];
+      final high = _maxs[column];
+      if (low == double.infinity || high == double.negativeInfinity) {
+        return const WaveformColumn(min: 0, max: 0);
+      }
+      return WaveformColumn(min: low, max: high);
+    }, growable: false);
+  }
+
+  /// Drops every retained sample and resets the cache and rate.
+  void clear() {
+    _data = Float32List(0);
+    _length = 0;
+    _sampleRate = 0;
+    _columns = 0;
+    _mins = const <double>[];
+    _maxs = const <double>[];
+    _folded = 0;
+  }
+}

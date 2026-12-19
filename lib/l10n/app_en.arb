@@ -1127,5 +1127,96 @@
   "settingsVadMinSpeech": "Minimum speech duration (ms)",
   "settingsVadSilence": "Silence duration (ms)",
   "settingsVadHelpTitle": "About voice activity detection",
-  "settingsVadHelpBody": "Minimum speech duration: how long speech must be heard before the system treats it as the start of a message; short noises are filtered out. Silence duration: how long silence must last before the system treats the message as finished; this pause ends a message."
+  "settingsVadHelpBody": "Minimum speech duration: how long speech must be heard before the system treats it as the start of a message; short noises are filtered out. Silence duration: how long silence must last before the system treats the message as finished; this pause ends a message.",
+  "menuSpeakers": "Speaker recognition…",
+  "speakerTitle": "Speaker recognition",
+  "speakerConfigUnavailable": "The configuration is unavailable, so voices cannot be edited.",
+  "speakerEmpty": "No voices yet. Add a voice to store speaker samples.",
+  "speakerAddVoice": "Add voice",
+  "speakerAddVoiceTitle": "Add voice",
+  "speakerRenameTitle": "Rename voice",
+  "speakerNameLabel": "Voice name",
+  "speakerNameRequired": "Enter a voice name.",
+  "speakerRename": "Rename",
+  "speakerStorage": "Storage",
+  "speakerStorageTitle": "Storage — {name}",
+  "@speakerStorageTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerStorageHint": "Choose where this voice's samples are stored. At least one location stays selected.",
+  "speakerStorageServer": "Server",
+  "speakerStorageLocal": "Local",
+  "speakerStorageBoth": "Server and local",
+  "speakerSampleCount": "{count, plural, =0{No samples} =1{1 sample} other{{count} samples}}",
+  "@speakerSampleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "speakerAddSample": "Add sample",
+  "speakerSampleTitle": "Record a sample — {name}",
+  "@speakerSampleTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleHint": "Speak clearly for at least {minSeconds} s (maximum {maxSeconds} s).",
+  "@speakerSampleHint": {
+    "placeholders": {
+      "minSeconds": {
+        "type": "String"
+      },
+      "maxSeconds": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleStop": "Stop",
+  "speakerSampleRetry": "Record again",
+  "speakerSampleElapsed": "{elapsed} / {max} s",
+  "@speakerSampleElapsed": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleTooShort": "The sample is too short. Record at least {seconds} s.",
+  "@speakerSampleTooShort": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleAnalysisFailed": "The sample could not be analyzed.",
+  "speakerSampleUploadFailed": "The sample could not be saved to the server: {message}",
+  "@speakerSampleUploadFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerEraseSamples": "Erase all samples",
+  "speakerDelete": "Delete voice",
+  "speakerServerDeleteFailed": "The server copy could not be deleted: {message}",
+  "@speakerServerDeleteFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

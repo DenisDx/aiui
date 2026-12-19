@@ -1,9 +1,13 @@
 /// Tests of the `sound_device` node with a fake backend and scripted VAD.
 library;
 
+import 'dart:typed_data';
+
 import 'package:aiui/audio/pcm_converter.dart';
 import 'package:aiui/audio/platform_audio_backend.dart';
 import 'package:aiui/audio/vad.dart';
+import 'package:aiui/diarization/speaker_recognizer.dart';
+import 'package:aiui/diarization/speaker_embedding_service.dart';
 import 'package:aiui/nodes/node_sound_device.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,6 +114,7 @@ Future<_Fixture> _start({
   FakePlatformAudioBackend? backend,
   LocalSoundConfig config = _config,
   List<VadDecision> script = const <VadDecision>[],
+  SpeakerRecognizer? speakerRecognizer,
 }) async {
   final audioBackend = backend ?? FakePlatformAudioBackend();
   final vad = ScriptedVad()..decisions.addAll(script);
@@ -121,6 +126,7 @@ Future<_Fixture> _start({
     config: config,
     vad: vad,
     clock: () => 1000,
+    speakerRecognizer: speakerRecognizer,
   );
   node.bindHost(host);
   await node.start(session);
@@ -554,46 +560,46 @@ void main() {
       },
     );
 
-    test('classified capture-open failures set honest state and error code', () async {
-      final cases = <(AudioCaptureFailure, LocalSoundState, String)>[
-        (
-          AudioCaptureFailure.permissionDenied,
-          LocalSoundState.permissionDenied,
-          'audio_permission_denied',
-        ),
-        (
-          AudioCaptureFailure.insecureContext,
-          LocalSoundState.secureContextRequired,
-          'audio_secure_context_required',
-        ),
-        (
-          AudioCaptureFailure.noDevice,
-          LocalSoundState.deviceUnavailable,
-          'audio_no_input_device',
-        ),
-        (
-          AudioCaptureFailure.unknown,
-          LocalSoundState.deviceUnavailable,
-          'audio_start_failed',
-        ),
-      ];
-      for (final (failure, state, code) in cases) {
-        final backend = FakePlatformAudioBackend()
-          ..startError = AudioCaptureException(failure, 'detail');
-        final fixture = await _start(backend: backend);
-        addTearDown(fixture.dispose);
+    test(
+      'classified capture-open failures set honest state and error code',
+      () async {
+        final cases = <(AudioCaptureFailure, LocalSoundState, String)>[
+          (
+            AudioCaptureFailure.permissionDenied,
+            LocalSoundState.permissionDenied,
+            'audio_permission_denied',
+          ),
+          (
+            AudioCaptureFailure.insecureContext,
+            LocalSoundState.secureContextRequired,
+            'audio_secure_context_required',
+          ),
+          (
+            AudioCaptureFailure.noDevice,
+            LocalSoundState.deviceUnavailable,
+            'audio_no_input_device',
+          ),
+          (
+            AudioCaptureFailure.unknown,
+            LocalSoundState.deviceUnavailable,
+            'audio_start_failed',
+          ),
+        ];
+        for (final (failure, state, code) in cases) {
+          final backend = FakePlatformAudioBackend()
+            ..startError = AudioCaptureException(failure, 'detail');
+          final fixture = await _start(backend: backend);
+          addTearDown(fixture.dispose);
 
-        expect(fixture.node.state, state, reason: failure.name);
-        expect(
-          fixture.host
-              .ofKind(EventKinds.sessionError)
-              .last
-              .payload!['code'],
-          code,
-          reason: failure.name,
-        );
-      }
-    });
+          expect(fixture.node.state, state, reason: failure.name);
+          expect(
+            fixture.host.ofKind(EventKinds.sessionError).last.payload!['code'],
+            code,
+            reason: failure.name,
+          );
+        }
+      },
+    );
 
     test('declares requested vs effective AEC and never labels raw when '
         'processed', () async {
@@ -733,18 +739,21 @@ void main() {
   });
 
   group('device selection', () {
-    test('passes the configured capture and playback ids to the backend', () async {
-      final fixture = await _start(
-        config: const LocalSoundConfig(
-          captureDeviceId: 'mic-1',
-          playbackDeviceId: 'spk-1',
-        ),
-      );
-      addTearDown(fixture.dispose);
+    test(
+      'passes the configured capture and playback ids to the backend',
+      () async {
+        final fixture = await _start(
+          config: const LocalSoundConfig(
+            captureDeviceId: 'mic-1',
+            playbackDeviceId: 'spk-1',
+          ),
+        );
+        addTearDown(fixture.dispose);
 
-      expect(fixture.backend.request?.deviceId, 'mic-1');
-      expect(fixture.backend.playbackDeviceId, 'spk-1');
-    });
+        expect(fixture.backend.request?.deviceId, 'mic-1');
+        expect(fixture.backend.playbackDeviceId, 'spk-1');
+      },
+    );
 
     test('an empty selection uses the default devices', () async {
       final fixture = await _start();
@@ -752,6 +761,105 @@ void main() {
 
       expect(fixture.backend.request?.deviceId, isNull);
       expect(fixture.backend.playbackDeviceId, isNull);
+    });
+  });
+
+  group('local speaker recognition', () {
+    test('attaches speaker after the first utterance and not before', () async {
+      final service = _FakeNodeEmbeddingService(matchResult: 'Alice');
+      final recognizer = SpeakerRecognizer(
+        enabled: true,
+        minAudioSeconds: 0.04,
+        maxAudioSeconds: 10,
+        voices: <String, List<Float32List>>{
+          'Alice': <Float32List>[Float32List(192)],
+        },
+        serviceLoader: () async => service,
+      );
+      final fixture = await _start(
+        speakerRecognizer: recognizer,
+        script: <VadDecision>[
+          const VadDecision(speech: false),
+          const VadDecision(speech: true, started: true),
+          const VadDecision(speech: true),
+          const VadDecision(speech: false, stopped: true),
+          const VadDecision(speech: false),
+          const VadDecision(speech: false),
+        ],
+      );
+      addTearDown(fixture.dispose);
+
+      for (var index = 0; index < 4; index++) {
+        fixture.backend.captureTone(
+          sampleCount: 320,
+          sampleOffset: index * 320,
+          timestampMs: index * 20,
+        );
+      }
+      // Let the asynchronous endUtterance complete before later frames.
+      for (var index = 0; index < 5; index++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      fixture.backend.captureTone(
+        sampleCount: 320,
+        sampleOffset: 4 * 320,
+        timestampMs: 80,
+      );
+      fixture.backend.captureTone(
+        sampleCount: 320,
+        sampleOffset: 5 * 320,
+        timestampMs: 100,
+      );
+
+      final data = fixture.host.audioOfKind('data');
+      expect(data, hasLength(6));
+      for (final packet in data.take(4)) {
+        expect(packet.extraFields.containsKey('speaker'), isFalse);
+      }
+      expect(data[4].extraFields['speaker'], <String, Object?>{
+        'name': 'Alice',
+        'status': 'recognized',
+      });
+      expect(data[5].extraFields['speaker'], <String, Object?>{
+        'name': 'Alice',
+        'status': 'recognized',
+      });
+      expect(service.extractCalls, 1);
+    });
+
+    test('disabled recognizer leaves every packet without a speaker', () async {
+      final service = _FakeNodeEmbeddingService(matchResult: 'Alice');
+      final recognizer = SpeakerRecognizer(
+        enabled: false,
+        minAudioSeconds: 0.04,
+        serviceLoader: () async => service,
+      );
+      final fixture = await _start(
+        speakerRecognizer: recognizer,
+        script: <VadDecision>[
+          const VadDecision(speech: true, started: true),
+          const VadDecision(speech: true),
+          const VadDecision(speech: false, stopped: true),
+          const VadDecision(speech: false),
+        ],
+      );
+      addTearDown(fixture.dispose);
+
+      for (var index = 0; index < 4; index++) {
+        fixture.backend.captureTone(
+          sampleCount: 320,
+          sampleOffset: index * 320,
+          timestampMs: index * 20,
+        );
+      }
+      for (var index = 0; index < 5; index++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      for (final packet in fixture.host.audioOfKind('data')) {
+        expect(packet.extraFields.containsKey('speaker'), isFalse);
+      }
+      expect(service.extractCalls, 0);
     });
   });
 
@@ -786,4 +894,24 @@ void main() {
       expect(vad.update(frame(0.8)).started, isFalse);
     });
   });
+}
+
+final class _FakeNodeEmbeddingService extends SpeakerEmbeddingService {
+  _FakeNodeEmbeddingService({this.matchResult});
+
+  final String? matchResult;
+  int extractCalls = 0;
+
+  @override
+  Float32List extract(Float32List pcm16le16khz) {
+    extractCalls++;
+    return Float32List(SpeakerEmbeddingService.embeddingDim);
+  }
+
+  @override
+  String? match(
+    Float32List embedding,
+    Map<String, List<Float32List>> voices,
+    double threshold,
+  ) => matchResult;
 }

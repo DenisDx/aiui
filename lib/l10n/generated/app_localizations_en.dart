@@ -2170,4 +2170,117 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsVadHelpBody =>
       'Minimum speech duration: how long speech must be heard before the system treats it as the start of a message; short noises are filtered out. Silence duration: how long silence must last before the system treats the message as finished; this pause ends a message.';
+
+  @override
+  String get menuSpeakers => 'Speaker recognition…';
+
+  @override
+  String get speakerTitle => 'Speaker recognition';
+
+  @override
+  String get speakerConfigUnavailable =>
+      'The configuration is unavailable, so voices cannot be edited.';
+
+  @override
+  String get speakerEmpty =>
+      'No voices yet. Add a voice to store speaker samples.';
+
+  @override
+  String get speakerAddVoice => 'Add voice';
+
+  @override
+  String get speakerAddVoiceTitle => 'Add voice';
+
+  @override
+  String get speakerRenameTitle => 'Rename voice';
+
+  @override
+  String get speakerNameLabel => 'Voice name';
+
+  @override
+  String get speakerNameRequired => 'Enter a voice name.';
+
+  @override
+  String get speakerRename => 'Rename';
+
+  @override
+  String get speakerStorage => 'Storage';
+
+  @override
+  String speakerStorageTitle(String name) {
+    return 'Storage — $name';
+  }
+
+  @override
+  String get speakerStorageHint =>
+      'Choose where this voice\'s samples are stored. At least one location stays selected.';
+
+  @override
+  String get speakerStorageServer => 'Server';
+
+  @override
+  String get speakerStorageLocal => 'Local';
+
+  @override
+  String get speakerStorageBoth => 'Server and local';
+
+  @override
+  String speakerSampleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count samples',
+      one: '1 sample',
+      zero: 'No samples',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get speakerAddSample => 'Add sample';
+
+  @override
+  String speakerSampleTitle(String name) {
+    return 'Record a sample — $name';
+  }
+
+  @override
+  String speakerSampleHint(String minSeconds, String maxSeconds) {
+    return 'Speak clearly for at least $minSeconds s (maximum $maxSeconds s).';
+  }
+
+  @override
+  String get speakerSampleStop => 'Stop';
+
+  @override
+  String get speakerSampleRetry => 'Record again';
+
+  @override
+  String speakerSampleElapsed(String elapsed, String max) {
+    return '$elapsed / $max s';
+  }
+
+  @override
+  String speakerSampleTooShort(String seconds) {
+    return 'The sample is too short. Record at least $seconds s.';
+  }
+
+  @override
+  String get speakerSampleAnalysisFailed => 'The sample could not be analyzed.';
+
+  @override
+  String speakerSampleUploadFailed(String message) {
+    return 'The sample could not be saved to the server: $message';
+  }
+
+  @override
+  String get speakerEraseSamples => 'Erase all samples';
+
+  @override
+  String get speakerDelete => 'Delete voice';
+
+  @override
+  String speakerServerDeleteFailed(String message) {
+    return 'The server copy could not be deleted: $message';
+  }
 }

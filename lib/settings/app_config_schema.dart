@@ -19,6 +19,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../nodes/qwen/qwen_config.dart' show qwenDefaultModel;
 import '../tools/secrets.dart';
@@ -146,6 +147,148 @@ final class AppConfigPluginContribution {
 
   /// Plugin migration steps.
   final List<AppConfigPluginMigration> migrations;
+}
+
+/// How one raw `diarization.voices[].embeddings` entry is interpreted.
+enum SpeakerEmbeddingKind {
+  /// A base64-encoded little-endian `Float32List` stored inline in the config.
+  base64,
+
+  /// A `storage:<filename>` reference to a server asset holding embeddings.
+  storageReference,
+}
+
+/// The typed view of one `diarization.voices[]` entry.
+///
+/// [embeddings] keeps the raw config entries as strings (base64 vectors or
+/// `storage:<filename>` references) so both round-trip unchanged. Use
+/// [localEmbeddings] for the locally-decodable inline vectors and
+/// [storageAssetNames] for the referenced asset filenames.
+final class SpeakerVoice {
+  /// Creates a speaker voice.
+  const SpeakerVoice({
+    required this.speakerId,
+    required this.name,
+    this.storage = 'both',
+    this.embeddings = const <String>[],
+  });
+
+  /// Prefix of an embeddings entry that references a server asset file.
+  static const String storagePrefix = 'storage:';
+
+  /// Stable voice identity shared by the server asset and local copy.
+  final String speakerId;
+
+  /// User-facing voice name.
+  final String name;
+
+  /// Storage selection: `server`, `local` or `both`.
+  final String storage;
+
+  /// Raw config entries: base64 embeddings or `storage:<filename>` references.
+  final List<String> embeddings;
+
+  /// Whether the server copy exists according to [storage].
+  bool get hasServerCopy => storage == 'server' || storage == 'both';
+
+  /// Whether the local copy exists according to [storage].
+  bool get hasLocalCopy => storage == 'local' || storage == 'both';
+
+  /// Number of configured embedding entries.
+  int get sampleCount => embeddings.length;
+
+  /// Raw base64 entries (not `storage:` references).
+  List<String> get base64EmbeddingEntries => <String>[
+    for (final entry in embeddings)
+      if (!isStorageReference(entry)) entry,
+  ];
+
+  /// Raw `storage:<filename>` entries.
+  List<String> get storageReferenceEntries => <String>[
+    for (final entry in embeddings)
+      if (isStorageReference(entry)) entry,
+  ];
+
+  /// Referenced server asset filenames (the `storage:` prefix removed).
+  List<String> get storageAssetNames => <String>[
+    for (final entry in embeddings) ?storageReferenceFilename(entry),
+  ];
+
+  /// Locally-decodable embeddings (malformed base64 entries and storage
+  /// references are skipped).
+  List<Float32List> get localEmbeddings => <Float32List>[
+    for (final entry in base64EmbeddingEntries) ?decodeEmbedding(entry),
+  ];
+
+  /// Returns a copy with the given fields replaced.
+  SpeakerVoice copyWith({
+    String? speakerId,
+    String? name,
+    String? storage,
+    List<String>? embeddings,
+  }) => SpeakerVoice(
+    speakerId: speakerId ?? this.speakerId,
+    name: name ?? this.name,
+    storage: storage ?? this.storage,
+    embeddings: embeddings ?? this.embeddings,
+  );
+
+  /// The config JSON object for this voice, preserving raw entry strings.
+  Map<String, Object?> toMap() => <String, Object?>{
+    'speaker_id': speakerId,
+    'name': name,
+    'storage': storage,
+    'embeddings': <Object?>[...embeddings],
+  };
+
+  /// Classifies one raw embeddings entry.
+  static SpeakerEmbeddingKind classifyEmbedding(String entry) =>
+      entry.startsWith(storagePrefix)
+      ? SpeakerEmbeddingKind.storageReference
+      : SpeakerEmbeddingKind.base64;
+
+  /// Whether [entry] is a `storage:<filename>` reference.
+  static bool isStorageReference(String entry) =>
+      classifyEmbedding(entry) == SpeakerEmbeddingKind.storageReference;
+
+  /// The asset filename referenced by a `storage:<filename>` entry, or `null`
+  /// when [entry] is not a reference or names no file.
+  static String? storageReferenceFilename(String entry) {
+    if (!isStorageReference(entry)) return null;
+    final filename = entry.substring(storagePrefix.length);
+    return filename.isEmpty ? null : filename;
+  }
+
+  /// Builds a `storage:<filename>` config entry.
+  static String storageReferenceFor(String filename) =>
+      '$storagePrefix$filename';
+
+  /// Decodes a base64-encoded little-endian `Float32List`, or `null` when the
+  /// value is not valid base64 or not a whole number of float32 words.
+  static Float32List? decodeEmbedding(String encoded) {
+    final List<int> bytes;
+    try {
+      bytes = base64Decode(encoded);
+    } on FormatException {
+      return null;
+    }
+    if (bytes.isEmpty || bytes.length % 4 != 0) return null;
+    final data = ByteData.sublistView(Uint8List.fromList(bytes));
+    final result = Float32List(bytes.length ~/ 4);
+    for (var index = 0; index < result.length; index++) {
+      result[index] = data.getFloat32(index * 4, Endian.little);
+    }
+    return result;
+  }
+
+  /// Encodes a `Float32List` as base64 of little-endian float32 words.
+  static String encodeEmbedding(Float32List embedding) {
+    final data = ByteData(embedding.length * 4);
+    for (var index = 0; index < embedding.length; index++) {
+      data.setFloat32(index * 4, embedding[index], Endian.little);
+    }
+    return base64Encode(data.buffer.asUint8List());
+  }
 }
 
 /// The typed view of the `tools.mcp.servers[]` entry.
@@ -469,6 +612,46 @@ final class AppConfigValues {
   double get diarizationMaxAudioSeconds {
     final value = _asDouble(diarization['max_audio_seconds']);
     return value == null || !value.isFinite || value <= 0 ? 10.0 : value;
+  }
+
+  /// Decoded `diarization.voices` entries.
+  ///
+  /// Malformed entries are skipped or fall back to safe defaults: a voice
+  /// needs a non-empty `speaker_id`, a missing `name` falls back to the id,
+  /// an invalid `storage` defaults to `both` when a server is configured (or
+  /// `local` otherwise), and raw embedding strings (base64 vectors and
+  /// `storage:<filename>` references) are preserved unchanged.
+  List<SpeakerVoice> get diarizationVoices {
+    final raw = _asList(diarization['voices']);
+    final defaultStorage = serverEndpoint != null ? 'both' : 'local';
+    final result = <SpeakerVoice>[];
+    for (final item in raw) {
+      final map = _asMap(item);
+      if (map == null) continue;
+      final speakerId = _asString(map['speaker_id'])?.trim();
+      if (speakerId == null || speakerId.isEmpty) continue;
+      final name = _asString(map['name'])?.trim();
+      final storageValue = _asString(map['storage']);
+      final storage =
+          storageValue == 'server' ||
+              storageValue == 'local' ||
+              storageValue == 'both'
+          ? storageValue!
+          : defaultStorage;
+      final embeddings = <String>[
+        for (final entry in _asList(map['embeddings']))
+          if (entry is String && entry.isNotEmpty) entry,
+      ];
+      result.add(
+        SpeakerVoice(
+          speakerId: speakerId,
+          name: name == null || name.isEmpty ? speakerId : name,
+          storage: storage,
+          embeddings: embeddings,
+        ),
+      );
+    }
+    return List<SpeakerVoice>.unmodifiable(result);
   }
 
   /// Schema version from the effective document.
@@ -1042,6 +1225,26 @@ final class AppConfigSchema {
             path: '/tools/mcp/servers/$index/host',
             code: 'invalid_setting',
             message: 'An enabled MCP server requires a host.',
+          ),
+        );
+      }
+    }
+
+    final diarization = _asMap(map['diarization']);
+    final voices = _asList(diarization?['voices']);
+    final seenSpeakerIds = <String>{};
+    for (var index = 0; index < voices.length; index++) {
+      final voice = _asMap(voices[index]);
+      if (voice == null) continue;
+      final speakerId = _asString(voice['speaker_id']);
+      if (speakerId != null &&
+          speakerId.isNotEmpty &&
+          !seenSpeakerIds.add(speakerId)) {
+        issues.add(
+          AppConfigIssue(
+            path: '/diarization/voices/$index/speaker_id',
+            code: 'invalid_setting',
+            message: 'Speaker voice ids must be unique.',
           ),
         );
       }
@@ -1921,6 +2124,46 @@ Map<String, Object?> _descriptorMap({
                 'Maximum speech audio buffered before forcing a fallback '
                 'decision.',
           ),
+          'voices': _arrayNode(
+            _object(
+              <String, Object?>{
+                'speaker_id': _stringNode(
+                  minLength: 1,
+                  maxLength: 128,
+                  apply: 'live',
+                  title: 'Speaker id',
+                  description:
+                      'Stable voice identity shared by the server asset and '
+                      'local copy.',
+                ),
+                'name': _stringNode(
+                  minLength: 1,
+                  maxLength: 100,
+                  apply: 'live',
+                  title: 'Voice name',
+                ),
+                'storage': _stringNode(
+                  defaultValue: 'both',
+                  enumValues: const <String>['server', 'local', 'both'],
+                  apply: 'live',
+                  title: 'Storage',
+                  description: 'Where the voice samples are stored.',
+                ),
+                'embeddings': _arrayNode(
+                  _stringNode(
+                    minLength: 1,
+                    maxLength: 8192,
+                    apply: 'live',
+                    title: 'Embedding (base64)',
+                  ),
+                  title: 'Local embeddings',
+                ),
+              },
+              title: 'Speaker voice',
+              apply: 'live',
+            ),
+            title: 'Voices',
+          ),
         },
         title: 'Speaker recognition',
         apply: 'live',
@@ -2788,6 +3031,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
       'threshold': 0.65,
       'min_audio_seconds': 2.5,
       'max_audio_seconds': 10.0,
+      'voices': <Object?>[],
     },
     'activation': <String, Object?>{
       'mode': 'open_mic',

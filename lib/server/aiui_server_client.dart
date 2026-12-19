@@ -18,6 +18,8 @@
 ///   states;
 /// - `GET/PUT /api/v1/files` — bearer-authenticated encrypted per-account file
 ///   store (`source` is standard base64 of the raw bytes);
+/// - `GET /api/v1/assets` and `GET/PUT/DELETE /api/v1/assets/{name}` —
+///   bearer-authenticated universal per-account raw asset store;
 /// - `POST /api/v1/xiaozhi/bind`, `GET /api/v1/xiaozhi/devices` and
 ///   `DELETE /api/v1/xiaozhi/devices/{mac}` — bearer-authenticated Xiaozhi
 ///   voice-device management.
@@ -28,6 +30,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../tools/http_client.dart';
 import 'server_models.dart';
@@ -293,6 +296,81 @@ final class AiuiServerClient {
     return _requiredString(body, 'revision');
   }
 
+  /// Fetches `GET /api/v1/assets` (the universal asset store listing).
+  ///
+  /// Each entry carries `name`, `size` and the ISO-8601 `updated` timestamp;
+  /// names are slash-free keys such as `speakers.<id>`.
+  Future<List<ServerAssetInfo>> fetchAssets() async {
+    final body = await _send(
+      'GET',
+      _endpoint('/api/v1/assets'),
+      authenticated: true,
+    );
+    final raw = body['files'];
+    if (raw is! List) {
+      throw _protocol('the assets response has no files list');
+    }
+    final assets = <ServerAssetInfo>[];
+    for (final item in raw) {
+      final asset = _object(item);
+      if (asset == null) throw _protocol('an asset entry is not an object');
+      assets.add(
+        ServerAssetInfo(
+          name: _requiredString(asset, 'name'),
+          size: _requiredInt(asset, 'size'),
+          updated: _optionalString(asset['updated']),
+        ),
+      );
+    }
+    return List<ServerAssetInfo>.unmodifiable(assets);
+  }
+
+  /// Downloads `GET /api/v1/assets/{name}` as raw bytes.
+  ///
+  /// [name] is URL-encoded before it is embedded in the path. A missing asset
+  /// answers `ASSET_NOT_FOUND` (404), surfaced as a typed
+  /// [AiuiServerException] with that code.
+  Future<Uint8List> fetchAsset(String name) async {
+    final response = await _exchange(
+      'GET',
+      _endpoint('/api/v1/assets/${Uri.encodeComponent(name)}'),
+      authenticated: true,
+      accept: 'application/octet-stream',
+    );
+    final status = response.statusCode;
+    if (status >= 200 && status < 300) return response.bytes;
+    _decodeEnvelope(response);
+    throw _protocol('the asset download failed with HTTP $status');
+  }
+
+  /// Uploads or replaces `PUT /api/v1/assets/{name}` with raw [bytes].
+  ///
+  /// The server enforces the per-file and per-account quotas; a rejection
+  /// (`LIMIT_REACHED`, `QUOTA_EXCEEDED`, both 413) or an invalid name
+  /// (`VALIDATION_ERROR`, 422) surfaces as a typed [AiuiServerException].
+  Future<void> putAsset(String name, Uint8List bytes) async {
+    final response = await _exchange(
+      'PUT',
+      _endpoint('/api/v1/assets/${Uri.encodeComponent(name)}'),
+      authenticated: true,
+      bytesBody: bytes,
+      contentType: 'application/octet-stream',
+    );
+    _decodeEnvelope(response);
+  }
+
+  /// Deletes `DELETE /api/v1/assets/{name}`.
+  ///
+  /// An absent asset answers `ASSET_NOT_FOUND` (404), surfaced as a typed
+  /// [AiuiServerException] with that code.
+  Future<void> deleteAsset(String name) async {
+    await _send(
+      'DELETE',
+      _endpoint('/api/v1/assets/${Uri.encodeComponent(name)}'),
+      authenticated: true,
+    );
+  }
+
   /// Fetches `GET /api/v1/mcp/status` (the account's MCP source states).
   ///
   /// Every source — the built-in tools, each configured user MCP server and the
@@ -461,17 +539,38 @@ final class AiuiServerClient {
     required bool authenticated,
     Map<String, Object?>? jsonBody,
   }) async {
-    final headers = <String, String>{'Accept': 'application/json'};
+    final response = await _exchange(
+      method,
+      uri,
+      authenticated: authenticated,
+      jsonBody: jsonBody,
+    );
+    return (statusCode: response.statusCode, body: _decodeEnvelope(response));
+  }
+
+  /// Sends one request through the injected transport and maps transport
+  /// failures to the secret-free network error.
+  Future<HttpTransportResponse> _exchange(
+    String method,
+    Uri uri, {
+    required bool authenticated,
+    Map<String, Object?>? jsonBody,
+    Uint8List? bytesBody,
+    String accept = 'application/json',
+    String? contentType,
+  }) async {
+    final headers = <String, String>{'Accept': accept};
     if (jsonBody != null) headers['Content-Type'] = 'application/json';
+    if (contentType != null) headers['Content-Type'] = contentType;
     if (authenticated) headers['Authorization'] = 'Bearer $_apiToken';
-    final HttpTransportResponse response;
     try {
-      response = await httpClient.send(
+      return await httpClient.send(
         HttpTransportRequest(
           method: method,
           url: uri,
           headers: headers,
           body: jsonBody == null ? null : jsonEncode(jsonBody),
+          bodyBytes: bytesBody,
         ),
         timeout: timeout,
       );
@@ -488,10 +587,6 @@ final class AiuiServerClient {
         kind: AiuiServerErrorKind.network,
       );
     }
-    return (
-      statusCode: response.statusCode,
-      body: _decodeEnvelope(response),
-    );
   }
 
   Map<String, Object?> _decodeEnvelope(HttpTransportResponse response) {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:aiui/tools/http_client.dart';
 import 'package:aiui/tools/http_client_io.dart';
@@ -78,6 +79,39 @@ void main() {
       );
     },
   );
+
+  test('raw request and response bytes round-trip unchanged', () async {
+    final server = await _RecordingServer.start();
+    addTearDown(server.close);
+    const requestBytes = <int>[0, 1, 255, 10, 128];
+    const responseBytes = <int>[255, 0, 2, 128];
+
+    server.handler = (request) async {
+      final received = <int>[];
+      await for (final chunk in request) {
+        received.addAll(chunk);
+      }
+      expect(received, requestBytes);
+      request.response.headers.contentType = ContentType.binary;
+      request.response.add(responseBytes);
+      await request.response.close();
+    };
+
+    final response = await const IoHttpClient().send(
+      HttpTransportRequest(
+        method: 'PUT',
+        url: server.baseUri.resolve('/api/v1/assets/speakers.one'),
+        headers: const <String, String>{
+          'Content-Type': 'application/octet-stream',
+        },
+        bodyBytes: Uint8List.fromList(requestBytes),
+      ),
+      timeout: const Duration(seconds: 2),
+    );
+
+    expect(response.statusCode, 200);
+    expect(response.bytes, responseBytes);
+  });
 
   test('the timeout bounds the whole exchange, not each phase', () async {
     final server = await _RecordingServer.start();

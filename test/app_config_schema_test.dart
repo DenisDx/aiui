@@ -409,6 +409,7 @@ void main() {
         'threshold': 0.65,
         'min_audio_seconds': 2.5,
         'max_audio_seconds': 10.0,
+        'voices': <Object?>[],
       });
 
       final absent = AppConfigValues.fromRoot(const <String, Object?>{});

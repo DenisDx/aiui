@@ -4,6 +4,7 @@ library;
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiui_sdk/aiui_sdk.dart';
@@ -21,6 +22,9 @@ import '../audio/platform_audio_backend_stub.dart'
 import '../auth/account_session.dart';
 import '../auth/auth_client.dart';
 import '../auth/recovery_key_store.dart';
+import '../diarization/speaker_recognizer.dart';
+import '../diarization/speaker_embedding_service.dart';
+import '../diarization/speaker_voice_embeddings.dart';
 import '../generated/plugins.g.dart';
 import '../nodes/aiui/aiui_ws_transport.dart';
 import '../nodes/node_aiui_live_sound_llm.dart';
@@ -217,6 +221,9 @@ final class VoiceGraphBuilder {
       // A debug server address replaces the Qwen proxy origin of the model
       // node, so a change must reach a rebuilt node.
       'proxy_origin': debugOrigin?.toString(),
+      // The sound node reads diarization enablement, tuning and voices when it
+      // is built.
+      'diarization': appConfig.values.diarization,
     });
   }
 
@@ -533,6 +540,58 @@ final class AiuiRuntime {
   /// Notifies listeners when [voiceGraph] is swapped.
   ValueListenable<AiuiVoiceGraph?> get voiceGraphListenable => _voiceGraph;
 
+  /// The platform audio backend shared with the voice graph.
+  ///
+  /// Returns the graph's sound-device backend when a voice graph exists, or
+  /// resolves the registered platform backend lazily (for example for the
+  /// speaker-recognition screen when no voice graph is active).
+  PlatformAudioBackend get audioBackend =>
+      _voiceGraph.value?.sound.backend ??
+      registry.services.get<PlatformAudioBackend>();
+
+  SpeakerEmbeddingService? _speakerEmbeddingService;
+
+  /// Returns the shared speaker-embedding service, creating and initializing it
+  /// on first use.
+  ///
+  /// The screen calls this only when a sample is actually recorded, so the
+  /// CAM++ model is not loaded at startup. The service is disposed by
+  /// [dispose].
+  Future<SpeakerEmbeddingService> ensureSpeakerEmbeddingService() async {
+    final service = _speakerEmbeddingService ??= SpeakerEmbeddingService();
+    await service.initialize();
+    return service;
+  }
+
+  /// Builds a bearer client for the universal `/api/v1/assets` store, or
+  /// `null` when no server origin or active account token is available.
+  ///
+  /// The origin follows the bootstrap precedence: debug `server_base_url`
+  /// (debug builds only), configured `server.endpoint`, then the Web load
+  /// origin. A new client is created per call so a Settings address edit or a
+  /// later sign-in applies without restarting.
+  AiuiServerClient? get assetsClient {
+    final values = appConfig.values;
+    final debugOrigin = appConfig.options.debugFeaturesEnabled
+        ? parseDebugServerOrigin(values.debugServerBaseUrl)
+        : null;
+    final origin =
+        debugOrigin ??
+        parseServerEndpoint(values.serverEndpoint) ??
+        defaultWebOrigin;
+    final token = accountSession?.apiToken?.trim();
+    if (origin == null || token == null || token.isEmpty) return null;
+    try {
+      return AiuiServerClient(
+        origin: origin,
+        apiToken: token,
+        httpClient: httpClient,
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
   /// The application-scope Router, kept consistent with [voiceGraph].
   ///
   /// A runtime over a voice graph reports that graph's router (the final,
@@ -839,6 +898,12 @@ final class AiuiRuntime {
       errors.add(_DisposalFailure(error, stackTrace));
     }
     try {
+      _speakerEmbeddingService?.dispose();
+      _speakerEmbeddingService = null;
+    } catch (error, stackTrace) {
+      errors.add(_DisposalFailure(error, stackTrace));
+    }
+    try {
       serverConfigSync?.dispose();
     } catch (error, stackTrace) {
       errors.add(_DisposalFailure(error, stackTrace));
@@ -1027,6 +1092,10 @@ Future<AiuiRuntime> bootstrapAiui({
   // context, MCP error bridging) resolve. It follows the voice graph so a
   // rebuild never leaves those helpers on a disposed router.
   Router? activeRouter = router;
+  // Assigned when the runtime is constructed; the sound node's recognizer
+  // reads it at recognition time to share the runtime's embedding service and
+  // assets client without exposing them before construction.
+  AiuiRuntime? runtimeRef;
   final errorReporter = RegistryErrorSessionReporter(
     router: () {
       final active = activeRouter;
@@ -1560,22 +1629,56 @@ Future<AiuiRuntime> bootstrapAiui({
   // lazy: the factory resolves the registered [PlatformAudioBackend] service
   // only when the router actually builds this node, and capture itself is
   // opened only by an explicit start (never at application startup).
-  registry.registerNode(
-    'sound_device',
-    (id) {
-      final values = resolvedAppConfig.values;
-      return NodeSoundDevice(
-        id: id,
-        backend: registry.services.get<PlatformAudioBackend>(),
-        config: LocalSoundConfig(
-          captureDeviceId: values.audioCaptureDeviceId,
-          playbackDeviceId: values.audioPlaybackDeviceId,
-          minSpeech: Duration(milliseconds: values.vadMinSpeechMs),
-          minSilence: Duration(milliseconds: values.vadSilenceMs),
-        ),
+  registry.registerNode('sound_device', (id) {
+    final values = resolvedAppConfig.values;
+    SpeakerRecognizer? speakerRecognizer;
+    if (resolvedAppConfig.available) {
+      speakerRecognizer = SpeakerRecognizer(
+        enabled: values.diarizationEnabled,
+        threshold: values.diarizationThreshold,
+        minAudioSeconds: values.diarizationMinAudioSeconds,
+        maxAudioSeconds: values.diarizationMaxAudioSeconds,
+        serviceLoader: () {
+          final runtime = runtimeRef;
+          if (runtime == null) {
+            return Future<SpeakerEmbeddingService?>.error(
+              StateError('the application runtime is not ready'),
+            );
+          }
+          return runtime.ensureSpeakerEmbeddingService();
+        },
+        voices: const <String, List<Float32List>>{},
+        voiceLoader: () async {
+          final runtime = runtimeRef;
+          final client = runtime?.assetsClient;
+          final resolved = <String, List<Float32List>>{};
+          for (final voice in resolvedAppConfig.values.diarizationVoices) {
+            if (!voice.hasLocalCopy) continue;
+            final embeddings = await resolveSpeakerVoiceEmbeddings(
+              voice,
+              client,
+            );
+            if (embeddings.isEmpty) continue;
+            resolved
+                .putIfAbsent(voice.name, () => <Float32List>[])
+                .addAll(embeddings);
+          }
+          return resolved;
+        },
       );
-    },
-  );
+    }
+    return NodeSoundDevice(
+      id: id,
+      backend: registry.services.get<PlatformAudioBackend>(),
+      config: LocalSoundConfig(
+        captureDeviceId: values.audioCaptureDeviceId,
+        playbackDeviceId: values.audioPlaybackDeviceId,
+        minSpeech: Duration(milliseconds: values.vadMinSpeechMs),
+        minSilence: Duration(milliseconds: values.vadSilenceMs),
+      ),
+      speakerRecognizer: speakerRecognizer,
+    );
+  });
   registry.registerNode('screen_chat', (id) => NodeScreenChat(id: id));
   // spec_graph §4.3: the context builder node owns the model-facing context.
   // Its build delegates to the session `ContextBuilder` created by the router
@@ -1785,7 +1888,7 @@ Future<AiuiRuntime> bootstrapAiui({
       (finalRouter == null ||
           (standardRouter != null && identical(finalRouter, standardRouter)));
 
-  return AiuiRuntime(
+  final runtime = AiuiRuntime(
     registry: registry,
     host: host,
     context: context,
@@ -1811,6 +1914,8 @@ Future<AiuiRuntime> bootstrapAiui({
     storageTimeout: storageTimeout,
     shutdownDrainTimeout: shutdownDrainTimeout,
   );
+  runtimeRef = runtime;
+  return runtime;
 }
 
 /// Restores the stored recovery key into [session] without failing startup.

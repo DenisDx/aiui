@@ -4,6 +4,7 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'http_client.dart';
 
@@ -81,7 +82,13 @@ final class IoHttpClient implements HttpClientPort {
       httpRequest.followRedirects = false;
       request.headers.forEach(httpRequest.headers.set);
       final body = request.body;
-      if (body != null) httpRequest.write(body);
+      final bodyBytes = request.bodyBytes;
+      if (body != null) {
+        httpRequest.write(body);
+      } else if (bodyBytes != null) {
+        httpRequest.contentLength = bodyBytes.length;
+        httpRequest.add(bodyBytes);
+      }
 
       final response = await httpRequest.close().timeout(remaining());
       final headers = <String, String>{};
@@ -90,6 +97,7 @@ final class IoHttpClient implements HttpClientPort {
       });
       final contentType = _contentType(headers);
       final received = StringBuffer();
+      final raw = BytesBuilder(copy: false);
       var bytes = 0;
 
       // One absolute deadline for the body as well: `Stream.timeout` would
@@ -99,13 +107,19 @@ final class IoHttpClient implements HttpClientPort {
         client.close(force: true);
       });
 
-      await for (final chunk in response.transform(utf8.decoder)) {
-        bytes += utf8.encode(chunk).length;
+      final chunks = response.map((chunk) {
+        bytes += chunk.length;
         if (bytes > maxResponseBytes) {
           throw const HttpTransportException(
             'the response exceeded the maximum size',
           );
         }
+        raw.add(chunk);
+        return chunk;
+      });
+      await for (final chunk in const Utf8Decoder(
+        allowMalformed: true,
+      ).bind(chunks)) {
         received.write(chunk);
         if (onChunk(chunk, contentType)) break;
       }
@@ -114,6 +128,7 @@ final class IoHttpClient implements HttpClientPort {
         statusCode: response.statusCode,
         headers: headers,
         body: received.toString(),
+        bodyBytes: raw.takeBytes(),
       );
     } on HttpTransportException {
       rethrow;

@@ -29,6 +29,7 @@ import '../audio/live_audio_analysis.dart';
 import '../audio/pcm_converter.dart';
 import '../audio/platform_audio_backend.dart';
 import '../audio/vad.dart';
+import '../diarization/speaker_recognizer.dart';
 
 /// Lifecycle/visibility state of the local audio node.
 ///
@@ -199,6 +200,7 @@ final class NodeSoundDevice implements Node, HostedNode {
     Vad? vad,
     AudioConverterFactory? audioConverterFactory,
     int Function()? clock,
+    this.speakerRecognizer,
   }) : _vad =
            vad ??
            EnergyVad(
@@ -288,6 +290,13 @@ final class NodeSoundDevice implements Node, HostedNode {
   /// Node configuration.
   final LocalSoundConfig config;
 
+  /// Optional local speaker recognizer.
+  ///
+  /// When enabled, the first speech utterance is buffered and recognized
+  /// once; its result is attached to later audio packets as
+  /// `extraFields['speaker']`. `null` attaches no speaker.
+  final SpeakerRecognizer? speakerRecognizer;
+
   final Vad _vad;
   final AudioConverterFactory _audioConverters;
   final int Function() _clock;
@@ -333,6 +342,12 @@ final class NodeSoundDevice implements Node, HostedNode {
   int _playbackGeneration = 0;
   bool _pumpScheduled = false;
   bool _pumping = false;
+
+  LocalSpeakerResult? _speakerResult;
+  bool _speakerStarted = false;
+  bool _speakerFinished = false;
+  bool _speakerBuffering = false;
+  int _speakerGeneration = 0;
 
   bool _formatErrorReported = false;
   bool _oddByteReported = false;
@@ -466,11 +481,12 @@ final class NodeSoundDevice implements Node, HostedNode {
   /// Honest node state for a classified capture-open failure.
   LocalSoundState _stateForCaptureFailure(AudioCaptureFailure reason) =>
       switch (reason) {
-        AudioCaptureFailure.permissionDenied => LocalSoundState.permissionDenied,
+        AudioCaptureFailure.permissionDenied =>
+          LocalSoundState.permissionDenied,
         AudioCaptureFailure.insecureContext =>
           LocalSoundState.secureContextRequired,
-        AudioCaptureFailure.noDevice || AudioCaptureFailure.unknown =>
-          LocalSoundState.deviceUnavailable,
+        AudioCaptureFailure.noDevice ||
+        AudioCaptureFailure.unknown => LocalSoundState.deviceUnavailable,
       };
 
   /// Stable `session.error` code for a classified capture-open failure.
@@ -518,6 +534,7 @@ final class NodeSoundDevice implements Node, HostedNode {
     // lingering `ready` event must not resurrect listening while capture is
     // closed (see [_applyBackendState]).
     _vad.reset();
+    _resetSpeakerRecognition();
     _captureSession = null;
     try {
       await backend.stopCapture();
@@ -581,6 +598,7 @@ final class NodeSoundDevice implements Node, HostedNode {
     _startGeneration++;
     _closeMicStream('disposed');
     _disposed = true;
+    _resetSpeakerRecognition();
     _playback.clear();
     _captureSession = null;
     _setState(LocalSoundState.stopped);
@@ -609,7 +627,7 @@ final class NodeSoundDevice implements Node, HostedNode {
   void _onCaptureFrame(CapturedFrame frame) {
     final session = _session;
     if (_disposed || session == null) return;
-    _publishCaptureAudio(frame);
+    final samples = _publishCaptureAudio(frame);
     if (_state != LocalSoundState.listening &&
         _state != LocalSoundState.active) {
       _metrics.droppedCaptureFrames++;
@@ -620,6 +638,9 @@ final class NodeSoundDevice implements Node, HostedNode {
       VadFrame(pcm: frame.pcm, format: frame.format, duration: frame.duration),
     );
     if (decision.started) _onSpeechStarted(decision);
+    if (_speakerBuffering) {
+      speakerRecognizer?.addAudio(samples, frame.format.sampleRate);
+    }
     if (decision.stopped) _onSpeechStopped(decision);
     _forwardCapture(frame, speech: decision.speech);
   }
@@ -629,8 +650,7 @@ final class NodeSoundDevice implements Node, HostedNode {
   /// Both values come from the same normalized sample array, so the level
   /// graph and the waveform can never disagree about a frame. Publishing never
   /// blocks capture.
-  void _publishCaptureAudio(CapturedFrame frame) {
-    if (_captureLevels.isClosed && _captureFrames.isClosed) return;
+  Float32List _publishCaptureAudio(CapturedFrame frame) {
     final samples = normalizedSamples(frame.pcm, frame.format);
     if (!_captureLevels.isClosed) _captureLevels.add(rmsOfSamples(samples));
     if (!_captureFrames.isClosed) {
@@ -642,9 +662,11 @@ final class NodeSoundDevice implements Node, HostedNode {
         ),
       );
     }
+    return samples;
   }
 
   void _onSpeechStarted(VadDecision decision) {
+    _beginSpeakerUtterance();
     _emitEvent(
       EventKinds.speechStarted,
       payload: <String, Object?>{
@@ -661,10 +683,57 @@ final class NodeSoundDevice implements Node, HostedNode {
   }
 
   void _onSpeechStopped(VadDecision decision) {
+    _finishSpeakerUtterance();
     _emitEvent(
       EventKinds.speechStopped,
       payload: <String, Object?>{'energy': decision.energy},
     );
+  }
+
+  void _beginSpeakerUtterance() {
+    final recognizer = speakerRecognizer;
+    if (recognizer == null ||
+        !recognizer.enabled ||
+        _speakerStarted ||
+        _speakerFinished) {
+      return;
+    }
+    _speakerStarted = true;
+    _speakerBuffering = true;
+    recognizer.beginUtterance();
+  }
+
+  void _finishSpeakerUtterance() {
+    if (!_speakerBuffering) return;
+    _speakerBuffering = false;
+    _speakerFinished = true;
+    final recognizer = speakerRecognizer;
+    if (recognizer == null) return;
+    final generation = _speakerGeneration;
+    unawaited(_recognizeSpeaker(recognizer, generation));
+  }
+
+  Future<void> _recognizeSpeaker(
+    SpeakerRecognizer recognizer,
+    int generation,
+  ) async {
+    LocalSpeakerResult? result;
+    try {
+      result = await recognizer.endUtterance();
+    } on Object {
+      result = null;
+    }
+    if (_disposed || generation != _speakerGeneration) return;
+    _speakerResult = result;
+  }
+
+  void _resetSpeakerRecognition() {
+    _speakerGeneration++;
+    _speakerStarted = false;
+    _speakerFinished = false;
+    _speakerBuffering = false;
+    _speakerResult = null;
+    speakerRecognizer?.reset();
   }
 
   Future<void> _bargeIn(int epoch) async {
@@ -733,6 +802,7 @@ final class NodeSoundDevice implements Node, HostedNode {
     final activeStreamId = _micStreamId;
     if (activeStreamId == null) return;
     final frameTs = frame.sampleOffset * 1000 ~/ format.sampleRate;
+    final speaker = _speakerResult;
     _host?.emit(
       AudioPacket(
         sid: _requireSession().sid,
@@ -751,6 +821,7 @@ final class NodeSoundDevice implements Node, HostedNode {
         extraFields: <String, Object?>{
           'audio_variant': _audioVariant,
           'source_sample_offset': frame.sampleOffset,
+          if (speaker != null) 'speaker': speaker.toPayload(),
         },
       ),
       fromPort: 'audio_out',

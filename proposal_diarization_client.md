@@ -38,16 +38,21 @@ skills):
 - `PUT /api/v1/assets/{name}` — upload/replace raw bytes (quota-enforced).
 - `DELETE /api/v1/assets/{name}` — delete.
 
-Speaker voices use the key `speakers/<speaker_id>`; each file is JSON
-`{name, embeddings: [[...], ...]}`. Local (client-only) embeddings are stored
-inside the client config as base64-encoded strings (so they stay synchronized
-with the config) and are never sent to the server.
+Speaker voices use the flat name `speakers.<speaker_id>` (the store forbids `/`
+in names); each file is JSON `{name, storage, embeddings: [[...], ...]}`.
 
-> The exact `/api/v1/assets` surface follows the server's
-> `proposal_diarization.md` (the file-store structure is being revised there);
-> the client's file-store client is redone to match. The existing
-> `/api/v1/files` client methods are the older encrypted-documents store and are
-> not reused for embeddings.
+The client's local embeddings (for `local`/`both` voices) use a **double
+standard**:
+- **no server configured** — the embeddings are stored in the client config as
+  base64-encoded strings;
+- **server configured** — the embeddings are uploaded to the universal store,
+  and the config stores a `storage:<filename>` reference instead of the bytes.
+  On config load the client resolves `storage:<filename>` entries by downloading
+  the file from `/api/v1/assets/<filename>` and reading its embeddings.
+
+The client's file-store client calls `/api/v1/assets` (list/get/put/delete).
+The existing `/api/v1/files` client methods are the older encrypted-documents
+store and are not reused for embeddings.
 
 ## 2. Client settings (toggles and levels)
 
@@ -142,12 +147,16 @@ on the client and simply learns who is talking.
   it is **primary**.
 - From the primary account the user sets the list of accounts allowed to share
   the device, and the voice templates per user.
-- **Share flow** (the same visual mechanism for both sides):
-  1. On the primary account: "share device…" creates a **15-minute**, random
-     **6-digit** code shown to the user, and the device appears in the
-     recipient-side "unlinked devices" list.
+- **Share flow** (the same visual mechanism for both sides), over the server's
+  Xiaozhi API:
+  1. On the primary account: "share device…" calls `POST /api/v1/xiaozhi/share`
+     and shows the returned **15-minute**, random **6-digit** code. The device's
+     sharing flag is toggled with
+     `PUT /api/v1/xiaozhi/devices/{mac}/multi-account`.
   2. On the recipient account: the same binding UI as a normal device — add by
-     entering the **code** or the **MAC**. Adding succeeds only when a share was
+     entering the **code** or the **MAC**; `POST /api/v1/xiaozhi/bind` accepts a
+     `share_code` (redeemed into the allow-list). `GET /api/v1/xiaozhi/shared`
+     lists the account's shared devices. Adding succeeds only when a share was
      created earlier for that device.
   3. Re-sharing invalidates the previous code (one active code per device).
 - Routing then works as in the server proposal: recognized voice → that
@@ -158,10 +167,11 @@ on the client and simply learns who is talking.
 ## 6. "Enable recognition" prompt
 
 When sharing a device, or attaching a shared device, if the server-side
-`voice_recognition.enabled` is off, the client shows a message that recognition
-must be enabled for shared devices to work, with an **"enable"** button. Below
-it, a line "you can skip this and do it later", where **"skip"** is a link that
-closes the window. The "enable" button turns on the server config toggle
+`voice_recognition.enabled` is off (the client reads it from the existing
+config GET), the client shows a message that recognition must be enabled for
+shared devices to work, with an **"enable"** button. Below it, a line "you can
+skip this and do it later", where **"skip"** is a link that closes the window.
+The "enable" button turns on the server config toggle
 (`voice_recognition.enabled`, via the existing config PUT).
 
 ## Implementation plan
@@ -173,16 +183,18 @@ closes the window. The "enable" button turns on the server config toggle
   onnxruntime (`onnxruntime_core`/`onnxruntime_web`) with Dart fbank features;
   CAM++ model bundled; `SpeakerEmbeddingService` facade with native/web
   backends (extract 192-dim, match via cosine / `SpeakerEmbeddingManager`).
-- [ ] **Stage 3 — enrollment screen**: voice list (name + storage), the
+- [x] **Stage 3 — enrollment screen**: voice list (name + storage), the
   "add sample" popup (accumulating amplitude, 16 kHz capture, length check),
   and per-voice add/erase/delete actions.
-- [ ] **Stage 4 — local recognition**: the `sound_device` node extracts an
+- [x] **Stage 4 — local recognition**: the `sound_device` node extracts an
   embedding from the first utterance, matches against local/`both` voices, and
   attaches the speaker (name or status) to the audio packets.
-- [ ] **Stage 5 — assets client** (after the server finalizes
-  `proposal_diarization.md`): `/api/v1/assets` list/get/put/delete methods.
-- [ ] **Stage 6 — share + enable prompt** (after the server share API): the
-  multi-account share flow and the "enable recognition" prompt.
+- [x] **Stage 5 — assets client**: `/api/v1/assets` list/get/put/delete methods
+  (the server's universal file store is implemented; voices at `speakers.<id>`).
+- [ ] **Stage 6 — share + enable prompt**: the multi-account share flow over
+  `POST /api/v1/xiaozhi/share`, `PUT …/devices/{mac}/multi-account`,
+  `GET …/xiaozhi/shared`, `POST …/xiaozhi/bind` (`share_code`), and the
+  "enable recognition" prompt.
 
 ## 7. Acceptance and verification
 

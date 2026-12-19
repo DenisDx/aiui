@@ -1127,5 +1127,96 @@
   "settingsVadMinSpeech": "Минимальная длительность речи (мс)",
   "settingsVadSilence": "Длительность тишины (мс)",
   "settingsVadHelpTitle": "О детекторе голосовой активности",
-  "settingsVadHelpBody": "Минимальная длительность речи: сколько должна длиться речь, чтобы система приняла её за начало сообщения; короткие шумы отфильтровываются. Длительность тишины: сколько должна длиться тишина, чтобы система посчитала сообщение завершённым; эта пауза заканчивает сообщение."
+  "settingsVadHelpBody": "Минимальная длительность речи: сколько должна длиться речь, чтобы система приняла её за начало сообщения; короткие шумы отфильтровываются. Длительность тишины: сколько должна длиться тишина, чтобы система посчитала сообщение завершённым; эта пауза заканчивает сообщение.",
+  "menuSpeakers": "Распознавание говорящих…",
+  "speakerTitle": "Распознавание говорящих",
+  "speakerConfigUnavailable": "Конфигурация недоступна, поэтому голоса нельзя редактировать.",
+  "speakerEmpty": "Голосов пока нет. Добавьте голос, чтобы хранить образцы говорящего.",
+  "speakerAddVoice": "Добавить голос",
+  "speakerAddVoiceTitle": "Добавить голос",
+  "speakerRenameTitle": "Переименовать голос",
+  "speakerNameLabel": "Название голоса",
+  "speakerNameRequired": "Введите название голоса.",
+  "speakerRename": "Переименовать",
+  "speakerStorage": "Хранилище",
+  "speakerStorageTitle": "Хранилище — {name}",
+  "@speakerStorageTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerStorageHint": "Выберите, где хранятся образцы голоса. Хотя бы одно место должно оставаться выбранным.",
+  "speakerStorageServer": "Сервер",
+  "speakerStorageLocal": "Локально",
+  "speakerStorageBoth": "Сервер и локально",
+  "speakerSampleCount": "{count, plural, =0{Нет образцов} =1{1 образец} other{Образцов: {count}}}",
+  "@speakerSampleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "speakerAddSample": "Добавить образец",
+  "speakerSampleTitle": "Запись образца — {name}",
+  "@speakerSampleTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleHint": "Говорите чётко не менее {minSeconds} с (максимум {maxSeconds} с).",
+  "@speakerSampleHint": {
+    "placeholders": {
+      "minSeconds": {
+        "type": "String"
+      },
+      "maxSeconds": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleStop": "Остановить",
+  "speakerSampleRetry": "Записать снова",
+  "speakerSampleElapsed": "{elapsed} / {max} с",
+  "@speakerSampleElapsed": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleTooShort": "Образец слишком короткий. Запишите не менее {seconds} с.",
+  "@speakerSampleTooShort": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleAnalysisFailed": "Не удалось проанализировать образец.",
+  "speakerSampleUploadFailed": "Не удалось сохранить образец на сервере: {message}",
+  "@speakerSampleUploadFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerEraseSamples": "Стереть все образцы",
+  "speakerDelete": "Удалить голос",
+  "speakerServerDeleteFailed": "Не удалось удалить серверную копию: {message}",
+  "@speakerServerDeleteFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

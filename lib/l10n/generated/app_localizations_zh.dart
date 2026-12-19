@@ -2066,6 +2066,116 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get settingsVadHelpBody =>
       '最短語音持續時間：語音必須持續多久，系統才會視為訊息開始；短暫噪音會被過濾。靜音持續時間：靜音必須持續多久，系統才會視為訊息結束；這段停頓會結束訊息。';
+
+  @override
+  String get menuSpeakers => '說話者辨識…';
+
+  @override
+  String get speakerTitle => '說話者辨識';
+
+  @override
+  String get speakerConfigUnavailable => '設定不可用，無法編輯聲音。';
+
+  @override
+  String get speakerEmpty => '還沒有聲音。新增聲音以儲存說話者樣本。';
+
+  @override
+  String get speakerAddVoice => '新增聲音';
+
+  @override
+  String get speakerAddVoiceTitle => '新增聲音';
+
+  @override
+  String get speakerRenameTitle => '重新命名聲音';
+
+  @override
+  String get speakerNameLabel => '聲音名稱';
+
+  @override
+  String get speakerNameRequired => '請輸入聲音名稱。';
+
+  @override
+  String get speakerRename => '重新命名';
+
+  @override
+  String get speakerStorage => '儲存位置';
+
+  @override
+  String speakerStorageTitle(String name) {
+    return '儲存位置 — $name';
+  }
+
+  @override
+  String get speakerStorageHint => '選擇此聲音樣本的儲存位置。至少須保留一個位置。';
+
+  @override
+  String get speakerStorageServer => '伺服器';
+
+  @override
+  String get speakerStorageLocal => '本機';
+
+  @override
+  String get speakerStorageBoth => '伺服器與本機';
+
+  @override
+  String speakerSampleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 個樣本',
+      one: '1 個樣本',
+      zero: '沒有樣本',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get speakerAddSample => '新增樣本';
+
+  @override
+  String speakerSampleTitle(String name) {
+    return '錄製樣本 — $name';
+  }
+
+  @override
+  String speakerSampleHint(String minSeconds, String maxSeconds) {
+    return '請清楚說話至少 $minSeconds 秒（最多 $maxSeconds 秒）。';
+  }
+
+  @override
+  String get speakerSampleStop => '停止';
+
+  @override
+  String get speakerSampleRetry => '重新錄製';
+
+  @override
+  String speakerSampleElapsed(String elapsed, String max) {
+    return '$elapsed / $max 秒';
+  }
+
+  @override
+  String speakerSampleTooShort(String seconds) {
+    return '樣本太短。請至少錄製 $seconds 秒。';
+  }
+
+  @override
+  String get speakerSampleAnalysisFailed => '無法分析此樣本。';
+
+  @override
+  String speakerSampleUploadFailed(String message) {
+    return '無法將樣本儲存到伺服器：$message';
+  }
+
+  @override
+  String get speakerEraseSamples => '清除所有樣本';
+
+  @override
+  String get speakerDelete => '刪除聲音';
+
+  @override
+  String speakerServerDeleteFailed(String message) {
+    return '無法刪除伺服器副本：$message';
+  }
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -4127,4 +4237,114 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get settingsVadHelpBody =>
       '最短语音持续时间：语音必须持续多久，系统才会视为消息开始；短暂噪音会被过滤。静音持续时间：静音必须持续多久，系统才会视为消息结束；这段停顿会结束消息。';
+
+  @override
+  String get menuSpeakers => '说话者识别…';
+
+  @override
+  String get speakerTitle => '说话者识别';
+
+  @override
+  String get speakerConfigUnavailable => '配置不可用，无法编辑声音。';
+
+  @override
+  String get speakerEmpty => '还没有声音。添加声音以存储说话者样本。';
+
+  @override
+  String get speakerAddVoice => '添加声音';
+
+  @override
+  String get speakerAddVoiceTitle => '添加声音';
+
+  @override
+  String get speakerRenameTitle => '重命名声音';
+
+  @override
+  String get speakerNameLabel => '声音名称';
+
+  @override
+  String get speakerNameRequired => '请输入声音名称。';
+
+  @override
+  String get speakerRename => '重命名';
+
+  @override
+  String get speakerStorage => '存储位置';
+
+  @override
+  String speakerStorageTitle(String name) {
+    return '存储位置 — $name';
+  }
+
+  @override
+  String get speakerStorageHint => '选择此声音样本的存储位置。至少保留一个位置。';
+
+  @override
+  String get speakerStorageServer => '服务器';
+
+  @override
+  String get speakerStorageLocal => '本地';
+
+  @override
+  String get speakerStorageBoth => '服务器和本地';
+
+  @override
+  String speakerSampleCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个样本',
+      one: '1 个样本',
+      zero: '没有样本',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get speakerAddSample => '添加样本';
+
+  @override
+  String speakerSampleTitle(String name) {
+    return '录制样本 — $name';
+  }
+
+  @override
+  String speakerSampleHint(String minSeconds, String maxSeconds) {
+    return '请清楚说话至少 $minSeconds 秒（最多 $maxSeconds 秒）。';
+  }
+
+  @override
+  String get speakerSampleStop => '停止';
+
+  @override
+  String get speakerSampleRetry => '重新录制';
+
+  @override
+  String speakerSampleElapsed(String elapsed, String max) {
+    return '$elapsed / $max 秒';
+  }
+
+  @override
+  String speakerSampleTooShort(String seconds) {
+    return '样本太短。请至少录制 $seconds 秒。';
+  }
+
+  @override
+  String get speakerSampleAnalysisFailed => '无法分析此样本。';
+
+  @override
+  String speakerSampleUploadFailed(String message) {
+    return '无法将样本保存到服务器：$message';
+  }
+
+  @override
+  String get speakerEraseSamples => '清除所有样本';
+
+  @override
+  String get speakerDelete => '删除声音';
+
+  @override
+  String speakerServerDeleteFailed(String message) {
+    return '无法删除服务器副本：$message';
+  }
 }

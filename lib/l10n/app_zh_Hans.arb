@@ -1121,5 +1121,96 @@
   "settingsVadMinSpeech": "最短语音持续时间（毫秒）",
   "settingsVadSilence": "静音持续时间（毫秒）",
   "settingsVadHelpTitle": "关于语音活动检测",
-  "settingsVadHelpBody": "最短语音持续时间：语音必须持续多久，系统才会视为消息开始；短暂噪音会被过滤。静音持续时间：静音必须持续多久，系统才会视为消息结束；这段停顿会结束消息。"
+  "settingsVadHelpBody": "最短语音持续时间：语音必须持续多久，系统才会视为消息开始；短暂噪音会被过滤。静音持续时间：静音必须持续多久，系统才会视为消息结束；这段停顿会结束消息。",
+  "menuSpeakers": "说话者识别…",
+  "speakerTitle": "说话者识别",
+  "speakerConfigUnavailable": "配置不可用，无法编辑声音。",
+  "speakerEmpty": "还没有声音。添加声音以存储说话者样本。",
+  "speakerAddVoice": "添加声音",
+  "speakerAddVoiceTitle": "添加声音",
+  "speakerRenameTitle": "重命名声音",
+  "speakerNameLabel": "声音名称",
+  "speakerNameRequired": "请输入声音名称。",
+  "speakerRename": "重命名",
+  "speakerStorage": "存储位置",
+  "speakerStorageTitle": "存储位置 — {name}",
+  "@speakerStorageTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerStorageHint": "选择此声音样本的存储位置。至少保留一个位置。",
+  "speakerStorageServer": "服务器",
+  "speakerStorageLocal": "本地",
+  "speakerStorageBoth": "服务器和本地",
+  "speakerSampleCount": "{count, plural, =0{没有样本} =1{1 个样本} other{{count} 个样本}}",
+  "@speakerSampleCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "speakerAddSample": "添加样本",
+  "speakerSampleTitle": "录制样本 — {name}",
+  "@speakerSampleTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleHint": "请清楚说话至少 {minSeconds} 秒（最多 {maxSeconds} 秒）。",
+  "@speakerSampleHint": {
+    "placeholders": {
+      "minSeconds": {
+        "type": "String"
+      },
+      "maxSeconds": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleStop": "停止",
+  "speakerSampleRetry": "重新录制",
+  "speakerSampleElapsed": "{elapsed} / {max} 秒",
+  "@speakerSampleElapsed": {
+    "placeholders": {
+      "elapsed": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleTooShort": "样本太短。请至少录制 {seconds} 秒。",
+  "@speakerSampleTooShort": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerSampleAnalysisFailed": "无法分析此样本。",
+  "speakerSampleUploadFailed": "无法将样本保存到服务器：{message}",
+  "@speakerSampleUploadFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "speakerEraseSamples": "清除所有样本",
+  "speakerDelete": "删除声音",
+  "speakerServerDeleteFailed": "无法删除服务器副本：{message}",
+  "@speakerServerDeleteFailed": {
+    "placeholders": {
+      "message": {
+        "type": "String"
+      }
+    }
+  }
 }

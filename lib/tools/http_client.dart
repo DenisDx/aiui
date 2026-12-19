@@ -13,6 +13,9 @@
 /// disabled or constrained by the implementation.
 library;
 
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'http_client_stub.dart'
     if (dart.library.io) 'http_client_io.dart'
     if (dart.library.js_interop) 'http_client_web.dart'
@@ -37,12 +40,19 @@ typedef HttpStreamConsumer = bool Function(String chunk, String? contentType);
 /// One HTTP request sent by a tool.
 final class HttpTransportRequest {
   /// Creates a request.
+  ///
+  /// Provide at most one of [body] (text, encoded as UTF-8) or [bodyBytes]
+  /// (raw bytes).
   const HttpTransportRequest({
     required this.method,
     required this.url,
     this.headers = const <String, String>{},
     this.body,
-  });
+    this.bodyBytes,
+  }) : assert(
+         body == null || bodyBytes == null,
+         'specify either body or bodyBytes, not both',
+       );
 
   /// HTTP method, for example `GET`.
   final String method;
@@ -53,8 +63,11 @@ final class HttpTransportRequest {
   /// Request headers, including credentials. Never log these.
   final Map<String, String> headers;
 
-  /// Optional request body.
+  /// Optional text request body.
   final String? body;
+
+  /// Optional raw request body, for binary endpoints.
+  final Uint8List? bodyBytes;
 }
 
 /// One HTTP response returned to a tool.
@@ -64,6 +77,7 @@ final class HttpTransportResponse {
     required this.statusCode,
     this.headers = const <String, String>{},
     this.body = '',
+    this.bodyBytes,
   });
 
   /// HTTP status code.
@@ -72,8 +86,15 @@ final class HttpTransportResponse {
   /// Response headers.
   final Map<String, String> headers;
 
-  /// Response body decoded as UTF-8.
+  /// Response body decoded as UTF-8 (malformed sequences replaced).
   final String body;
+
+  /// Exact response bytes when the transport retained them.
+  final Uint8List? bodyBytes;
+
+  /// Exact response bytes, falling back to the UTF-8 encoding of [body] for
+  /// transports (and tests) that only provide the decoded text.
+  Uint8List get bytes => bodyBytes ?? Uint8List.fromList(utf8.encode(body));
 
   /// Case-insensitive header lookup; `null` when absent.
   String? headerValue(String name) {
