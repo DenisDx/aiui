@@ -76,6 +76,7 @@ class SpeakerRecognitionScreen extends StatefulWidget {
 
 class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
   bool _busy = false;
+  bool _syncingVoices = false;
   final Map<String, int> _sampleCounts = <String, int>{};
   bool _countsResolved = false;
 
@@ -86,6 +87,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     super.initState();
     _controller?.editor.addListener(_onChanged);
     unawaited(_resolveSampleCounts());
+    unawaited(_syncServerVoices());
   }
 
   @override
@@ -134,6 +136,75 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
         ..addAll(counts);
       _countsResolved = true;
     });
+  }
+
+  /// Merges server-only speaker voices from the universal asset store.
+  ///
+  /// Lists `/api/v1/assets`, downloads each unknown `speakers.<speaker_id>`
+  /// asset and appends a voice referencing it; existing voices are never
+  /// overwritten or removed. A failed listing or malformed asset is skipped.
+  Future<void> _syncServerVoices() async {
+    if (_syncingVoices || _busy) return;
+    final client = widget.serverClient;
+    if (client == null) return;
+    _syncingVoices = true;
+    try {
+      final List<ServerAssetInfo> assets;
+      try {
+        assets = await client.fetchAssets();
+      } on Object {
+        return;
+      }
+      final current = _voices();
+      final known = <String>{for (final voice in current) voice.speakerId};
+      final added = <SpeakerVoice>[];
+      const prefix = 'speakers.';
+      for (final asset in assets) {
+        final assetName = asset.name;
+        if (!assetName.startsWith(prefix)) continue;
+        final id = assetName.substring(prefix.length);
+        if (id.isEmpty || known.contains(id)) continue;
+        final Uint8List bytes;
+        try {
+          bytes = await client.fetchAsset(assetName);
+        } on Object {
+          continue;
+        }
+        final Object? decoded;
+        try {
+          decoded = jsonDecode(utf8.decode(bytes, allowMalformed: true));
+        } on Object {
+          continue;
+        }
+        if (decoded is! Map) continue;
+        final rawName = decoded['name'];
+        final rawStorage = decoded['storage'];
+        final voiceName = rawName is String && rawName.trim().isNotEmpty
+            ? rawName.trim()
+            : id;
+        final storage =
+            rawStorage == 'server' ||
+                rawStorage == 'local' ||
+                rawStorage == 'both'
+            ? rawStorage as String
+            : 'both';
+        added.add(
+          SpeakerVoice(
+            speakerId: id,
+            name: voiceName,
+            storage: storage,
+            embeddings: <String>[SpeakerVoice.storageReferenceFor(assetName)],
+          ),
+        );
+        known.add(id);
+      }
+      if (added.isEmpty || !mounted) return;
+      final applied = await _commitVoices(<SpeakerVoice>[...current, ...added]);
+      if (!applied) return;
+      await _resolveSampleCounts();
+    } finally {
+      _syncingVoices = false;
+    }
   }
 
   String _newSpeakerId() {

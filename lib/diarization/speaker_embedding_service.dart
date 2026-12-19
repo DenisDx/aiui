@@ -8,8 +8,8 @@ import 'speaker_embedding_backend_stub.dart'
 /// Extracts CAM++ speaker embeddings and matches them against reference
 /// voices.
 ///
-/// Model: [modelAssetPath] is the int8 CAM++ zh/en speaker-embedding model
-/// (192-dim, 16 kHz input, Apache-2.0), repackaged from 3D-Speaker
+/// Model: [modelAssetPath] is the fp32 CAM++ zh/en speaker-embedding model
+/// (192-dim, 16 kHz input, Apache-2.0), from 3D-Speaker
 /// `speech_campplus_sv_zh_en_16k_common_advanced` at
 /// https://huggingface.co/Luigi/campplus-zh-en-onnx.
 ///

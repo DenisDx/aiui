@@ -101,9 +101,9 @@ flutter:
   assets:
     - assets/themes.json
     - assets/voice_graph.json5
-    # CAM++ speaker-embedding model (int8, 192-dim, 16 kHz input).
+    # CAM++ speaker-embedding model (fp32, 192-dim, 16 kHz input).
     # Source: https://huggingface.co/Luigi/campplus-zh-en-onnx
-    # (Apache-2.0; repackaged 3D-Speaker speech_campplus_sv_zh_en_16k-common_advanced).
+    # (Apache-2.0; 3D-Speaker speech_campplus_sv_zh_en_16k-common_advanced).
     - assets/models/speaker/campplus.onnx
   # Localization generation is enabled so `flutter gen-l10n`/builds can
   # regenerate `lib/l10n/generated/` from `l10n.yaml`. The generated Dart is

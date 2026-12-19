@@ -607,4 +607,102 @@ void main() {
       expect(find.text('Enroll a voice first'), findsOneWidget);
     },
   );
+
+  testWidgets('discovers server speaker voices and adds storage references', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _dispose(tester, runtime);
+    final http = FakeHttpClient((request) {
+      if (request.method == 'GET' && request.url.path == '/api/v1/assets') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'files': <Object?>[
+            <String, Object?>{
+              'name': 'speakers.voice-remote',
+              'size': 64,
+              'updated': '2026-12-19T00:00:00Z',
+            },
+          ],
+        });
+      }
+      if (request.method == 'GET' &&
+          request.url.path == '/api/v1/assets/speakers.voice-remote') {
+        return jsonResponse(<String, Object?>{
+          'name': 'Remote Alice',
+          'storage': 'both',
+          'embeddings': <Object?>[
+            <Object?>[1.0, 0.0],
+          ],
+        });
+      }
+      return errorResponse('UNEXPECTED', 'unexpected request', status: 500);
+    });
+    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+
+    expect(find.text('Remote Alice'), findsOneWidget);
+    final voices = runtime.appConfig.values.diarizationVoices;
+    expect(voices, hasLength(1));
+    expect(voices.single.speakerId, 'voice-remote');
+    expect(voices.single.name, 'Remote Alice');
+    expect(voices.single.storage, 'both');
+    expect(voices.single.embeddings, <String>[
+      'storage:speakers.voice-remote',
+    ]);
+  });
+
+  testWidgets(
+    'server voice already present locally is not duplicated or overwritten',
+    (tester) async {
+      final stored = jsonEncode(<String, Object?>{
+        'schema_version': 1,
+        'server': <String, Object?>{'endpoint': ''},
+        'diarization': <String, Object?>{
+          'enabled': true,
+          'voices': <Object?>[
+            <String, Object?>{
+              'speaker_id': 'voice-remote',
+              'name': 'Local Alice',
+              'storage': 'local',
+              'embeddings': <Object?>[],
+            },
+          ],
+        },
+      });
+      final runtime = await _bootstrap(stored: stored);
+      _dispose(tester, runtime);
+      final http = FakeHttpClient((request) {
+        if (request.method == 'GET' && request.url.path == '/api/v1/assets') {
+          return jsonResponse(<String, Object?>{
+            'ok': true,
+            'files': <Object?>[
+              <String, Object?>{
+                'name': 'speakers.voice-remote',
+                'size': 64,
+                'updated': '2026-12-19T00:00:00Z',
+              },
+            ],
+          });
+        }
+        return errorResponse('UNEXPECTED', 'unexpected request', status: 500);
+      });
+      await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+
+      expect(find.text('Local Alice'), findsOneWidget);
+      expect(find.text('Remote Alice'), findsNothing);
+      final voices = runtime.appConfig.values.diarizationVoices;
+      expect(voices, hasLength(1));
+      expect(voices.single.speakerId, 'voice-remote');
+      expect(voices.single.name, 'Local Alice');
+      expect(voices.single.storage, 'local');
+      expect(
+        http.requests.where(
+          (request) =>
+              request.method == 'GET' &&
+              request.url.path == '/api/v1/assets/speakers.voice-remote',
+        ),
+        isEmpty,
+      );
+    },
+  );
 }
