@@ -747,6 +747,20 @@ class AppLocalizationsRu extends AppLocalizations {
       'Копия на сервере новее по времени, но имеет ту же версию, что и на этом устройстве. Заменить текущие настройки ею?';
 
   @override
+  String get configSyncConflictTitle =>
+      'Конфигурация изменена на другом устройстве';
+
+  @override
+  String get configSyncConflictBody =>
+      'Другое устройство изменило эту конфигурацию (например, вы изменили настройки на другом устройстве).';
+
+  @override
+  String get configSyncConflictTakeServer => 'Взять с сервера';
+
+  @override
+  String get configSyncConflictReplaceServer => 'Заменить копию на сервере';
+
+  @override
   String get settingsStoreOverwriteTitle =>
       'Перезаписать более новые настройки на сервере?';
 

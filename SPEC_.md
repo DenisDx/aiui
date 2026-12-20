@@ -500,3 +500,28 @@ Change:
 - The body supports basic markdown with an insert toolbar, a rendered preview, and copy/paste/load
   from file.
 Reference: `proposal_codex_editor.md`.
+
+## Server config is the single source of truth for server voices
+
+Affected: SPEC.md §10 (configuration) — extends the `server_config` branch; supersedes the
+`proposal_diarization.md` wording «server voices live in the universal file store».
+Approval: user instruction 2026-12-20 (the server must not read voices from the store; it reads the
+user's server config as the only source of truth).
+State: confirmed requirement (not yet implemented)
+Change:
+- The user's server config document (`GET/PUT /api/v1/config`) is the authoritative **list of
+  speakers**: `voice_recognition.speakers.<speaker_id> = {name, embeddings?}`. The server discovers
+  voices **only** from this list — it never lists `/api/v1/assets` to find voices, so an absent asset
+  store does not matter for the voice list.
+- A voice's embedding **vectors** may be stored in either place: **inline** in the config entry's
+  `embeddings` array, or — the **recommended** path — in the asset store at
+  `/api/v1/assets/speakers.<speaker_id>` (JSON `{name, embeddings}`), which keeps the config document
+  small. A voice entry with no inline `embeddings` resolves its vectors from its asset file; a voice
+  with neither is simply inactive.
+- The client writes its server voices (storage `server`/`both`) as a `{name}` entry in the synced
+  `server_config` branch and uploads the vectors to the asset store (the recommended path), on every
+  voice mutation (add / rename / storage change / add sample / erase / delete).
+- The `storage` setting (`server`/`local`/`both`) is a client-side concept (in `diarization.voices`)
+  and is not part of the server config list. The client may keep anything it wants in its own client
+  config; the server reads only the server config (the list) plus the asset store (vector data).
+Reference: `proposal_config_sync.md`, `proposal_diarization.md` (server, authoritative).

@@ -561,12 +561,15 @@ final class AuthClient {
 
   /// Signs [challenge] with [key] and submits the `AUTH_PROOF`.
   ///
-  /// [email] is only sent for [AuthIntent.register].
+  /// [email] is only sent for [AuthIntent.register]. [forceRecreate] asks the
+  /// server to revoke prior live tokens before issuing a new one; `false`
+  /// keeps them so other devices are not signed out.
   Future<AuthOutcome> submitProof({
     required AuthSigningKey key,
     required AuthChallenge challenge,
     required AuthIntent intent,
     String? email,
+    bool forceRecreate = false,
   }) async {
     final message = buildAuthMessage(
       alg: key.alg,
@@ -582,6 +585,7 @@ final class AuthClient {
       'signature': base64UrlNoPadding(signature),
       'timestamp': challenge.timestamp,
       'intent': intent.wire,
+      'force_recreate': forceRecreate,
     };
     final address = email?.trim();
     if (intent == AuthIntent.register &&
@@ -604,6 +608,7 @@ final class AuthClient {
     required AuthKeySet keys,
     required AuthIntent intent,
     String? email,
+    bool forceRecreate = false,
   }) async {
     final preferred = _preferredFor(keys);
     final preferredKey = keys.key(preferred);
@@ -634,6 +639,7 @@ final class AuthClient {
       challenge: challenge,
       intent: intent,
       email: email,
+      forceRecreate: forceRecreate,
     );
     return AuthAttempt(
       outcome: outcome,
@@ -643,12 +649,24 @@ final class AuthClient {
   }
 
   /// Requests a token for [keys] (`intent: token`).
-  Future<AuthAttempt> login(AuthKeySet keys) =>
-      authenticate(keys: keys, intent: AuthIntent.token);
+  Future<AuthAttempt> login(AuthKeySet keys, {bool forceRecreate = false}) =>
+      authenticate(
+        keys: keys,
+        intent: AuthIntent.token,
+        forceRecreate: forceRecreate,
+      );
 
   /// Registers [keys] with [email] (`intent: register`).
-  Future<AuthAttempt> register(AuthKeySet keys, String email) =>
-      authenticate(keys: keys, intent: AuthIntent.register, email: email);
+  Future<AuthAttempt> register(
+    AuthKeySet keys,
+    String email, {
+    bool forceRecreate = false,
+  }) => authenticate(
+    keys: keys,
+    intent: AuthIntent.register,
+    email: email,
+    forceRecreate: forceRecreate,
+  );
 
   String _preferredFor(AuthKeySet keys) {
     if (keys.supports(preferredAlgorithm)) return preferredAlgorithm;

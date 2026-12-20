@@ -77,7 +77,7 @@ void main() {
       expect(voices[0].storage, 'both');
       expect(voices[0].hasLocalCopy, isTrue);
       expect(voices[0].hasServerCopy, isTrue);
-      expect(voices[0].sampleCount, 2);
+      expect(voices[0].sampleCount, 1);
       expect(voices[0].embeddings, <String>[encoded, storageReference]);
       expect(voices[0].base64EmbeddingEntries, <String>[encoded]);
       expect(voices[0].storageReferenceEntries, <String>[storageReference]);
@@ -151,7 +151,7 @@ void main() {
       final localVoices = AppConfigValues.fromRoot(localRoot).diarizationVoices;
       expect(localVoices, hasLength(3));
       expect(localVoices[0].storage, 'local');
-      expect(localVoices[0].sampleCount, 4);
+      expect(localVoices[0].sampleCount, 3);
       expect(localVoices[0].embeddings, hasLength(4));
       expect(localVoices[0].embeddings.last, 'storage:speakers.v1');
       expect(localVoices[0].localEmbeddings, hasLength(1));
@@ -211,8 +211,7 @@ void main() {
               'content-type': 'application/octet-stream',
             },
             body: jsonEncode(<String, Object?>{
-              'name': 'speakers.voice-1',
-              'storage': 'both',
+              'name': 'Alice',
               'embeddings': <Object?>[
                 <Object?>[0.5, -0.25],
                 <Object?>[1.0],
@@ -233,6 +232,16 @@ void main() {
         expect(resolved[1], orderedEquals(<double>[0.5, -0.25]));
         expect(resolved[2], orderedEquals(<double>[1.0]));
         expect(http.requests, hasLength(1));
+
+        final speakers = serverConfigSpeakers(<String, Object?>{
+          'voice_recognition': <String, Object?>{
+            'speakers': <String, Object?>{
+              'voice-1': <String, Object?>{'name': 'Alice'},
+            },
+          },
+        });
+        expect(speakers.keys, <String>['voice-1']);
+        expect(speakers['voice-1'], <String, Object?>{'name': 'Alice'});
       },
     );
 

@@ -1,4 +1,4 @@
-/// Shared "load settings from server" offer dialog for sign-in and Settings.
+/// Shared "another device changed this configuration" conflict popup.
 library;
 
 // aiset_flutter uses the same Material library; keep type compatibility.
@@ -7,42 +7,58 @@ import 'package:flutter/material.dart';
 
 import 'l10n/l10n.dart';
 
-/// Asks whether to replace the local settings with the newer server copy.
+/// How the user chose to resolve a whole-config sync conflict.
+enum ConfigSyncConflictChoice {
+  /// Replace the local configuration with the server copy.
+  takeServer,
+
+  /// Upload the local configuration over the server copy.
+  replaceServer,
+}
+
+/// Asks how to resolve a whole-config sync conflict.
 ///
-/// [sameRevisionNewer] selects the message for a server copy that is newer
-/// only by timestamp (equal revision). Returns `true` when the user accepted.
-Future<bool> showSettingsRestoreOfferDialog(
-  BuildContext context, {
-  required bool sameRevisionNewer,
-}) async {
+/// Closing the dialog with X, the barrier or the back action takes the server
+/// copy, matching the popup's single "take from server" default.
+Future<ConfigSyncConflictChoice> showConfigSyncConflictDialog(
+  BuildContext context,
+) async {
   final l10n = aiuiL10n(context);
-  final accepted = await showDialog<bool>(
+  final choice = await showDialog<ConfigSyncConflictChoice>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      key: const Key('settings-restore-offer'),
-      title: Text(
-        sameRevisionNewer
-            ? l10n.settingsLoadFromServerNewerTimestampTitle
-            : l10n.settingsLoadFromServerTitle,
+      key: const Key('config-sync-conflict'),
+      title: Row(
+        children: <Widget>[
+          Expanded(child: Text(l10n.configSyncConflictTitle)),
+          IconButton(
+            key: const Key('config-sync-conflict-close'),
+            icon: const Icon(Icons.close),
+            tooltip: MaterialLocalizations.of(dialogContext).closeButtonTooltip,
+            onPressed: () => Navigator.of(
+              dialogContext,
+            ).pop(ConfigSyncConflictChoice.takeServer),
+          ),
+        ],
       ),
-      content: Text(
-        sameRevisionNewer
-            ? l10n.settingsLoadFromServerNewerTimestampBody
-            : l10n.settingsLoadFromServerBody,
-      ),
+      content: Text(l10n.configSyncConflictBody),
       actions: <Widget>[
         TextButton(
-          key: const Key('settings-restore-offer-cancel'),
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(l10n.serverConfigResetConfirmCancel),
+          key: const Key('config-sync-conflict-take-server'),
+          onPressed: () => Navigator.of(
+            dialogContext,
+          ).pop(ConfigSyncConflictChoice.takeServer),
+          child: Text(l10n.configSyncConflictTakeServer),
         ),
         FilledButton(
-          key: const Key('settings-restore-offer-apply'),
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: Text(l10n.settingsLoadFromServerApply),
+          key: const Key('config-sync-conflict-replace-server'),
+          onPressed: () => Navigator.of(
+            dialogContext,
+          ).pop(ConfigSyncConflictChoice.replaceServer),
+          child: Text(l10n.configSyncConflictReplaceServer),
         ),
       ],
     ),
   );
-  return accepted == true;
+  return choice ?? ConfigSyncConflictChoice.takeServer;
 }

@@ -188,6 +188,38 @@ void main() {
       expect(spacing['panel_gap'], 8.0);
     });
 
+    test('sync check interval defaults to one hour', () {
+      final descriptor = compileDescriptor(
+        AppConfigSchema.descriptorSource(includeBraveTools: true),
+      );
+      final node = descriptor.nodeAt('/sync/check_interval_ms');
+      expect(node, isNotNull);
+      expect(node!.type, 'int');
+      expect(node.defaultValue, 3600000);
+      expect(node.minimum, 0);
+      expect(node.apply, 'live');
+
+      final defaults = AppConfigSchema.defaults(includeBraveTools: true);
+      final sync = defaults['sync']! as Map<String, Object?>;
+      expect(sync['check_interval_ms'], 3600000);
+      expect(
+        AppConfigValues.fromRoot(const <String, Object?>{}).syncCheckIntervalMs,
+        3600000,
+      );
+      expect(
+        AppConfigValues.fromRoot(<String, Object?>{
+          'sync': <String, Object?>{'check_interval_ms': 0},
+        }).syncCheckIntervalMs,
+        0,
+      );
+      expect(
+        AppConfigValues.fromRoot(<String, Object?>{
+          'sync': <String, Object?>{'check_interval_ms': -5},
+        }).syncCheckIntervalMs,
+        3600000,
+      );
+    });
+
     test('the model event log is a normal diagnostics setting', () {
       final descriptor = compileDescriptor(
         AppConfigSchema.descriptorSource(includeBraveTools: true),

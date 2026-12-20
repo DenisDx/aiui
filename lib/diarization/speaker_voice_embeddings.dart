@@ -11,12 +11,35 @@ import 'dart:typed_data';
 import '../server/aiui_server_client.dart';
 import '../settings/app_config_schema.dart';
 
+/// Returns the `voice_recognition.speakers` map of [content] keyed by speaker
+/// id, or an empty map when the branch is absent or malformed.
+///
+/// Only object entries with a non-empty speaker id are included; each value is
+/// copied to a `Map<String, Object?>` so callers can safely update the map
+/// before writing it back through `ServerConfigSync.save`.
+Map<String, Object?> serverConfigSpeakers(Map<String, Object?> content) {
+  final branch = content['voice_recognition'];
+  if (branch is! Map) return <String, Object?>{};
+  final raw = branch['speakers'];
+  if (raw is! Map) return <String, Object?>{};
+  final speakers = <String, Object?>{};
+  for (final entry in raw.entries) {
+    final id = '${entry.key}'.trim();
+    final value = entry.value;
+    if (id.isEmpty || value is! Map) continue;
+    speakers[id] = <String, Object?>{
+      for (final field in value.entries) '${field.key}': field.value,
+    };
+  }
+  return speakers;
+}
+
 /// Resolves [voice]'s raw embedding entries into decoded vectors.
 ///
 /// Base64 entries are decoded locally. Each unique `storage:<filename>`
 /// reference is downloaded through [assetsClient] (`GET /api/v1/assets/...`)
-/// and parsed from `{name, storage, embeddings: [[...], ...]}`. Without a
-/// client, storage references yield no local embeddings; failures and malformed
+/// and parsed from `{name, embeddings: [[...], ...]}`. Without a client,
+/// storage references yield no local embeddings; failures and malformed
 /// payloads are skipped, so the result may be empty or partial.
 Future<List<Float32List>> resolveSpeakerVoiceEmbeddings(
   SpeakerVoice voice,

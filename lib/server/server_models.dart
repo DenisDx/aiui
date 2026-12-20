@@ -353,6 +353,7 @@ final class ServerFileDocument {
     required this.key,
     required this.source,
     required this.revision,
+    this.updatedAt,
   });
 
   /// File key.
@@ -363,6 +364,9 @@ final class ServerFileDocument {
 
   /// Stored revision (the SHA-256 of the decoded bytes).
   final String revision;
+
+  /// Server-side last-modified time in ms, when reported.
+  final int? updatedAt;
 }
 
 /// Metadata for one raw file in the universal per-account asset store.

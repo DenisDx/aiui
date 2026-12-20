@@ -6,7 +6,8 @@
 /// `application`, `execution`, `providers`, `server`, `ui`, `audio`,
 /// `nodes` (the graph), `barge_in`, `diarization`, `activation` (reserved),
 /// `codices`, `dialogue`, `speech_output`, `tools`, `policies`, `diagnostics`,
-/// `plugins` and `server_config` (the config sent to the account server).
+/// `sync`, `plugins` and `server_config` (the config sent to the account
+/// server).
 /// `schema_version` is the whole-document version used by the migration hook.
 ///
 /// The Brave `web_search`/`web_fetch` branches are present on native platforms
@@ -52,6 +53,7 @@ const List<String> appConfigBranches = <String>[
   'tools',
   'policies',
   'diagnostics',
+  'sync',
   'plugins',
   'server_config',
 ];
@@ -759,6 +761,16 @@ final class AppConfigValues {
   /// (micro-points). `null` means "use the server's `/info` value".
   int? get lowBalanceThresholdMicro =>
       _asInt(_asMap(root['server'])?['low_balance_threshold_micro']);
+
+  /// `sync.check_interval_ms`: periodic background re-sync interval.
+  ///
+  /// Defaults to one hour. `0` disables the periodic check; explicit
+  /// screen-open syncs are unaffected. Missing or negative values fall back to
+  /// the default.
+  int get syncCheckIntervalMs {
+    final value = _asInt(_asMap(root['sync'])?['check_interval_ms']);
+    return value == null || value < 0 ? 3600000 : value;
+  }
 
   /// `diagnostics.model_events_log`, default `false`.
   ///
@@ -2383,6 +2395,22 @@ Map<String, Object?> _descriptorMap({
         title: 'Diagnostics',
         apply: 'live',
       ),
+      'sync': _object(
+        <String, Object?>{
+          'check_interval_ms': _intNode(
+            defaultValue: 3600000,
+            minimum: 0,
+            apply: 'live',
+            title: 'Background sync check interval (ms)',
+            description:
+                'How often the background re-sync checks the server while no '
+                'sync is running. 0 disables the periodic check; opening a '
+                'server-facing screen still checks immediately.',
+          ),
+        },
+        title: 'Sync',
+        apply: 'live',
+      ),
       'plugins':
           _object(
             Map<String, Object?>.of(pluginChildren),
@@ -3113,6 +3141,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
       'log_audio': false,
       'model_events_log': false,
     },
+    'sync': <String, Object?>{'check_interval_ms': 3600000},
     'plugins': <String, Object?>{},
     // Client-owned server config; an empty object until the first sync.
     'server_config': <String, Object?>{},

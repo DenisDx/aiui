@@ -28,14 +28,13 @@ import '../auth/account_session.dart';
 import '../auth/recovery_key_store.dart';
 import '../nodes/qwen/qwen_config.dart'
     show qwenBeijingRegion, qwenDefaultModel, qwenDefaultRegion;
-import '../server/aiui_server_client.dart';
 import '../server/server_config_sync.dart';
 import '../server/server_models.dart' show AiuiServerException, GraphTemplate;
 import 'server/voice_recognition_prompt.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
-import '../settings/app_config_sync_version.dart';
-import '../settings/server_config_store.dart';
+import '../settings/config_sync_state.dart';
+import '../settings/config_sync_store.dart';
 import '../settings/settings_file_picker.dart';
 import '../tools/http_client.dart';
 import 'account/account_settings_section.dart';
@@ -45,7 +44,6 @@ import 'account/help_button.dart';
 import 'account/recovery_key_entry.dart';
 import 'account/registration_dialog.dart';
 import 'l10n/l10n.dart';
-import 'settings_sync_prompt.dart';
 import 'sound_config_view.dart';
 import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
@@ -59,9 +57,6 @@ import 'ui_content.dart';
 /// narrower form; on a phone the cap is inactive and the same widgets use the
 /// full viewport (SPEC §16.4 adaptivity).
 const double _kSettingsFormMaxWidth = 840;
-
-/// Fixed server file-store key of the whole client configuration.
-const String _settingsFileName = serverSettingsFileKey;
 
 /// Progressive-disclosure level of the settings screen.
 ///
@@ -125,6 +120,7 @@ class SettingsScreen extends StatefulWidget {
     this.accountSession,
     this.recoveryKeyStore,
     this.serverConfigSync,
+    this.configSyncState,
     this.resolveServerOrigin,
     this.resolveApiToken,
     this.httpClient,
@@ -158,6 +154,10 @@ class SettingsScreen extends StatefulWidget {
   /// `null` keeps the section read-only: without a syncer the upload and reset
   /// actions stay disabled.
   final ServerConfigSync? serverConfigSync;
+
+  /// Whole-config sync state shared with the shell; `null` builds a
+  /// screen-local state over an in-memory metadata store when resolvers exist.
+  final ConfigSyncState? configSyncState;
 
   /// Resolves the account server origin for the settings file store.
   final Uri? Function()? resolveServerOrigin;
@@ -236,85 +236,54 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final GlobalKey<ScaffoldMessengerState> _messengerKey =
       GlobalKey<ScaffoldMessengerState>();
 
-  bool _settingsRestoreChecked = false;
-  bool _settingsRestoreDialogVisible = false;
+  bool _settingsSyncChecked = false;
+  ConfigSyncState? _fallbackConfigSyncState;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_checkSettingsRestoreOffer());
+      if (mounted) unawaited(_checkSettingsSync());
     });
   }
 
-  AiuiServerClient? _settingsFileClient() {
-    final origin = widget.resolveServerOrigin?.call();
-    final token = widget.resolveApiToken?.call()?.trim();
-    final http = widget.httpClient;
-    if (origin == null || token == null || token.isEmpty || http == null) {
-      return null;
-    }
-    try {
-      return AiuiServerClient(
-        origin: origin,
-        apiToken: token,
-        httpClient: http,
-      );
-    } on ArgumentError {
-      return null;
-    }
+  @override
+  void dispose() {
+    _fallbackConfigSyncState?.dispose();
+    super.dispose();
   }
 
-  /// Offers to load the server copy on opening Settings when it is actually
-  /// newer than the local configuration.
-  Future<void> _checkSettingsRestoreOffer() async {
-    if (_settingsRestoreChecked || _settingsRestoreDialogVisible) return;
-    _settingsRestoreChecked = true;
+  ConfigSyncState? _configSyncState() {
+    final provided = widget.configSyncState;
+    if (provided != null) return provided;
     final controller = widget.appConfig.controller;
-    final client = _settingsFileClient();
-    if (controller == null || client == null) return;
-    try {
-      final file = await client.fetchFile(_settingsFileName);
-      if (!mounted) return;
-      final text = utf8.decode(base64Decode(file.source));
-      final values = widget.appConfig.values;
-      final comparison = compareSettingsConfigText(
-        text,
-        localVersion: ConfigSyncVersion(
-          revision: values.configRevision,
-          timestamp: values.configTimestamp,
-        ),
-        localRoot: controller.editor.snapshot?.storedTree,
-      );
-      if (!comparison.shouldPrompt) return;
-      _settingsRestoreDialogVisible = true;
-      final accepted = await showSettingsRestoreOfferDialog(
-        context,
-        sameRevisionNewer: comparison.sameRevisionNewerTimestamp,
-      );
-      _settingsRestoreDialogVisible = false;
-      if (!accepted || !mounted) return;
-      final result = await controller.loadText(text);
-      if (!mounted) return;
-      if (!result.stored) {
-        _messengerKey.currentState?.showSnackBar(
-          SnackBar(
-            content: Text(
-              result.failureMessage ?? aiuiL10n(context).settingsRestoreFailed,
-            ),
-          ),
-        );
-        return;
-      }
-      widget.onSettingsRestored?.call();
-      _messengerKey.currentState?.showSnackBar(
-        SnackBar(content: Text(aiuiL10n(context).settingsRestoredFromServer)),
-      );
-    } on AiuiServerException {
-      // No stored settings (FILE_EMPTY/404) or an unreachable server.
-    } on Object {
-      // A failed probe never blocks the settings screen.
+    final origin = widget.resolveServerOrigin;
+    final token = widget.resolveApiToken;
+    final http = widget.httpClient;
+    if (controller == null || origin == null || token == null || http == null) {
+      return null;
     }
+    return _fallbackConfigSyncState ??= ConfigSyncState(
+      resolveController: () => widget.appConfig.controller,
+      resolveOrigin: origin,
+      resolveApiToken: token,
+      httpClient: http,
+      store: ConfigSyncStore(InMemoryConfigSyncBackend()),
+    );
+  }
+
+  /// Runs the whole-config sync decision table on opening Settings.
+  Future<void> _checkSettingsSync() async {
+    if (_settingsSyncChecked) return;
+    _settingsSyncChecked = true;
+    final state = _configSyncState();
+    if (state == null || !state.available) return;
+    final result = await state.sync();
+    if (!mounted || !result.adopted) return;
+    widget.onSettingsRestored?.call();
+    _messengerKey.currentState?.showSnackBar(
+      SnackBar(content: Text(aiuiL10n(context).settingsRestoredFromServer)),
+    );
   }
 
   /// Switches the disclosure mode and the forced section state atomically.
@@ -405,9 +374,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             accountSection: accountSection,
             accountSession: session,
             serverConfigSync: widget.serverConfigSync,
-            resolveServerOrigin: widget.resolveServerOrigin,
-            resolveApiToken: widget.resolveApiToken,
-            httpClient: widget.httpClient,
+            configSyncState: _configSyncState(),
             onSettingsRestored: widget.onSettingsRestored,
             audioBackend: widget.audioBackend,
             microphoneFrames: widget.microphoneFrames,
@@ -531,9 +498,7 @@ class _CompactSettingsBody extends StatefulWidget {
     required this.accountSection,
     required this.accountSession,
     required this.serverConfigSync,
-    required this.resolveServerOrigin,
-    required this.resolveApiToken,
-    required this.httpClient,
+    required this.configSyncState,
     required this.onSettingsRestored,
     required this.audioBackend,
     required this.microphoneFrames,
@@ -583,14 +548,9 @@ class _CompactSettingsBody extends StatefulWidget {
   /// keeps the MCP editor and the upload/reset actions disabled.
   final ServerConfigSync? serverConfigSync;
 
-  /// Resolves the account server origin for the settings file store.
-  final Uri? Function()? resolveServerOrigin;
-
-  /// Resolves the account API token for the settings file store.
-  final String? Function()? resolveApiToken;
-
-  /// Transport used by the settings file store.
-  final HttpClientPort? httpClient;
+  /// The whole-config sync state used by the save/restore buttons; `null`
+  /// disables them.
+  final ConfigSyncState? configSyncState;
 
   /// Called after a successful restore-from-server.
   final VoidCallback? onSettingsRestored;
@@ -713,25 +673,6 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     setState(() {});
   }
 
-  /// The account file-store client, or `null` when credentials are missing.
-  AiuiServerClient? _settingsFileClient() {
-    final origin = widget.resolveServerOrigin?.call();
-    final token = widget.resolveApiToken?.call()?.trim();
-    final http = widget.httpClient;
-    if (origin == null || token == null || token.isEmpty || http == null) {
-      return null;
-    }
-    try {
-      return AiuiServerClient(
-        origin: origin,
-        apiToken: token,
-        httpClient: http,
-      );
-    } on ArgumentError {
-      return null;
-    }
-  }
-
   void _showSettingsFileMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -739,50 +680,26 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     );
   }
 
-  /// Serializes the whole configuration, bumps its store version and stores it
-  /// on the server.
+  /// Stores the whole configuration on the server through [ConfigSyncState].
   Future<void> _storeSettingsOnServer() async {
-    final client = _settingsFileClient();
-    final controller = settingsController;
-    if (client == null || controller == null || _settingsFileBusy) return;
+    final state = widget.configSyncState;
+    if (state == null || !state.available || _settingsFileBusy) return;
     final l10n = aiuiL10n(context);
     setState(() => _settingsFileBusy = true);
     try {
-      await storeServerConfig(
-        client: client,
-        controller: controller,
-        fileName: _settingsFileName,
-        confirmOverwrite: () async {
-          if (!mounted) return false;
-          final overwrite = await showDialog<bool>(
-            context: context,
-            builder: (dialogContext) => AlertDialog(
-              key: const Key('settings-store-overwrite-confirm'),
-              title: Text(l10n.settingsStoreOverwriteTitle),
-              content: Text(l10n.settingsStoreOverwriteBody),
-              actions: <Widget>[
-                TextButton(
-                  key: const Key('settings-store-overwrite-cancel'),
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(l10n.serverConfigResetConfirmCancel),
-                ),
-                FilledButton(
-                  key: const Key('settings-store-overwrite-proceed'),
-                  onPressed: () => Navigator.of(dialogContext).pop(true),
-                  child: Text(l10n.settingsStoreOverwriteProceed),
-                ),
-              ],
-            ),
-          );
-          return overwrite == true && mounted;
-        },
-        showMessage: _showSettingsFileMessage,
-        storedMessage: () => l10n.settingsStoredOnServer,
-        failureMessage: (failure) => failure is AiuiServerException
-            ? '${l10n.settingsStoreFailed} ${failure.message}'
-            : failure is String
-            ? failure
-            : l10n.settingsStoreFailed,
+      final stored = await state.saveNow();
+      if (!mounted) return;
+      if (stored) {
+        _showSettingsFileMessage(l10n.settingsStoredOnServer);
+        return;
+      }
+      final result = state.lastResult;
+      if (result?.status == ConfigSyncStatus.conflict) return;
+      final error = result?.error;
+      _showSettingsFileMessage(
+        error != null
+            ? '${l10n.settingsStoreFailed} ${error.message}'
+            : result?.message ?? l10n.settingsStoreFailed,
       );
     } finally {
       if (mounted) setState(() => _settingsFileBusy = false);
@@ -791,87 +708,50 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
 
   /// Replaces the current configuration with the server copy after a warning.
   Future<void> _restoreSettingsFromServer() async {
-    final client = _settingsFileClient();
-    final controller = settingsController;
-    if (client == null || controller == null || _settingsFileBusy) return;
+    final state = widget.configSyncState;
+    if (state == null || !state.available || _settingsFileBusy) return;
     final l10n = aiuiL10n(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('settings-restore-confirm'),
+        title: Text(l10n.settingsRestoreConfirmTitle),
+        content: Text(l10n.settingsRestoreConfirmBody),
+        actions: <Widget>[
+          TextButton(
+            key: const Key('settings-restore-cancel'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.serverConfigResetConfirmCancel),
+          ),
+          FilledButton(
+            key: const Key('settings-restore-apply'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.settingsRestoreConfirmApply),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
     setState(() => _settingsFileBusy = true);
     try {
-      final file = await client.fetchFile(_settingsFileName);
-      final text = utf8.decode(base64Decode(file.source));
+      final loaded = await state.loadNow();
       if (!mounted) return;
-      String? statusText;
-      try {
-        final values = widget.appConfig.values;
-        final comparison = compareSettingsConfigText(
-          text,
-          localVersion: ConfigSyncVersion(
-            revision: values.configRevision,
-            timestamp: values.configTimestamp,
-          ),
-          localRoot: controller.editor.snapshot?.storedTree,
-        );
-        statusText = comparison.serverNotNewer
-            ? l10n.settingsRestoreStatusNotNewer
-            : comparison.sameRevisionNewerTimestamp
-            ? l10n.settingsRestoreStatusSameRevisionNewer
-            : l10n.settingsRestoreStatusNewer;
-      } on Object {
-        statusText = null;
-      }
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          key: const Key('settings-restore-confirm'),
-          title: Text(l10n.settingsRestoreConfirmTitle),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(l10n.settingsRestoreConfirmBody),
-              if (statusText != null) ...<Widget>[
-                const SizedBox(height: 12),
-                Text(statusText),
-              ],
-            ],
-          ),
-          actions: <Widget>[
-            TextButton(
-              key: const Key('settings-restore-cancel'),
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(l10n.serverConfigResetConfirmCancel),
-            ),
-            FilledButton(
-              key: const Key('settings-restore-apply'),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(l10n.settingsRestoreConfirmApply),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true || !mounted) return;
-      final result = await controller.loadText(text);
-      if (!mounted) return;
-      if (!result.stored) {
-        _showSettingsFileMessage(
-          result.failureMessage ?? l10n.settingsRestoreFailed,
-        );
+      if (loaded) {
+        widget.onSettingsRestored?.call();
+        _showSettingsFileMessage(l10n.settingsRestoredFromServer);
         return;
       }
-      widget.onSettingsRestored?.call();
-      _showSettingsFileMessage(l10n.settingsRestoredFromServer);
-    } on AiuiServerException catch (error) {
-      if (error.code == 'FILE_EMPTY' || error.statusCode == 404) {
+      final result = state.lastResult;
+      if (result?.status == ConfigSyncStatus.noFile) {
         _showSettingsFileMessage(l10n.settingsRestoreNoFile);
-      } else {
-        _showSettingsFileMessage(
-          '${l10n.settingsRestoreFailed} ${error.message}',
-        );
+        return;
       }
-    } on FormatException {
-      _showSettingsFileMessage(l10n.settingsRestoreFailed);
-    } on Object {
-      _showSettingsFileMessage(l10n.settingsRestoreFailed);
+      final error = result?.error;
+      _showSettingsFileMessage(
+        error != null
+            ? '${l10n.settingsRestoreFailed} ${error.message}'
+            : result?.message ?? l10n.settingsRestoreFailed,
+      );
     } finally {
       if (mounted) setState(() => _settingsFileBusy = false);
     }
@@ -886,7 +766,7 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
     final l10n = aiuiL10n(context);
     final isAdvanced = widget.mode != SettingsMode.basic;
     final isFull = widget.mode == SettingsMode.full;
-    final serverFilesAvailable = _settingsFileClient() != null;
+    final serverFilesAvailable = widget.configSyncState?.available ?? false;
     final expanded = widget.expandedSections;
     bool? forced(String id) => expanded?.contains(id);
     final controller = settingsController;

@@ -190,8 +190,7 @@ final class AccountSession extends ChangeNotifier {
   Future<String?> refreshForRetry() async {
     if (_busy) return null;
     final last = _lastExchangeAt;
-    if (last != null &&
-        DateTime.now().difference(last) < autoRefreshCooldown) {
+    if (last != null && DateTime.now().difference(last) < autoRefreshCooldown) {
       return null;
     }
     await refresh();
@@ -212,7 +211,11 @@ final class AccountSession extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> _authenticate(AuthIntent intent, {String? email}) async {
+  Future<void> _authenticate(
+    AuthIntent intent, {
+    String? email,
+    bool forceRecreate = false,
+  }) async {
     if (_busy) return;
     _lastExchangeAt = DateTime.now();
     final keys = _keys;
@@ -237,6 +240,7 @@ final class AccountSession extends ChangeNotifier {
         keys: keys,
         intent: intent,
         email: email,
+        forceRecreate: forceRecreate,
       );
       if (_disposed) return;
       _applyAttempt(attempt);

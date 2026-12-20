@@ -1406,6 +1406,30 @@ abstract class AppLocalizations {
   /// **'The server copy is more recent but has the same version as this device. Replace the current settings with it?'**
   String get settingsLoadFromServerNewerTimestampBody;
 
+  /// No description provided for @configSyncConflictTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configuration changed on another device'**
+  String get configSyncConflictTitle;
+
+  /// No description provided for @configSyncConflictBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Another device changed this configuration (for example, you edited settings on another device).'**
+  String get configSyncConflictBody;
+
+  /// No description provided for @configSyncConflictTakeServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Take from server'**
+  String get configSyncConflictTakeServer;
+
+  /// No description provided for @configSyncConflictReplaceServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace the server copy'**
+  String get configSyncConflictReplaceServer;
+
   /// No description provided for @settingsStoreOverwriteTitle.
   ///
   /// In en, this message translates to:

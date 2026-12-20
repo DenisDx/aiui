@@ -51,6 +51,8 @@ import '../server/server_stats_controller.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
 import '../settings/app_config_tools.dart';
+import '../settings/config_sync_state.dart';
+import '../settings/config_sync_store.dart';
 import '../settings/debug_config.dart';
 import '../settings/settings_file_picker.dart';
 import '../storage/memory_store_factory.dart';
@@ -488,6 +490,8 @@ final class AiuiRuntime {
     required this.serverOrigin,
     required this.httpClient,
     required this.recoveryKeyStore,
+    required this.configSyncStore,
+    required this.configSyncState,
     this.accountSession,
     this.serverStats,
     this.serverConfigSync,
@@ -661,6 +665,13 @@ final class AiuiRuntime {
 
   /// The recovery-key document store (its own document, never `AppConfig`).
   final RecoveryKeyStore recoveryKeyStore;
+
+  /// The whole-config sync metadata store (its own document, never
+  /// `AppConfig`).
+  final ConfigSyncStore configSyncStore;
+
+  /// The whole-config sync state (hash + server `updated_at` comparison).
+  final ConfigSyncState configSyncState;
 
   /// The server account/balance controller for the `server` panel.
   ///
@@ -909,6 +920,11 @@ final class AiuiRuntime {
       errors.add(_DisposalFailure(error, stackTrace));
     }
     try {
+      configSyncState.dispose();
+    } catch (error, stackTrace) {
+      errors.add(_DisposalFailure(error, stackTrace));
+    }
+    try {
       mcpStatus?.dispose();
     } catch (error, stackTrace) {
       errors.add(_DisposalFailure(error, stackTrace));
@@ -1049,6 +1065,7 @@ Future<AiuiRuntime> bootstrapAiui({
   HttpClientPort? httpClient,
   HttpClientPort Function()? httpClientFactory,
   RecoveryKeyStore? recoveryKeyStore,
+  ConfigSyncStore? configSyncStore,
   SecretsProvider? secrets,
   AppConfigRuntime? appConfig,
   AppConfigBootstrapOptions? appConfigOptions,
@@ -1375,6 +1392,8 @@ Future<AiuiRuntime> bootstrapAiui({
       parseServerEndpoint(settingsValues.serverEndpoint) != null;
   final resolvedRecoveryKeyStore =
       recoveryKeyStore ?? createPlatformRecoveryKeyStore();
+  final resolvedConfigSyncStore =
+      configSyncStore ?? createPlatformConfigSyncStore();
   AccountSession? resolvedAccountSession;
   ServerStatsController? resolvedServerStats;
   if (resolvedServerOrigin != null) {
@@ -1441,6 +1460,26 @@ Future<AiuiRuntime> bootstrapAiui({
     // after it settles so that first-connect sync is not dropped.
     unawaited(sync.sync().then((_) => syncOnConnect()));
   }
+
+  // Whole-config sync (hash + server `updated_at`) against `/api/v1/files`.
+  // The origin and token are resolved on every call so a Settings address
+  // edit or a later sign-in applies without recreating the controller.
+  final resolvedConfigSyncState = ConfigSyncState(
+    controller: resolvedAppConfig.controller,
+    resolveController: () => resolvedAppConfig.controller,
+    store: resolvedConfigSyncStore,
+    resolveOrigin: () {
+      final values = resolvedAppConfig.values;
+      final debugOrigin = resolvedAppConfig.options.debugFeaturesEnabled
+          ? parseDebugServerOrigin(values.debugServerBaseUrl)
+          : null;
+      return debugOrigin ??
+          parseServerEndpoint(values.serverEndpoint) ??
+          defaultWebOrigin;
+    },
+    resolveApiToken: () => resolvedAccountSession?.apiToken,
+    httpClient: resolvedHttpClient,
+  );
 
   // MCP source status for the workspace panel. The origin and token are
   // resolved per call, so a Settings address edit and a later sign-in apply
@@ -1907,6 +1946,8 @@ Future<AiuiRuntime> bootstrapAiui({
     httpClient: resolvedHttpClient,
     accountSession: resolvedAccountSession,
     recoveryKeyStore: resolvedRecoveryKeyStore,
+    configSyncStore: resolvedConfigSyncStore,
+    configSyncState: resolvedConfigSyncState,
     serverStats: resolvedServerStats,
     serverConfigSync: resolvedServerConfigSync,
     mcpStatus: resolvedMcpStatus,

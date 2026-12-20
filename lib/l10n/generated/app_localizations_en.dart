@@ -746,6 +746,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'The server copy is more recent but has the same version as this device. Replace the current settings with it?';
 
   @override
+  String get configSyncConflictTitle =>
+      'Configuration changed on another device';
+
+  @override
+  String get configSyncConflictBody =>
+      'Another device changed this configuration (for example, you edited settings on another device).';
+
+  @override
+  String get configSyncConflictTakeServer => 'Take from server';
+
+  @override
+  String get configSyncConflictReplaceServer => 'Replace the server copy';
+
+  @override
   String get settingsStoreOverwriteTitle => 'Overwrite newer server settings?';
 
   @override

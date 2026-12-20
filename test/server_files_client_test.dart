@@ -65,6 +65,39 @@ void main() {
     expect(http.requests.single.url.path, '/api/v1/files/app_settings');
   });
 
+  test('file timestamps parse ISO-8601 into epoch milliseconds', () async {
+    final http = FakeHttpClient((request) {
+      if (request.url.path == '/api/v1/files') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'files': <Object?>[
+            <String, Object?>{
+              'key': 'app_settings',
+              'revision': 'rev-1',
+              'size': 1,
+              'updated_at': '2026-12-19T10:00:00+00:00',
+            },
+          ],
+        });
+      }
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'document': 'file',
+        'key': 'app_settings',
+        'source': 'e30=',
+        'revision': 'rev-1',
+        'updated_at': '2026-12-19T10:00:00+00:00',
+      });
+    });
+
+    final files = await _client(http).fetchFiles();
+    final file = await _client(http).fetchFile('app_settings');
+
+    final expected = DateTime.utc(2026, 12, 19, 10).millisecondsSinceEpoch;
+    expect(files.single.updatedAt, expected);
+    expect(file.updatedAt, expected);
+  });
+
   test('a missing file keeps FILE_EMPTY', () async {
     final http = FakeHttpClient(
       (_) => errorResponse('FILE_EMPTY', 'no file', status: 404),

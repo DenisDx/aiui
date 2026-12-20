@@ -1,9 +1,11 @@
 /// Speaker-recognition voice list, voice configuration and sample enrollment.
 ///
 /// Voices live in `diarization.voices` of the one client `AppConfig`; every
-/// edit is written through the `AppConfig` apply pipeline. Server copies use
-/// the universal `/api/v1/assets` store at `speakers.<speaker_id>` and are
-/// deleted whenever the storage selection removes the server copy.
+/// edit is written through the `AppConfig` apply pipeline. Server copies are
+/// listed in the synced `server_config` branch under
+/// `voice_recognition.speakers.<speaker_id> = {name}` (display name only), with
+/// their embedding vectors in the universal `/api/v1/assets` store at
+/// `speakers.<speaker_id>` (JSON `{name, embeddings}`).
 ///
 /// "Add sample" records a 16 kHz mono sample through [PlatformAudioBackend],
 /// extracts its 192-dim embedding with [SpeakerEmbeddingService] and stores it
@@ -30,10 +32,12 @@ import '../../audio/platform_audio_backend.dart';
 import '../../diarization/speaker_embedding_service.dart';
 import '../../diarization/speaker_voice_embeddings.dart';
 import '../../server/aiui_server_client.dart';
+import '../../server/server_config_sync.dart';
 import '../../server/server_models.dart';
 import '../../settings/app_config_runtime.dart';
 import '../../settings/app_config_schema.dart';
-import '../../settings/server_config_store.dart';
+import '../../settings/config_sync_state.dart';
+import '../../settings/config_sync_store.dart';
 import '../l10n/l10n.dart';
 import '../theme/aiui_tokens.dart';
 import 'sample_recording_dialog.dart';
@@ -46,6 +50,8 @@ class SpeakerRecognitionScreen extends StatefulWidget {
     super.key,
     required this.appConfig,
     this.serverClient,
+    this.serverConfigSync,
+    this.configSyncState,
     this.audioBackend,
     this.embeddingServiceLoader,
     this.idGenerator,
@@ -54,10 +60,17 @@ class SpeakerRecognitionScreen extends StatefulWidget {
   /// The main configuration runtime.
   final AppConfigRuntime appConfig;
 
-  /// Account server client used to delete and update server copies; `null` in
-  /// local-only mode (no origin or token) where the config stores embeddings
-  /// inline and server deletes are skipped silently.
+  /// Account server client used by the "save config to server" action
+  /// (`/api/v1/files/app_settings`); `null` hides that action.
   final AiuiServerClient? serverClient;
+
+  /// Syncs server-side voice copies through `server_config`; `null` makes
+  /// voice server-sync a local-only no-op (no error).
+  final ServerConfigSync? serverConfigSync;
+
+  /// Whole-config sync state used by the save-config action; `null` falls back
+  /// to a screen-local state over the injected [serverClient].
+  final ConfigSyncState? configSyncState;
 
   /// Platform capture backend for "add sample"; `null` disables recording with
   /// a message.
@@ -76,14 +89,29 @@ class SpeakerRecognitionScreen extends StatefulWidget {
 }
 
 class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
+  static const Duration _configAutoSaveDelay = Duration(seconds: 3);
+
   bool _busy = false;
   bool _syncingVoices = false;
   final Map<String, int> _sampleCounts = <String, int>{};
   bool _countsResolved = false;
   NavigatorState? _processingNavigator;
   Route<void>? _processingRoute;
+  ConfigSyncState? _fallbackConfigSyncState;
+  Timer? _configAutoSaveTimer;
 
   AppConfigController? get _controller => widget.appConfig.controller;
+
+  ConfigSyncState? _configSyncState() {
+    final provided = widget.configSyncState;
+    if (provided != null) return provided;
+    if (_controller == null || widget.serverClient == null) return null;
+    return _fallbackConfigSyncState ??= ConfigSyncState(
+      resolveController: () => _controller,
+      resolveClient: () => widget.serverClient,
+      store: ConfigSyncStore(InMemoryConfigSyncBackend()),
+    );
+  }
 
   @override
   void initState() {
@@ -96,12 +124,30 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
   @override
   void dispose() {
     _hideProcessingDialog();
+    _configAutoSaveTimer?.cancel();
+    _configAutoSaveTimer = null;
+    _fallbackConfigSyncState?.dispose();
     _controller?.editor.removeListener(_onChanged);
     super.dispose();
   }
 
   void _onChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// Debounces a whole-config save after a voice mutation.
+  ///
+  /// Only schedules when the config was stored on the server at least once
+  /// (`configStored`); local-only users are never prompted or uploaded to.
+  void _scheduleConfigAutoSave() {
+    final state = _configSyncState();
+    if (state == null || !state.configStored) return;
+    _configAutoSaveTimer?.cancel();
+    _configAutoSaveTimer = Timer(_configAutoSaveDelay, () {
+      _configAutoSaveTimer = null;
+      if (!mounted) return;
+      unawaited(state.saveNow());
+    });
   }
 
   void _showMessage(String message) {
@@ -158,47 +204,24 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
 
   Future<void> _saveConfigToServer() async {
     if (_busy) return;
-    final client = widget.serverClient;
-    final controller = _controller;
-    if (client == null || controller == null) return;
+    final state = _configSyncState();
+    if (state == null) return;
     final l10n = aiuiL10n(context);
     setState(() => _busy = true);
     try {
-      await storeServerConfig(
-        client: client,
-        controller: controller,
-        fileName: serverSettingsFileKey,
-        confirmOverwrite: () async {
-          if (!mounted) return false;
-          final overwrite = await showDialog<bool>(
-            context: context,
-            builder: (dialogContext) => AlertDialog(
-              key: const Key('settings-store-overwrite-confirm'),
-              title: Text(l10n.settingsStoreOverwriteTitle),
-              content: Text(l10n.settingsStoreOverwriteBody),
-              actions: <Widget>[
-                TextButton(
-                  key: const Key('settings-store-overwrite-cancel'),
-                  onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: Text(l10n.serverConfigResetConfirmCancel),
-                ),
-                FilledButton(
-                  key: const Key('settings-store-overwrite-proceed'),
-                  onPressed: () => Navigator.of(dialogContext).pop(true),
-                  child: Text(l10n.settingsStoreOverwriteProceed),
-                ),
-              ],
-            ),
-          );
-          return overwrite == true && mounted;
-        },
-        showMessage: _showMessage,
-        storedMessage: () => l10n.settingsStoredOnServer,
-        failureMessage: (failure) => failure is AiuiServerException
-            ? '${l10n.settingsStoreFailed} ${failure.message}'
-            : failure is String
-            ? failure
-            : l10n.settingsStoreFailed,
+      final stored = await state.saveNow();
+      if (!mounted) return;
+      if (stored) {
+        _showMessage(l10n.settingsStoredOnServer);
+        return;
+      }
+      final result = state.lastResult;
+      if (result?.status == ConfigSyncStatus.conflict) return;
+      final error = result?.error;
+      _showMessage(
+        error != null
+            ? '${l10n.settingsStoreFailed} ${error.message}'
+            : result?.message ?? l10n.settingsStoreFailed,
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -237,68 +260,73 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     });
   }
 
-  /// Merges server-only speaker voices from the universal asset store.
+  /// Merges [speakers] into [content]'s `voice_recognition` branch.
   ///
-  /// Lists `/api/v1/assets`, downloads each unknown `speakers.<speaker_id>`
-  /// asset and appends a voice referencing it; existing voices are never
-  /// overwritten or removed. A failed listing or malformed asset is skipped.
+  /// Other `voice_recognition` keys and other server-config keys are preserved.
+  Map<String, Object?> _serverConfigWithSpeakers(
+    Map<String, Object?> content,
+    Map<String, Object?> speakers,
+  ) {
+    final existing = content['voice_recognition'];
+    final branch = <String, Object?>{
+      if (existing is Map)
+        for (final entry in existing.entries) '${entry.key}': entry.value,
+      'speakers': speakers,
+    };
+    return <String, Object?>{...content, 'voice_recognition': branch};
+  }
+
+  /// Reconciles local voices with the synced `server_config` speaker list.
+  ///
+  /// Reads `voice_recognition.speakers` (keyed by speaker id, each entry
+  /// `{name}`): adds a `server` voice referencing the vectors stored in the
+  /// asset `speakers.<id>` for every speaker missing from local
+  /// `diarization.voices`, and removes `server`/`both` voices whose id is no
+  /// longer in the list (a voice deleted on another device). Local-only voices
+  /// are never touched, and the list is committed only when it changed.
   Future<void> _syncServerVoices() async {
-    if (_syncingVoices || _busy) return;
-    final client = widget.serverClient;
-    if (client == null) return;
+    await Future<void>.value();
+    if (_syncingVoices || _busy || !mounted) return;
     _syncingVoices = true;
     try {
-      final List<ServerAssetInfo> assets;
-      try {
-        assets = await client.fetchAssets();
-      } on Object {
-        return;
-      }
+      final speakers = serverConfigSpeakers(
+        widget.appConfig.serverConfigContent,
+      );
       final current = _voices();
       final known = <String>{for (final voice in current) voice.speakerId};
-      final added = <SpeakerVoice>[];
-      const prefix = 'speakers.';
-      for (final asset in assets) {
-        final assetName = asset.name;
-        if (!assetName.startsWith(prefix)) continue;
-        final id = assetName.substring(prefix.length);
+      final next = <SpeakerVoice>[];
+      var changed = false;
+      for (final voice in current) {
+        if (voice.hasServerCopy && !speakers.containsKey(voice.speakerId)) {
+          changed = true;
+          continue;
+        }
+        next.add(voice);
+      }
+      for (final entry in speakers.entries) {
+        final id = entry.key;
         if (id.isEmpty || known.contains(id)) continue;
-        final Uint8List bytes;
-        try {
-          bytes = await client.fetchAsset(assetName);
-        } on Object {
-          continue;
-        }
-        final Object? decoded;
-        try {
-          decoded = jsonDecode(utf8.decode(bytes, allowMalformed: true));
-        } on Object {
-          continue;
-        }
-        if (decoded is! Map) continue;
-        final rawName = decoded['name'];
-        final rawStorage = decoded['storage'];
+        final raw = entry.value;
+        if (raw is! Map) continue;
+        final rawName = raw['name'];
         final voiceName = rawName is String && rawName.trim().isNotEmpty
             ? rawName.trim()
             : id;
-        final storage =
-            rawStorage == 'server' ||
-                rawStorage == 'local' ||
-                rawStorage == 'both'
-            ? rawStorage as String
-            : 'both';
-        added.add(
+        next.add(
           SpeakerVoice(
             speakerId: id,
             name: voiceName,
-            storage: storage,
-            embeddings: <String>[SpeakerVoice.storageReferenceFor(assetName)],
+            storage: 'server',
+            embeddings: <String>[
+              SpeakerVoice.storageReferenceFor('speakers.$id'),
+            ],
           ),
         );
         known.add(id);
+        changed = true;
       }
-      if (added.isEmpty || !mounted) return;
-      final applied = await _commitVoices(<SpeakerVoice>[...current, ...added]);
+      if (!changed || !mounted) return;
+      final applied = await _commitVoices(next);
       if (!applied) return;
       await _resolveSampleCounts();
     } finally {
@@ -380,41 +408,37 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     }
   }
 
-  /// Asset filenames whose server copies belong to [voice].
+  /// Deletes the server copy for [voice].
   ///
-  /// Covers the legacy server-copy rule from [SpeakerVoice.storage] and every
-  /// `storage:<filename>` reference in the raw embeddings entries.
-  Set<String> _serverAssetNames(SpeakerVoice voice) => <String>{
-    if (voice.hasServerCopy) 'speakers.${voice.speakerId}',
-    ...voice.storageAssetNames,
-  };
-
-  /// Deletes the server assets for [voice] when a client is available.
-  ///
-  /// Returns `true` when every delete succeeded (or was skipped because no
-  /// server copy/client exists); a real server failure is reported and returns
-  /// `false` so the local config is not changed silently.
+  /// Removes `voice_recognition.speakers.<speaker_id>` from `server_config`
+  /// (through [ServerConfigSync]) and deletes the embedding asset
+  /// `speakers.<speaker_id>`. Returns `true` when both are removed or skipped
+  /// (no server client/sync, no server copy); handles a failure with a snackbar
+  /// and returns `false` so the local config is not changed silently.
   Future<bool> _deleteServerCopy(SpeakerVoice voice) async {
-    final assetNames = _serverAssetNames(voice);
-    if (assetNames.isEmpty) return true;
-    final client = widget.serverClient;
-    if (client == null) return true;
     final l10n = aiuiL10n(context);
-    for (final assetName in assetNames) {
+    final content = widget.appConfig.serverConfigContent;
+    final speakers = serverConfigSpeakers(content);
+    final inConfig = speakers.containsKey(voice.speakerId);
+    final assetName = 'speakers.${voice.speakerId}';
+    final hasAsset =
+        voice.hasServerCopy || voice.storageAssetNames.contains(assetName);
+    if (!inConfig && !hasAsset) return true;
+    final client = widget.serverClient;
+    if (hasAsset && client != null) {
       try {
         await client.deleteAsset(assetName);
       } on AiuiServerException catch (error) {
-        if (error.code == 'ASSET_NOT_FOUND' || error.statusCode == 404) {
-          continue;
+        if (error.code != 'ASSET_NOT_FOUND' && error.statusCode != 404) {
+          if (mounted) {
+            _showMessage(
+              l10n.speakerServerDeleteFailed(
+                error.message.isEmpty ? error.code : error.message,
+              ),
+            );
+          }
+          return false;
         }
-        if (mounted) {
-          _showMessage(
-            l10n.speakerServerDeleteFailed(
-              error.message.isEmpty ? error.code : error.message,
-            ),
-          );
-        }
-        return false;
       } on Object catch (error) {
         if (mounted) {
           _showMessage(l10n.speakerServerDeleteFailed('${error.runtimeType}'));
@@ -422,23 +446,62 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
         return false;
       }
     }
-    return true;
+    final sync = widget.serverConfigSync;
+    if (sync == null || !inConfig) return true;
+    final updated = <String, Object?>{
+      for (final entry in speakers.entries)
+        if (entry.key != voice.speakerId) entry.key: entry.value,
+    };
+    final merged = _serverConfigWithSpeakers(content, updated);
+    try {
+      final result = await sync.save(merged);
+      switch (result) {
+        case ServerConfigSyncUploaded():
+        case ServerConfigSyncAdopted():
+        case ServerConfigSyncSkipped():
+          return true;
+        case ServerConfigSyncFailed(:final error, :final message):
+          if (mounted) {
+            _showMessage(
+              l10n.speakerServerDeleteFailed(
+                error?.message.isNotEmpty == true ? error!.message : message,
+              ),
+            );
+          }
+          return false;
+        case ServerConfigSyncConflict():
+          return false;
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        _showMessage(l10n.speakerServerDeleteFailed('${error.runtimeType}'));
+      }
+      return false;
+    }
   }
 
-  /// Uploads [voice]'s current embeddings and metadata to its server asset.
+  /// Uploads [voice]'s embedding vectors to the asset store and lists it in
+  /// `server_config`.
   ///
-  /// Returns `false` when the voice has no server copy or no server client is
-  /// available, and on an upload failure (reported through a snackbar).
-  /// [extraEmbeddings] are appended to the resolved vectors before upload;
-  /// [onUploaded] receives the uploaded vector count.
+  /// Resolves the current base64 entries and `storage:` references from the
+  /// asset store (reusing an existing `speakers.<id>` reference), appends
+  /// [extraEmbeddings], uploads `{name, embeddings}` to
+  /// `PUT /api/v1/assets/speakers.<speaker_id>`, and writes
+  /// `voice_recognition.speakers.<speaker_id> = {name}` through
+  /// [ServerConfigSync]. Returns `true` on success; [onUploaded] receives the
+  /// uploaded vector count. Failures are reported through a snackbar.
   Future<bool> _uploadServerCopy(
     SpeakerVoice voice, {
     List<Float32List> extraEmbeddings = const <Float32List>[],
     ValueChanged<int>? onUploaded,
   }) async {
+    if (!voice.hasServerCopy) return false;
     final client = widget.serverClient;
-    if (!voice.hasServerCopy || client == null) return false;
+    final sync = widget.serverConfigSync;
+    if (client == null || sync == null) return false;
     final assetName = 'speakers.${voice.speakerId}';
+    final content = widget.appConfig.serverConfigContent;
+    final speakers = serverConfigSpeakers(content);
     final vectors = <Float32List>[
       ...await resolveSpeakerVoiceEmbeddings(voice, client),
     ];
@@ -449,21 +512,20 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     final payload = utf8.encode(
       jsonEncode(<String, Object?>{
         'name': voice.name,
-        'storage': voice.storage,
         'embeddings': <Object?>[
           for (final vector in vectors)
             <double>[for (final value in vector) value],
         ],
       }),
     );
+    if (!mounted) return false;
+    final l10n = aiuiL10n(context);
     try {
       await client.putAsset(assetName, Uint8List.fromList(payload));
-      onUploaded?.call(vectors.length);
-      return true;
     } on AiuiServerException catch (error) {
       if (mounted) {
         _showMessage(
-          aiuiL10n(context).speakerSampleUploadFailed(
+          l10n.speakerSampleUploadFailed(
             error.message.isEmpty ? error.code : error.message,
           ),
         );
@@ -471,9 +533,35 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
       return false;
     } on Object catch (error) {
       if (mounted) {
-        _showMessage(
-          aiuiL10n(context).speakerSampleUploadFailed('${error.runtimeType}'),
-        );
+        _showMessage(l10n.speakerSampleUploadFailed('${error.runtimeType}'));
+      }
+      return false;
+    }
+    speakers[voice.speakerId] = <String, Object?>{'name': voice.name};
+    final merged = _serverConfigWithSpeakers(content, speakers);
+    try {
+      final result = await sync.save(merged);
+      switch (result) {
+        case ServerConfigSyncUploaded():
+        case ServerConfigSyncAdopted():
+          onUploaded?.call(vectors.length);
+          return true;
+        case ServerConfigSyncFailed(:final error, :final message):
+          if (mounted) {
+            _showMessage(
+              l10n.speakerSampleUploadFailed(
+                error?.message.isNotEmpty == true ? error!.message : message,
+              ),
+            );
+          }
+          return false;
+        case ServerConfigSyncConflict():
+        case ServerConfigSyncSkipped():
+          return false;
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        _showMessage(l10n.speakerSampleUploadFailed('${error.runtimeType}'));
       }
       return false;
     }
@@ -510,6 +598,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     if (voice.hasServerCopy) {
       await _uploadServerCopy(voice);
     }
+    if (mounted) _scheduleConfigAutoSave();
   }
 
   Future<void> _renameVoice(SpeakerVoice voice) async {
@@ -536,6 +625,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     if (renamed != null && renamed.hasServerCopy) {
       await _uploadServerCopy(renamed);
     }
+    if (mounted) _scheduleConfigAutoSave();
   }
 
   Future<void> _applyStorage(SpeakerVoice voice, String storage) async {
@@ -559,10 +649,11 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
       }
     }
     if (await _applyVoices(updated)) {
-      if (!hadServerCopy && changed != null && changed.hasServerCopy) {
+      if (changed != null && changed.hasServerCopy) {
         await _uploadServerCopy(changed);
       }
       await _resolveSampleCounts();
+      if (mounted) _scheduleConfigAutoSave();
     }
   }
 
@@ -579,6 +670,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     final applied = await _applyVoices(updated);
     if (applied && mounted) {
       setState(() => _sampleCounts[voice.speakerId] = 0);
+      _scheduleConfigAutoSave();
     }
   }
 
@@ -591,6 +683,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
     final applied = await _applyVoices(updated);
     if (applied && mounted) {
       setState(() => _sampleCounts.remove(voice.speakerId));
+      _scheduleConfigAutoSave();
     }
   }
 
@@ -654,9 +747,10 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
       }
       if (current == null) return;
       final client = widget.serverClient;
+      final sync = widget.serverConfigSync;
       final List<SpeakerVoice> updated;
       final int newCount;
-      if (client == null || !current.hasServerCopy) {
+      if (client == null || sync == null || !current.hasServerCopy) {
         final entry = SpeakerVoice.encodeEmbedding(embedding);
         updated = <SpeakerVoice>[
           for (final item in voices)
@@ -666,7 +760,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
         ];
         newCount = current.base64EmbeddingEntries.length + 1;
       } else {
-        final assetName = 'speakers.${voice.speakerId}';
+        final serverName = 'speakers.${voice.speakerId}';
         var uploadedCount = 0;
         final uploaded = await _uploadServerCopy(
           current,
@@ -674,7 +768,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
           onUploaded: (count) => uploadedCount = count,
         );
         if (!uploaded) return;
-        final reference = SpeakerVoice.storageReferenceFor(assetName);
+        final reference = SpeakerVoice.storageReferenceFor(serverName);
         updated = <SpeakerVoice>[
           for (final item in voices)
             item.speakerId == voice.speakerId
@@ -686,6 +780,7 @@ class _SpeakerRecognitionScreenState extends State<SpeakerRecognitionScreen> {
       final committed = await _commitVoices(updated);
       if (committed && mounted) {
         setState(() => _sampleCounts[voice.speakerId] = newCount);
+        _scheduleConfigAutoSave();
       }
     } on Object {
       if (mounted) _showMessage(l10n.speakerSampleAnalysisFailed);
@@ -998,9 +1093,8 @@ class _SpeakerVoiceTile extends StatelessWidget {
                 child: Text(
                   l10n.speakerMinSamplesNote,
                   key: Key('speaker-min-samples-${voice.speakerId}'),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelSmall?.copyWith(color: scheme.error),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: scheme.error),
                 ),
               ),
             Divider(

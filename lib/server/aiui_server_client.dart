@@ -249,7 +249,7 @@ final class AiuiServerClient {
           key: _requiredString(file, 'key'),
           revision: _requiredString(file, 'revision'),
           size: _requiredInt(file, 'size'),
-          updatedAt: _optionalInt(file['updated_at']),
+          updatedAt: _optionalTimestampMs(file['updated_at']),
         ),
       );
     }
@@ -274,6 +274,7 @@ final class AiuiServerClient {
       key: _requiredString(body, 'key'),
       source: source,
       revision: _requiredString(body, 'revision'),
+      updatedAt: _optionalTimestampMs(body['updated_at']),
     );
   }
 
@@ -901,6 +902,19 @@ final class AiuiServerClient {
     String text => int.tryParse(text),
     _ => null,
   };
+
+  /// Parses a server timestamp as epoch milliseconds.
+  ///
+  /// The config endpoints publish epoch milliseconds while the file/vault
+  /// endpoints publish ISO-8601 strings; both shapes are accepted so a server
+  /// copy always carries its real `updated_at` (never a client clock).
+  static int? _optionalTimestampMs(Object? raw) {
+    final direct = _optionalInt(raw);
+    if (direct != null) return direct;
+    if (raw is! String) return null;
+    final parsed = DateTime.tryParse(raw.trim());
+    return parsed?.millisecondsSinceEpoch;
+  }
 
   static String? _nonEmptyString(Object? value) {
     if (value is! String) return null;

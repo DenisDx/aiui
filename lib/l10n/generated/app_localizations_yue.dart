@@ -709,6 +709,18 @@ class AppLocalizationsYue extends AppLocalizations {
       '伺服器上嘅副本時間較新，但版本同呢部裝置相同。要用佢取代而家嘅設定嗎？';
 
   @override
+  String get configSyncConflictTitle => '設定喺另一部裝置改咗';
+
+  @override
+  String get configSyncConflictBody => '另一部裝置改咗呢個設定（例如你喺另一部裝置編輯咗設定）。';
+
+  @override
+  String get configSyncConflictTakeServer => '由伺服器攞';
+
+  @override
+  String get configSyncConflictReplaceServer => '取代伺服器上嘅副本';
+
+  @override
   String get settingsStoreOverwriteTitle => '要覆蓋伺服器上較新嘅設定嗎？';
 
   @override

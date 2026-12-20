@@ -27,12 +27,10 @@ import '../nodes/node_sound_device.dart';
 import '../auth/recovery_key_store.dart';
 import '../server/aiui_server_client.dart';
 import '../server/server_config_sync.dart';
-import '../server/server_models.dart'
-    show AiuiServerException, ServerFileDocument;
 import 'server/voice_recognition_prompt.dart';
 import '../settings/app_config_runtime.dart';
 import '../settings/app_config_schema.dart';
-import '../settings/app_config_sync_version.dart';
+import '../settings/config_sync_state.dart';
 import '../settings/debug_config.dart';
 import '../tools/platform_origin.dart';
 import '../tools/secrets.dart';
@@ -57,9 +55,6 @@ import 'theme/aiui_tokens.dart';
 import 'ui_content.dart';
 import 'voice_chat_page.dart';
 
-/// Fixed file-store key of the whole client configuration.
-const String _settingsFileName = 'app_settings';
-
 /// The application shell widget.
 class AiuiShell extends StatefulWidget {
   /// Creates the shell over [runtime]; `null` renders the standalone demo.
@@ -78,10 +73,11 @@ class _AiuiShellState extends State<AiuiShell> {
   AccountSession? _boundSession;
   Listenable? _boundEditor;
   ServerConfigSync? _boundServerConfigSync;
+  ConfigSyncState? _boundConfigSyncState;
   bool _startScreenScheduled = false;
   bool _conflictDialogVisible = false;
-  bool _settingsRestoreChecked = false;
-  bool _settingsRestoreDialogVisible = false;
+  bool _configSyncConflictDialogVisible = false;
+  String? _configSyncToken;
 
   /// Session-scoped onboarding flag: true once a registration was attempted.
   bool _registrationAttempted = false;
@@ -105,12 +101,20 @@ class _AiuiShellState extends State<AiuiShell> {
   /// Coalesced large-panel height saves, keyed by runtime.
   final Map<AiuiRuntime, Timer> _panelHeightSaveTimers = <AiuiRuntime, Timer>{};
 
+  /// Periodic background re-sync timer, when `sync.check_interval_ms` > 0.
+  Timer? _syncCheckTimer;
+
+  /// Interval the current [_syncCheckTimer] was armed with.
+  int? _syncCheckIntervalMs;
+
   @override
   void initState() {
     super.initState();
     _bindAccountServices();
     _bindServerOrigin();
     _bindServerConfigSync();
+    _bindConfigSyncState();
+    _armSyncCheckTimer();
     _scheduleStartScreen();
   }
 
@@ -119,23 +123,29 @@ class _AiuiShellState extends State<AiuiShell> {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.runtime, widget.runtime)) return;
     _cancelPendingPanelSaves();
+    _cancelSyncCheckTimer();
     _unbindAccountServices();
     _unbindServerOrigin();
     _unbindServerConfigSync();
+    _unbindConfigSyncState();
     _registrationAttempted = false;
     _onboardingKeyGenerated.value = false;
     _bindAccountServices();
     _bindServerOrigin();
     _bindServerConfigSync();
+    _bindConfigSyncState();
+    _armSyncCheckTimer();
     _scheduleStartScreen();
   }
 
   @override
   void dispose() {
     _cancelPendingPanelSaves();
+    _cancelSyncCheckTimer();
     _unbindAccountServices();
     _unbindServerOrigin();
     _unbindServerConfigSync();
+    _unbindConfigSyncState();
     _devicesRevision.dispose();
     _onboardingKeyGenerated.dispose();
     super.dispose();
@@ -211,119 +221,174 @@ class _AiuiShellState extends State<AiuiShell> {
     });
   }
 
-  /// Subscribes the server-stats token to the account session.
+  /// Subscribes the server-stats token and whole-config sync to the session.
   void _bindAccountServices() {
     final session = _runtime?.accountSession;
     if (session == null) return;
     _boundSession = session;
     session.addListener(_syncServerToken);
-    session.addListener(_maybeOfferSettingsRestore);
+    session.addListener(_maybeSyncConfig);
     _syncServerToken();
-    unawaited(_checkSettingsRestore());
+    _maybeSyncConfig();
   }
 
   void _unbindAccountServices() {
     _boundSession?.removeListener(_syncServerToken);
-    _boundSession?.removeListener(_maybeOfferSettingsRestore);
+    _boundSession?.removeListener(_maybeSyncConfig);
     _boundSession = null;
   }
 
-  void _maybeOfferSettingsRestore() {
-    unawaited(_checkSettingsRestore());
-  }
-
-  /// Offers to load stored settings once after a fresh sign-in when the server
-  /// copy is actually newer than the local configuration.
-  Future<void> _checkSettingsRestore() async {
+  /// Triggers the whole-config sync once for each new authenticated token.
+  void _maybeSyncConfig() {
     final runtime = _runtime;
     final session = runtime?.accountSession;
-    if (runtime == null || session == null) return;
-    if (session.state != AccountState.active || session.apiToken == null) {
-      _settingsRestoreChecked = false;
+    final state = runtime?.configSyncState;
+    if (runtime == null || session == null || state == null) return;
+    final token = session.apiToken?.trim();
+    if (session.state != AccountState.active ||
+        token == null ||
+        token.isEmpty) {
+      _configSyncToken = null;
       return;
     }
-    if (_settingsRestoreChecked || _settingsRestoreDialogVisible) return;
-    _settingsRestoreChecked = true;
-    final controller = runtime.appConfig.controller;
-    if (controller == null) return;
-    final client = _serverFilesClient(runtime);
-    if (client == null) return;
-    try {
-      final file = await client.fetchFile(_settingsFileName);
-      if (!mounted) return;
-      final text = utf8.decode(base64Decode(file.source));
-      final values = runtime.appConfig.values;
-      final comparison = compareSettingsConfigText(
-        text,
-        localVersion: ConfigSyncVersion(
-          revision: values.configRevision,
-          timestamp: values.configTimestamp,
-        ),
-        localRoot: controller.editor.snapshot?.storedTree,
-      );
-      if (!comparison.shouldPrompt) return;
-      await _offerSettingsRestore(
-        runtime,
-        file,
-        sameRevisionNewer: comparison.sameRevisionNewerTimestamp,
-      );
-    } on AiuiServerException {
-      // No stored settings (FILE_EMPTY/404) or an unreachable server: no offer.
-    } on Object {
-      // A failed probe never blocks the workspace.
-    }
+    if (_configSyncToken == token || state.busy) return;
+    _configSyncToken = token;
+    unawaited(_runConfigSync(state, runtime));
   }
 
-  AiuiServerClient? _serverFilesClient(AiuiRuntime runtime) {
+  Future<void> _runConfigSync(
+    ConfigSyncState state,
+    AiuiRuntime runtime,
+  ) async {
+    final result = await state.sync();
+    if (!mounted || !result.adopted) return;
+    unawaited(runtime.rebuildVoiceGraph());
+  }
+
+  /// Fires both server syncs for a user-opened server-facing screen.
+  ///
+  /// The explicit screen-open sync is never throttled; the background timer
+  /// calls the same helper only while no sync is in flight. Both syncs are
+  /// non-throwing and no-op when no origin or account token is available.
+  void _syncOnScreenOpen() {
+    final runtime = _runtime;
+    if (runtime == null) return;
     final origin = _resolveServerOrigin(runtime);
     final token = runtime.accountSession?.apiToken?.trim();
-    if (origin == null || token == null || token.isEmpty) return null;
-    try {
-      return AiuiServerClient(
-        origin: origin,
-        apiToken: token,
-        httpClient: runtime.httpClient,
-      );
-    } on ArgumentError {
-      return null;
+    if (origin == null || token == null || token.isEmpty) return;
+    final serverSync = runtime.serverConfigSync;
+    if (serverSync != null) {
+      unawaited(serverSync.sync());
     }
+    unawaited(_runConfigSync(runtime.configSyncState, runtime));
   }
 
-  /// Asks whether to replace the current settings with the newer server copy.
-  Future<void> _offerSettingsRestore(
-    AiuiRuntime runtime,
-    ServerFileDocument file, {
-    bool sameRevisionNewer = false,
-  }) async {
-    if (_settingsRestoreDialogVisible || !mounted) return;
-    _settingsRestoreDialogVisible = true;
-    final l10n = aiuiL10n(context);
-    final accepted = await showSettingsRestoreOfferDialog(
-      context,
-      sameRevisionNewer: sameRevisionNewer,
+  /// Starts or re-arms the background re-sync timer when its interval changes.
+  void _armSyncCheckTimer() {
+    final runtime = _runtime;
+    if (runtime == null) {
+      _cancelSyncCheckTimer();
+      return;
+    }
+    final intervalMs = runtime.appConfig.values.syncCheckIntervalMs;
+    if (_syncCheckTimer != null && _syncCheckIntervalMs == intervalMs) return;
+    _syncCheckTimer?.cancel();
+    _syncCheckTimer = null;
+    _syncCheckIntervalMs = intervalMs;
+    if (intervalMs <= 0) return;
+    _syncCheckTimer = Timer.periodic(
+      Duration(milliseconds: intervalMs),
+      (_) => _onSyncCheckTimerTick(runtime),
     );
-    _settingsRestoreDialogVisible = false;
-    if (!accepted || !mounted) return;
-    final controller = runtime.appConfig.controller;
-    if (controller == null) return;
+  }
+
+  /// Cancels the background re-sync timer.
+  void _cancelSyncCheckTimer() {
+    _syncCheckTimer?.cancel();
+    _syncCheckTimer = null;
+    _syncCheckIntervalMs = null;
+  }
+
+  /// Skips a background tick while either sync is busy.
+  void _onSyncCheckTimerTick(AiuiRuntime runtime) {
+    if (!mounted || !identical(runtime, _runtime)) return;
+    if (runtime.configSyncState.busy ||
+        (runtime.serverConfigSync?.busy ?? false)) {
+      return;
+    }
+    _syncOnScreenOpen();
+  }
+
+  /// Subscribes the shell to the whole-config sync state.
+  void _bindConfigSyncState() {
+    final state = _runtime?.configSyncState;
+    if (state == null) return;
+    _boundConfigSyncState = state;
+    state.addListener(_onConfigSyncStateChanged);
+    _maybeShowConfigSyncConflict();
+  }
+
+  void _unbindConfigSyncState() {
+    _boundConfigSyncState?.removeListener(_onConfigSyncStateChanged);
+    _boundConfigSyncState = null;
+  }
+
+  void _onConfigSyncStateChanged() {
+    if (mounted) setState(() {});
+    _maybeShowConfigSyncConflict();
+  }
+
+  /// Presents the conflict popup once while a whole-config conflict is pending.
+  void _maybeShowConfigSyncConflict() {
+    final state = _boundConfigSyncState;
+    if (state == null || !mounted) return;
+    if (state.pendingConflict == null || _configSyncConflictDialogVisible) {
+      return;
+    }
+    _configSyncConflictDialogVisible = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        _configSyncConflictDialogVisible = false;
+        return;
+      }
+      unawaited(_showConfigSyncConflict(state));
+    });
+  }
+
+  Future<void> _showConfigSyncConflict(ConfigSyncState state) async {
+    final conflict = state.pendingConflict;
+    if (conflict == null || !mounted) {
+      _configSyncConflictDialogVisible = false;
+      return;
+    }
     try {
-      final text = utf8.decode(base64Decode(file.source));
-      final result = await controller.loadText(text);
+      final choice = await showConfigSyncConflictDialog(context);
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text(
-            result.stored
-                ? l10n.settingsRestoredFromServer
-                : (result.failureMessage ?? l10n.settingsRestoreFailed),
-          ),
-        ),
-      );
-      if (result.stored) unawaited(runtime.rebuildVoiceGraph());
-    } on Object {
+      final resolved = choice == ConfigSyncConflictChoice.replaceServer
+          ? await state.replaceServer()
+          : await state.takeServer();
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(l10n.settingsRestoreFailed)));
+      if (resolved) {
+        unawaited(_runtime?.rebuildVoiceGraph() ?? Future<void>.value());
+      } else {
+        final l10n = aiuiL10n(context);
+        final error = state.lastResult?.error;
+        final message =
+            error?.message ??
+            state.lastResult?.message ??
+            l10n.settingsRestoreFailed;
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      _configSyncConflictDialogVisible = false;
+    }
+    if (!mounted) return;
+    // A different conflict may replace the one just answered; cancelling with
+    // X resolves (takes the server copy), so the same object is not repeated.
+    final next = state.pendingConflict;
+    if (next != null && !identical(next, conflict)) {
+      _maybeShowConfigSyncConflict();
     }
   }
 
@@ -359,6 +424,7 @@ class _AiuiShellState extends State<AiuiShell> {
   void _onConfigEditorChanged() {
     _bindConfigEditor();
     _syncServerOrigin();
+    _armSyncCheckTimer();
     if (mounted) setState(() {});
   }
 
@@ -860,6 +926,7 @@ class _AiuiShellState extends State<AiuiShell> {
           accountSession: runtime.accountSession,
           recoveryKeyStore: runtime.recoveryKeyStore,
           serverConfigSync: runtime.serverConfigSync,
+          configSyncState: runtime.configSyncState,
           resolveServerOrigin: () => _resolveServerOrigin(runtime),
           resolveApiToken: () => runtime.accountSession?.apiToken,
           httpClient: runtime.httpClient,
@@ -1131,6 +1198,16 @@ class _AiuiShellState extends State<AiuiShell> {
   Future<void> _onMenuSelected(String value) async {
     final runtime = _runtime;
     if (runtime == null || !mounted) return;
+    if (const <String>{
+      'settings',
+      'codices',
+      'mcp',
+      'speakers',
+      'server-devices',
+      'server-authorize',
+    }.contains(value)) {
+      _syncOnScreenOpen();
+    }
     if (value == 'settings') {
       await _openSettingsScreen();
       return;
@@ -1163,6 +1240,8 @@ class _AiuiShellState extends State<AiuiShell> {
           builder: (context) => SpeakerRecognitionScreen(
             appConfig: runtime.appConfig,
             serverClient: _serverAssetClient(runtime),
+            serverConfigSync: runtime.serverConfigSync,
+            configSyncState: runtime.configSyncState,
             audioBackend: runtime.audioBackend,
             embeddingServiceLoader: runtime.ensureSpeakerEmbeddingService,
           ),

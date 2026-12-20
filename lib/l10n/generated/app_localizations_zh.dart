@@ -709,6 +709,18 @@ class AppLocalizationsZh extends AppLocalizations {
       '伺服器上的副本時間較新，但版本與此裝置相同。要以它取代目前的設定嗎？';
 
   @override
+  String get configSyncConflictTitle => '設定已在另一部裝置上變更';
+
+  @override
+  String get configSyncConflictBody => '另一部裝置變更了此設定（例如你在另一部裝置上編輯了設定）。';
+
+  @override
+  String get configSyncConflictTakeServer => '從伺服器取得';
+
+  @override
+  String get configSyncConflictReplaceServer => '取代伺服器上的副本';
+
+  @override
   String get settingsStoreOverwriteTitle => '要覆蓋伺服器上較新的設定嗎？';
 
   @override
@@ -3009,6 +3021,18 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get settingsLoadFromServerNewerTimestampBody =>
       '服务器上的副本时间较新，但版本与此设备相同。要用它替换当前设置吗？';
+
+  @override
+  String get configSyncConflictTitle => '设置已在另一台设备上更改';
+
+  @override
+  String get configSyncConflictBody => '另一台设备更改了此配置（例如，您在另一台设备上编辑了设置）。';
+
+  @override
+  String get configSyncConflictTakeServer => '从服务器获取';
+
+  @override
+  String get configSyncConflictReplaceServer => '替换服务器上的副本';
 
   @override
   String get settingsStoreOverwriteTitle => '要覆盖服务器上较新的设置吗？';

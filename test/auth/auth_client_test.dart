@@ -79,6 +79,7 @@ void main() {
       final proofBody = server.proofBodies.single;
       expect(proofBody['alg'], authAlgEcdsaP384);
       expect(proofBody['intent'], 'token');
+      expect(proofBody['force_recreate'], isFalse);
       expect(proofBody.containsKey('email'), isFalse);
       expect(proofBody['signature'], isA<String>());
       expect(
@@ -86,6 +87,25 @@ void main() {
         keys.key(authAlgEcdsaP384).publicKeyBase64Url,
       );
     });
+
+    test(
+      'authenticate(forceRecreate: true) sends force_recreate: true',
+      () async {
+        final server = FakeAuthServer(
+          supportedAlgorithms: <String>[authAlgEcdsaP384],
+        );
+        final http = FakeAuthHttpClient(server.handle);
+        final keys = AuthKeySet.fromMnemonic(_referenceMnemonic);
+
+        await _client(http).authenticate(
+          keys: keys,
+          intent: AuthIntent.token,
+          forceRecreate: true,
+        );
+
+        expect(server.proofBodies.single['force_recreate'], isTrue);
+      },
+    );
 
     test('register sends email and maps EMAIL_SENT', () async {
       final server = FakeAuthServer(

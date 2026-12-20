@@ -8,8 +8,11 @@ import 'package:aiui/audio/platform_audio_backend.dart';
 import 'package:aiui/diarization/speaker_embedding_service.dart';
 import 'package:aiui/presentation/diarization/speaker_recognition_screen.dart';
 import 'package:aiui/server/aiui_server_client.dart';
+import 'package:aiui/server/server_config_sync.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui/settings/app_config_schema.dart';
+import 'package:aiui/settings/config_sync_state.dart';
+import 'package:aiui/settings/config_sync_store.dart';
 import 'package:aiui/tools/http_client.dart';
 import 'package:aiui_core/aiui_core.dart';
 import 'package:aiset_core/aiset_core.dart';
@@ -47,6 +50,8 @@ Future<void> _pump(
   WidgetTester tester,
   AiuiRuntime runtime, {
   AiuiServerClient? serverClient,
+  ServerConfigSync? serverConfigSync,
+  ConfigSyncState? configSyncState,
   String Function()? idGenerator,
   PlatformAudioBackend? audioBackend,
   Future<SpeakerEmbeddingService> Function()? embeddingServiceLoader,
@@ -60,6 +65,8 @@ Future<void> _pump(
       home: SpeakerRecognitionScreen(
         appConfig: runtime.appConfig,
         serverClient: serverClient,
+        serverConfigSync: serverConfigSync,
+        configSyncState: configSyncState,
         audioBackend: audioBackend,
         embeddingServiceLoader: embeddingServiceLoader,
         idGenerator: idGenerator,
@@ -74,6 +81,194 @@ AiuiServerClient _fakeServerClient(FakeHttpClient http) => AiuiServerClient(
   apiToken: 'test-token',
   httpClient: http,
 );
+
+/// A fake `/api/v1/config` + `/api/v1/assets` endpoint with revision CAS.
+final class _Remote {
+  _Remote({
+    this.config = const <String, Object?>{},
+    Map<String, Map<String, Object?>> assets =
+        const <String, Map<String, Object?>>{},
+  }) : revision = 'rev-1',
+       assets = <String, String>{
+         for (final entry in assets.entries) entry.key: jsonEncode(entry.value),
+       };
+
+  Map<String, Object?> config;
+  String revision;
+  int _nextRevision = 2;
+  final List<Map<String, Object?>> puts = <Map<String, Object?>>[];
+  final Map<String, String> assets;
+  final List<({String name, Map<String, Object?> body})> assetPuts =
+      <({String name, Map<String, Object?> body})>[];
+  final List<String> assetDeletes = <String>[];
+  late final FakeHttpClient http = FakeHttpClient(_handle);
+
+  HttpTransportResponse _handle(HttpTransportRequest request) {
+    final path = request.url.path;
+    if (request.method == 'GET' && path == '/api/v1/config') {
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'document': 'shared',
+        'config': config,
+        'revision': revision,
+        'etag': revision,
+        'updated_at': 900001,
+      });
+    }
+    if (request.method == 'PUT' && path == '/api/v1/config') {
+      final body = jsonDecode(request.body!) as Map<String, Object?>;
+      puts.add(<String, Object?>{...body});
+      if (body['expected_revision'] != revision) {
+        return errorResponse(
+          'REVISION_CONFLICT',
+          'The user config changed; re-read before saving',
+          status: 409,
+        );
+      }
+      config = (body['config'] as Map).cast<String, Object?>();
+      revision = 'rev-${_nextRevision++}';
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'document': 'shared',
+        'revision': revision,
+        'etag': revision,
+        'updated_at': 900001,
+      });
+    }
+    const assetPrefix = '/api/v1/assets/';
+    if (path.startsWith(assetPrefix)) {
+      final name = Uri.decodeComponent(path.substring(assetPrefix.length));
+      if (request.method == 'GET') {
+        final body = assets[name];
+        if (body == null) {
+          return errorResponse('ASSET_NOT_FOUND', 'missing asset', status: 404);
+        }
+        return HttpTransportResponse(
+          statusCode: 200,
+          headers: const <String, String>{
+            'content-type': 'application/octet-stream',
+          },
+          body: body,
+        );
+      }
+      if (request.method == 'PUT') {
+        final payload =
+            jsonDecode(utf8.decode(request.bodyBytes!)) as Map<String, Object?>;
+        assets[name] = jsonEncode(payload);
+        assetPuts.add((name: name, body: payload));
+        return jsonResponse(<String, Object?>{'ok': true});
+      }
+      if (request.method == 'DELETE') {
+        assetDeletes.add(name);
+        if (assets.remove(name) == null) {
+          return errorResponse('ASSET_NOT_FOUND', 'missing asset', status: 404);
+        }
+        return jsonResponse(<String, Object?>{'ok': true});
+      }
+    }
+    return errorResponse(
+      'UNEXPECTED',
+      'unexpected ${request.method} $path',
+      status: 500,
+    );
+  }
+}
+
+ServerConfigSync _syncFor(AiuiRuntime runtime, _Remote remote) =>
+    ServerConfigSync(
+      store: runtime.appConfig.serverConfigStore,
+      resolveOrigin: () => Uri.parse('https://server.test'),
+      resolveApiToken: () => 'test-token',
+      httpClient: remote.http,
+    );
+
+/// Fake `/api/v1/files/app_settings` endpoint with revision CAS for the
+/// whole-config save.
+final class _SettingsFiles {
+  String? _source;
+  String? revision;
+  int updatedAt = 1000;
+  int puts = 0;
+  late final FakeHttpClient http = FakeHttpClient(_handle);
+
+  HttpTransportResponse _handle(HttpTransportRequest request) {
+    final path = request.url.path;
+    if (path == '/api/v1/files' && request.method == 'GET') {
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'files': <Object?>[
+          if (_source != null)
+            <String, Object?>{
+              'key': 'app_settings',
+              'revision': revision,
+              'size': base64Decode(_source!).length,
+              'updated_at': updatedAt,
+            },
+        ],
+      });
+    }
+    if (path == '/api/v1/files/app_settings') {
+      if (request.method == 'GET') {
+        final current = _source;
+        if (current == null) {
+          return errorResponse('FILE_EMPTY', 'no file', status: 404);
+        }
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'document': 'file',
+          'key': 'app_settings',
+          'source': current,
+          'revision': revision,
+          'updated_at': updatedAt,
+        });
+      }
+      if (request.method == 'PUT') {
+        final body = jsonDecode(request.body!) as Map<String, Object?>;
+        if (_source != null && body['expected_revision'] != revision) {
+          return errorResponse('REVISION_CONFLICT', 'stale', status: 409);
+        }
+        _source = body['source']! as String;
+        revision = configSyncHash(utf8.decode(base64Decode(_source!)));
+        updatedAt += 10;
+        puts++;
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'revision': revision,
+        });
+      }
+    }
+    return errorResponse('NOT_FOUND', 'unknown path', status: 404);
+  }
+}
+
+ConfigSyncState _configStateFor(_SettingsFiles remote) => ConfigSyncState(
+  exportText: () async => '{"schema_version":1}',
+  loadText: (_) async => const ConfigSyncLoadOutcome(stored: true),
+  store: ConfigSyncStore(InMemoryConfigSyncBackend()),
+  resolveClient: () => _fakeServerClient(remote.http),
+);
+
+String _storedDocument({
+  List<Map<String, Object?>> voices = const <Map<String, Object?>>[],
+  Map<String, Object?>? speakers,
+}) {
+  final serverConfig = <String, Object?>{
+    'revision': 'rev-1',
+    'saved_at': 1,
+    'dirty': false,
+    if (speakers != null)
+      'voice_recognition': <String, Object?>{'speakers': speakers},
+  };
+  return jsonEncode(<String, Object?>{
+    'schema_version': 1,
+    'server': <String, Object?>{'endpoint': ''},
+    'server_config': serverConfig,
+    'diarization': <String, Object?>{'enabled': true, 'voices': voices},
+  });
+}
+
+Map<String, Object?> _speakerEntry({String name = 'Alice'}) =>
+    <String, Object?>{'name': name};
 
 String _storedVoice({
   required String storage,
@@ -116,56 +311,105 @@ final class _FakeEmbeddingService extends SpeakerEmbeddingService {
 }
 
 void main() {
-  testWidgets('creates, renames and deletes a voice through AppConfig', (
-    tester,
-  ) async {
-    final runtime = await _bootstrap();
-    _dispose(tester, runtime);
-    await _pump(tester, runtime, idGenerator: () => 'voice-1');
+  testWidgets(
+    'creates, renames and deletes a voice through AppConfig, asset and '
+    'server_config',
+    (tester) async {
+      final runtime = await _bootstrap();
+      _dispose(tester, runtime);
+      final remote = _Remote();
+      final sync = _syncFor(runtime, remote);
+      addTearDown(sync.dispose);
+      await _pump(
+        tester,
+        runtime,
+        serverClient: _fakeServerClient(remote.http),
+        serverConfigSync: sync,
+        idGenerator: () => 'voice-1',
+      );
 
-    expect(find.byKey(const Key('speaker-voice-voice-1')), findsNothing);
-    await tester.tap(find.byKey(const Key('speaker-add-voice')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('speaker-name-dialog')), findsOneWidget);
+      expect(find.byKey(const Key('speaker-voice-voice-1')), findsNothing);
+      await tester.tap(find.byKey(const Key('speaker-add-voice')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('speaker-name-dialog')), findsOneWidget);
 
-    await tester.enterText(
-      find.byKey(const Key('speaker-name-input')),
-      'Alice',
-    );
-    await tester.tap(find.byKey(const Key('speaker-name-save')));
-    await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('speaker-name-input')),
+        'Alice',
+      );
+      await tester.tap(find.byKey(const Key('speaker-name-save')));
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('speaker-voice-voice-1')), findsOneWidget);
-    expect(find.text('Alice'), findsOneWidget);
-    expect(find.text('Server and local'), findsOneWidget);
-    expect(find.text('No samples'), findsOneWidget);
-    var voices = runtime.appConfig.values.diarizationVoices;
-    expect(voices, hasLength(1));
-    expect(voices.single.speakerId, 'voice-1');
-    expect(voices.single.name, 'Alice');
-    expect(voices.single.storage, 'both');
-    expect(voices.single.embeddings, isEmpty);
+      expect(find.byKey(const Key('speaker-voice-voice-1')), findsOneWidget);
+      expect(find.text('Alice'), findsOneWidget);
+      expect(find.text('Server and local'), findsOneWidget);
+      expect(find.text('No samples'), findsOneWidget);
+      var voices = runtime.appConfig.values.diarizationVoices;
+      expect(voices, hasLength(1));
+      expect(voices.single.speakerId, 'voice-1');
+      expect(voices.single.name, 'Alice');
+      expect(voices.single.storage, 'both');
+      expect(voices.single.embeddings, isEmpty);
+      expect(remote.puts, hasLength(1));
+      var speakers =
+          ((remote.config['voice_recognition'] as Map)['speakers'] as Map)
+              .cast<String, Object?>();
+      expect(speakers['voice-1'], <String, Object?>{'name': 'Alice'});
+      expect(
+        runtime.appConfig.serverConfigContent['voice_recognition'],
+        <String, Object?>{
+          'speakers': <String, Object?>{
+            'voice-1': <String, Object?>{'name': 'Alice'},
+          },
+        },
+      );
+      expect(remote.assetPuts, hasLength(1));
+      expect(remote.assetPuts.single.name, 'speakers.voice-1');
+      expect(remote.assetPuts.single.body['name'], 'Alice');
+      expect(remote.assetPuts.single.body['embeddings'], isEmpty);
+      expect(remote.assetPuts.single.body.containsKey('storage'), isFalse);
 
-    await tester.tap(find.byKey(const Key('speaker-rename-voice-1')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('speaker-name-dialog')), findsOneWidget);
-    await tester.enterText(
-      find.byKey(const Key('speaker-name-input')),
-      'Alicia',
-    );
-    await tester.tap(find.byKey(const Key('speaker-name-save')));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('speaker-rename-voice-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('speaker-name-dialog')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const Key('speaker-name-input')),
+        'Alicia',
+      );
+      await tester.tap(find.byKey(const Key('speaker-name-save')));
+      await tester.pumpAndSettle();
 
-    expect(find.text('Alicia'), findsOneWidget);
-    expect(find.text('Alice'), findsNothing);
-    voices = runtime.appConfig.values.diarizationVoices;
-    expect(voices.single.name, 'Alicia');
+      expect(find.text('Alicia'), findsOneWidget);
+      expect(find.text('Alice'), findsNothing);
+      voices = runtime.appConfig.values.diarizationVoices;
+      expect(voices.single.name, 'Alicia');
+      expect(remote.puts, hasLength(2));
+      speakers =
+          ((remote.config['voice_recognition'] as Map)['speakers'] as Map)
+              .cast<String, Object?>();
+      expect(speakers['voice-1'], <String, Object?>{'name': 'Alicia'});
+      expect(remote.assetPuts, hasLength(2));
+      expect(remote.assetPuts.last.name, 'speakers.voice-1');
+      expect(remote.assetPuts.last.body['name'], 'Alicia');
 
-    await tester.tap(find.byKey(const Key('speaker-delete-voice-1')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('speaker-voice-voice-1')), findsNothing);
-    expect(runtime.appConfig.values.diarizationVoices, isEmpty);
-  });
+      await tester.tap(find.byKey(const Key('speaker-delete-voice-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('speaker-voice-voice-1')), findsNothing);
+      expect(runtime.appConfig.values.diarizationVoices, isEmpty);
+      expect(remote.puts, hasLength(3));
+      expect(
+        ((remote.config['voice_recognition'] as Map)['speakers'] as Map),
+        isEmpty,
+      );
+      expect(
+        (runtime.appConfig.serverConfigContent['voice_recognition']!
+            as Map)['speakers'],
+        isEmpty,
+      );
+      expect(remote.assetDeletes, <String>['speakers.voice-1']);
+      expect(remote.assets, isEmpty);
+    },
+  );
 
   testWidgets('voices with fewer than 3 samples are marked inactive', (
     tester,
@@ -202,32 +446,48 @@ void main() {
     }
   });
 
-  testWidgets('storage changes and deletes manage the server asset copy', (
+  testWidgets('storage changes and deletes update assets and server_config', (
     tester,
   ) async {
     final embedding = SpeakerVoice.encodeEmbedding(
       Float32List.fromList(<double>[0.5, -0.25]),
     );
-    final stored = jsonEncode(<String, Object?>{
-      'schema_version': 1,
-      'diarization': <String, Object?>{
-        'enabled': true,
-        'voices': <Object?>[
-          <String, Object?>{
-            'speaker_id': 'voice-1',
-            'name': 'Alice',
-            'storage': 'both',
-            'embeddings': <Object?>[embedding],
-          },
-        ],
-      },
-    });
+    final stored = _storedDocument(
+      voices: <Map<String, Object?>>[
+        <String, Object?>{
+          'speaker_id': 'voice-1',
+          'name': 'Alice',
+          'storage': 'both',
+          'embeddings': <Object?>[embedding],
+        },
+      ],
+      speakers: <String, Object?>{'voice-1': _speakerEntry()},
+    );
     final runtime = await _bootstrap(stored: stored);
     _dispose(tester, runtime);
-    final http = FakeHttpClient(
-      (request) => jsonResponse(<String, Object?>{'ok': true}),
+    final remote = _Remote(
+      config: <String, Object?>{
+        'voice_recognition': <String, Object?>{
+          'speakers': <String, Object?>{'voice-1': _speakerEntry()},
+        },
+      },
+      assets: <String, Map<String, Object?>>{
+        'speakers.voice-1': <String, Object?>{
+          'name': 'Alice',
+          'embeddings': <Object?>[
+            <Object?>[0.5, -0.25],
+          ],
+        },
+      },
     );
-    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+    await _pump(
+      tester,
+      runtime,
+      serverClient: _fakeServerClient(remote.http),
+      serverConfigSync: sync,
+    );
 
     expect(find.text('Alice'), findsOneWidget);
     expect(find.text('1 sample'), findsOneWidget);
@@ -240,13 +500,11 @@ void main() {
     var voices = runtime.appConfig.values.diarizationVoices;
     expect(voices.single.storage, 'local');
     expect(voices.single.sampleCount, 1);
+    expect(remote.puts, hasLength(1));
+    expect(remote.assetDeletes, <String>['speakers.voice-1']);
     expect(
-      http.requests.where(
-        (request) =>
-            request.method == 'DELETE' &&
-            request.url.path == '/api/v1/assets/speakers.voice-1',
-      ),
-      hasLength(1),
+      ((remote.config['voice_recognition'] as Map)['speakers'] as Map),
+      isEmpty,
     );
 
     await tester.tap(find.byKey(const Key('speaker-erase-voice-1')));
@@ -254,60 +512,82 @@ void main() {
     voices = runtime.appConfig.values.diarizationVoices;
     expect(voices.single.embeddings, isEmpty);
     expect(find.text('No samples'), findsOneWidget);
-    // Local-only after the storage switch: erasing does not call the server.
-    expect(
-      http.requests.where((request) => request.method == 'DELETE'),
-      hasLength(1),
-    );
+    // Local-only after the storage switch: erasing does not save the server.
+    expect(remote.puts, hasLength(1));
+    expect(remote.assetDeletes, <String>['speakers.voice-1']);
 
     await tester.tap(find.byKey(const Key('speaker-storage-menu-voice-1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('speaker-storage-option-server')));
     await tester.pumpAndSettle();
     expect(runtime.appConfig.values.diarizationVoices.single.storage, 'server');
+    expect(remote.puts, hasLength(2));
+    final speakers =
+        ((remote.config['voice_recognition'] as Map)['speakers'] as Map)
+            .cast<String, Object?>();
+    expect(speakers['voice-1'], <String, Object?>{'name': 'Alice'});
+    expect(remote.assetPuts.last.name, 'speakers.voice-1');
+    expect(remote.assetPuts.last.body['name'], 'Alice');
+    expect(remote.assetPuts.last.body['embeddings'], isEmpty);
 
     await tester.tap(find.byKey(const Key('speaker-delete-voice-1')));
     await tester.pumpAndSettle();
     expect(runtime.appConfig.values.diarizationVoices, isEmpty);
+    expect(remote.puts, hasLength(3));
     expect(
-      http.requests.where(
-        (request) =>
-            request.method == 'DELETE' &&
-            request.url.path == '/api/v1/assets/speakers.voice-1',
-      ),
-      hasLength(2),
+      ((remote.config['voice_recognition'] as Map)['speakers'] as Map),
+      isEmpty,
     );
+    expect(remote.assetDeletes, <String>[
+      'speakers.voice-1',
+      'speakers.voice-1',
+    ]);
+    expect(remote.assets, isEmpty);
   });
 
-  testWidgets('erase and delete remove storage-reference assets', (
+  testWidgets('erase and delete remove server_config speaker entries', (
     tester,
   ) async {
-    final stored = jsonEncode(<String, Object?>{
-      'schema_version': 1,
-      'diarization': <String, Object?>{
-        'enabled': true,
-        'voices': <Object?>[
-          <String, Object?>{
-            'speaker_id': 'voice-ref',
-            'name': 'Ref Voice',
-            'storage': 'both',
-            'embeddings': <Object?>['storage:speakers.voice-ref'],
-          },
-          <String, Object?>{
-            'speaker_id': 'voice-local-ref',
-            'name': 'Local Ref',
-            'storage': 'local',
-            'embeddings': <Object?>['storage:speakers.voice-local-ref'],
-          },
-        ],
+    final stored = _storedDocument(
+      voices: <Map<String, Object?>>[
+        <String, Object?>{
+          'speaker_id': 'voice-ref',
+          'name': 'Ref Voice',
+          'storage': 'both',
+          'embeddings': <Object?>['storage:speakers.voice-ref'],
+        },
+        <String, Object?>{
+          'speaker_id': 'voice-local-ref',
+          'name': 'Local Ref',
+          'storage': 'local',
+          'embeddings': <Object?>['storage:speakers.voice-local-ref'],
+        },
+      ],
+      speakers: <String, Object?>{
+        'voice-ref': _speakerEntry(name: 'Ref Voice'),
+        'voice-local-ref': _speakerEntry(name: 'Local Ref'),
       },
-    });
+    );
     final runtime = await _bootstrap(stored: stored);
     _dispose(tester, runtime);
-    final http = FakeHttpClient(
-      (request) => jsonResponse(<String, Object?>{'ok': true}),
+    final remote = _Remote(
+      config: <String, Object?>{
+        'voice_recognition': <String, Object?>{
+          'speakers': <String, Object?>{
+            'voice-ref': _speakerEntry(name: 'Ref Voice'),
+            'voice-local-ref': _speakerEntry(name: 'Local Ref'),
+          },
+        },
+      },
     );
-    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+    await _pump(
+      tester,
+      runtime,
+      serverClient: _fakeServerClient(remote.http),
+      serverConfigSync: sync,
+    );
 
     expect(find.text('Ref Voice'), findsOneWidget);
     expect(find.text('Local Ref'), findsOneWidget);
@@ -316,27 +596,26 @@ void main() {
     await tester.pumpAndSettle();
     var voices = runtime.appConfig.values.diarizationVoices;
     expect(voices.first.embeddings, isEmpty);
+    expect(remote.puts, hasLength(1));
     expect(
-      http.requests.where(
-        (request) =>
-            request.method == 'DELETE' &&
-            request.url.path == '/api/v1/assets/speakers.voice-ref',
-      ),
-      hasLength(1),
+      ((remote.config['voice_recognition'] as Map)['speakers'] as Map).keys,
+      <String>['voice-local-ref'],
     );
+    expect(remote.assetDeletes, <String>['speakers.voice-ref']);
 
     await tester.tap(find.byKey(const Key('speaker-delete-voice-local-ref')));
     await tester.pumpAndSettle();
     voices = runtime.appConfig.values.diarizationVoices;
     expect(voices.map((voice) => voice.speakerId), <String>['voice-ref']);
+    expect(remote.puts, hasLength(2));
     expect(
-      http.requests.where(
-        (request) =>
-            request.method == 'DELETE' &&
-            request.url.path == '/api/v1/assets/speakers.voice-local-ref',
-      ),
-      hasLength(1),
+      ((remote.config['voice_recognition'] as Map)['speakers'] as Map),
+      isEmpty,
     );
+    expect(remote.assetDeletes, <String>[
+      'speakers.voice-ref',
+      'speakers.voice-local-ref',
+    ]);
   });
 
   testWidgets('defaults a new voice to local without a server', (tester) async {
@@ -463,134 +742,152 @@ void main() {
 
   testWidgets('server-copy voice shows the asset vector count', (tester) async {
     final runtime = await _bootstrap(
-      stored: _storedVoice(
-        storage: 'both',
-        embeddings: <String>['storage:speakers.voice-1'],
+      stored: _storedDocument(
+        voices: <Map<String, Object?>>[
+          <String, Object?>{
+            'speaker_id': 'voice-1',
+            'name': 'Alice',
+            'storage': 'both',
+            'embeddings': <Object?>['storage:speakers.voice-1'],
+          },
+        ],
+        speakers: <String, Object?>{'voice-1': _speakerEntry()},
       ),
     );
     _dispose(tester, runtime);
-    final http = FakeHttpClient((request) {
-      if (request.method == 'GET' &&
-          request.url.path == '/api/v1/assets/speakers.voice-1') {
-        return HttpTransportResponse(
-          statusCode: 200,
-          headers: const <String, String>{
-            'content-type': 'application/octet-stream',
-          },
-          body: jsonEncode(<String, Object?>{
-            'name': 'Alice',
-            'storage': 'both',
-            'embeddings': <Object?>[
-              <Object?>[1.0, 0.0],
-              <Object?>[0.0, 1.0],
-              <Object?>[0.5, 0.5],
-            ],
-          }),
-        );
-      }
-      return errorResponse('UNEXPECTED', 'unexpected request', status: 500);
-    });
-    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+    final remote = _Remote(
+      config: <String, Object?>{
+        'voice_recognition': <String, Object?>{
+          'speakers': <String, Object?>{'voice-1': _speakerEntry()},
+        },
+      },
+      assets: <String, Map<String, Object?>>{
+        'speakers.voice-1': <String, Object?>{
+          'name': 'Alice',
+          'embeddings': <Object?>[
+            <Object?>[1.0, 0.0],
+            <Object?>[0.0, 1.0],
+            <Object?>[0.5, 0.5],
+          ],
+        },
+      },
+    );
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+    await _pump(
+      tester,
+      runtime,
+      serverClient: _fakeServerClient(remote.http),
+      serverConfigSync: sync,
+    );
 
     expect(find.text('3 samples'), findsOneWidget);
     expect(runtime.appConfig.values.diarizationVoices.single.sampleCount, 0);
     expect(
-      http.requests.where(
+      remote.http.requests.where(
         (request) =>
             request.method == 'GET' &&
             request.url.path == '/api/v1/assets/speakers.voice-1',
       ),
       hasLength(1),
     );
+    expect(remote.puts, isEmpty);
   });
 
-  testWidgets('server path uploads embeddings and stores a storage reference', (
-    tester,
-  ) async {
-    final runtime = await _bootstrap(
-      stored: _storedVoice(
-        storage: 'both',
-        embeddings: <String>['storage:speakers.voice-1'],
-      ),
-    );
-    _dispose(tester, runtime);
-    final backend = FakePlatformAudioBackend();
-    final expected = Float32List.fromList(
-      List<double>.generate(192, (index) => (index - 96) / 256),
-    );
-    final service = _FakeEmbeddingService(expected);
-    final http = FakeHttpClient((request) {
-      if (request.method == 'GET' &&
-          request.url.path == '/api/v1/assets/speakers.voice-1') {
-        return HttpTransportResponse(
-          statusCode: 200,
-          headers: const <String, String>{
-            'content-type': 'application/octet-stream',
+  testWidgets(
+    'server path uploads vectors to the asset and lists name in server_config',
+    (tester) async {
+      final runtime = await _bootstrap(
+        stored: _storedDocument(
+          voices: <Map<String, Object?>>[
+            <String, Object?>{
+              'speaker_id': 'voice-1',
+              'name': 'Alice',
+              'storage': 'both',
+              'embeddings': <Object?>['storage:speakers.voice-1'],
+            },
+          ],
+          speakers: <String, Object?>{'voice-1': _speakerEntry()},
+        ),
+      );
+      _dispose(tester, runtime);
+      final backend = FakePlatformAudioBackend();
+      final expected = Float32List.fromList(
+        List<double>.generate(192, (index) => (index - 96) / 256),
+      );
+      final service = _FakeEmbeddingService(expected);
+      final remote = _Remote(
+        config: <String, Object?>{
+          'voice_recognition': <String, Object?>{
+            'speakers': <String, Object?>{'voice-1': _speakerEntry()},
           },
-          body: jsonEncode(<String, Object?>{
+        },
+        assets: <String, Map<String, Object?>>{
+          'speakers.voice-1': <String, Object?>{
             'name': 'Alice',
-            'storage': 'both',
             'embeddings': <Object?>[
               <Object?>[1.0, 0.0],
             ],
-          }),
+          },
+        },
+      );
+      final sync = _syncFor(runtime, remote);
+      addTearDown(sync.dispose);
+      await _pump(
+        tester,
+        runtime,
+        serverClient: _fakeServerClient(remote.http),
+        serverConfigSync: sync,
+        audioBackend: backend,
+        embeddingServiceLoader: () async => service,
+      );
+      expect(find.text('1 sample'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('speaker-add-sample-voice-1')));
+      await tester.pumpAndSettle();
+      backend.capture(pcm16Tone(sampleCount: 48000, amplitude: 0.5));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('speaker-sample-stop')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 samples'), findsOneWidget);
+      final voices = runtime.appConfig.values.diarizationVoices;
+      expect(voices.single.embeddings, <String>['storage:speakers.voice-1']);
+      expect(remote.puts, hasLength(1));
+      final speaker =
+          ((remote.config['voice_recognition'] as Map)['speakers']
+                  as Map)['voice-1']
+              as Map<String, Object?>;
+      expect(speaker, <String, Object?>{'name': 'Alice'});
+      expect(remote.assetPuts, hasLength(1));
+      expect(remote.assetPuts.single.name, 'speakers.voice-1');
+      final payload = remote.assetPuts.single.body;
+      expect(payload['name'], 'Alice');
+      expect(payload.containsKey('storage'), isFalse);
+      final vectors = payload['embeddings']! as List<Object?>;
+      expect(vectors, hasLength(2));
+      final existing = vectors[0]! as List<Object?>;
+      expect(existing, hasLength(2));
+      expect((existing[0]! as num).toDouble(), 1.0);
+      expect((existing[1]! as num).toDouble(), 0.0);
+      final added = vectors[1]! as List<Object?>;
+      expect(added, hasLength(192));
+      for (var index = 0; index < 192; index++) {
+        expect(
+          (added[index]! as num).toDouble(),
+          closeTo(expected[index], 1e-6),
         );
       }
-      if (request.method == 'PUT' &&
-          request.url.path == '/api/v1/assets/speakers.voice-1') {
-        return jsonResponse(<String, Object?>{'ok': true});
-      }
-      return errorResponse('UNEXPECTED', 'unexpected request', status: 500);
-    });
-    await _pump(
-      tester,
-      runtime,
-      serverClient: _fakeServerClient(http),
-      audioBackend: backend,
-      embeddingServiceLoader: () async => service,
-    );
-    expect(find.text('1 sample'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('speaker-add-sample-voice-1')));
-    await tester.pumpAndSettle();
-    backend.capture(pcm16Tone(sampleCount: 48000, amplitude: 0.5));
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('speaker-sample-stop')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('2 samples'), findsOneWidget);
-    final voices = runtime.appConfig.values.diarizationVoices;
-    expect(voices.single.embeddings, <String>['storage:speakers.voice-1']);
-    // Two asset reads (initial sample count and the add-sample resolve); the
-    // `/api/v1/assets` listing is a separate discovery request.
-    expect(
-      http.requests.where(
-        (request) =>
-            request.method == 'GET' &&
-            request.url.path == '/api/v1/assets/speakers.voice-1',
-      ),
-      hasLength(2),
-    );
-    final puts = http.requests
-        .where((request) => request.method == 'PUT')
-        .toList();
-    expect(puts, hasLength(1));
-    final payload =
-        jsonDecode(utf8.decode(puts.single.bodyBytes!)) as Map<String, Object?>;
-    expect(payload['name'], 'Alice');
-    expect(payload['storage'], 'both');
-    final vectors = payload['embeddings']! as List<Object?>;
-    expect(vectors, hasLength(2));
-    final existing = vectors[0]! as List<Object?>;
-    expect(existing, hasLength(2));
-    expect((existing[0]! as num).toDouble(), 1.0);
-    expect((existing[1]! as num).toDouble(), 0.0);
-    final added = vectors[1]! as List<Object?>;
-    expect(added, hasLength(192));
-    for (var index = 0; index < 192; index++) {
-      expect((added[index]! as num).toDouble(), closeTo(expected[index], 1e-6));
-    }
-  });
+      expect(
+        remote.http.requests.where(
+          (request) =>
+              request.method == 'GET' &&
+              request.url.path == '/api/v1/assets/speakers.voice-1',
+        ),
+        hasLength(2),
+      );
+    },
+  );
 
   testWidgets('test recognition resolves enrolled voices and shows the match', (
     tester,
@@ -650,83 +947,82 @@ void main() {
     },
   );
 
-  testWidgets('discovers server speaker voices and adds storage references', (
+  testWidgets('discovers server speaker voices from server_config', (
     tester,
   ) async {
-    final runtime = await _bootstrap();
+    final runtime = await _bootstrap(
+      stored: _storedDocument(
+        speakers: <String, Object?>{
+          'voice-remote': _speakerEntry(name: 'Remote Alice'),
+        },
+      ),
+    );
     _dispose(tester, runtime);
-    final http = FakeHttpClient((request) {
-      if (request.method == 'GET' && request.url.path == '/api/v1/assets') {
-        return jsonResponse(<String, Object?>{
-          'ok': true,
-          'files': <Object?>[
-            <String, Object?>{
-              'name': 'speakers.voice-remote',
-              'size': 64,
-              'updated': '2026-12-19T00:00:00Z',
-            },
-          ],
-        });
-      }
-      if (request.method == 'GET' &&
-          request.url.path == '/api/v1/assets/speakers.voice-remote') {
-        return jsonResponse(<String, Object?>{
+    final remote = _Remote(
+      assets: <String, Map<String, Object?>>{
+        'speakers.voice-remote': <String, Object?>{
           'name': 'Remote Alice',
-          'storage': 'both',
           'embeddings': <Object?>[
             <Object?>[1.0, 0.0],
           ],
-        });
-      }
-      return errorResponse('UNEXPECTED', 'unexpected request', status: 500);
-    });
-    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+        },
+      },
+    );
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+    await _pump(
+      tester,
+      runtime,
+      serverClient: _fakeServerClient(remote.http),
+      serverConfigSync: sync,
+    );
 
     expect(find.text('Remote Alice'), findsOneWidget);
     final voices = runtime.appConfig.values.diarizationVoices;
     expect(voices, hasLength(1));
     expect(voices.single.speakerId, 'voice-remote');
     expect(voices.single.name, 'Remote Alice');
-    expect(voices.single.storage, 'both');
+    expect(voices.single.storage, 'server');
     expect(voices.single.embeddings, <String>['storage:speakers.voice-remote']);
+    expect(find.text('1 sample'), findsOneWidget);
+    expect(remote.puts, isEmpty);
+    expect(
+      remote.http.requests.where(
+        (request) =>
+            request.method == 'GET' &&
+            request.url.path == '/api/v1/assets/speakers.voice-remote',
+      ),
+      hasLength(1),
+    );
   });
 
   testWidgets(
     'server voice already present locally is not duplicated or overwritten',
     (tester) async {
-      final stored = jsonEncode(<String, Object?>{
-        'schema_version': 1,
-        'server': <String, Object?>{'endpoint': ''},
-        'diarization': <String, Object?>{
-          'enabled': true,
-          'voices': <Object?>[
-            <String, Object?>{
-              'speaker_id': 'voice-remote',
-              'name': 'Local Alice',
-              'storage': 'local',
-              'embeddings': <Object?>[],
-            },
-          ],
+      final stored = _storedDocument(
+        voices: <Map<String, Object?>>[
+          <String, Object?>{
+            'speaker_id': 'voice-remote',
+            'name': 'Local Alice',
+            'storage': 'local',
+            'embeddings': <Object?>[],
+          },
+        ],
+        speakers: <String, Object?>{
+          'voice-remote': _speakerEntry(name: 'Remote Alice'),
         },
-      });
+      );
       final runtime = await _bootstrap(stored: stored);
       _dispose(tester, runtime);
-      final http = FakeHttpClient((request) {
-        if (request.method == 'GET' && request.url.path == '/api/v1/assets') {
-          return jsonResponse(<String, Object?>{
-            'ok': true,
-            'files': <Object?>[
-              <String, Object?>{
-                'name': 'speakers.voice-remote',
-                'size': 64,
-                'updated': '2026-12-19T00:00:00Z',
-              },
-            ],
-          });
-        }
-        return errorResponse('UNEXPECTED', 'unexpected request', status: 500);
-      });
-      await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+      final remote = _Remote();
+      final sync = _syncFor(runtime, remote);
+      addTearDown(sync.dispose);
+      await _pump(
+        tester,
+        runtime,
+        serverClient: _fakeServerClient(remote.http),
+        serverConfigSync: sync,
+      );
 
       expect(find.text('Local Alice'), findsOneWidget);
       expect(find.text('Remote Alice'), findsNothing);
@@ -735,50 +1031,22 @@ void main() {
       expect(voices.single.speakerId, 'voice-remote');
       expect(voices.single.name, 'Local Alice');
       expect(voices.single.storage, 'local');
-      expect(
-        http.requests.where(
-          (request) =>
-              request.method == 'GET' &&
-              request.url.path == '/api/v1/assets/speakers.voice-remote',
-        ),
-        isEmpty,
-      );
+      expect(remote.http.requests, isEmpty);
     },
   );
-  testWidgets('adding a server-copy voice uploads its metadata immediately', (
+  testWidgets('adding a server-copy voice writes asset and server_config', (
     tester,
   ) async {
     final runtime = await _bootstrap();
     _dispose(tester, runtime);
-    Map<String, Object?>? uploaded;
-    final http = FakeHttpClient((request) {
-      final path = request.url.path;
-      if (request.method == 'GET' && path == '/api/v1/assets') {
-        return jsonResponse(<String, Object?>{
-          'ok': true,
-          'files': <Object?>[],
-        });
-      }
-      if (request.method == 'GET' &&
-          path == '/api/v1/assets/speakers.voice-1') {
-        return errorResponse('ASSET_NOT_FOUND', 'missing', status: 404);
-      }
-      if (request.method == 'PUT' &&
-          path == '/api/v1/assets/speakers.voice-1') {
-        uploaded =
-            jsonDecode(utf8.decode(request.bodyBytes!)) as Map<String, Object?>;
-        return jsonResponse(<String, Object?>{'ok': true});
-      }
-      return errorResponse(
-        'UNEXPECTED',
-        'unexpected ${request.method} $path',
-        status: 500,
-      );
-    });
+    final remote = _Remote();
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
     await _pump(
       tester,
       runtime,
-      serverClient: _fakeServerClient(http),
+      serverClient: _fakeServerClient(remote.http),
+      serverConfigSync: sync,
       idGenerator: () => 'voice-1',
     );
 
@@ -791,55 +1059,58 @@ void main() {
     await tester.tap(find.byKey(const Key('speaker-name-save')));
     await tester.pumpAndSettle();
 
-    expect(uploaded, isNotNull);
-    expect(uploaded!['name'], 'Alice');
-    expect(uploaded!['storage'], 'both');
-    expect(uploaded!['embeddings'], isEmpty);
+    expect(remote.puts, hasLength(1));
+    final speakers =
+        ((remote.config['voice_recognition'] as Map)['speakers'] as Map)
+            .cast<String, Object?>();
+    expect(speakers['voice-1'], <String, Object?>{'name': 'Alice'});
+    expect(remote.assetPuts, hasLength(1));
+    expect(remote.assetPuts.single.name, 'speakers.voice-1');
+    expect(remote.assetPuts.single.body['name'], 'Alice');
+    expect(remote.assetPuts.single.body['embeddings'], isEmpty);
     expect(runtime.appConfig.values.diarizationVoices.single.storage, 'both');
   });
 
-  testWidgets('renaming a server-copy voice updates the server JSON', (
+  testWidgets('renaming a server-copy voice updates asset and server_config', (
     tester,
   ) async {
     final runtime = await _bootstrap(
-      stored: _storedVoice(
-        storage: 'both',
-        embeddings: <String>['storage:speakers.voice-1'],
+      stored: _storedDocument(
+        voices: <Map<String, Object?>>[
+          <String, Object?>{
+            'speaker_id': 'voice-1',
+            'name': 'Alice',
+            'storage': 'both',
+            'embeddings': <Object?>['storage:speakers.voice-1'],
+          },
+        ],
+        speakers: <String, Object?>{'voice-1': _speakerEntry()},
       ),
     );
     _dispose(tester, runtime);
-    Map<String, Object?>? uploaded;
-    final http = FakeHttpClient((request) {
-      final path = request.url.path;
-      if (request.method == 'GET' &&
-          path == '/api/v1/assets/speakers.voice-1') {
-        return jsonResponse(<String, Object?>{
+    final remote = _Remote(
+      config: <String, Object?>{
+        'voice_recognition': <String, Object?>{
+          'speakers': <String, Object?>{'voice-1': _speakerEntry()},
+        },
+      },
+      assets: <String, Map<String, Object?>>{
+        'speakers.voice-1': <String, Object?>{
           'name': 'Alice',
-          'storage': 'both',
           'embeddings': <Object?>[
             <Object?>[1.0, 0.0],
           ],
-        });
-      }
-      if (request.method == 'PUT' &&
-          path == '/api/v1/assets/speakers.voice-1') {
-        uploaded =
-            jsonDecode(utf8.decode(request.bodyBytes!)) as Map<String, Object?>;
-        return jsonResponse(<String, Object?>{'ok': true});
-      }
-      if (request.method == 'GET' && path == '/api/v1/assets') {
-        return jsonResponse(<String, Object?>{
-          'ok': true,
-          'files': <Object?>[],
-        });
-      }
-      return errorResponse(
-        'UNEXPECTED',
-        'unexpected ${request.method} $path',
-        status: 500,
-      );
-    });
-    await _pump(tester, runtime, serverClient: _fakeServerClient(http));
+        },
+      },
+    );
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+    await _pump(
+      tester,
+      runtime,
+      serverClient: _fakeServerClient(remote.http),
+      serverConfigSync: sync,
+    );
     expect(find.text('1 sample'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('speaker-rename-voice-1')));
@@ -851,10 +1122,25 @@ void main() {
     await tester.tap(find.byKey(const Key('speaker-name-save')));
     await tester.pumpAndSettle();
 
-    expect(uploaded, isNotNull);
-    expect(uploaded!['name'], 'Alicia');
-    expect(uploaded!['storage'], 'both');
-    expect(uploaded!['embeddings'], hasLength(1));
+    expect(remote.puts, hasLength(1));
+    final speaker =
+        ((remote.config['voice_recognition'] as Map)['speakers']
+                as Map)['voice-1']
+            as Map<String, Object?>;
+    expect(speaker, <String, Object?>{'name': 'Alicia'});
+    expect(remote.assetPuts, hasLength(1));
+    expect(remote.assetPuts.single.name, 'speakers.voice-1');
+    expect(remote.assetPuts.single.body['name'], 'Alicia');
+    final vectors =
+        remote.assetPuts.single.body['embeddings']! as List<Object?>;
+    expect(vectors, hasLength(1));
+    expect(vectors.single, <Object?>[1.0, 0.0]);
+    final localSpeaker =
+        ((runtime.appConfig.serverConfigContent['voice_recognition']
+                    as Map)['speakers']
+                as Map)['voice-1']
+            as Map;
+    expect(localSpeaker, <String, Object?>{'name': 'Alicia'});
   });
 
   testWidgets('save configuration stores the settings file on the server', (
@@ -896,8 +1182,9 @@ void main() {
     final text = utf8.decode(base64Decode(putBody!['source']! as String));
     expect(text, contains('diarization:'));
     final root = parse(text).storedValue() as Map;
-    expect(root['revision'], 1);
-    expect(root['timestamp'], runtime.appConfig.values.configTimestamp);
+    expect(root['revision'], isNot(1));
+    expect(runtime.appConfig.values.configRevision, 0);
+    expect(runtime.appConfig.values.configTimestamp, 0);
     expect(find.text('Settings stored on the server.'), findsOneWidget);
   });
 
@@ -1023,5 +1310,111 @@ void main() {
     loader.complete(service);
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  Future<void> renameTo(WidgetTester tester, String name) async {
+    await tester.tap(find.byKey(const Key('speaker-rename-voice-1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('speaker-name-input')), name);
+    await tester.tap(find.byKey(const Key('speaker-name-save')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('voice mutation debounces a config save when configStored', (
+    tester,
+  ) async {
+    final files = _SettingsFiles();
+    final state = _configStateFor(files);
+    addTearDown(state.dispose);
+    expect(await state.saveNow(), isTrue);
+    expect(state.configStored, isTrue);
+    expect(files.puts, 1);
+
+    final runtime = await _bootstrap(stored: _storedVoice(storage: 'local'));
+    _dispose(tester, runtime);
+    await _pump(tester, runtime, configSyncState: state);
+
+    await renameTo(tester, 'Alicia');
+    expect(files.puts, 1);
+    await tester.pump(const Duration(seconds: 2));
+    expect(files.puts, 1);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(files.puts, 2);
+  });
+
+  testWidgets('voice mutation does not auto-save when config is not stored', (
+    tester,
+  ) async {
+    final files = _SettingsFiles();
+    final state = _configStateFor(files);
+    addTearDown(state.dispose);
+    expect(state.configStored, isFalse);
+
+    final runtime = await _bootstrap(stored: _storedVoice(storage: 'local'));
+    _dispose(tester, runtime);
+    await _pump(tester, runtime, configSyncState: state);
+
+    await renameTo(tester, 'Alicia');
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(files.puts, 0);
+    expect(state.configStored, isFalse);
+  });
+
+  testWidgets('voice mutation without configSyncState does not auto-save', (
+    tester,
+  ) async {
+    final files = _SettingsFiles();
+    final runtime = await _bootstrap(stored: _storedVoice(storage: 'local'));
+    _dispose(tester, runtime);
+    await _pump(tester, runtime, serverClient: _fakeServerClient(files.http));
+
+    await renameTo(tester, 'Alicia');
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(files.puts, 0);
+    expect(runtime.appConfig.values.diarizationVoices.single.name, 'Alicia');
+  });
+
+  testWidgets('server voice sync removes a both voice deleted elsewhere', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(
+      stored: _storedDocument(
+        voices: <Map<String, Object?>>[
+          <String, Object?>{
+            'speaker_id': 'voice-removed',
+            'name': 'Removed',
+            'storage': 'both',
+            'embeddings': <Object?>['storage:speakers.voice-removed'],
+          },
+          <String, Object?>{
+            'speaker_id': 'voice-local',
+            'name': 'Local Voice',
+            'storage': 'local',
+            'embeddings': <Object?>[],
+          },
+        ],
+        speakers: <String, Object?>{},
+      ),
+    );
+    _dispose(tester, runtime);
+    final remote = _Remote();
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+    await _pump(
+      tester,
+      runtime,
+      serverClient: _fakeServerClient(remote.http),
+      serverConfigSync: sync,
+    );
+
+    final voices = runtime.appConfig.values.diarizationVoices;
+    expect(voices.map((voice) => voice.speakerId), <String>['voice-local']);
+    expect(voices.single.storage, 'local');
+    expect(voices.single.name, 'Local Voice');
+    expect(find.text('Removed'), findsNothing);
+    expect(find.text('Local Voice'), findsOneWidget);
   });
 }
