@@ -198,6 +198,88 @@ void main() {
     });
 
     test(
+      'pushes the identity overlay on a clean branch when the identity differs',
+      () async {
+        final localContent = <String, Object?>{
+          'nodes': <String, Object?>{'server': <String, Object?>{}},
+        };
+        final store = _FakeStore(
+          ServerConfigLocalState(
+            content: localContent,
+            revision: 'rev-1',
+            savedAt: 1,
+            dirty: false,
+          ),
+        );
+        final remote = _Remote(
+          config: <String, Object?>{
+            'nodes': <String, Object?>{'server': <String, Object?>{}},
+          },
+          revision: 'rev-1',
+          nextRevision: 'rev-2',
+        );
+
+        final result = await _sync(
+          store,
+          remote,
+          resolveIdentityFields: () => const <String, Object?>{
+            'timezone': 'UTC',
+            'location': 'Moscow',
+          },
+        ).sync();
+
+        expect(result, isA<ServerConfigSyncUploaded>());
+        expect(remote.puts.single['config'], <String, Object?>{
+          ...localContent,
+          'timezone': 'UTC',
+          'location': 'Moscow',
+        });
+        expect(store.state.content, localContent);
+        expect(store.state.content.containsKey('timezone'), isFalse);
+        expect(store.state.content.containsKey('location'), isFalse);
+      },
+    );
+
+    test(
+      'adopts a clean branch when the identity already matches the server',
+      () async {
+        final store = _FakeStore(
+          const ServerConfigLocalState(
+            content: <String, Object?>{
+              'nodes': <String, Object?>{'server': <String, Object?>{}},
+            },
+            revision: 'rev-1',
+            savedAt: 1,
+          ),
+        );
+        final remote = _Remote(
+          config: <String, Object?>{
+            'nodes': <String, Object?>{'server': <String, Object?>{}},
+            'timezone': 'UTC',
+            'location': 'Moscow',
+          },
+          revision: 'srv-1',
+          updatedAt: 900123,
+        );
+
+        final result = await _sync(
+          store,
+          remote,
+          resolveIdentityFields: () => const <String, Object?>{
+            'timezone': 'UTC',
+            'location': 'Moscow',
+          },
+        ).sync();
+
+        expect(result, isA<ServerConfigSyncAdopted>());
+        expect(remote.puts, isEmpty);
+        expect(store.state.content, <String, Object?>{
+          'nodes': <String, Object?>{'server': <String, Object?>{}},
+        });
+      },
+    );
+
+    test(
       'fast-forwards a dirty local branch when the revision is unchanged',
       () async {
         final localContent = <String, Object?>{

@@ -256,7 +256,7 @@ final class ServerConfigSync extends ChangeNotifier {
       final server = await client.fetchServerConfig();
       final local = store.read();
       final result = !local.dirty
-          ? await _adopt(server)
+          ? await _adoptOrPushIdentity(client, local, server)
           : await _upload(client, local, server: server);
       return _finish(result);
     } on AiuiServerException catch (error) {
@@ -638,6 +638,38 @@ final class ServerConfigSync extends ChangeNotifier {
       merged[key] = text;
     }
     return merged ?? base;
+  }
+
+  /// Whether [fields]' non-empty identity values differ from [serverConfig].
+  ///
+  /// Identity fields are overlaid on uploads but never stored in the local
+  /// branch, so a clean branch must still push when the client's identity has
+  /// drifted from the server's copy.
+  bool _identityDiffers(
+    Map<String, Object?> serverConfig,
+    Map<String, Object?> fields,
+  ) {
+    for (final key in _identityOverlayKeys) {
+      final value = fields[key];
+      if (value is! String) continue;
+      final text = value.trim();
+      if (text.isEmpty) continue;
+      if (serverConfig[key] != text) return true;
+    }
+    return false;
+  }
+
+  /// Adopts the server copy, or pushes the identity overlay when it drifted.
+  Future<ServerConfigSyncResult> _adoptOrPushIdentity(
+    AiuiServerClient client,
+    ServerConfigLocalState local,
+    ServerConfigDocument server,
+  ) async {
+    final fields = _resolveIdentityFields?.call() ?? const <String, Object?>{};
+    if (_identityDiffers(server.config, fields)) {
+      return _upload(client, local, server: server);
+    }
+    return _adopt(server);
   }
 
   int _nowMs() => _clock().millisecondsSinceEpoch;
