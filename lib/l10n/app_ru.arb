@@ -1290,5 +1290,11 @@
         "type": "String"
       }
     }
-  }
+  },
+  "xiaozhiDetectionTitle": "Определение по Xiaozhi",
+  "xiaozhiDetectByVoice": "По голосу",
+  "xiaozhiDetectByWakeWord": "По слову-активации",
+  "xiaozhiWakeWordLabel": "Слово-активация",
+  "xiaozhiWakeWordHint": "Фраза, которая активирует устройство.",
+  "xiaozhiDetectionNoServer": "Подключитесь к серверу AIUI, чтобы изменить эти настройки."
 }

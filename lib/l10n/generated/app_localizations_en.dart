@@ -2436,4 +2436,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String settingsSpeakerRecognitionSaveFailed(String message) {
     return 'The server setting could not be saved: $message';
   }
+
+  @override
+  String get xiaozhiDetectionTitle => 'Xiaozhi detection';
+
+  @override
+  String get xiaozhiDetectByVoice => 'By voice';
+
+  @override
+  String get xiaozhiDetectByWakeWord => 'By wake word';
+
+  @override
+  String get xiaozhiWakeWordLabel => 'Wake word';
+
+  @override
+  String get xiaozhiWakeWordHint => 'Phrase that wakes the device.';
+
+  @override
+  String get xiaozhiDetectionNoServer =>
+      'Connect to an AIUI server to change these settings.';
 }

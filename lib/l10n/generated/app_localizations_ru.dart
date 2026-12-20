@@ -2445,4 +2445,23 @@ class AppLocalizationsRu extends AppLocalizations {
   String settingsSpeakerRecognitionSaveFailed(String message) {
     return 'Не удалось сохранить настройку на сервере: $message';
   }
+
+  @override
+  String get xiaozhiDetectionTitle => 'Определение по Xiaozhi';
+
+  @override
+  String get xiaozhiDetectByVoice => 'По голосу';
+
+  @override
+  String get xiaozhiDetectByWakeWord => 'По слову-активации';
+
+  @override
+  String get xiaozhiWakeWordLabel => 'Слово-активация';
+
+  @override
+  String get xiaozhiWakeWordHint => 'Фраза, которая активирует устройство.';
+
+  @override
+  String get xiaozhiDetectionNoServer =>
+      'Подключитесь к серверу AIUI, чтобы изменить эти настройки.';
 }

@@ -2320,4 +2320,22 @@ class AppLocalizationsYue extends AppLocalizations {
   String settingsSpeakerRecognitionSaveFailed(String message) {
     return '無法儲存伺服器設定：$message';
   }
+
+  @override
+  String get xiaozhiDetectionTitle => 'xiaozhi 偵測';
+
+  @override
+  String get xiaozhiDetectByVoice => '透過語音';
+
+  @override
+  String get xiaozhiDetectByWakeWord => '透過喚醒詞';
+
+  @override
+  String get xiaozhiWakeWordLabel => '喚醒詞';
+
+  @override
+  String get xiaozhiWakeWordHint => '喚醒裝置嘅短語。';
+
+  @override
+  String get xiaozhiDetectionNoServer => '連接 AIUI 伺服器以更改呢啲設定。';
 }

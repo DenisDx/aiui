@@ -78,6 +78,7 @@ const String _sectionMode = 'mode';
 const String _sectionProviders = 'providers';
 const String _sectionMcp = 'mcp';
 const String _sectionSpeakerRecognition = 'speaker-recognition';
+const String _sectionXiaozhiDetection = 'xiaozhi-detection';
 const String _sectionAppearance = 'appearance';
 const String _sectionSound = 'sound';
 const String _sectionServer = 'server';
@@ -881,6 +882,18 @@ class _CompactSettingsBodyState extends State<_CompactSettingsBody>
                             : forced(_sectionServer),
                         onEnterRecoveryKey: widget.onEnterRecoveryKey,
                       ),
+                      if (isAdvanced)
+                        _XiaozhiDetectionPanel(
+                          appConfig: widget.appConfig,
+                          busy: settingsBusy,
+                          serverConfigSync: widget.serverConfigSync,
+                          serverConnected:
+                              widget.serverConfigSync != null &&
+                              widget.accountSession?.apiToken != null,
+                          initiallyExpanded: forced(
+                            _sectionXiaozhiDetection,
+                          ),
+                        ),
                       if (isFull && controller != null)
                         _AllSettingsPanel(
                           controller: controller,
@@ -2453,6 +2466,394 @@ class _SpeakerRecognitionPanelState extends State<_SpeakerRecognitionPanel> {
           subtitle: serverAvailable
               ? null
               : Text(l10n.settingsSpeakerRecognitionNoServerHint),
+        ),
+      ],
+    );
+  }
+}
+
+/// The detection mode encoded by `voice_recognition.mode`.
+///
+/// A legacy `enabled: true` branch without a `mode` reads as [voice]; an
+/// absent mode (or `enabled: false`) means no detection.
+enum _XiaozhiDetectionMode { none, voice, wakeWord, voiceThenWakeWord }
+
+/// Reads the Xiaozhi detection mode from a `server_config` content map.
+_XiaozhiDetectionMode _xiaozhiModeFromContent(Map<String, Object?> content) {
+  final branch = content['voice_recognition'];
+  if (branch is! Map) return _XiaozhiDetectionMode.none;
+  final mode = branch['mode'];
+  if (mode is String && mode.isNotEmpty) {
+    return switch (mode) {
+      'voice' => _XiaozhiDetectionMode.voice,
+      'wake_word' => _XiaozhiDetectionMode.wakeWord,
+      'voice_then_wake_word' => _XiaozhiDetectionMode.voiceThenWakeWord,
+      _ => _XiaozhiDetectionMode.none,
+    };
+  }
+  return branch['enabled'] == true
+      ? _XiaozhiDetectionMode.voice
+      : _XiaozhiDetectionMode.none;
+}
+
+/// The "Xiaozhi detection" section of the Server settings.
+///
+/// The two checkboxes drive `voice_recognition.mode`, and the wake-word field
+/// edits this account's entry in `voice_recognition.wake_words`. Both are
+/// written through [ServerConfigSync.save]; the account id key is fetched once
+/// from `GET /api/v1/account` and a fetch failure disables the field.
+class _XiaozhiDetectionPanel extends StatefulWidget {
+  const _XiaozhiDetectionPanel({
+    required this.appConfig,
+    required this.busy,
+    required this.serverConfigSync,
+    required this.serverConnected,
+    this.initiallyExpanded,
+  });
+
+  /// The main configuration runtime (`server_config`).
+  final AppConfigRuntime appConfig;
+
+  /// Whether an apply is in flight.
+  final bool busy;
+
+  /// The syncer behind the writes; `null` disables the controls.
+  final ServerConfigSync? serverConfigSync;
+
+  /// Whether a server sync and an active account token are available.
+  final bool serverConnected;
+
+  /// Whether the card starts open; `null` starts it collapsed.
+  final bool? initiallyExpanded;
+
+  @override
+  State<_XiaozhiDetectionPanel> createState() =>
+      _XiaozhiDetectionPanelState();
+}
+
+class _XiaozhiDetectionPanelState extends State<_XiaozhiDetectionPanel> {
+  /// Serializes saves so a wake-word commit and a checkbox toggle cannot race.
+  Future<void> _saveQueue = Future<void>.value();
+
+  /// Number of queued or running saves.
+  int _queuedSaves = 0;
+
+  /// Whether any save is queued or running.
+  bool _working = false;
+
+  /// This account's server id from `GET /api/v1/account`, or `null`.
+  String? _accountId;
+
+  /// Whether the account id fetch is in flight.
+  bool _accountLoading = false;
+
+  final TextEditingController _wakeWordController = TextEditingController();
+  final FocusNode _wakeWordFocus = FocusNode();
+
+  bool get _connected =>
+      widget.serverConnected && widget.serverConfigSync != null;
+
+  bool get _canSave => _connected && !_working && !widget.busy;
+
+  _XiaozhiDetectionMode get _mode =>
+      _xiaozhiModeFromContent(widget.appConfig.serverConfigContent);
+
+  bool get _wakeWordEnabled => switch (_mode) {
+    _XiaozhiDetectionMode.wakeWord ||
+    _XiaozhiDetectionMode.voiceThenWakeWord => true,
+    _ => false,
+  };
+
+  bool get _canEditWakeWord =>
+      _canSave && _wakeWordEnabled && _accountId != null && !_accountLoading;
+
+  @override
+  void initState() {
+    super.initState();
+    _wakeWordFocus.addListener(_onWakeWordFocusChanged);
+    if (_connected) {
+      _accountLoading = true;
+      unawaited(_loadAccount());
+    }
+  }
+
+  @override
+  void didUpdateWidget(_XiaozhiDetectionPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final connected = _connected;
+    final wasConnected =
+        oldWidget.serverConnected && oldWidget.serverConfigSync != null;
+    final syncChanged = !identical(
+      oldWidget.serverConfigSync,
+      widget.serverConfigSync,
+    );
+    if (syncChanged || (connected && !wasConnected)) {
+      _accountId = null;
+      _accountLoading = connected;
+      if (connected) unawaited(_loadAccount());
+    }
+    if (!_wakeWordFocus.hasFocus) {
+      final text = _wakeWordFor(_accountId);
+      if (_wakeWordController.text != text) _wakeWordController.text = text;
+    }
+  }
+
+  @override
+  void dispose() {
+    _wakeWordFocus.removeListener(_onWakeWordFocusChanged);
+    _wakeWordFocus.dispose();
+    _wakeWordController.dispose();
+    super.dispose();
+  }
+
+  /// Fetches this account's server id once for the wake-word map key.
+  Future<void> _loadAccount() async {
+    final sync = widget.serverConfigSync;
+    if (sync == null || !widget.serverConnected) return;
+    try {
+      final account = await sync.fetchAccount();
+      if (!mounted) return;
+      final accountId = account?.accountId;
+      setState(() {
+        _accountLoading = false;
+        _accountId = accountId;
+        if (!_wakeWordFocus.hasFocus) {
+          _wakeWordController.text = _wakeWordFor(accountId);
+        }
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _accountLoading = false;
+        _accountId = null;
+      });
+    }
+  }
+
+  /// Reads `voice_recognition.wake_words[accountId]` from the current content.
+  String _wakeWordFor(String? accountId) {
+    if (accountId == null) return '';
+    final branch = widget.appConfig.serverConfigContent['voice_recognition'];
+    if (branch is! Map) return '';
+    final words = branch['wake_words'];
+    if (words is! Map) return '';
+    final value = words[accountId];
+    return value is String ? value : '';
+  }
+
+  /// Copies the existing `voice_recognition` branch, preserving other keys.
+  static Map<String, Object?> _voiceBranch(Map<String, Object?> content) {
+    final existing = content['voice_recognition'];
+    return <String, Object?>{
+      if (existing is Map)
+        for (final entry in existing.entries) '${entry.key}': entry.value,
+    };
+  }
+
+  /// Queues one save and keeps the controls busy until the queue drains.
+  void _scheduleSave(Future<void> Function() operation) {
+    if (!mounted) return;
+    setState(() {
+      _queuedSaves++;
+      _working = true;
+    });
+    _saveQueue = _saveQueue.then((_) async {
+      try {
+        await operation();
+      } on Object {
+        // The operation reports its own failure; keep the queue alive.
+      } finally {
+        if (mounted) {
+          setState(() {
+            _queuedSaves--;
+            _working = _queuedSaves > 0;
+          });
+        }
+      }
+    });
+  }
+
+  /// Converts a checkbox change into the combined `mode` value.
+  void _onModeChanged({bool? voice, bool? wake}) {
+    if (!_connected || widget.busy) return;
+    _scheduleSave(() async {
+      if (!mounted) return;
+      final content = widget.appConfig.serverConfigContent;
+      final current = _xiaozhiModeFromContent(content);
+      final currentVoice = switch (current) {
+        _XiaozhiDetectionMode.voice ||
+        _XiaozhiDetectionMode.voiceThenWakeWord => true,
+        _ => false,
+      };
+      final currentWake = switch (current) {
+        _XiaozhiDetectionMode.wakeWord ||
+        _XiaozhiDetectionMode.voiceThenWakeWord => true,
+        _ => false,
+      };
+      final nextVoice = voice ?? currentVoice;
+      final nextWake = wake ?? currentWake;
+      final branch = _voiceBranch(content);
+      if (!nextVoice && !nextWake) {
+        branch.remove('mode');
+        // A legacy `enabled: true` would otherwise read back as voice.
+        if (branch['enabled'] == true) branch['enabled'] = false;
+      } else {
+        branch['mode'] = switch ((nextVoice, nextWake)) {
+          (true, true) => 'voice_then_wake_word',
+          (true, false) => 'voice',
+          _ => 'wake_word',
+        };
+      }
+      await _saveContent(<String, Object?>{
+        ...content,
+        'voice_recognition': branch,
+      });
+    });
+  }
+
+  void _onWakeWordFocusChanged() {
+    if (!_wakeWordFocus.hasFocus) _onWakeWordSubmitted();
+  }
+
+  void _onWakeWordSubmitted() {
+    final accountId = _accountId;
+    if (!_connected || widget.busy || accountId == null) return;
+    final text = _wakeWordController.text;
+    _scheduleSave(() => _saveWakeWord(accountId, text));
+  }
+
+  /// Writes or removes `wake_words[accountId]`, keeping other accounts.
+  Future<void> _saveWakeWord(String accountId, String raw) async {
+    if (!mounted) return;
+    final phrase = raw.trim();
+    final content = widget.appConfig.serverConfigContent;
+    final branch = _voiceBranch(content);
+    final existingWords = branch['wake_words'];
+    final words = <String, Object?>{
+      if (existingWords is Map)
+        for (final entry in existingWords.entries) '${entry.key}': entry.value,
+    };
+    if (phrase.isEmpty) {
+      if (!words.containsKey(accountId)) return;
+      words.remove(accountId);
+    } else {
+      if (words[accountId] == phrase) return;
+      words[accountId] = phrase;
+    }
+    branch['wake_words'] = words;
+    await _saveContent(<String, Object?>{
+      ...content,
+      'voice_recognition': branch,
+    });
+  }
+
+  /// Saves [content] and reports failures with the speaker-recognition strings.
+  Future<void> _saveContent(Map<String, Object?> content) async {
+    final sync = widget.serverConfigSync;
+    if (sync == null || !mounted) return;
+    final l10n = aiuiL10n(context);
+    final result = await sync.save(content);
+    if (!mounted) return;
+    switch (result) {
+      case ServerConfigSyncUploaded():
+      case ServerConfigSyncAdopted():
+        break;
+      case ServerConfigSyncFailed(:final error, :final message):
+        _showMessage(
+          l10n.settingsSpeakerRecognitionSaveFailed(error?.message ?? message),
+        );
+      case ServerConfigSyncConflict():
+      case ServerConfigSyncSkipped():
+        _showMessage(l10n.serverRecognitionEnableNotSaved);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    final tokens = AiuiTokens.of(context);
+    final mode = _mode;
+    final voice = switch (mode) {
+      _XiaozhiDetectionMode.voice ||
+      _XiaozhiDetectionMode.voiceThenWakeWord => true,
+      _ => false,
+    };
+    final wake = switch (mode) {
+      _XiaozhiDetectionMode.wakeWord ||
+      _XiaozhiDetectionMode.voiceThenWakeWord => true,
+      _ => false,
+    };
+    final canSave = _canSave;
+    final wakeEnabled = _canEditWakeWord;
+    return ExpansionTile(
+      key: const Key('settings-xiaozhi-detection'),
+      initiallyExpanded: widget.initiallyExpanded ?? false,
+      title: Text(l10n.xiaozhiDetectionTitle),
+      tilePadding: EdgeInsets.symmetric(
+        horizontal: tokens.spacing.medium,
+        vertical: tokens.spacing.small,
+      ),
+      childrenPadding: EdgeInsets.fromLTRB(
+        tokens.spacing.medium,
+        tokens.spacing.small,
+        tokens.spacing.medium,
+        tokens.spacing.medium,
+      ),
+      children: <Widget>[
+        if (!_connected) ...<Widget>[
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              l10n.xiaozhiDetectionNoServer,
+              key: const Key('settings-xiaozhi-no-server'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          SizedBox(height: tokens.spacing.small),
+        ],
+        CheckboxListTile(
+          key: const Key('settings-xiaozhi-by-voice'),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: voice,
+          onChanged: canSave
+              ? (value) => _onModeChanged(voice: value)
+              : null,
+          title: Text(l10n.xiaozhiDetectByVoice),
+        ),
+        CheckboxListTile(
+          key: const Key('settings-xiaozhi-by-wake-word'),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: wake,
+          onChanged: canSave
+              ? (value) => _onModeChanged(wake: value)
+              : null,
+          title: Text(l10n.xiaozhiDetectByWakeWord),
+        ),
+        TextField(
+          key: const Key('settings-xiaozhi-wake-word'),
+          controller: _wakeWordController,
+          focusNode: _wakeWordFocus,
+          enabled: wakeEnabled,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _onWakeWordSubmitted(),
+          decoration: InputDecoration(
+            labelText: l10n.xiaozhiWakeWordLabel,
+            hintText: l10n.xiaozhiWakeWordHint,
+            isDense: true,
+          ),
         ),
       ],
     );

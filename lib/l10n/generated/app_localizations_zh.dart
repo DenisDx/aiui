@@ -2319,6 +2319,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String settingsSpeakerRecognitionSaveFailed(String message) {
     return '無法儲存伺服器設定：$message';
   }
+
+  @override
+  String get xiaozhiDetectionTitle => 'xiaozhi 偵測';
+
+  @override
+  String get xiaozhiDetectByVoice => '透過語音';
+
+  @override
+  String get xiaozhiDetectByWakeWord => '透過喚醒詞';
+
+  @override
+  String get xiaozhiWakeWordLabel => '喚醒詞';
+
+  @override
+  String get xiaozhiWakeWordHint => '喚醒裝置的短語。';
+
+  @override
+  String get xiaozhiDetectionNoServer => '連接 AIUI 伺服器以變更此設定。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -4633,4 +4651,22 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String settingsSpeakerRecognitionSaveFailed(String message) {
     return '无法保存服务器设置：$message';
   }
+
+  @override
+  String get xiaozhiDetectionTitle => 'xiaozhi 检测';
+
+  @override
+  String get xiaozhiDetectByVoice => '通过语音';
+
+  @override
+  String get xiaozhiDetectByWakeWord => '通过唤醒词';
+
+  @override
+  String get xiaozhiWakeWordLabel => '唤醒词';
+
+  @override
+  String get xiaozhiWakeWordHint => '唤醒设备的短语。';
+
+  @override
+  String get xiaozhiDetectionNoServer => '连接 AIUI 服务器以更改此设置。';
 }

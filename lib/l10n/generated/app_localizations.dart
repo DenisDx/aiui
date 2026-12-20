@@ -4258,6 +4258,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The server setting could not be saved: {message}'**
   String settingsSpeakerRecognitionSaveFailed(String message);
+
+  /// No description provided for @xiaozhiDetectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Xiaozhi detection'**
+  String get xiaozhiDetectionTitle;
+
+  /// No description provided for @xiaozhiDetectByVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'By voice'**
+  String get xiaozhiDetectByVoice;
+
+  /// No description provided for @xiaozhiDetectByWakeWord.
+  ///
+  /// In en, this message translates to:
+  /// **'By wake word'**
+  String get xiaozhiDetectByWakeWord;
+
+  /// No description provided for @xiaozhiWakeWordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake word'**
+  String get xiaozhiWakeWordLabel;
+
+  /// No description provided for @xiaozhiWakeWordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Phrase that wakes the device.'**
+  String get xiaozhiWakeWordHint;
+
+  /// No description provided for @xiaozhiDetectionNoServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to an AIUI server to change these settings.'**
+  String get xiaozhiDetectionNoServer;
 }
 
 class _AppLocalizationsDelegate

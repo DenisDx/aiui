@@ -1290,5 +1290,11 @@
         "type": "String"
       }
     }
-  }
+  },
+  "xiaozhiDetectionTitle": "Xiaozhi detection",
+  "xiaozhiDetectByVoice": "By voice",
+  "xiaozhiDetectByWakeWord": "By wake word",
+  "xiaozhiWakeWordLabel": "Wake word",
+  "xiaozhiWakeWordHint": "Phrase that wakes the device.",
+  "xiaozhiDetectionNoServer": "Connect to an AIUI server to change these settings."
 }

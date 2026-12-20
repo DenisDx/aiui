@@ -1284,5 +1284,11 @@
         "type": "String"
       }
     }
-  }
+  },
+  "xiaozhiDetectionTitle": "xiaozhi 偵測",
+  "xiaozhiDetectByVoice": "透過語音",
+  "xiaozhiDetectByWakeWord": "透過喚醒詞",
+  "xiaozhiWakeWordLabel": "喚醒詞",
+  "xiaozhiWakeWordHint": "喚醒裝置嘅短語。",
+  "xiaozhiDetectionNoServer": "連接 AIUI 伺服器以更改呢啲設定。"
 }

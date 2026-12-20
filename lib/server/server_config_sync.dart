@@ -393,6 +393,17 @@ final class ServerConfigSync extends ChangeNotifier {
     }
   }
 
+  /// Fetches `GET /api/v1/account` for the settings panels, or `null` when no
+  /// origin/token is available.
+  ///
+  /// A server or network failure is an [AiuiServerException] for the caller to
+  /// present or degrade from.
+  Future<ServerAccount?> fetchAccount() async {
+    final client = _client();
+    if (client == null) return null;
+    return client.fetchAccount();
+  }
+
   /// Fetches the operator graph templates for the settings picker.
   ///
   /// Returns an empty list when no origin/token is available, so a
