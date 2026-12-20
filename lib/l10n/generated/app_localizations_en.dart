@@ -2455,4 +2455,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get xiaozhiDetectionNoServer =>
       'Connect to an AIUI server to change these settings.';
+
+  @override
+  String get xiaozhiDropUnrecognized =>
+      'Close the connection when the voice isn\'t recognized';
 }

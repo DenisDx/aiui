@@ -2498,10 +2498,11 @@ _XiaozhiDetectionMode _xiaozhiModeFromContent(Map<String, Object?> content) {
 
 /// The "Xiaozhi detection" section of the Server settings.
 ///
-/// The two checkboxes drive `voice_recognition.mode`, and the wake-word field
-/// edits this account's entry in `voice_recognition.wake_words`. Both are
-/// written through [ServerConfigSync.save]; the account id key is fetched once
-/// from `GET /api/v1/account` and a fetch failure disables the field.
+/// The two checkboxes drive `voice_recognition.mode`, the switch toggles
+/// `voice_recognition.drop_unrecognized`, and the wake-word field edits this
+/// account's entry in `voice_recognition.wake_words`. All are written through
+/// [ServerConfigSync.save]; the account id key is fetched once from
+/// `GET /api/v1/account` and a fetch failure disables the field.
 class _XiaozhiDetectionPanel extends StatefulWidget {
   const _XiaozhiDetectionPanel({
     required this.appConfig,
@@ -2563,6 +2564,13 @@ class _XiaozhiDetectionPanelState extends State<_XiaozhiDetectionPanel> {
     _XiaozhiDetectionMode.voiceThenWakeWord => true,
     _ => false,
   };
+
+  /// Reads `voice_recognition.drop_unrecognized`; absent means `false`.
+  bool get _dropUnrecognized {
+    final branch = widget.appConfig.serverConfigContent['voice_recognition'];
+    if (branch is! Map) return false;
+    return branch['drop_unrecognized'] == true;
+  }
 
   bool get _canEditWakeWord =>
       _canSave && _wakeWordEnabled && _accountId != null && !_accountLoading;
@@ -2711,6 +2719,21 @@ class _XiaozhiDetectionPanelState extends State<_XiaozhiDetectionPanel> {
     });
   }
 
+  /// Writes `voice_recognition.drop_unrecognized`, keeping other keys.
+  void _onDropUnrecognizedChanged(bool value) {
+    if (!_connected || widget.busy) return;
+    _scheduleSave(() async {
+      if (!mounted) return;
+      final content = widget.appConfig.serverConfigContent;
+      final branch = _voiceBranch(content);
+      branch['drop_unrecognized'] = value;
+      await _saveContent(<String, Object?>{
+        ...content,
+        'voice_recognition': branch,
+      });
+    });
+  }
+
   void _onWakeWordFocusChanged() {
     if (!_wakeWordFocus.hasFocus) _onWakeWordSubmitted();
   }
@@ -2839,6 +2862,16 @@ class _XiaozhiDetectionPanelState extends State<_XiaozhiDetectionPanel> {
               ? (value) => _onModeChanged(wake: value)
               : null,
           title: Text(l10n.xiaozhiDetectByWakeWord),
+        ),
+        SwitchListTile(
+          key: const Key('settings-xiaozhi-drop-unrecognized'),
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _dropUnrecognized,
+          onChanged: canSave
+              ? (value) => _onDropUnrecognizedChanged(value)
+              : null,
+          title: Text(l10n.xiaozhiDropUnrecognized),
         ),
         TextField(
           key: const Key('settings-xiaozhi-wake-word'),

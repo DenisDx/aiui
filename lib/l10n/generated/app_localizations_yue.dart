@@ -2338,4 +2338,7 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get xiaozhiDetectionNoServer => '連接 AIUI 伺服器以更改呢啲設定。';
+
+  @override
+  String get xiaozhiDropUnrecognized => '無法辨識語音時關閉連線';
 }

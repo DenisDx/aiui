@@ -2337,6 +2337,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get xiaozhiDetectionNoServer => '連接 AIUI 伺服器以變更此設定。';
+
+  @override
+  String get xiaozhiDropUnrecognized => '無法辨識語音時關閉連線';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -4669,4 +4672,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get xiaozhiDetectionNoServer => '连接 AIUI 服务器以更改此设置。';
+
+  @override
+  String get xiaozhiDropUnrecognized => '无法识别语音时关闭连接';
 }

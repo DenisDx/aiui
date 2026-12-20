@@ -2464,4 +2464,8 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get xiaozhiDetectionNoServer =>
       'Подключитесь к серверу AIUI, чтобы изменить эти настройки.';
+
+  @override
+  String get xiaozhiDropUnrecognized =>
+      'Закрывать соединение, если голос не распознан';
 }

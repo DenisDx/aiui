@@ -1290,5 +1290,6 @@
   "xiaozhiDetectByWakeWord": "通过唤醒词",
   "xiaozhiWakeWordLabel": "唤醒词",
   "xiaozhiWakeWordHint": "唤醒设备的短语。",
-  "xiaozhiDetectionNoServer": "连接 AIUI 服务器以更改此设置。"
+  "xiaozhiDetectionNoServer": "连接 AIUI 服务器以更改此设置。",
+  "xiaozhiDropUnrecognized": "无法识别语音时关闭连接"
 }

@@ -4294,6 +4294,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect to an AIUI server to change these settings.'**
   String get xiaozhiDetectionNoServer;
+
+  /// No description provided for @xiaozhiDropUnrecognized.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the connection when the voice isn\'t recognized'**
+  String get xiaozhiDropUnrecognized;
 }
 
 class _AppLocalizationsDelegate

@@ -269,6 +269,53 @@ void main() {
     expect(tester.widget<TextField>(field).enabled, isFalse);
   });
 
+  testWidgets('the drop-unrecognized switch writes its own key', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(<String, Object?>{
+      'mode': 'wake_word',
+      'wake_words': <String, Object?>{'other-acct': 'Hey other'},
+    });
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(
+      config: <String, Object?>{
+        'voice_recognition': <String, Object?>{
+          'mode': 'wake_word',
+          'wake_words': <String, Object?>{'other-acct': 'Hey other'},
+        },
+      },
+    );
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openPanel(tester);
+
+    final toggle = find.byKey(const Key('settings-xiaozhi-drop-unrecognized'));
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    expect(tester.widget<SwitchListTile>(toggle).onChanged, isNotNull);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(remote.puts, hasLength(1));
+    var branch = _branch(remote, 0);
+    expect(branch['drop_unrecognized'], isTrue);
+    expect(branch['mode'], 'wake_word');
+    expect(branch['wake_words'], <String, Object?>{'other-acct': 'Hey other'});
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(remote.puts, hasLength(2));
+    branch = _branch(remote, 1);
+    expect(branch['drop_unrecognized'], isFalse);
+    expect(branch['mode'], 'wake_word');
+    expect(branch['wake_words'], <String, Object?>{'other-acct': 'Hey other'});
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+  });
+
   testWidgets('legacy enabled true reads as voice and can be cleared', (
     tester,
   ) async {
@@ -397,6 +444,14 @@ void main() {
     ]) {
       expect(tester.widget<CheckboxListTile>(find.byKey(key)).onChanged, isNull);
     }
+    expect(
+      tester
+          .widget<SwitchListTile>(
+            find.byKey(const Key('settings-xiaozhi-drop-unrecognized')),
+          )
+          .onChanged,
+      isNull,
+    );
     final field = find.byKey(const Key('settings-xiaozhi-wake-word'));
     expect(tester.widget<TextField>(field).enabled, isFalse);
   });
