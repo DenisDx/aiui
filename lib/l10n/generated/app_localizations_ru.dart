@@ -1664,7 +1664,11 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get serverDeviceSharedBadge => 'Расшарено';
+  String get serverDeviceSharedBadge => 'Расшарено с вами';
+
+  @override
+  String get serverDeviceSharedHint =>
+      'Не ваше устройство — расшарено другим аккаунтом.';
 
   @override
   String get serverDeviceDetachAction => 'Открепить';
@@ -1680,7 +1684,23 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverMusicTitle => 'Загруженные записи';
 
   @override
-  String get serverMusicUpload => 'Загрузить запись';
+  String get serverMusicUpload => 'Загрузить записи';
+
+  @override
+  String get serverMusicSelectFiles => 'Выбрать файлы';
+
+  @override
+  String get serverMusicSelectFolder => 'Выбрать папку';
+
+  @override
+  String serverMusicUploaded(int count) {
+    return 'Загружено записей: $count';
+  }
+
+  @override
+  String serverMusicUploadProgress(int done, int total) {
+    return 'Загрузка $done из $total';
+  }
 
   @override
   String get serverMusicEmpty => 'Записи ещё не загружены.';

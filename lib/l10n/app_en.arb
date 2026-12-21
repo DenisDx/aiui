@@ -914,12 +914,34 @@
       }
     }
   },
-  "serverDeviceSharedBadge": "Shared",
+  "serverDeviceSharedBadge": "Shared with you",
+  "serverDeviceSharedHint": "Not your device — shared by another account.",
   "serverDeviceDetachAction": "Detach",
   "serverDeviceDetachTitle": "Detach shared device?",
   "serverDeviceDetachConfirm": "This removes the device from your account.",
   "serverMusicTitle": "Uploaded recordings",
-  "serverMusicUpload": "Upload recording",
+  "serverMusicUpload": "Upload recordings",
+  "serverMusicSelectFiles": "Select files",
+  "serverMusicSelectFolder": "Select folder",
+  "serverMusicUploaded": "Uploaded {count} recordings",
+  "@serverMusicUploaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverMusicUploadProgress": "Uploading {done} of {total}",
+  "@serverMusicUploadProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "serverMusicEmpty": "No recordings uploaded yet.",
   "serverMusicDeleteTitle": "Delete recording?",
   "serverMusicDeleteAction": "Delete",

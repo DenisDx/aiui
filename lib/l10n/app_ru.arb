@@ -914,12 +914,34 @@
       }
     }
   },
-  "serverDeviceSharedBadge": "Расшарено",
+  "serverDeviceSharedBadge": "Расшарено с вами",
+  "serverDeviceSharedHint": "Не ваше устройство — расшарено другим аккаунтом.",
   "serverDeviceDetachAction": "Открепить",
   "serverDeviceDetachTitle": "Открепить расшаренное устройство?",
   "serverDeviceDetachConfirm": "Это удалит устройство из вашего аккаунта.",
   "serverMusicTitle": "Загруженные записи",
-  "serverMusicUpload": "Загрузить запись",
+  "serverMusicUpload": "Загрузить записи",
+  "serverMusicSelectFiles": "Выбрать файлы",
+  "serverMusicSelectFolder": "Выбрать папку",
+  "serverMusicUploaded": "Загружено записей: {count}",
+  "@serverMusicUploaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverMusicUploadProgress": "Загрузка {done} из {total}",
+  "@serverMusicUploadProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "serverMusicEmpty": "Записи ещё не загружены.",
   "serverMusicDeleteTitle": "Удалить запись?",
   "serverMusicDeleteAction": "Удалить",

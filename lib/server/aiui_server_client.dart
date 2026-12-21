@@ -20,8 +20,9 @@
 ///   store (`source` is standard base64 of the raw bytes);
 /// - `GET /api/v1/assets` and `GET/PUT/DELETE /api/v1/assets/{name}` —
 ///   bearer-authenticated universal per-account raw asset store;
-/// - `GET/PUT/DELETE /api/v1/music` and `/api/v1/music/{name}` —
-///   bearer-authenticated per-account raw music file store;
+/// - `GET/PUT/DELETE /api/v1/music` and `/api/v1/music/{path}` —
+///   bearer-authenticated per-account raw music file store (path-based, folders
+///   allowed; `/` separates folders and is preserved in requests);
 /// - `POST /api/v1/xiaozhi/bind`, `POST /api/v1/xiaozhi/share`,
 ///   `GET /api/v1/xiaozhi/shared`, `GET /api/v1/xiaozhi/devices`,
 ///   `GET /api/v1/xiaozhi/connect-log`,
@@ -380,8 +381,8 @@ final class AiuiServerClient {
   /// Fetches `GET /api/v1/music` (the account's uploaded recordings, newest
   /// first).
   ///
-  /// Each entry carries `name`, `size`, the ISO-8601 `updated` timestamp and
-  /// the `sha256` digest of the stored bytes.
+  /// Each entry carries the relative POSIX `path`, `size` and the ISO-8601
+  /// `updated` timestamp.
   Future<List<MusicFile>> fetchMusic() async {
     final body = await _send(
       'GET',
@@ -398,25 +399,26 @@ final class AiuiServerClient {
       if (file == null) throw _protocol('a music entry is not an object');
       files.add(
         MusicFile(
-          name: _requiredString(file, 'name'),
+          path: _requiredString(file, 'path'),
           size: _requiredInt(file, 'size'),
           updatedAt: DateTime.tryParse(_nonEmptyString(file['updated']) ?? ''),
-          sha256: _optionalString(file['sha256']),
         ),
       );
     }
     return List<MusicFile>.unmodifiable(files);
   }
 
-  /// Uploads or replaces `PUT /api/v1/music/{name}` with raw [bytes].
+  /// Uploads or replaces `PUT /api/v1/music/{path}` with raw [bytes].
   ///
-  /// The server enforces the per-file and per-account quotas; a rejection
-  /// (`LIMIT_REACHED`, `QUOTA_EXCEEDED`, both 413) or an invalid name
+  /// [path] is relative POSIX; each component is URL-encoded while `/` stays a
+  /// folder separator (the server creates missing parent folders). The server
+  /// enforces the per-file and per-account quotas; a rejection
+  /// (`LIMIT_REACHED`, `QUOTA_EXCEEDED`, both 413) or an invalid path
   /// (`VALIDATION_ERROR`, 422) surfaces as a typed [AiuiServerException].
-  Future<void> putMusic(String name, Uint8List bytes) async {
+  Future<void> putMusic(String path, Uint8List bytes) async {
     final response = await _exchange(
       'PUT',
-      _endpoint('/api/v1/music/${Uri.encodeComponent(name)}'),
+      _endpoint('/api/v1/music/${_encodeMusicPath(path)}'),
       authenticated: true,
       bytesBody: bytes,
       contentType: 'application/octet-stream',
@@ -424,17 +426,23 @@ final class AiuiServerClient {
     _decodeEnvelope(response);
   }
 
-  /// Deletes `DELETE /api/v1/music/{name}`.
+  /// Deletes `DELETE /api/v1/music/{path}`.
   ///
-  /// An absent recording answers `MUSIC_NOT_FOUND` (404), surfaced as a typed
-  /// [AiuiServerException] with that code.
-  Future<void> deleteMusic(String name) async {
+  /// [path] is encoded per component with `/` preserved as the folder
+  /// separator. An absent recording answers `MUSIC_NOT_FOUND` (404), surfaced
+  /// as a typed [AiuiServerException] with that code.
+  Future<void> deleteMusic(String path) async {
     await _send(
       'DELETE',
-      _endpoint('/api/v1/music/${Uri.encodeComponent(name)}'),
+      _endpoint('/api/v1/music/${_encodeMusicPath(path)}'),
       authenticated: true,
     );
   }
+
+  /// URL-encodes a relative POSIX music path per component so `/` separators
+  /// survive while spaces, Cyrillic and other literal name bytes are escaped.
+  String _encodeMusicPath(String path) =>
+      path.split('/').map(Uri.encodeComponent).join('/');
 
   /// Fetches `GET /api/v1/mcp/status` (the account's MCP source states).
   ///

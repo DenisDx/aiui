@@ -60,6 +60,9 @@ AppConfigFilePicker createPlatformAppConfigFilePicker() =>
 /// Creates the Web attachment picker.
 ChatFilePicker? createPlatformChatFilePicker() => _pickAttachment;
 
+/// Creates the Web multi-file/folder picker.
+MultiFilePicker? createPlatformMultiFilePicker() => _pickFiles;
+
 Future<PickedFile?> _pickAttachment() async {
   final picked = await _open(accept: '');
   if (picked == null) return null;
@@ -68,6 +71,59 @@ Future<PickedFile?> _pickAttachment() async {
     mime: picked.mime,
     bytes: Uint8List.fromList(picked.bytes),
   );
+}
+
+Future<List<PickedFile>> _pickFiles({bool directory = false}) async {
+  final input = web.HTMLInputElement()
+    ..type = 'file'
+    ..style.display = 'none';
+  if (directory) {
+    input.setAttribute('webkitdirectory', '');
+  } else {
+    input.multiple = true;
+  }
+  web.document.body?.append(input);
+  final completer = Completer<List<PickedFile>>();
+  var finished = false;
+
+  void finish(List<PickedFile> value) {
+    if (finished) return;
+    finished = true;
+    input.remove();
+    if (!completer.isCompleted) completer.complete(value);
+  }
+
+  input.onchange = ((JSAny? _) {
+    final files = input.files;
+    if (files == null || files.length == 0) {
+      finish(const []);
+      return;
+    }
+    Future.wait(<Future<PickedFile?>>[
+      for (var i = 0; i < files.length; i++) _readFile(files.item(i)),
+    ]).then((list) {
+      finish(<PickedFile>[for (final file in list) ?file]);
+    }).catchError((Object _) {
+      finish(const []);
+    });
+  }).toJS;
+  input.oncancel = ((JSAny? _) {
+    finish(const []);
+  }).toJS;
+  input.click();
+  return completer.future;
+}
+
+Future<PickedFile?> _readFile(web.File? file) {
+  if (file == null) return Future.value(null);
+  return file.arrayBuffer().toDart.then((buffer) => PickedFile(
+    name: file.name,
+    relativePath: file.webkitRelativePath.isEmpty
+        ? null
+        : file.webkitRelativePath,
+    mime: file.type.isEmpty ? null : file.type,
+    bytes: buffer.toDart.asUint8List(),
+  ));
 }
 
 Future<PickedConfigFile?> _open({required String accept, int? maxBytes}) {

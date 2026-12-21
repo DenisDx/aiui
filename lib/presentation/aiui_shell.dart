@@ -1229,7 +1229,7 @@ class _AiuiShellState extends State<AiuiShell> {
             tokenRefresher: () =>
                 _runtime?.accountSession?.refreshForRetry() ??
                 Future<String?>.value(null),
-            filePicker: runtime.chatFilePicker,
+            filePicker: runtime.multiFilePicker,
           ),
         ),
       );

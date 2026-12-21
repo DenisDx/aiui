@@ -1,9 +1,10 @@
 /// The "Uploaded recordings" screen.
 ///
 /// Lists the account's music files from `GET /api/v1/music`, uploads a picked
-/// file with `PUT /api/v1/music/{name}` and deletes a recording after
-/// confirmation. Without a server origin or API token it shows an explicit
-/// notice instead of the list, like the account panels.
+/// file with `PUT /api/v1/music/{path}` (folder picks keep their relative path)
+/// and deletes a recording after confirmation. Without a server origin or API
+/// token it shows an explicit notice instead of the list, like the account
+/// panels.
 library;
 
 import 'dart:async';
@@ -13,8 +14,8 @@ import 'package:flutter/material.dart';
 
 import '../../server/aiui_server_client.dart';
 import '../../server/server_models.dart';
+import '../../settings/settings_file_picker.dart';
 import '../../tools/http_client.dart';
-import '../chat_backend.dart';
 import '../l10n/l10n.dart';
 import 'server_connection.dart';
 
@@ -42,8 +43,8 @@ class MusicFilesScreen extends StatefulWidget {
   /// Refreshes an expired API token after an `unauthorized` response.
   final ServerTokenRefresher? tokenRefresher;
 
-  /// Picks one local file to upload; `null` disables the upload button.
-  final ChatFilePicker? filePicker;
+  /// Picks local files to upload; `null` disables the upload button.
+  final MultiFilePicker? filePicker;
 
   @override
   State<MusicFilesScreen> createState() => _MusicFilesScreenState();
@@ -54,6 +55,8 @@ class _MusicFilesScreenState extends State<MusicFilesScreen> {
   AiuiServerException? _error;
   String? _deletingName;
   bool _uploading = false;
+  int _uploadDone = 0;
+  int _uploadTotal = 0;
   int _epoch = 0;
 
   @override
@@ -102,29 +105,76 @@ class _MusicFilesScreenState extends State<MusicFilesScreen> {
     final picker = widget.filePicker;
     final client = _client;
     if (picker == null || client == null) return;
-    final picked = await picker();
-    if (picked == null || !mounted) return;
-    final name = _sanitizeMusicName(picked.name);
-    setState(() => _uploading = true);
+    final l10n = aiuiL10n(context);
+    final directory = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        key: const Key('settings-server-music-select-dialog'),
+        title: Text(l10n.serverMusicUpload),
+        children: <Widget>[
+          SimpleDialogOption(
+            key: const Key('settings-server-music-select-files'),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.serverMusicSelectFiles),
+          ),
+          SimpleDialogOption(
+            key: const Key('settings-server-music-select-folder'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(l10n.serverMusicSelectFolder),
+          ),
+        ],
+      ),
+    );
+    if (directory == null || !mounted) return;
+    final picked = await picker(directory: directory);
+    if (picked.isEmpty || !mounted) return;
+    setState(() {
+      _uploading = true;
+      _uploadDone = 0;
+      _uploadTotal = picked.length;
+    });
+    var uploaded = 0;
+    var failed = 0;
+    String? firstError;
     try {
-      await xiaozhiRequest<void>(
-        client: client,
-        origin: widget.origin,
-        tokenRefresher: widget.tokenRefresher,
-        httpClient: widget.httpClient,
-        request: (client) => client.putMusic(name, picked.bytes),
-      );
+      for (final file in picked) {
+        final path = file.relativePath ?? file.name;
+        try {
+          await xiaozhiRequest<void>(
+            client: client,
+            origin: widget.origin,
+            tokenRefresher: widget.tokenRefresher,
+            httpClient: widget.httpClient,
+            request: (client) => client.putMusic(path, file.bytes),
+          );
+          uploaded++;
+        } on AiuiServerException catch (error) {
+          failed++;
+          if (firstError == null) {
+            final failure = describeXiaozhiFailure(l10n, error);
+            firstError = '${failure.title}: ${failure.detail}';
+          }
+        }
+        if (mounted) setState(() => _uploadDone++);
+      }
       if (!mounted) return;
       await _load();
-    } on AiuiServerException catch (error) {
       if (!mounted) return;
-      final l10n = aiuiL10n(context);
-      final failure = describeXiaozhiFailure(l10n, error);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${failure.title}: ${failure.detail}')),
-      );
+      final summary = failed == 0
+          ? l10n.serverMusicUploaded(uploaded)
+          : '${l10n.serverMusicUploaded(uploaded)}; $failed '
+                '${l10n.stateFailed} — $firstError';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(summary)));
     } finally {
-      if (mounted) setState(() => _uploading = false);
+      if (mounted) {
+        setState(() {
+          _uploading = false;
+          _uploadDone = 0;
+          _uploadTotal = 0;
+        });
+      }
     }
   }
 
@@ -135,7 +185,7 @@ class _MusicFilesScreenState extends State<MusicFilesScreen> {
       builder: (dialogContext) => AlertDialog(
         key: const Key('settings-server-music-delete-dialog'),
         title: Text(l10n.serverMusicDeleteTitle),
-        content: Text(file.name),
+        content: Text(file.path),
         actions: <Widget>[
           TextButton(
             key: const Key('settings-server-music-delete-cancel'),
@@ -153,14 +203,14 @@ class _MusicFilesScreenState extends State<MusicFilesScreen> {
     if (confirmed != true || !mounted) return;
     final client = _client;
     if (client == null) return;
-    setState(() => _deletingName = file.name);
+    setState(() => _deletingName = file.path);
     try {
       await xiaozhiRequest<void>(
         client: client,
         origin: widget.origin,
         tokenRefresher: widget.tokenRefresher,
         httpClient: widget.httpClient,
-        request: (client) => client.deleteMusic(file.name),
+        request: (client) => client.deleteMusic(file.path),
       );
       if (!mounted) return;
       await _load();
@@ -274,15 +324,15 @@ class _MusicFilesScreenState extends State<MusicFilesScreen> {
     AppLocalizations l10n,
     MusicFile file,
   ) {
-    final deleting = _deletingName == file.name;
+    final deleting = _deletingName == file.path;
     final updatedAt = file.updatedAt;
     final size = _formatFileSize(file.size);
     final subtitle = updatedAt == null
         ? size
         : '$size · ${formatTimestamp(context, updatedAt)}';
     return ListTile(
-      key: Key('settings-server-music-${file.name}'),
-      title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      key: Key('settings-server-music-${file.path}'),
+      title: Text(file.path, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(subtitle),
       trailing: deleting
           ? const SizedBox(
@@ -291,7 +341,7 @@ class _MusicFilesScreenState extends State<MusicFilesScreen> {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : IconButton(
-              key: Key('settings-server-music-delete-${file.name}'),
+              key: Key('settings-server-music-delete-${file.path}'),
               tooltip: l10n.serverMusicDeleteAction,
               onPressed: _uploading || _deletingName != null
                   ? null
@@ -321,7 +371,14 @@ class _MusicFilesScreenState extends State<MusicFilesScreen> {
                   )
                 : const Icon(Icons.upload_file),
             label: Text(
-              _uploading ? l10n.accountWorking : l10n.serverMusicUpload,
+              _uploading
+                  ? (_uploadTotal > 1
+                        ? l10n.serverMusicUploadProgress(
+                            _uploadDone,
+                            _uploadTotal,
+                          )
+                        : l10n.accountWorking)
+                  : l10n.serverMusicUpload,
             ),
           ),
         ),
@@ -355,32 +412,6 @@ class _MusicFilesScreenState extends State<MusicFilesScreen> {
       ),
     );
   }
-}
-
-/// Maps a picked file name to a safe music-store key.
-///
-/// Takes the base name (stripping paths and `..`), lowercases it, replaces
-/// characters outside `[a-z0-9_.-]` with `_`, prefixes `_` when the result
-/// does not start with `[a-z0-9_]`, trims to 100 characters (keeping a
-/// trailing `.mp3` when present) and falls back to `recording` when empty.
-String _sanitizeMusicName(String raw) {
-  final parts = raw
-      .replaceAll(r'\', '/')
-      .split('/')
-      .where((part) => part.isNotEmpty && part != '.' && part != '..');
-  final base = parts.isEmpty ? '' : parts.last;
-  final mapped = base.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_.-]'), '_');
-  if (mapped.isEmpty) return 'recording';
-  final prefixed = RegExp(r'^[a-z0-9_]').hasMatch(mapped)
-      ? mapped
-      : '_$mapped';
-  if (prefixed.length <= 100) return prefixed;
-  const extension = '.mp3';
-  if (prefixed.endsWith(extension)) {
-    final stem = prefixed.substring(0, prefixed.length - extension.length);
-    return '${stem.substring(0, 100 - extension.length)}$extension';
-  }
-  return prefixed.substring(0, 100);
 }
 
 /// Formats a byte count as a compact KB/MB value.

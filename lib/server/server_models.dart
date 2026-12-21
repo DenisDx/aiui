@@ -397,29 +397,26 @@ final class ServerAssetInfo {
 
 /// One uploaded recording in the account's music file store.
 ///
-/// Unlike [ServerAssetInfo], the wire shape also carries the `sha256` digest
-/// of the stored bytes; [updatedAt] is the parsed ISO-8601 `updated` value.
+/// Unlike [ServerAssetInfo], the file is addressed by its relative POSIX
+/// [path] (folders separated by `/`); [updatedAt] is the parsed ISO-8601
+/// `updated` value.
 @immutable
 final class MusicFile {
   /// Creates music file metadata.
   const MusicFile({
-    required this.name,
+    required this.path,
     required this.size,
     this.updatedAt,
-    this.sha256,
   });
 
-  /// Slash-free file name (`[a-z0-9_][a-z0-9_.-]{0,99}`).
-  final String name;
+  /// Relative POSIX path (e.g. `album/song.mp3`).
+  final String path;
 
   /// Stored byte count.
   final int size;
 
   /// Server-side last-modified time, when reported and parseable.
   final DateTime? updatedAt;
-
-  /// SHA-256 hex digest of the stored bytes, when reported.
-  final String? sha256;
 }
 
 /// One Xiaozhi voice device bound to the current account.

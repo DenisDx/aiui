@@ -497,6 +497,7 @@ final class AiuiRuntime {
     this.serverConfigSync,
     this.mcpStatus,
     this.chatFilePicker,
+    this.multiFilePicker,
     Router? router,
     AiuiVoiceGraph? voiceGraph,
     VoiceGraphBuilder? voiceGraphBuilder,
@@ -694,6 +695,9 @@ final class AiuiRuntime {
 
   /// The platform chat attachment dialog, or `null` when unavailable.
   final ChatFilePicker? chatFilePicker;
+
+  /// The platform multi-file/folder dialog, or `null` when unavailable.
+  final MultiFilePicker? multiFilePicker;
 
   /// Deadline for task/memory-store initialization and shutdown flush.
   final Duration storageTimeout;
@@ -1071,6 +1075,7 @@ Future<AiuiRuntime> bootstrapAiui({
   AppConfigBootstrapOptions? appConfigOptions,
   AppConfigFilePicker? configFilePicker,
   ChatFilePicker? chatFilePicker,
+  MultiFilePicker? multiFilePicker,
   BuiltinToolsConfig? builtinToolsConfig,
   ToolBudgetResolver? budgetResolver,
   bool? braveToolsEnabled,
@@ -1210,6 +1215,8 @@ Future<AiuiRuntime> bootstrapAiui({
       configFilePicker ?? createPlatformAppConfigFilePicker();
   final resolvedChatFilePicker =
       chatFilePicker ?? createPlatformChatFilePicker();
+  final resolvedMultiFilePicker =
+      multiFilePicker ?? createPlatformMultiFilePicker();
   AppConfigRuntime resolvedAppConfig;
   if (appConfig != null) {
     resolvedAppConfig = appConfig;
@@ -1952,6 +1959,7 @@ Future<AiuiRuntime> bootstrapAiui({
     serverConfigSync: resolvedServerConfigSync,
     mcpStatus: resolvedMcpStatus,
     chatFilePicker: resolvedChatFilePicker,
+    multiFilePicker: resolvedMultiFilePicker,
     storageTimeout: storageTimeout,
     shutdownDrainTimeout: shutdownDrainTimeout,
   );

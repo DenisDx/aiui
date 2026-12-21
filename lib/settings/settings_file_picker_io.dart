@@ -5,6 +5,8 @@
 /// * `openConfig` → the selected absolute path, or `null` on cancel.
 /// * `saveConfig` with `{name, text}` → `true` when written, `false` on cancel.
 /// * `openAttachment` → the selected absolute path, or `null` on cancel.
+/// * `openMusicFiles` with `{directory}` → the selected absolute paths, or
+///   empty/`null` on cancel.
 ///
 /// This package provides the Dart side and keeps the contract small; the
 /// platform shell is not part of the settings foundation write scope. A missing
@@ -77,6 +79,9 @@ AppConfigFilePicker createPlatformAppConfigFilePicker() =>
 /// Creates the native attachment picker.
 ChatFilePicker? createPlatformChatFilePicker() => _pickAttachment;
 
+/// Creates the native multi-file/folder picker.
+MultiFilePicker? createPlatformMultiFilePicker() => _pickFiles;
+
 Future<PickedFile?> _pickAttachment() async {
   final path = await _invokeString('openAttachment');
   if (path == null) return null;
@@ -90,6 +95,41 @@ Future<PickedFile?> _pickAttachment() async {
   } on FileSystemException {
     return null;
   }
+}
+
+Future<List<PickedFile>> _pickFiles({bool directory = false}) async {
+  final List<dynamic>? paths;
+  try {
+    paths = await _channel.invokeMethod<List<dynamic>>(
+      'openMusicFiles',
+      <String, Object?>{'directory': directory},
+    );
+  } on MissingPluginException {
+    return const <PickedFile>[];
+  } on PlatformException {
+    return const <PickedFile>[];
+  }
+  if (paths == null || paths.isEmpty) return const <PickedFile>[];
+  final picked = <PickedFile>[];
+  for (final raw in paths) {
+    if (raw is! String) continue;
+    final file = File(raw);
+    try {
+      final bytes = await file.readAsBytes();
+      picked.add(
+        PickedFile(
+          name: file.uri.pathSegments.isEmpty
+              ? raw
+              : file.uri.pathSegments.last,
+          relativePath: null,
+          bytes: bytes,
+        ),
+      );
+    } on FileSystemException {
+      // Skip unreadable files; the rest of the selection still uploads.
+    }
+  }
+  return picked;
 }
 
 Future<String?> _invokeString(String method) async {

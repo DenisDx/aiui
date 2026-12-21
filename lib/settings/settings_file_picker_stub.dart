@@ -10,3 +10,6 @@ AppConfigFilePicker createPlatformAppConfigFilePicker() =>
 
 /// No chat picker is available.
 ChatFilePicker? createPlatformChatFilePicker() => null;
+
+/// No multi-file picker is available.
+MultiFilePicker? createPlatformMultiFilePicker() => null;

@@ -16,10 +16,18 @@ import 'package:aiui_sdk/aiui_sdk.dart';
 /// prepared values, so this layer never touches a file system or network.
 final class PickedFile {
   /// Creates a picked file.
-  PickedFile({required this.name, required this.bytes, this.mime});
+  PickedFile({
+    required this.name,
+    required this.bytes,
+    this.mime,
+    this.relativePath,
+  });
 
   /// Name shown to the user (not part of the wire attachment).
   final String name;
+
+  /// Path relative to the picked folder (POSIX `/`-separated), when known.
+  final String? relativePath;
 
   /// Raw file content.
   final Uint8List bytes;

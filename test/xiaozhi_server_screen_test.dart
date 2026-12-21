@@ -302,7 +302,19 @@ void main() {
       find.byKey(const Key('xiaozhi-device-shared-02:00:00:00:00:02')),
       findsOneWidget,
     );
-    expect(find.text('Shared'), findsOneWidget);
+    expect(find.text('Shared with you'), findsOneWidget);
+    expect(
+      find.byKey(const Key('xiaozhi-device-shared-hint-02:00:00:00:00:02')),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Not your device — shared by another account.'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('xiaozhi-device-shared-hint-02:00:00:00:00:01')),
+      findsNothing,
+    );
 
     // Own device keeps the share, remove, and multi-account controls.
     expect(

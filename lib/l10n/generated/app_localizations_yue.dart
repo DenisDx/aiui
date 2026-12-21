@@ -1589,7 +1589,10 @@ class AppLocalizationsYue extends AppLocalizations {
   }
 
   @override
-  String get serverDeviceSharedBadge => '共享';
+  String get serverDeviceSharedBadge => '與你共享';
+
+  @override
+  String get serverDeviceSharedHint => '唔係你嘅裝置 — 由其他帳號分享俾你。';
 
   @override
   String get serverDeviceDetachAction => '解除分享';
@@ -1605,6 +1608,22 @@ class AppLocalizationsYue extends AppLocalizations {
 
   @override
   String get serverMusicUpload => '上傳錄音';
+
+  @override
+  String get serverMusicSelectFiles => '揀檔案';
+
+  @override
+  String get serverMusicSelectFolder => '揀資料夾';
+
+  @override
+  String serverMusicUploaded(int count) {
+    return '已上傳 $count 段錄音';
+  }
+
+  @override
+  String serverMusicUploadProgress(int done, int total) {
+    return '上傳緊 $done / $total';
+  }
 
   @override
   String get serverMusicEmpty => '仲未上傳任何錄音。';

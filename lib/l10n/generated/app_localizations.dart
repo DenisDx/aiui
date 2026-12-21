@@ -2918,8 +2918,14 @@ abstract class AppLocalizations {
   /// No description provided for @serverDeviceSharedBadge.
   ///
   /// In en, this message translates to:
-  /// **'Shared'**
+  /// **'Shared with you'**
   String get serverDeviceSharedBadge;
+
+  /// No description provided for @serverDeviceSharedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Not your device — shared by another account.'**
+  String get serverDeviceSharedHint;
 
   /// No description provided for @serverDeviceDetachAction.
   ///
@@ -2948,8 +2954,32 @@ abstract class AppLocalizations {
   /// No description provided for @serverMusicUpload.
   ///
   /// In en, this message translates to:
-  /// **'Upload recording'**
+  /// **'Upload recordings'**
   String get serverMusicUpload;
+
+  /// No description provided for @serverMusicSelectFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Select files'**
+  String get serverMusicSelectFiles;
+
+  /// No description provided for @serverMusicSelectFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Select folder'**
+  String get serverMusicSelectFolder;
+
+  /// No description provided for @serverMusicUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded {count} recordings'**
+  String serverMusicUploaded(int count);
+
+  /// No description provided for @serverMusicUploadProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading {done} of {total}'**
+  String serverMusicUploadProgress(int done, int total);
 
   /// No description provided for @serverMusicEmpty.
   ///

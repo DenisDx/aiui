@@ -1588,7 +1588,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get serverDeviceSharedBadge => '共享';
+  String get serverDeviceSharedBadge => '與你共享';
+
+  @override
+  String get serverDeviceSharedHint => '不是你的裝置 — 由其他帳號共享。';
 
   @override
   String get serverDeviceDetachAction => '解除分享';
@@ -1604,6 +1607,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get serverMusicUpload => '上傳錄音';
+
+  @override
+  String get serverMusicSelectFiles => '選擇檔案';
+
+  @override
+  String get serverMusicSelectFolder => '選擇資料夾';
+
+  @override
+  String serverMusicUploaded(int count) {
+    return '已上傳 $count 段錄音';
+  }
+
+  @override
+  String serverMusicUploadProgress(int done, int total) {
+    return '正在上傳 $done / $total';
+  }
 
   @override
   String get serverMusicEmpty => '尚未上傳任何錄音。';
@@ -3989,7 +4008,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
-  String get serverDeviceSharedBadge => '共享';
+  String get serverDeviceSharedBadge => '与你共享';
+
+  @override
+  String get serverDeviceSharedHint => '不是你的设备 — 由其他账号共享。';
 
   @override
   String get serverDeviceDetachAction => '解除共享';
@@ -4005,6 +4027,22 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get serverMusicUpload => '上传录音';
+
+  @override
+  String get serverMusicSelectFiles => '选择文件';
+
+  @override
+  String get serverMusicSelectFolder => '选择文件夹';
+
+  @override
+  String serverMusicUploaded(int count) {
+    return '已上传 $count 条录音';
+  }
+
+  @override
+  String serverMusicUploadProgress(int done, int total) {
+    return '正在上传 $done / $total';
+  }
 
   @override
   String get serverMusicEmpty => '尚未上传任何录音。';

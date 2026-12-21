@@ -91,3 +91,14 @@ AppConfigFilePicker createPlatformAppConfigFilePicker() =>
 /// `null` rather than a picker that silently does nothing.
 ChatFilePicker? createPlatformChatFilePicker() =>
     platform.createPlatformChatFilePicker();
+
+/// Selects multiple files (or a whole directory) in the UI.
+///
+/// Returns an empty list when cancelled. When [directory] is true the platform
+/// picks a folder and returns every file under it (recursively); otherwise it
+/// returns the individually selected files.
+typedef MultiFilePicker = Future<List<PickedFile>> Function({bool directory});
+
+/// Creates the platform multi-file picker, or `null` when unavailable.
+MultiFilePicker? createPlatformMultiFilePicker() =>
+    platform.createPlatformMultiFilePicker();

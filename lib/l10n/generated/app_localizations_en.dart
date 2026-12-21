@@ -1657,7 +1657,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get serverDeviceSharedBadge => 'Shared';
+  String get serverDeviceSharedBadge => 'Shared with you';
+
+  @override
+  String get serverDeviceSharedHint =>
+      'Not your device — shared by another account.';
 
   @override
   String get serverDeviceDetachAction => 'Detach';
@@ -1673,7 +1677,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverMusicTitle => 'Uploaded recordings';
 
   @override
-  String get serverMusicUpload => 'Upload recording';
+  String get serverMusicUpload => 'Upload recordings';
+
+  @override
+  String get serverMusicSelectFiles => 'Select files';
+
+  @override
+  String get serverMusicSelectFolder => 'Select folder';
+
+  @override
+  String serverMusicUploaded(int count) {
+    return 'Uploaded $count recordings';
+  }
+
+  @override
+  String serverMusicUploadProgress(int done, int total) {
+    return 'Uploading $done of $total';
+  }
 
   @override
   String get serverMusicEmpty => 'No recordings uploaded yet.';

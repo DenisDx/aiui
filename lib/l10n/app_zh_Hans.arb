@@ -908,12 +908,34 @@
       }
     }
   },
-  "serverDeviceSharedBadge": "共享",
+  "serverDeviceSharedBadge": "与你共享",
+  "serverDeviceSharedHint": "不是你的设备 — 由其他账号共享。",
   "serverDeviceDetachAction": "解除共享",
   "serverDeviceDetachTitle": "解除共享设备？",
   "serverDeviceDetachConfirm": "这将从您的账号中移除该设备。",
   "serverMusicTitle": "已上传的录音",
   "serverMusicUpload": "上传录音",
+  "serverMusicSelectFiles": "选择文件",
+  "serverMusicSelectFolder": "选择文件夹",
+  "serverMusicUploaded": "已上传 {count} 条录音",
+  "@serverMusicUploaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverMusicUploadProgress": "正在上传 {done} / {total}",
+  "@serverMusicUploadProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "serverMusicEmpty": "尚未上传任何录音。",
   "serverMusicDeleteTitle": "删除录音？",
   "serverMusicDeleteAction": "删除",

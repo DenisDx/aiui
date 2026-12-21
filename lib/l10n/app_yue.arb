@@ -908,12 +908,34 @@
       }
     }
   },
-  "serverDeviceSharedBadge": "共享",
+  "serverDeviceSharedBadge": "與你共享",
+  "serverDeviceSharedHint": "唔係你嘅裝置 — 由其他帳號分享俾你。",
   "serverDeviceDetachAction": "解除分享",
   "serverDeviceDetachTitle": "解除分享裝置？",
   "serverDeviceDetachConfirm": "呢個會將裝置由你嘅帳號度移除。",
   "serverMusicTitle": "已上傳嘅錄音",
   "serverMusicUpload": "上傳錄音",
+  "serverMusicSelectFiles": "揀檔案",
+  "serverMusicSelectFolder": "揀資料夾",
+  "serverMusicUploaded": "已上傳 {count} 段錄音",
+  "@serverMusicUploaded": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "serverMusicUploadProgress": "上傳緊 {done} / {total}",
+  "@serverMusicUploadProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
   "serverMusicEmpty": "仲未上傳任何錄音。",
   "serverMusicDeleteTitle": "刪除錄音？",
   "serverMusicDeleteAction": "刪除",

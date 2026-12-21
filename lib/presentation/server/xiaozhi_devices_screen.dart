@@ -505,6 +505,11 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
                   '${l10n.serverDeviceTokens}: ${device.tokensUsed}',
                   key: Key('xiaozhi-device-tokens-${device.mac}'),
                 ),
+                if (device.shared)
+                  Text(
+                    l10n.serverDeviceSharedHint,
+                    key: Key('xiaozhi-device-shared-hint-${device.mac}'),
+                  ),
                 if (!device.shared)
                   Row(
                     mainAxisSize: MainAxisSize.min,
