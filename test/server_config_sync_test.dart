@@ -1,5 +1,6 @@
 // The four `server_config` sync outcomes and the conflict resolutions.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:aiui/server/server_config_sync.dart';
@@ -18,12 +19,19 @@ final class _FakeStore implements ServerConfigStore {
   ServerConfigLocalState state;
   bool failWrites = false;
   int writeCount = 0;
+  int writeCalls = 0;
+
+  /// Optional gate awaited before applying a write, to hold an operation busy.
+  Future<void>? writeGate;
 
   @override
   ServerConfigLocalState read() => state;
 
   @override
   Future<bool> write(ServerConfigLocalState value) async {
+    writeCalls++;
+    final gate = writeGate;
+    if (gate != null) await gate;
     if (failWrites) return false;
     state = value;
     writeCount++;
@@ -43,6 +51,7 @@ final class _Remote {
     this.appliedConfig,
     this.applyRevision = 'rev-applied',
     this.applyErrorCode,
+    this.getGate,
   });
 
   Map<String, Object?> config;
@@ -72,13 +81,20 @@ final class _Remote {
   /// Error code the template apply endpoint answers with, when set.
   String? applyErrorCode;
 
+  /// Optional gate awaited before a GET, to hold a sync in flight.
+  Future<void>? getGate;
+
   /// Template ids received by the apply endpoint, in call order.
   final List<String> appliedIds = <String>[];
 
   late final FakeHttpClient http = FakeHttpClient(_handle);
 
-  HttpTransportResponse _handle(HttpTransportRequest request) {
+  Future<HttpTransportResponse> _handle(HttpTransportRequest request) async {
     final path = request.url.path;
+    if (request.method == 'GET') {
+      final gate = getGate;
+      if (gate != null) await gate;
+    }
     if (request.method == 'GET' && path == '/api/v1/graph/templates') {
       return jsonResponse(<String, Object?>{
         'ok': true,
@@ -561,6 +577,108 @@ void main() {
     );
 
     test(
+      'save while sync is in flight skips without writing and keeps the '
+      'branch clean',
+      () async {
+        const original = <String, Object?>{
+          'selection': <String, Object?>{'voice': 'Tina'},
+        };
+        final store = _FakeStore(
+          const ServerConfigLocalState(
+            content: original,
+            revision: 'rev-1',
+            savedAt: 1,
+          ),
+        );
+        final remote = _Remote(
+          config: original,
+          revision: 'rev-1',
+          nextRevision: 'rev-2',
+        );
+        final writes = Completer<void>();
+        store.writeGate = writes.future;
+        final sync = _sync(store, remote);
+        final pendingSync = sync.sync();
+        while (store.writeCalls == 0) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(sync.busy, isTrue);
+
+        final skipped = await sync.save(<String, Object?>{
+          'selection': <String, Object?>{'voice': 'Mei'},
+        });
+
+        expect(skipped, isA<ServerConfigSyncSkipped>());
+        expect(store.state.dirty, isFalse);
+        expect(store.state.content, original);
+        expect(store.writeCount, 0);
+
+        writes.complete();
+        final adopted = await pendingSync;
+        expect(adopted, isA<ServerConfigSyncAdopted>());
+        expect(store.state.dirty, isFalse);
+        expect(store.state.content, original);
+        expect(remote.puts, isEmpty);
+
+        store.writeGate = null;
+        final newer = <String, Object?>{
+          'selection': <String, Object?>{'voice': 'Mei'},
+        };
+        final saved = await sync.save(newer);
+
+        expect(saved, isA<ServerConfigSyncUploaded>());
+        expect(remote.puts, hasLength(1));
+        expect(remote.puts.single['config'], newer);
+        expect(store.state.content, newer);
+        expect(store.state.dirty, isFalse);
+      },
+    );
+
+    test(
+      'save while a sync GET is in flight skips without leaving a dirty edit',
+      () async {
+        const original = <String, Object?>{
+          'selection': <String, Object?>{'voice': 'Tina'},
+        };
+        final store = _FakeStore(
+          const ServerConfigLocalState(
+            content: original,
+            revision: 'rev-1',
+            savedAt: 1,
+          ),
+        );
+        final gate = Completer<void>();
+        final remote = _Remote(
+          config: original,
+          revision: 'rev-1',
+          nextRevision: 'rev-2',
+          getGate: gate.future,
+        );
+        final sync = _sync(store, remote);
+        final pendingSync = sync.sync();
+        while (remote.http.requests.isEmpty) {
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(sync.busy, isTrue);
+
+        final skipped = await sync.save(<String, Object?>{
+          'selection': <String, Object?>{'voice': 'Mei'},
+        });
+
+        expect(skipped, isA<ServerConfigSyncSkipped>());
+        expect(store.state.dirty, isFalse);
+        expect(store.state.content, original);
+        expect(store.writeCount, 0);
+
+        gate.complete();
+        expect(await pendingSync, isA<ServerConfigSyncAdopted>());
+        expect(store.state.dirty, isFalse);
+        expect(store.state.content, original);
+        expect(remote.puts, isEmpty);
+      },
+    );
+
+    test(
       'saveAndRefresh uploads, re-reads and adopts the server response',
       () async {
         final store = _FakeStore(
@@ -876,6 +994,73 @@ void main() {
       expect(remote.puts.single['config'], localContent);
       expect(store.state.content, localContent);
     });
+
+    test('an off-list identity timezone is omitted from uploads', () async {
+      final localContent = <String, Object?>{
+        'nodes': <String, Object?>{'local': <String, Object?>{}},
+      };
+      final store = _FakeStore(
+        ServerConfigLocalState(
+          content: localContent,
+          revision: 'rev-1',
+          savedAt: 1,
+          dirty: true,
+        ),
+      );
+      final remote = _Remote(revision: 'rev-1', nextRevision: 'rev-2');
+
+      final result = await _sync(
+        store,
+        remote,
+        resolveIdentityFields: () => const <String, Object?>{
+          'timezone': 'Mars/Olympus',
+          'location': 'Moscow',
+        },
+      ).sync();
+
+      expect(result, isA<ServerConfigSyncUploaded>());
+      expect(remote.puts.single['config'], <String, Object?>{
+        ...localContent,
+        'location': 'Moscow',
+      });
+      expect(
+        (remote.puts.single['config'] as Map).containsKey('timezone'),
+        isFalse,
+      );
+      expect(store.state.content.containsKey('timezone'), isFalse);
+    });
+
+    test(
+      'an off-list identity timezone does not trigger an identity push',
+      () async {
+        const serverContent = <String, Object?>{
+          'nodes': <String, Object?>{'server': <String, Object?>{}},
+        };
+        final store = _FakeStore(
+          const ServerConfigLocalState(
+            content: serverContent,
+            revision: 'rev-1',
+            savedAt: 1,
+          ),
+        );
+        final remote = _Remote(
+          config: serverContent,
+          revision: 'srv-1',
+          updatedAt: 900123,
+        );
+
+        final result = await _sync(
+          store,
+          remote,
+          resolveIdentityFields: () => const <String, Object?>{
+            'timezone': 'Mars/Olympus',
+          },
+        ).sync();
+
+        expect(result, isA<ServerConfigSyncAdopted>());
+        expect(remote.puts, isEmpty);
+      },
+    );
 
     test(
       'saveAndRefresh overlays identity values and adopts a clean branch',

@@ -3953,6 +3953,12 @@ class _ServerPanelState extends State<_ServerPanel> {
   late final TextEditingController _voice;
   final FocusNode _voiceFocus = FocusNode();
 
+  /// Last config value applied to the field, so rebuilds do not erase edits.
+  String? _lastVoiceValue;
+
+  /// Text already submitted, so Enter plus focus loss does not save twice.
+  String? _committedVoice;
+
   /// Serializes `server_config` saves so a voice commit and panel actions do
   /// not race on the shared branch.
   Future<void> _saveQueue = Future<void>.value();
@@ -3989,19 +3995,25 @@ class _ServerPanelState extends State<_ServerPanel> {
   void initState() {
     super.initState();
     _drafts = _draftsFrom(widget.appConfig.serverConfigContent);
-    _voice = TextEditingController(
-      text: _selectionVoice(widget.appConfig.serverConfigContent),
-    );
+    final voice = _selectionVoice(widget.appConfig.serverConfigContent);
+    _lastVoiceValue = voice;
+    _voice = TextEditingController(text: voice);
     _voiceFocus.addListener(_onVoiceFocusChanged);
   }
 
   @override
   void didUpdateWidget(_ServerPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_voiceFocus.hasFocus) {
-      final text = _selectionVoice(widget.appConfig.serverConfigContent);
-      if (_voice.text != text) _voice.text = text;
-    }
+    _syncVoiceFromConfig();
+  }
+
+  /// Applies the config value to the field only when it actually changed.
+  void _syncVoiceFromConfig() {
+    final value = _selectionVoice(widget.appConfig.serverConfigContent);
+    if (value == _lastVoiceValue) return;
+    _lastVoiceValue = value;
+    _committedVoice = null;
+    if (!_voiceFocus.hasFocus) _voice.text = value;
   }
 
   @override
@@ -4181,23 +4193,40 @@ class _ServerPanelState extends State<_ServerPanel> {
   void _commitVoice() {
     if (!_connected || widget.busy) return;
     final text = _voice.text;
+    if (text == _committedVoice) return;
+    _committedVoice = text;
     unawaited(_commitVoiceQueued(text));
   }
 
   Future<void> _commitVoiceQueued(String text) async {
     try {
-      await _enqueueWrite<void>(() => _saveVoice(text));
+      final result = await _enqueueWrite<ServerConfigSyncResult?>(
+        () => _saveVoice(text),
+      );
+      if (result == null) return;
+      switch (result) {
+        case ServerConfigSyncUploaded():
+        case ServerConfigSyncAdopted():
+          break;
+        case ServerConfigSyncFailed():
+        case ServerConfigSyncConflict():
+        case ServerConfigSyncSkipped():
+          // Allow another commit attempt after a failed, skipped or conflicting
+          // save instead of keeping the field stuck on the old attempt.
+          if (_committedVoice == text) _committedVoice = null;
+      }
     } on Object {
       // _saveVoice reports its own failure; keep the queue alive.
+      if (_committedVoice == text) _committedVoice = null;
     }
   }
 
   /// Writes `selection.voice` or removes it when [raw] is empty, keeping the
   /// other `selection` and content keys.
-  Future<void> _saveVoice(String raw) async {
-    if (!mounted) return;
+  Future<ServerConfigSyncResult?> _saveVoice(String raw) async {
+    if (!mounted) return null;
     final sync = widget.serverConfigSync;
-    if (sync == null) return;
+    if (sync == null) return null;
     final l10n = aiuiL10n(context);
     final voice = raw.trim();
     final content = widget.appConfig.serverConfigContent;
@@ -4208,17 +4237,17 @@ class _ServerPanelState extends State<_ServerPanel> {
           '${entry.key}': entry.value,
     };
     if (voice.isEmpty) {
-      if (!selection.containsKey('voice')) return;
+      if (!selection.containsKey('voice')) return null;
       selection.remove('voice');
     } else {
-      if (selection['voice'] == voice) return;
+      if (selection['voice'] == voice) return null;
       selection['voice'] = voice;
     }
     final result = await sync.save(<String, Object?>{
       ...content,
       'selection': selection,
     });
-    if (!mounted) return;
+    if (!mounted) return result;
     switch (result) {
       case ServerConfigSyncUploaded():
       case ServerConfigSyncAdopted():
@@ -4228,8 +4257,9 @@ class _ServerPanelState extends State<_ServerPanel> {
         _showMessage('${l10n.serverConfigUploadFailed} $detail');
       case ServerConfigSyncConflict():
       case ServerConfigSyncSkipped():
-        break;
+        _showMessage(l10n.serverRecognitionEnableNotSaved);
     }
+    return result;
   }
 
   /// Uploads the whole `server_config` content with the edited servers.

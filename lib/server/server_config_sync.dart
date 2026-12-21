@@ -37,9 +37,10 @@
 ///
 /// **Identity overlay.** Account identity fields (`timezone`, `location`) live
 /// in the client's `application` branch. An optional resolver supplies their
-/// non-empty values for uploads only; they are never stored in the local
-/// `server_config` branch, and those two keys are stripped when server content
-/// is adopted so an adopt/upload round-trip leaves the branch clean.
+/// non-empty values for uploads only; a `timezone` outside `ianaTimezones` is
+/// omitted rather than sent. They are never stored in the local `server_config`
+/// branch, and those two keys are stripped when server content is adopted so an
+/// adopt/upload round-trip leaves the branch clean.
 library;
 
 // The public callback names differ from the private fields they seed; an
@@ -48,6 +49,7 @@ library;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
+import '../settings/timezones.dart';
 import '../tools/http_client.dart';
 import 'aiui_server_client.dart';
 import 'server_models.dart';
@@ -61,6 +63,9 @@ const Set<String> serverConfigMetadataKeys = <String>{
 
 /// Server document root keys overlaid from the client's `application` branch.
 const Set<String> _identityOverlayKeys = <String>{'timezone', 'location'};
+
+/// Server-accepted timezone values; an off-list device zone is never pushed.
+final Set<String> _ianaTimezoneSet = ianaTimezones.toSet();
 
 /// Returns [content] with server graph node voices normalized.
 ///
@@ -329,25 +334,39 @@ final class ServerConfigSync extends ChangeNotifier {
     }
   }
 
-  /// Stores edited [content] as dirty and uploads it through [upload].
+  /// Stores edited [content] as dirty and uploads it through [_upload].
   ///
   /// This is the save path for a `server_config` edit; `null` is not used
-  /// because replacing the content with an empty object is a valid edit.
+  /// because replacing the content with an empty object is a valid edit. It
+  /// holds the shared busy guard for the whole write and upload so it never
+  /// interleaves with an in-flight sync or panel action. Without a client, or
+  /// while busy, the branch is left untouched and
+  /// [ServerConfigSyncSkipped] is returned.
   Future<ServerConfigSyncResult> save(Map<String, Object?> content) async {
-    final local = store.read();
-    final written = await store.write(
-      local.copyWith(
+    final client = _client();
+    if (client == null || _busy) return const ServerConfigSyncSkipped();
+    _busy = true;
+    try {
+      final local = store.read();
+      final edited = local.copyWith(
         content: _prepareContent(content),
         dirty: true,
-      ),
-    );
-    if (!written) {
-      return const ServerConfigSyncFailed(
-        message: 'The local server configuration could not be stored.',
-        localWriteFailed: true,
       );
+      final written = await store.write(edited);
+      if (!written) {
+        return const ServerConfigSyncFailed(
+          message: 'The local server configuration could not be stored.',
+          localWriteFailed: true,
+        );
+      }
+      return _finish(await _upload(client, edited));
+    } on AiuiServerException catch (error) {
+      return ServerConfigSyncFailed(error: error, message: error.message);
+    } on Object {
+      return const ServerConfigSyncFailed();
+    } finally {
+      _busy = false;
     }
-    return upload();
   }
 
   /// Uploads [content] and then adopts the config the server stored.
@@ -664,16 +683,27 @@ final class ServerConfigSync extends ChangeNotifier {
     };
   }
 
+  /// Returns the trimmed value to overlay for [key], or `null` to omit it.
+  ///
+  /// `timezone` must be one of [ianaTimezones] (the server descriptor enum);
+  /// an off-list device zone is omitted instead of causing a 422 validation
+  /// failure on every upload.
+  static String? _identityOverlayValue(String key, Object? value) {
+    if (value is! String) return null;
+    final text = value.trim();
+    if (text.isEmpty) return null;
+    if (key == 'timezone' && !_ianaTimezoneSet.contains(text)) return null;
+    return text;
+  }
+
   Map<String, Object?> _withIdentityOverlay(Map<String, Object?> content) {
     final base = _prepareContent(content);
     final fields = _resolveIdentityFields?.call() ?? const <String, Object?>{};
     if (fields.isEmpty) return base;
     Map<String, Object?>? merged;
     for (final key in _identityOverlayKeys) {
-      final value = fields[key];
-      if (value is! String) continue;
-      final text = value.trim();
-      if (text.isEmpty) continue;
+      final text = _identityOverlayValue(key, fields[key]);
+      if (text == null) continue;
       merged ??= <String, Object?>{...base};
       merged[key] = text;
     }
@@ -690,10 +720,8 @@ final class ServerConfigSync extends ChangeNotifier {
     Map<String, Object?> fields,
   ) {
     for (final key in _identityOverlayKeys) {
-      final value = fields[key];
-      if (value is! String) continue;
-      final text = value.trim();
-      if (text.isEmpty) continue;
+      final text = _identityOverlayValue(key, fields[key]);
+      if (text == null) continue;
       if (serverConfig[key] != text) return true;
     }
     return false;

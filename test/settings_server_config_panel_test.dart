@@ -696,6 +696,105 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the model settings voice saves on focus loss without erasing',
+    (tester) async {
+      const document = '''
+{
+  schema_version: 1,
+  server_config: {
+    revision: 'rev-1',
+    saved_at: 1,
+    dirty: false,
+    selection: {
+      model_id: 'qwen-omni',
+      voice: 'Tina',
+    },
+  },
+}
+''';
+      final runtime = await _bootstrap(document: document);
+      _disposeAfterTest(tester, runtime);
+      final session = _connectedSession();
+      addTearDown(session.dispose);
+      final remote = _Remote(
+        config: const <String, Object?>{
+          'selection': <String, Object?>{
+            'model_id': 'qwen-omni',
+            'voice': 'Tina',
+          },
+        },
+      );
+      final sync = _syncFor(runtime, remote);
+      addTearDown(sync.dispose);
+
+      await _pumpSettings(tester, runtime, session: session, sync: sync);
+      await _openTemplates(tester);
+
+      final field = find.byKey(const Key('settings-server-config-voice'));
+      await tester.enterText(field, 'Mei');
+      expect(tester.widget<TextField>(field).controller!.text, 'Mei');
+
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<TextField>(field).controller!.text, 'Mei');
+      expect(remote.puts, hasLength(1));
+      final selection =
+          ((remote.puts.single['config'] as Map)['selection'] as Map)
+              .cast<String, Object?>();
+      expect(selection['voice'], 'Mei');
+      expect(selection['model_id'], 'qwen-omni');
+    },
+  );
+
+  testWidgets('voice Enter followed by focus loss does not submit twice', (
+    tester,
+  ) async {
+    const document = '''
+{
+  schema_version: 1,
+  server_config: {
+    revision: 'rev-1',
+    saved_at: 1,
+    dirty: false,
+    selection: {
+      model_id: 'qwen-omni',
+      voice: 'Tina',
+    },
+  },
+}
+''';
+    final runtime = await _bootstrap(document: document);
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(
+      config: const <String, Object?>{
+        'selection': <String, Object?>{
+          'model_id': 'qwen-omni',
+          'voice': 'Tina',
+        },
+      },
+    );
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openTemplates(tester);
+
+    final field = find.byKey(const Key('settings-server-config-voice'));
+    await tester.enterText(field, 'Mei');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(remote.puts, hasLength(1));
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(remote.puts, hasLength(1));
+    expect(tester.widget<TextField>(field).controller!.text, 'Mei');
+  });
+
   testWidgets('an empty or invalid address blocks the upload', (tester) async {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);
