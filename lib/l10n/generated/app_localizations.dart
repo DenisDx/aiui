@@ -2855,6 +2855,24 @@ abstract class AppLocalizations {
   /// **'No voice recognized'**
   String get serverConnectLogNoVoices;
 
+  /// No description provided for @serverConnectLogWakeWordNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake word not recognized'**
+  String get serverConnectLogWakeWordNoMatch;
+
+  /// No description provided for @serverConnectLogDetectionDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Recognition disabled'**
+  String get serverConnectLogDetectionDisabled;
+
+  /// No description provided for @serverConnectLogSttFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech recognition error'**
+  String get serverConnectLogSttFailed;
+
   /// No description provided for @serverConnectLogTranscript.
   ///
   /// In en, this message translates to:

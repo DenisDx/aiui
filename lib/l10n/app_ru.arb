@@ -890,6 +890,9 @@
   "serverConnectLogEmpty": "Пока нет попыток подключения.",
   "serverConnectLogVoices": "Голоса",
   "serverConnectLogNoVoices": "Голос не распознан",
+  "serverConnectLogWakeWordNoMatch": "Вейк-слово не распознано",
+  "serverConnectLogDetectionDisabled": "Распознавание отключено",
+  "serverConnectLogSttFailed": "Ошибка распознавания речи",
   "serverConnectLogTranscript": "Распознанный текст",
   "serverConnectLogRouted": "Направлен на {account}",
   "@serverConnectLogRouted": {

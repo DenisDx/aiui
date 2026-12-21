@@ -467,7 +467,10 @@ final class XiaozhiDevice {
 /// accounts checked by speaker recognition in routing order; [voices] are the
 /// recognized voice ids (`sttTranscript` is the recognized text, when any);
 /// [routedAccountId] is the account the attempt was routed to, or `null` when
-/// it was dropped; [attemptedAt] is the attempt time when parseable.
+/// it was dropped; [reason] classifies why an attempt produced no route
+/// (`voice_unrecognized`, `wake_word_no_match`, `stt_not_configured`,
+/// `no_detection`, `stt_failed`, or `null` when routed); [attemptedAt] is the
+/// attempt time when parseable.
 @immutable
 final class XiaozhiConnectLogEntry {
   /// Creates a connect-log entry.
@@ -477,6 +480,7 @@ final class XiaozhiConnectLogEntry {
     this.sttTranscript,
     this.voices = const <String>[],
     this.routedAccountId,
+    this.reason,
     this.attemptedAt,
   });
 
@@ -494,6 +498,11 @@ final class XiaozhiConnectLogEntry {
 
   /// Account id the attempt was routed to, or `null` when dropped.
   final String? routedAccountId;
+
+  /// Why the attempt was not routed (`voice_unrecognized`,
+  /// `wake_word_no_match`, `stt_not_configured`, `no_detection`, `stt_failed`),
+  /// or `null` when it was routed successfully.
+  final String? reason;
 
   /// Attempt time, or `null` when absent or unparseable.
   final DateTime? attemptedAt;

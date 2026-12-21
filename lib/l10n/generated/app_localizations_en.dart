@@ -1622,6 +1622,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverConnectLogNoVoices => 'No voice recognized';
 
   @override
+  String get serverConnectLogWakeWordNoMatch => 'Wake word not recognized';
+
+  @override
+  String get serverConnectLogDetectionDisabled => 'Recognition disabled';
+
+  @override
+  String get serverConnectLogSttFailed => 'Speech recognition error';
+
+  @override
   String get serverConnectLogTranscript => 'Transcript';
 
   @override

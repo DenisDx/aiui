@@ -890,6 +890,9 @@
   "serverConnectLogEmpty": "No connection attempts yet.",
   "serverConnectLogVoices": "Voices",
   "serverConnectLogNoVoices": "No voice recognized",
+  "serverConnectLogWakeWordNoMatch": "Wake word not recognized",
+  "serverConnectLogDetectionDisabled": "Recognition disabled",
+  "serverConnectLogSttFailed": "Speech recognition error",
   "serverConnectLogTranscript": "Transcript",
   "serverConnectLogRouted": "Routed to {account}",
   "@serverConnectLogRouted": {

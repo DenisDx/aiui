@@ -1146,4 +1146,60 @@ void main() {
     expect(find.byKey(const Key('xiaozhi-connect-log-empty')), findsOneWidget);
     expect(find.text('No connection attempts yet.'), findsOneWidget);
   });
+
+  testWidgets(
+    'an empty-voice connection log entry renders its reason instead of a voice label',
+    (tester) async {
+      final http = FakeHttpClient((request) {
+        if (request.url.path == '/api/v1/xiaozhi/connect-log') {
+          return jsonResponse(<String, Object?>{
+            'ok': true,
+            'entries': <Object?>[
+              <String, Object?>{
+                'device_id': '02:00:00:00:00:01',
+                'voices': <Object?>[],
+                'routed_account_id': null,
+                'reason': 'stt_not_configured',
+              },
+              <String, Object?>{
+                'device_id': '02:00:00:00:00:02',
+                'voices': <Object?>[],
+                'routed_account_id': null,
+                'reason': 'voice_unrecognized',
+              },
+              <String, Object?>{
+                'device_id': '02:00:00:00:00:03',
+                'voices': <Object?>[],
+                'routed_account_id': null,
+                'reason': null,
+              },
+            ],
+          });
+        }
+        return jsonResponse(_devicesSample);
+      });
+
+      await _pump(
+        tester,
+        XiaozhiDevicesScreen(
+          origin: _origin,
+          tokenProvider: () => _token,
+          httpClient: http,
+          tokenRefresher: null,
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('xiaozhi-devices-connect-log')));
+      await tester.pumpAndSettle();
+
+      Text lineOf(String deviceId) => tester.widget<Text>(
+        find.byKey(Key('xiaozhi-connect-log-voices-$deviceId')),
+      );
+      expect(lineOf('02:00:00:00:00:01').data, 'Recognition disabled');
+      expect(lineOf('02:00:00:00:00:02').data, 'No voice recognized');
+      expect(lineOf('02:00:00:00:00:03').data, 'No voice recognized');
+      expect(find.text('Recognition disabled'), findsOneWidget);
+      expect(find.text('No voice recognized'), findsNWidgets(2));
+    },
+  );
 }

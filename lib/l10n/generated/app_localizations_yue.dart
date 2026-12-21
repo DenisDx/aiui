@@ -1555,6 +1555,15 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverConnectLogNoVoices => '未辨識到聲紋';
 
   @override
+  String get serverConnectLogWakeWordNoMatch => '未辨識到喚醒詞';
+
+  @override
+  String get serverConnectLogDetectionDisabled => '辨識已停用';
+
+  @override
+  String get serverConnectLogSttFailed => '語音辨識錯誤';
+
+  @override
   String get serverConnectLogTranscript => '辨識文字';
 
   @override

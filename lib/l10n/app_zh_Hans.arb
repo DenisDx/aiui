@@ -884,6 +884,9 @@
   "serverConnectLogEmpty": "暂无连接尝试。",
   "serverConnectLogVoices": "声纹",
   "serverConnectLogNoVoices": "未识别到声纹",
+  "serverConnectLogWakeWordNoMatch": "未识别到唤醒词",
+  "serverConnectLogDetectionDisabled": "识别已停用",
+  "serverConnectLogSttFailed": "语音识别错误",
   "serverConnectLogTranscript": "识别文本",
   "serverConnectLogRouted": "已路由至 {account}",
   "@serverConnectLogRouted": {

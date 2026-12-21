@@ -324,12 +324,14 @@ void main() {
               'stt_transcript': 'turn on the light',
               'voices': <Object?>['voice-1', 'voice-2'],
               'routed_account_id': 'acctB',
+              'reason': null,
               'attempted_at': '2026-12-11T10:00:00Z',
             },
             <String, Object?>{
               'device_id': '02:00:00:00:00:02',
               'stt_transcript': null,
               'routed_account_id': null,
+              'reason': 'stt_not_configured',
             },
           ],
         }),
@@ -342,12 +344,14 @@ void main() {
       expect(entries.first.sttTranscript, 'turn on the light');
       expect(entries.first.voices, <String>['voice-1', 'voice-2']);
       expect(entries.first.routedAccountId, 'acctB');
+      expect(entries.first.reason, isNull);
       expect(entries.first.attemptedAt, DateTime.utc(2026, 12, 11, 10));
       expect(entries[1].deviceId, '02:00:00:00:00:02');
       expect(entries[1].checkedAccountIds, isEmpty);
       expect(entries[1].voices, isEmpty);
       expect(entries[1].sttTranscript, isNull);
       expect(entries[1].routedAccountId, isNull);
+      expect(entries[1].reason, 'stt_not_configured');
       expect(entries[1].attemptedAt, isNull);
       expect(http.requests.single.method, 'GET');
       expect(http.requests.single.url.path, '/api/v1/xiaozhi/connect-log');

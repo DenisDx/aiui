@@ -1629,6 +1629,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverConnectLogNoVoices => 'Голос не распознан';
 
   @override
+  String get serverConnectLogWakeWordNoMatch => 'Вейк-слово не распознано';
+
+  @override
+  String get serverConnectLogDetectionDisabled => 'Распознавание отключено';
+
+  @override
+  String get serverConnectLogSttFailed => 'Ошибка распознавания речи';
+
+  @override
   String get serverConnectLogTranscript => 'Распознанный текст';
 
   @override

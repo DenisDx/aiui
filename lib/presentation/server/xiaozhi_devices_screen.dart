@@ -665,8 +665,8 @@ class _ConnectLogDialogState extends State<_ConnectLogDialog> {
       key: const Key('xiaozhi-connect-log-dialog'),
       title: Text(l10n.serverConnectLogTitle),
       content: SizedBox(
-        width: 420,
-        height: 360,
+        width: MediaQuery.sizeOf(context).width * 0.8,
+        height: MediaQuery.sizeOf(context).height * 0.8,
         child: _content(context, l10n),
       ),
       actions: <Widget>[
@@ -744,8 +744,15 @@ class _ConnectLogDialogState extends State<_ConnectLogDialog> {
     final theme = Theme.of(context);
     final attemptedAt = entry.attemptedAt;
     final voices = entry.voices.isEmpty
-        ? l10n.serverConnectLogNoVoices
-        : entry.voices.join(', ');
+        ? switch (entry.reason) {
+            'voice_unrecognized' => l10n.serverConnectLogNoVoices,
+            'wake_word_no_match' => l10n.serverConnectLogWakeWordNoMatch,
+            'stt_not_configured' ||
+            'no_detection' => l10n.serverConnectLogDetectionDisabled,
+            'stt_failed' => l10n.serverConnectLogSttFailed,
+            _ => l10n.serverConnectLogNoVoices,
+          }
+        : '${l10n.serverConnectLogVoices}: ${entry.voices.join(', ')}';
     final transcript = entry.sttTranscript;
     final routedAccountId = entry.routedAccountId;
     return Padding(
@@ -773,7 +780,7 @@ class _ConnectLogDialogState extends State<_ConnectLogDialog> {
           ),
           const SizedBox(height: 4),
           Text(
-            '${l10n.serverConnectLogVoices}: $voices',
+            voices,
             key: Key('xiaozhi-connect-log-voices-${entry.deviceId}'),
           ),
           if (transcript != null)

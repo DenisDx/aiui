@@ -619,6 +619,7 @@ final class AiuiServerClient {
           sttTranscript: _optionalString(entry['stt_transcript']),
           voices: _stringList(entry['voices']),
           routedAccountId: _optionalString(entry['routed_account_id']),
+          reason: _optionalString(entry['reason']),
           attemptedAt: DateTime.tryParse(
             _nonEmptyString(entry['attempted_at']) ?? '',
           ),
