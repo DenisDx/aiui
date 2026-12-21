@@ -1588,6 +1588,18 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get serverDeviceSharedBadge => '共享';
+
+  @override
+  String get serverDeviceDetachAction => '解除分享';
+
+  @override
+  String get serverDeviceDetachTitle => '解除分享裝置？';
+
+  @override
+  String get serverDeviceDetachConfirm => '這會將裝置從您的帳號中移除。';
+
+  @override
   String get serverMusicTitle => '已上傳的錄音';
 
   @override
@@ -3975,6 +3987,18 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String serverDeviceRemoveConfirm(String mac) {
     return '删除 xiaozhi 设备 $mac？其访问令牌将失效。';
   }
+
+  @override
+  String get serverDeviceSharedBadge => '共享';
+
+  @override
+  String get serverDeviceDetachAction => '解除共享';
+
+  @override
+  String get serverDeviceDetachTitle => '解除共享设备？';
+
+  @override
+  String get serverDeviceDetachConfirm => '这将从您的账号中移除该设备。';
 
   @override
   String get serverMusicTitle => '已上传的录音';

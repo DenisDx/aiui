@@ -25,12 +25,14 @@ const Map<String, Object?> _devicesSample = <String, Object?>{
       'last_seen_at': '2026-12-11T10:00:00Z',
       'tokens_used': 42,
       'multi_account': true,
+      'shared': false,
     },
     <String, Object?>{
       'mac': '02:00:00:00:00:02',
       'last_seen_at': null,
       'tokens_used': 0,
       'multi_account': false,
+      'shared': true,
     },
     <String, Object?>{'mac': '02:00:00:00:00:03'},
   ],
@@ -150,13 +152,16 @@ void main() {
       expect(devices.first.lastSeenAt, DateTime.utc(2026, 12, 11, 10));
       expect(devices.first.tokensUsed, 42);
       expect(devices.first.multiAccount, isTrue);
+      expect(devices.first.shared, isFalse);
       expect(devices[1].clientId, isNull);
       expect(devices[1].lastSeenAt, isNull);
       expect(devices[1].tokensUsed, 0);
       expect(devices[1].multiAccount, isFalse);
+      expect(devices[1].shared, isTrue);
       expect(devices[2].lastSeenAt, isNull);
       expect(devices[2].tokensUsed, 0);
       expect(devices[2].multiAccount, isNull);
+      expect(devices[2].shared, isFalse);
       expect(http.requests.single.method, 'GET');
       expect(http.requests.single.url.path, '/api/v1/xiaozhi/devices');
       expect(http.requests.single.headers['Authorization'], 'Bearer $_token');

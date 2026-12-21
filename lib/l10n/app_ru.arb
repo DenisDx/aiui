@@ -914,6 +914,10 @@
       }
     }
   },
+  "serverDeviceSharedBadge": "Расшарено",
+  "serverDeviceDetachAction": "Открепить",
+  "serverDeviceDetachTitle": "Открепить расшаренное устройство?",
+  "serverDeviceDetachConfirm": "Это удалит устройство из вашего аккаунта.",
   "serverMusicTitle": "Загруженные записи",
   "serverMusicUpload": "Загрузить запись",
   "serverMusicEmpty": "Записи ещё не загружены.",

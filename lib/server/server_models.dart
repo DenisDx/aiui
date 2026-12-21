@@ -429,7 +429,8 @@ final class MusicFile {
 /// contact time, or `null` when the device has not contacted the server since
 /// binding; [tokensUsed] is the device's total consumed model-token counter
 /// (`0` when the server omits it); [multiAccount] is the persisted
-/// multi-account sharing flag when the server publishes it.
+/// multi-account sharing flag when the server publishes it; [shared] is `true`
+/// when the device is owned by another account and shared with this one.
 @immutable
 final class XiaozhiDevice {
   /// Creates a bound Xiaozhi device.
@@ -439,6 +440,7 @@ final class XiaozhiDevice {
     this.lastSeenAt,
     this.tokensUsed = 0,
     this.multiAccount,
+    this.shared = false,
   });
 
   /// Normalized device MAC address.
@@ -456,6 +458,9 @@ final class XiaozhiDevice {
   /// The server-published `multi_account` flag, or `null` when the server list
   /// does not include it.
   final bool? multiAccount;
+
+  /// Whether the device is owned by another account and shared with this one.
+  final bool shared;
 }
 
 /// One shared-device connection attempt from

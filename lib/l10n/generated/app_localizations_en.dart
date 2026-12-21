@@ -1657,6 +1657,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get serverDeviceSharedBadge => 'Shared';
+
+  @override
+  String get serverDeviceDetachAction => 'Detach';
+
+  @override
+  String get serverDeviceDetachTitle => 'Detach shared device?';
+
+  @override
+  String get serverDeviceDetachConfirm =>
+      'This removes the device from your account.';
+
+  @override
   String get serverMusicTitle => 'Uploaded recordings';
 
   @override

@@ -908,6 +908,10 @@
       }
     }
   },
+  "serverDeviceSharedBadge": "共享",
+  "serverDeviceDetachAction": "解除共享",
+  "serverDeviceDetachTitle": "解除共享设备？",
+  "serverDeviceDetachConfirm": "这将从您的账号中移除该设备。",
   "serverMusicTitle": "已上传的录音",
   "serverMusicUpload": "上传录音",
   "serverMusicEmpty": "尚未上传任何录音。",

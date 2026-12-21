@@ -151,22 +151,37 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
 
   Future<void> _remove(XiaozhiDevice device) async {
     final l10n = aiuiL10n(context);
+    final detach = device.shared;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        key: const Key('xiaozhi-remove-dialog'),
-        title: Text(l10n.serverDeviceRemoveTitle),
-        content: Text(l10n.serverDeviceRemoveConfirm(device.mac)),
+        key: Key(detach ? 'xiaozhi-detach-dialog' : 'xiaozhi-remove-dialog'),
+        title: Text(
+          detach ? l10n.serverDeviceDetachTitle : l10n.serverDeviceRemoveTitle,
+        ),
+        content: Text(
+          detach
+              ? l10n.serverDeviceDetachConfirm
+              : l10n.serverDeviceRemoveConfirm(device.mac),
+        ),
         actions: <Widget>[
           TextButton(
-            key: const Key('xiaozhi-remove-cancel'),
+            key: Key(
+              detach ? 'xiaozhi-detach-cancel' : 'xiaozhi-remove-cancel',
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(l10n.actionCancel),
           ),
           FilledButton(
-            key: const Key('xiaozhi-remove-confirm'),
+            key: Key(
+              detach ? 'xiaozhi-detach-confirm' : 'xiaozhi-remove-confirm',
+            ),
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(l10n.serverDeviceRemoveAction),
+            child: Text(
+              detach
+                  ? l10n.serverDeviceDetachAction
+                  : l10n.serverDeviceRemoveAction,
+            ),
           ),
         ],
       ),
@@ -458,6 +473,18 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                if (device.shared)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Chip(
+                      key: Key('xiaozhi-device-shared-${device.mac}'),
+                      label: Text(l10n.serverDeviceSharedBadge),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: EdgeInsets.zero,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                  ),
                 IconButton(
                   key: Key('xiaozhi-device-copy-${device.mac}'),
                   tooltip: l10n.accountCopy,
@@ -478,27 +505,59 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
                   '${l10n.serverDeviceTokens}: ${device.tokensUsed}',
                   key: Key('xiaozhi-device-tokens-${device.mac}'),
                 ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Checkbox(
-                      key: Key('xiaozhi-device-multi-account-${device.mac}'),
-                      value: multiAccount,
-                      onChanged: multiAccountBusy || actionBusy
-                          ? null
-                          : (value) => unawaited(
-                              _setMultiAccount(device, value ?? false),
-                            ),
-                    ),
-                    Text(l10n.serverDeviceMultiAccount),
-                  ],
-                ),
+                if (!device.shared)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Checkbox(
+                        key: Key('xiaozhi-device-multi-account-${device.mac}'),
+                        value: multiAccount,
+                        onChanged: multiAccountBusy || actionBusy
+                            ? null
+                            : (value) => unawaited(
+                                _setMultiAccount(device, value ?? false),
+                              ),
+                      ),
+                      Text(l10n.serverDeviceMultiAccount),
+                    ],
+                  ),
               ],
             ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                if (sharing)
+                if (!device.shared) ...<Widget>[
+                  if (sharing)
+                    const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    IconButton(
+                      key: Key('xiaozhi-device-share-${device.mac}'),
+                      tooltip: l10n.serverDeviceShareAction,
+                      onPressed: actionBusy || multiAccountBusy
+                          ? null
+                          : () => unawaited(_share(device)),
+                      icon: const Icon(Icons.share_outlined),
+                    ),
+                  if (removing)
+                    const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else
+                    IconButton(
+                      key: Key('xiaozhi-device-remove-${device.mac}'),
+                      tooltip: l10n.serverDeviceRemoveAction,
+                      onPressed: actionBusy || multiAccountBusy
+                          ? null
+                          : () => unawaited(_remove(device)),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                ] else if (removing)
                   const SizedBox(
                     width: 24,
                     height: 24,
@@ -506,27 +565,12 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
                   )
                 else
                   IconButton(
-                    key: Key('xiaozhi-device-share-${device.mac}'),
-                    tooltip: l10n.serverDeviceShareAction,
-                    onPressed: actionBusy || multiAccountBusy
-                        ? null
-                        : () => unawaited(_share(device)),
-                    icon: const Icon(Icons.share_outlined),
-                  ),
-                if (removing)
-                  const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else
-                  IconButton(
-                    key: Key('xiaozhi-device-remove-${device.mac}'),
-                    tooltip: l10n.serverDeviceRemoveAction,
-                    onPressed: actionBusy || multiAccountBusy
+                    key: Key('xiaozhi-device-detach-${device.mac}'),
+                    tooltip: l10n.serverDeviceDetachAction,
+                    onPressed: actionBusy
                         ? null
                         : () => unawaited(_remove(device)),
-                    icon: const Icon(Icons.delete_outline),
+                    icon: const Icon(Icons.link_off),
                   ),
               ],
             ),

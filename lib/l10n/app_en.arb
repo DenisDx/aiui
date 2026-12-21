@@ -914,6 +914,10 @@
       }
     }
   },
+  "serverDeviceSharedBadge": "Shared",
+  "serverDeviceDetachAction": "Detach",
+  "serverDeviceDetachTitle": "Detach shared device?",
+  "serverDeviceDetachConfirm": "This removes the device from your account.",
   "serverMusicTitle": "Uploaded recordings",
   "serverMusicUpload": "Upload recording",
   "serverMusicEmpty": "No recordings uploaded yet.",

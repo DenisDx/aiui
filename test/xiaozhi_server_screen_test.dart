@@ -258,6 +258,108 @@ void main() {
     expect(devicesRequests, 2);
   });
 
+  testWidgets('shared devices are badged and offer detach instead of share', (
+    tester,
+  ) async {
+    var devicesRequests = 0;
+    final http = FakeHttpClient((request) {
+      if (request.method == 'DELETE') {
+        return jsonResponse(<String, Object?>{'ok': true});
+      }
+      devicesRequests++;
+      return jsonResponse(<String, Object?>{
+        'ok': true,
+        'devices': <Object?>[
+          <String, Object?>{
+            'mac': '02:00:00:00:00:01',
+            'shared': false,
+            'multi_account': false,
+          },
+          <String, Object?>{
+            'mac': '02:00:00:00:00:02',
+            'shared': true,
+            'multi_account': false,
+          },
+        ],
+      });
+    });
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+      ),
+    );
+
+    expect(
+      find.byKey(const Key('xiaozhi-device-shared-02:00:00:00:00:01')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('xiaozhi-device-shared-02:00:00:00:00:02')),
+      findsOneWidget,
+    );
+    expect(find.text('Shared'), findsOneWidget);
+
+    // Own device keeps the share, remove, and multi-account controls.
+    expect(
+      find.byKey(const Key('xiaozhi-device-share-02:00:00:00:00:01')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('xiaozhi-device-remove-02:00:00:00:00:01')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('xiaozhi-device-multi-account-02:00:00:00:00:01')),
+      findsOneWidget,
+    );
+
+    // Shared device hides share and multi-account and shows only detach.
+    expect(
+      find.byKey(const Key('xiaozhi-device-share-02:00:00:00:00:02')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('xiaozhi-device-remove-02:00:00:00:00:02')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('xiaozhi-device-multi-account-02:00:00:00:00:02')),
+      findsNothing,
+    );
+    final detach = find.byKey(
+      const Key('xiaozhi-device-detach-02:00:00:00:00:02'),
+    );
+    expect(detach, findsOneWidget);
+
+    await tester.tap(detach);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('xiaozhi-detach-dialog')), findsOneWidget);
+    expect(find.text('Detach shared device?'), findsOneWidget);
+    expect(
+      find.text('This removes the device from your account.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('xiaozhi-detach-confirm')));
+    await tester.pumpAndSettle();
+
+    final delete = http.requests.singleWhere(
+      (request) => request.method == 'DELETE',
+    );
+    expect(delete.url.pathSegments, <String>[
+      'api',
+      'v1',
+      'xiaozhi',
+      'devices',
+      '02:00:00:00:00:02',
+    ]);
+    expect(devicesRequests, 2);
+  });
+
   testWidgets('sharing a device shows the returned six-digit code', (
     tester,
   ) async {

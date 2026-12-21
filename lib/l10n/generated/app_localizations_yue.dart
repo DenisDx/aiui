@@ -1589,6 +1589,18 @@ class AppLocalizationsYue extends AppLocalizations {
   }
 
   @override
+  String get serverDeviceSharedBadge => '共享';
+
+  @override
+  String get serverDeviceDetachAction => '解除分享';
+
+  @override
+  String get serverDeviceDetachTitle => '解除分享裝置？';
+
+  @override
+  String get serverDeviceDetachConfirm => '呢個會將裝置由你嘅帳號度移除。';
+
+  @override
   String get serverMusicTitle => '已上傳嘅錄音';
 
   @override

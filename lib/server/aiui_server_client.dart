@@ -953,6 +953,7 @@ final class AiuiServerClient {
       multiAccount: body['multi_account'] is bool
           ? body['multi_account'] as bool
           : null,
+      shared: body['shared'] == true,
     );
   }
 

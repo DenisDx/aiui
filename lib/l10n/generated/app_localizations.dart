@@ -2915,6 +2915,30 @@ abstract class AppLocalizations {
   /// **'Remove Xiaozhi device {mac}? Its access token will be invalidated.'**
   String serverDeviceRemoveConfirm(String mac);
 
+  /// No description provided for @serverDeviceSharedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared'**
+  String get serverDeviceSharedBadge;
+
+  /// No description provided for @serverDeviceDetachAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Detach'**
+  String get serverDeviceDetachAction;
+
+  /// No description provided for @serverDeviceDetachTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Detach shared device?'**
+  String get serverDeviceDetachTitle;
+
+  /// No description provided for @serverDeviceDetachConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the device from your account.'**
+  String get serverDeviceDetachConfirm;
+
   /// No description provided for @serverMusicTitle.
   ///
   /// In en, this message translates to:

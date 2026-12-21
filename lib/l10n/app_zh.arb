@@ -908,6 +908,10 @@
       }
     }
   },
+  "serverDeviceSharedBadge": "共享",
+  "serverDeviceDetachAction": "解除分享",
+  "serverDeviceDetachTitle": "解除分享裝置？",
+  "serverDeviceDetachConfirm": "這會將裝置從您的帳號中移除。",
   "serverMusicTitle": "已上傳的錄音",
   "serverMusicUpload": "上傳錄音",
   "serverMusicEmpty": "尚未上傳任何錄音。",

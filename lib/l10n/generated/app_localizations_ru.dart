@@ -1664,6 +1664,19 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get serverDeviceSharedBadge => 'Расшарено';
+
+  @override
+  String get serverDeviceDetachAction => 'Открепить';
+
+  @override
+  String get serverDeviceDetachTitle => 'Открепить расшаренное устройство?';
+
+  @override
+  String get serverDeviceDetachConfirm =>
+      'Это удалит устройство из вашего аккаунта.';
+
+  @override
   String get serverMusicTitle => 'Загруженные записи';
 
   @override
