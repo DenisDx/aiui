@@ -2825,6 +2825,60 @@ abstract class AppLocalizations {
   /// **'Refresh'**
   String get serverDevicesRefresh;
 
+  /// No description provided for @serverDevicesConnectLog.
+  ///
+  /// In en, this message translates to:
+  /// **'View connection log'**
+  String get serverDevicesConnectLog;
+
+  /// No description provided for @serverConnectLogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection log'**
+  String get serverConnectLogTitle;
+
+  /// No description provided for @serverConnectLogEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection attempts yet.'**
+  String get serverConnectLogEmpty;
+
+  /// No description provided for @serverConnectLogVoices.
+  ///
+  /// In en, this message translates to:
+  /// **'Voices'**
+  String get serverConnectLogVoices;
+
+  /// No description provided for @serverConnectLogNoVoices.
+  ///
+  /// In en, this message translates to:
+  /// **'No voice recognized'**
+  String get serverConnectLogNoVoices;
+
+  /// No description provided for @serverConnectLogTranscript.
+  ///
+  /// In en, this message translates to:
+  /// **'Transcript'**
+  String get serverConnectLogTranscript;
+
+  /// No description provided for @serverConnectLogRouted.
+  ///
+  /// In en, this message translates to:
+  /// **'Routed to {account}'**
+  String serverConnectLogRouted(String account);
+
+  /// No description provided for @serverConnectLogDropped.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped'**
+  String get serverConnectLogDropped;
+
+  /// No description provided for @serverConnectLogCheckedAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked accounts'**
+  String get serverConnectLogCheckedAccounts;
+
   /// No description provided for @serverDeviceTokens.
   ///
   /// In en, this message translates to:
@@ -2860,6 +2914,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove Xiaozhi device {mac}? Its access token will be invalidated.'**
   String serverDeviceRemoveConfirm(String mac);
+
+  /// No description provided for @serverMusicTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded recordings'**
+  String get serverMusicTitle;
+
+  /// No description provided for @serverMusicUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload recording'**
+  String get serverMusicUpload;
+
+  /// No description provided for @serverMusicEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No recordings uploaded yet.'**
+  String get serverMusicEmpty;
+
+  /// No description provided for @serverMusicDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete recording?'**
+  String get serverMusicDeleteTitle;
+
+  /// No description provided for @serverMusicDeleteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get serverMusicDeleteAction;
 
   /// No description provided for @accountStartTitle.
   ///
@@ -4187,41 +4271,41 @@ abstract class AppLocalizations {
   /// **'Authorize by share code'**
   String get serverAuthorizeShareAction;
 
-  /// No description provided for @serverRecognitionEnableTitle.
+  /// No description provided for @serverRecognitionShareBody.
   ///
   /// In en, this message translates to:
-  /// **'Enable voice recognition?'**
-  String get serverRecognitionEnableTitle;
+  /// **'To share a device, enable voice recognition or use wake-word recognition — configure this on the client.'**
+  String get serverRecognitionShareBody;
 
-  /// No description provided for @serverRecognitionEnableBody.
+  /// No description provided for @serverRecognitionRecipientBody.
   ///
   /// In en, this message translates to:
-  /// **'Voice recognition must be enabled on the server for shared devices to work.'**
-  String get serverRecognitionEnableBody;
+  /// **'To be recognized on this device, enable voice detection and add voices, and/or add wake words for detection.'**
+  String get serverRecognitionRecipientBody;
 
-  /// No description provided for @serverRecognitionEnableAction.
+  /// No description provided for @serverRecognitionOk.
   ///
   /// In en, this message translates to:
-  /// **'Enable'**
-  String get serverRecognitionEnableAction;
+  /// **'OK'**
+  String get serverRecognitionOk;
 
-  /// No description provided for @serverRecognitionSkipPrefix.
+  /// No description provided for @serverRecognitionEnableLink.
   ///
   /// In en, this message translates to:
-  /// **'You can '**
-  String get serverRecognitionSkipPrefix;
+  /// **'enable voice recognition on this account'**
+  String get serverRecognitionEnableLink;
 
-  /// No description provided for @serverRecognitionSkipLink.
+  /// No description provided for @serverRecognitionAddVoicesLink.
   ///
   /// In en, this message translates to:
-  /// **'skip'**
-  String get serverRecognitionSkipLink;
+  /// **'enable voice detection and add voices'**
+  String get serverRecognitionAddVoicesLink;
 
-  /// No description provided for @serverRecognitionSkipSuffix.
+  /// No description provided for @serverRecognitionAddWakeWordsLink.
   ///
   /// In en, this message translates to:
-  /// **' this and do it later.'**
-  String get serverRecognitionSkipSuffix;
+  /// **'add wake words for detection'**
+  String get serverRecognitionAddWakeWordsLink;
 
   /// No description provided for @serverRecognitionEnableFailed.
   ///

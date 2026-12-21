@@ -879,6 +879,22 @@
     }
   },
   "serverDevicesRefresh": "刷新",
+  "serverDevicesConnectLog": "查看连接日志",
+  "serverConnectLogTitle": "连接日志",
+  "serverConnectLogEmpty": "暂无连接尝试。",
+  "serverConnectLogVoices": "声纹",
+  "serverConnectLogNoVoices": "未识别到声纹",
+  "serverConnectLogTranscript": "识别文本",
+  "serverConnectLogRouted": "已路由至 {account}",
+  "@serverConnectLogRouted": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "serverConnectLogDropped": "已丢弃",
+  "serverConnectLogCheckedAccounts": "检查的账号",
   "serverDeviceTokens": "已使用令牌",
   "serverDevicesNoServerTitle": "未连接服务器",
   "serverDevicesNoServerHint": "连接到服务器并登录后即可管理 xiaozhi 设备。",
@@ -892,6 +908,11 @@
       }
     }
   },
+  "serverMusicTitle": "已上传的录音",
+  "serverMusicUpload": "上传录音",
+  "serverMusicEmpty": "尚未上传任何录音。",
+  "serverMusicDeleteTitle": "删除录音？",
+  "serverMusicDeleteAction": "删除",
   "accountStartTitle": "账户设置",
   "accountStartNewDeviceMessage": "aiui 可以使用外部服务：AI 模型与 MCP 服务器。这需要电子恢复密钥和服务器账号。还有离线模式，所有处理都在此设备本地进行，适合高级用户。",
   "accountStartNewUser": "新用户",
@@ -1259,12 +1280,12 @@
   "serverDeviceShareBody": "将此六位数代码交给另一个账号。代码 15 分钟内有效。",
   "serverDeviceMultiAccount": "多账号",
   "serverAuthorizeShareAction": "按分享代码授权",
-  "serverRecognitionEnableTitle": "启用语音识别？",
-  "serverRecognitionEnableBody": "共享设备需要先在服务器上启用语音识别才能工作。",
-  "serverRecognitionEnableAction": "启用",
-  "serverRecognitionSkipPrefix": "你可以",
-  "serverRecognitionSkipLink": "跳过",
-  "serverRecognitionSkipSuffix": "此步骤，稍后再设置。",
+  "serverRecognitionShareBody": "共享设备需要先启用语音识别或使用唤醒词识别——此设置需在客户端进行。",
+  "serverRecognitionRecipientBody": "若要让此设备识别您，请启用语音检测并添加声音，和/或添加唤醒词以进行检测。",
+  "serverRecognitionOk": "确定",
+  "serverRecognitionEnableLink": "在此账户上启用语音识别",
+  "serverRecognitionAddVoicesLink": "启用语音检测并添加声音",
+  "serverRecognitionAddWakeWordsLink": "添加唤醒词以进行检测",
   "serverRecognitionEnableFailed": "无法启用语音识别：{message}",
   "@serverRecognitionEnableFailed": {
     "placeholders": {

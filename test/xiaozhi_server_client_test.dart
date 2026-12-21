@@ -307,5 +307,63 @@ void main() {
         ),
       );
     });
+
+    test('fetchConnectLog parses entries and tolerates omitted fields', () async {
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{
+          'ok': true,
+          'entries': <Object?>[
+            <String, Object?>{
+              'device_id': '02:00:00:00:00:01',
+              'checked_account_ids': <Object?>['acctA', 'acctB'],
+              'stt_transcript': 'turn on the light',
+              'voices': <Object?>['voice-1', 'voice-2'],
+              'routed_account_id': 'acctB',
+              'attempted_at': '2026-12-11T10:00:00Z',
+            },
+            <String, Object?>{
+              'device_id': '02:00:00:00:00:02',
+              'stt_transcript': null,
+              'routed_account_id': null,
+            },
+          ],
+        }),
+      );
+      final entries = await _client(http).fetchConnectLog();
+
+      expect(entries, hasLength(2));
+      expect(entries.first.deviceId, '02:00:00:00:00:01');
+      expect(entries.first.checkedAccountIds, <String>['acctA', 'acctB']);
+      expect(entries.first.sttTranscript, 'turn on the light');
+      expect(entries.first.voices, <String>['voice-1', 'voice-2']);
+      expect(entries.first.routedAccountId, 'acctB');
+      expect(entries.first.attemptedAt, DateTime.utc(2026, 12, 11, 10));
+      expect(entries[1].deviceId, '02:00:00:00:00:02');
+      expect(entries[1].checkedAccountIds, isEmpty);
+      expect(entries[1].voices, isEmpty);
+      expect(entries[1].sttTranscript, isNull);
+      expect(entries[1].routedAccountId, isNull);
+      expect(entries[1].attemptedAt, isNull);
+      expect(http.requests.single.method, 'GET');
+      expect(http.requests.single.url.path, '/api/v1/xiaozhi/connect-log');
+      expect(http.requests.single.headers['Authorization'], 'Bearer $_token');
+    });
+
+    test('fetchConnectLog rejects a response without an entries list', () async {
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{'ok': true}),
+      );
+
+      await expectLater(
+        _client(http).fetchConnectLog(),
+        throwsA(
+          isA<AiuiServerException>().having(
+            (error) => error.kind,
+            'kind',
+            AiuiServerErrorKind.protocol,
+          ),
+        ),
+      );
+    });
   });
 }

@@ -196,9 +196,9 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
     }
   }
 
-  /// Prompts to enable the server-side recognition toggle when it is off.
-  Future<void> _maybePromptEnableRecognition() =>
-      maybeShowEnableRecognitionPrompt(
+  /// Prompts to configure recognition when it is off (at most once per session).
+  Future<void> _maybePromptShareRecognition() =>
+      maybeShowShareRecognitionPrompt(
         context,
         serverConfigContent: widget.serverConfigContent,
         serverConfigSync: widget.serverConfigSync,
@@ -206,7 +206,7 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
 
   /// Creates a share code for [device] and shows it in a dialog.
   Future<void> _share(XiaozhiDevice device) async {
-    await _maybePromptEnableRecognition();
+    await _maybePromptShareRecognition();
     if (!mounted) return;
     final client = _client;
     if (client == null) return;
@@ -298,6 +298,18 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
     }
   }
 
+  Future<void> _showConnectLog() {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => _ConnectLogDialog(
+        origin: widget.origin,
+        tokenProvider: widget.tokenProvider,
+        httpClient: widget.httpClient,
+        tokenRefresher: widget.tokenRefresher,
+      ),
+    );
+  }
+
   /// Copies [mac] to the clipboard and confirms it with a snackbar.
   Future<void> _copyMac(String mac) async {
     await Clipboard.setData(ClipboardData(text: mac));
@@ -355,6 +367,27 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
   }
 
   Widget _body(BuildContext context, AppLocalizations l10n) {
+    return Column(
+      children: <Widget>[
+        Expanded(child: _bodyContent(context, l10n)),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: const Key('xiaozhi-devices-connect-log'),
+              onPressed: () => unawaited(_showConnectLog()),
+              icon: const Icon(Icons.receipt_long),
+              label: Text(l10n.serverDevicesConnectLog),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _bodyContent(BuildContext context, AppLocalizations l10n) {
     final error = _error;
     if (error != null) {
       final failure = describeXiaozhiFailure(l10n, error);
@@ -499,6 +532,219 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Dialog listing the recent shared-device connection attempts.
+class _ConnectLogDialog extends StatefulWidget {
+  const _ConnectLogDialog({
+    required this.origin,
+    required this.tokenProvider,
+    required this.httpClient,
+    required this.tokenRefresher,
+  });
+
+  final Uri? origin;
+  final ServerTokenProvider tokenProvider;
+  final HttpClientPort httpClient;
+  final ServerTokenRefresher? tokenRefresher;
+
+  @override
+  State<_ConnectLogDialog> createState() => _ConnectLogDialogState();
+}
+
+class _ConnectLogDialogState extends State<_ConnectLogDialog> {
+  List<XiaozhiConnectLogEntry>? _entries;
+  AiuiServerException? _error;
+  int _epoch = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final client = resolveXiaozhiServerClient(
+      origin: widget.origin,
+      tokenProvider: widget.tokenProvider,
+      httpClient: widget.httpClient,
+    );
+    if (client == null) {
+      if (!mounted) return;
+      setState(() {
+        _entries = null;
+        _error = const AiuiServerException(
+          'UNAUTHORIZED',
+          'The server is not connected.',
+          kind: AiuiServerErrorKind.unauthorized,
+        );
+      });
+      return;
+    }
+    final epoch = ++_epoch;
+    setState(() {
+      _entries = null;
+      _error = null;
+    });
+    try {
+      final entries = await xiaozhiRequest<List<XiaozhiConnectLogEntry>>(
+        client: client,
+        origin: widget.origin,
+        tokenRefresher: widget.tokenRefresher,
+        httpClient: widget.httpClient,
+        request: (client) => client.fetchConnectLog(),
+      );
+      if (!mounted || epoch != _epoch) return;
+      setState(() {
+        _entries = entries;
+      });
+    } on AiuiServerException catch (error) {
+      if (!mounted || epoch != _epoch) return;
+      setState(() {
+        _error = error;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = aiuiL10n(context);
+    return AlertDialog(
+      key: const Key('xiaozhi-connect-log-dialog'),
+      title: Text(l10n.serverConnectLogTitle),
+      content: SizedBox(
+        width: 420,
+        height: 360,
+        child: _content(context, l10n),
+      ),
+      actions: <Widget>[
+        TextButton(
+          key: const Key('xiaozhi-connect-log-refresh'),
+          onPressed: () => unawaited(_load()),
+          child: Text(l10n.serverDevicesRefresh),
+        ),
+        TextButton(
+          key: const Key('xiaozhi-connect-log-close'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.actionClose),
+        ),
+      ],
+    );
+  }
+
+  Widget _content(BuildContext context, AppLocalizations l10n) {
+    final error = _error;
+    if (error != null) {
+      final failure = describeXiaozhiFailure(l10n, error);
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                failure.title,
+                key: const Key('xiaozhi-connect-log-error'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                failure.detail,
+                key: const Key('xiaozhi-connect-log-error-detail'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                key: const Key('xiaozhi-connect-log-retry'),
+                onPressed: () => unawaited(_load()),
+                child: Text(l10n.accountRetry),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final entries = _entries;
+    if (entries == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (entries.isEmpty) {
+      return Center(
+        key: const Key('xiaozhi-connect-log-empty'),
+        child: Text(l10n.serverConnectLogEmpty, textAlign: TextAlign.center),
+      );
+    }
+    return ListView.separated(
+      key: const Key('xiaozhi-connect-log-list'),
+      itemCount: entries.length,
+      separatorBuilder: (_, _) => const Divider(height: 1),
+      itemBuilder: (context, index) =>
+          _entry(context, l10n, entries[index]),
+    );
+  }
+
+  Widget _entry(
+    BuildContext context,
+    AppLocalizations l10n,
+    XiaozhiConnectLogEntry entry,
+  ) {
+    final theme = Theme.of(context);
+    final attemptedAt = entry.attemptedAt;
+    final voices = entry.voices.isEmpty
+        ? l10n.serverConnectLogNoVoices
+        : entry.voices.join(', ');
+    final transcript = entry.sttTranscript;
+    final routedAccountId = entry.routedAccountId;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  entry.deviceId,
+                  style: theme.textTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (attemptedAt != null)
+                Text(
+                  formatTimestamp(context, attemptedAt),
+                  style: theme.textTheme.bodySmall,
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${l10n.serverConnectLogVoices}: $voices',
+            key: Key('xiaozhi-connect-log-voices-${entry.deviceId}'),
+          ),
+          if (transcript != null)
+            Text(
+              '${l10n.serverConnectLogTranscript}: $transcript',
+              key: Key('xiaozhi-connect-log-transcript-${entry.deviceId}'),
+            ),
+          Text(
+            routedAccountId != null
+                ? l10n.serverConnectLogRouted(routedAccountId)
+                : l10n.serverConnectLogDropped,
+            key: Key('xiaozhi-connect-log-routed-${entry.deviceId}'),
+          ),
+          if (entry.checkedAccountIds.isNotEmpty)
+            Text(
+              '${l10n.serverConnectLogCheckedAccounts}: '
+              '${entry.checkedAccountIds.join(', ')}',
+              key: Key('xiaozhi-connect-log-checked-${entry.deviceId}'),
+            ),
+        ],
       ),
     );
   }

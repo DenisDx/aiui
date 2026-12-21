@@ -499,6 +499,9 @@ final class AppConfigValues {
   /// `ui.density`: `comfortable`, `standard` or `compact`.
   String get uiDensity => _asString(rawUi['density']) ?? 'standard';
 
+  /// `ui.settings_mode`: `basic`, `advanced` or `full`.
+  String get uiSettingsMode => _asString(rawUi['settings_mode']) ?? 'basic';
+
   /// `ui.localization.mode`: `system` or `manual`.
   String get uiLocalizationMode =>
       _asString(_asMap(rawUi['localization'])?['mode']) ?? 'system';
@@ -1727,6 +1730,12 @@ Map<String, Object?> _descriptorMap({
             enumValues: const <String>['comfortable', 'standard', 'compact'],
             apply: 'live',
             title: 'Density',
+          ),
+          'settings_mode': _stringNode(
+            defaultValue: 'basic',
+            enumValues: const <String>['basic', 'advanced', 'full'],
+            apply: 'live',
+            title: 'Settings mode',
           ),
           'spacing': _object(
             <String, Object?>{
@@ -3042,6 +3051,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
       'theme_mode': 'system',
       'theme_preset': 'default',
       'density': 'standard',
+      'settings_mode': 'basic',
       'spacing': <String, Object?>{
         'none': 0.0,
         'extra_small': 4.0,

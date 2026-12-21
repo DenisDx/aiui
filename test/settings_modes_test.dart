@@ -5,16 +5,21 @@ import 'package:aiui/app/bootstrap.dart';
 import 'package:aiui/presentation/settings_page.dart';
 import 'package:aiui/settings/app_config_runtime.dart';
 import 'package:aiui_core/aiui_core.dart';
+import 'package:aiset_core/aiset_core.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Future<AiuiRuntime> _bootstrap() => bootstrapAiui(
+Future<AiuiRuntime> _bootstrap({String? stored}) => bootstrapAiui(
   locale: 'en',
   taskStore: InMemoryTaskStore(),
   memoryStore: InMemoryMemoryStore(),
   braveToolsEnabled: false,
-  appConfigOptions: const AppConfigBootstrapOptions.memory(),
+  appConfigOptions: AppConfigBootstrapOptions.memory(
+    memoryStorage: stored == null
+        ? null
+        : AisetMemoryStorage(initialText: stored),
+  ),
 );
 
 void _disposeAfterTest(WidgetTester tester, AiuiRuntime runtime) {
@@ -253,14 +258,76 @@ void main() {
     expect(loads, 1);
   });
 
-  testWidgets('a new visit opens in basic again', (tester) async {
+  testWidgets('a document with ui.settings_mode advanced opens advanced', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(
+      stored: '''
+{
+  schema_version: 1,
+  ui: { settings_mode: 'advanced' },
+}
+''',
+    );
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime);
+
+    expect(find.byKey(const Key('settings-switch-simple')), findsOneWidget);
+    expect(find.byKey(const Key('settings-advanced-mode')), findsNothing);
+    expect(find.byKey(const Key('settings-editor')), findsNothing);
+  });
+
+  testWidgets('switching modes persists ui.settings_mode', (tester) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    await _pump(tester, runtime);
+
+    expect(runtime.appConfig.values.uiSettingsMode, 'basic');
+
+    await _enterAdvanced(tester);
+    expect(runtime.appConfig.values.uiSettingsMode, 'advanced');
+    expect(
+      runtime.appConfig.controller!.editor.snapshot!.sourceText,
+      contains('settings_mode: "advanced"'),
+    );
+
+    final switchSimple = find.byKey(const Key('settings-switch-simple'));
+    await tester.ensureVisible(switchSimple);
+    await tester.pumpAndSettle();
+    await tester.tap(switchSimple);
+    await tester.pumpAndSettle();
+    expect(runtime.appConfig.values.uiSettingsMode, 'basic');
+    expect(
+      runtime.appConfig.controller!.editor.snapshot!.sourceText,
+      contains('settings_mode: "basic"'),
+    );
+  });
+
+  testWidgets('a new visit restores the persisted basic or advanced mode', (
+    tester,
+  ) async {
     final runtime = await _bootstrap();
     _disposeAfterTest(tester, runtime);
     await _pump(tester, runtime);
     await _enterFull(tester);
     expect(find.byKey(const Key('settings-editor')), findsOneWidget);
 
-    // Remount the screen: the mode is session state, never persisted.
+    // Remount the screen: full is never persisted; the basic/advanced choice
+    // made on the way to full (advanced) is restored.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    await _pump(tester, runtime);
+
+    expect(find.byKey(const Key('settings-switch-simple')), findsOneWidget);
+    expect(find.byKey(const Key('settings-advanced-mode')), findsNothing);
+    expect(find.byKey(const Key('settings-editor')), findsNothing);
+
+    // Returning to simple persists basic for the next visit.
+    final switchSimple = find.byKey(const Key('settings-switch-simple'));
+    await tester.ensureVisible(switchSimple);
+    await tester.pumpAndSettle();
+    await tester.tap(switchSimple);
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
     await _pump(tester, runtime);

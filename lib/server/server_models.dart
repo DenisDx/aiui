@@ -395,6 +395,33 @@ final class ServerAssetInfo {
   }
 }
 
+/// One uploaded recording in the account's music file store.
+///
+/// Unlike [ServerAssetInfo], the wire shape also carries the `sha256` digest
+/// of the stored bytes; [updatedAt] is the parsed ISO-8601 `updated` value.
+@immutable
+final class MusicFile {
+  /// Creates music file metadata.
+  const MusicFile({
+    required this.name,
+    required this.size,
+    this.updatedAt,
+    this.sha256,
+  });
+
+  /// Slash-free file name (`[a-z0-9_][a-z0-9_.-]{0,99}`).
+  final String name;
+
+  /// Stored byte count.
+  final int size;
+
+  /// Server-side last-modified time, when reported and parseable.
+  final DateTime? updatedAt;
+
+  /// SHA-256 hex digest of the stored bytes, when reported.
+  final String? sha256;
+}
+
 /// One Xiaozhi voice device bound to the current account.
 ///
 /// [mac] is the normalized (`xx:xx:xx:xx:xx:xx`) device address; [clientId] is
@@ -429,6 +456,45 @@ final class XiaozhiDevice {
   /// The server-published `multi_account` flag, or `null` when the server list
   /// does not include it.
   final bool? multiAccount;
+}
+
+/// One shared-device connection attempt from
+/// `GET /api/v1/xiaozhi/connect-log`.
+///
+/// [deviceId] is the normalized device MAC; [checkedAccountIds] are the
+/// accounts checked by speaker recognition in routing order; [voices] are the
+/// recognized voice ids (`sttTranscript` is the recognized text, when any);
+/// [routedAccountId] is the account the attempt was routed to, or `null` when
+/// it was dropped; [attemptedAt] is the attempt time when parseable.
+@immutable
+final class XiaozhiConnectLogEntry {
+  /// Creates a connect-log entry.
+  const XiaozhiConnectLogEntry({
+    required this.deviceId,
+    this.checkedAccountIds = const <String>[],
+    this.sttTranscript,
+    this.voices = const <String>[],
+    this.routedAccountId,
+    this.attemptedAt,
+  });
+
+  /// Normalized device MAC address.
+  final String deviceId;
+
+  /// Account ids checked by speaker recognition, in routing order.
+  final List<String> checkedAccountIds;
+
+  /// Recognized speech text, when reported.
+  final String? sttTranscript;
+
+  /// Recognized voice ids (`empty` when no voice matched).
+  final List<String> voices;
+
+  /// Account id the attempt was routed to, or `null` when dropped.
+  final String? routedAccountId;
+
+  /// Attempt time, or `null` when absent or unparseable.
+  final DateTime? attemptedAt;
 }
 
 /// The result of `POST /api/v1/xiaozhi/bind`.

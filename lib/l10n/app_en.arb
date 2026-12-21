@@ -885,6 +885,22 @@
     }
   },
   "serverDevicesRefresh": "Refresh",
+  "serverDevicesConnectLog": "View connection log",
+  "serverConnectLogTitle": "Connection log",
+  "serverConnectLogEmpty": "No connection attempts yet.",
+  "serverConnectLogVoices": "Voices",
+  "serverConnectLogNoVoices": "No voice recognized",
+  "serverConnectLogTranscript": "Transcript",
+  "serverConnectLogRouted": "Routed to {account}",
+  "@serverConnectLogRouted": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "serverConnectLogDropped": "Dropped",
+  "serverConnectLogCheckedAccounts": "Checked accounts",
   "serverDeviceTokens": "tokens used",
   "serverDevicesNoServerTitle": "Server is not connected",
   "serverDevicesNoServerHint": "Connect to the server and sign in to manage Xiaozhi devices.",
@@ -898,6 +914,11 @@
       }
     }
   },
+  "serverMusicTitle": "Uploaded recordings",
+  "serverMusicUpload": "Upload recording",
+  "serverMusicEmpty": "No recordings uploaded yet.",
+  "serverMusicDeleteTitle": "Delete recording?",
+  "serverMusicDeleteAction": "Delete",
   "accountStartTitle": "Account setup",
   "accountStartNewDeviceMessage": "aiui can use external services: AI models and MCP servers. This requires an electronic recovery key and an account on the server. There is also an offline mode that processes everything locally on this device — for advanced users.",
   "accountStartNewUser": "New user",
@@ -1265,12 +1286,12 @@
   "serverDeviceShareBody": "Give this 6-digit code to the other account. It expires in 15 minutes.",
   "serverDeviceMultiAccount": "Multi-account",
   "serverAuthorizeShareAction": "Authorize by share code",
-  "serverRecognitionEnableTitle": "Enable voice recognition?",
-  "serverRecognitionEnableBody": "Voice recognition must be enabled on the server for shared devices to work.",
-  "serverRecognitionEnableAction": "Enable",
-  "serverRecognitionSkipPrefix": "You can ",
-  "serverRecognitionSkipLink": "skip",
-  "serverRecognitionSkipSuffix": " this and do it later.",
+  "serverRecognitionShareBody": "To share a device, enable voice recognition or use wake-word recognition — configure this on the client.",
+  "serverRecognitionRecipientBody": "To be recognized on this device, enable voice detection and add voices, and/or add wake words for detection.",
+  "serverRecognitionOk": "OK",
+  "serverRecognitionEnableLink": "enable voice recognition on this account",
+  "serverRecognitionAddVoicesLink": "enable voice detection and add voices",
+  "serverRecognitionAddWakeWordsLink": "add wake words for detection",
   "serverRecognitionEnableFailed": "Voice recognition could not be enabled: {message}",
   "@serverRecognitionEnableFailed": {
     "placeholders": {

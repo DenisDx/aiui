@@ -30,7 +30,8 @@ enum _CredentialMode { code, shareCode, mac }
 ///
 /// [onBound] runs after a successful bind so the caller can refresh an open
 /// device list. [serverConfigSync]/[serverConfigContent] enable the
-/// "enable recognition" prompt after adding a shared device.
+/// recognition prompt after adding a shared device; [onOpenSpeakers] and
+/// [onOpenRecognitionSettings] are exposed as prompt links.
 Future<void> showXiaozhiAuthorizeDialog(
   BuildContext context, {
   required Uri? origin,
@@ -40,6 +41,8 @@ Future<void> showXiaozhiAuthorizeDialog(
   VoidCallback? onBound,
   ServerConfigSync? serverConfigSync,
   Map<String, Object?> Function()? serverConfigContent,
+  VoidCallback? onOpenSpeakers,
+  VoidCallback? onOpenRecognitionSettings,
 }) => showDialog<void>(
   context: context,
   builder: (dialogContext) => XiaozhiAuthorizeDialog(
@@ -50,6 +53,8 @@ Future<void> showXiaozhiAuthorizeDialog(
     onBound: onBound,
     serverConfigSync: serverConfigSync,
     serverConfigContent: serverConfigContent,
+    onOpenSpeakers: onOpenSpeakers,
+    onOpenRecognitionSettings: onOpenRecognitionSettings,
   ),
 );
 
@@ -65,6 +70,8 @@ class XiaozhiAuthorizeDialog extends StatefulWidget {
     this.onBound,
     this.serverConfigSync,
     this.serverConfigContent,
+    this.onOpenSpeakers,
+    this.onOpenRecognitionSettings,
   });
 
   /// Resolved server origin, or `null` when no server is configured.
@@ -87,6 +94,12 @@ class XiaozhiAuthorizeDialog extends StatefulWidget {
 
   /// Supplies the synced server config content for the recognition check.
   final Map<String, Object?> Function()? serverConfigContent;
+
+  /// Opens the speakers screen from the recipient recognition prompt.
+  final VoidCallback? onOpenSpeakers;
+
+  /// Opens the recognition settings from the recipient recognition prompt.
+  final VoidCallback? onOpenRecognitionSettings;
 
   @override
   State<XiaozhiAuthorizeDialog> createState() => _XiaozhiAuthorizeDialogState();
@@ -170,10 +183,12 @@ class _XiaozhiAuthorizeDialogState extends State<XiaozhiAuthorizeDialog> {
       });
       widget.onBound?.call();
       if (result.shared) {
-        await maybeShowEnableRecognitionPrompt(
+        await maybeShowRecipientRecognitionPrompt(
           context,
           serverConfigContent: widget.serverConfigContent,
           serverConfigSync: widget.serverConfigSync,
+          onOpenSpeakers: widget.onOpenSpeakers,
+          onOpenRecognitionSettings: widget.onOpenRecognitionSettings,
         );
       }
     } on AiuiServerException catch (error) {

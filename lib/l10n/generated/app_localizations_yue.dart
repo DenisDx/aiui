@@ -1540,6 +1540,35 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverDevicesRefresh => '重新整理';
 
   @override
+  String get serverDevicesConnectLog => '睇連線日誌';
+
+  @override
+  String get serverConnectLogTitle => '連線日誌';
+
+  @override
+  String get serverConnectLogEmpty => '仲未有連線嘗試。';
+
+  @override
+  String get serverConnectLogVoices => '聲紋';
+
+  @override
+  String get serverConnectLogNoVoices => '未辨識到聲紋';
+
+  @override
+  String get serverConnectLogTranscript => '辨識文字';
+
+  @override
+  String serverConnectLogRouted(String account) {
+    return '已路由至 $account';
+  }
+
+  @override
+  String get serverConnectLogDropped => '已丟棄';
+
+  @override
+  String get serverConnectLogCheckedAccounts => '檢查咗嘅帳戶';
+
+  @override
   String get serverDeviceTokens => '用咗權杖';
 
   @override
@@ -1558,6 +1587,21 @@ class AppLocalizationsYue extends AppLocalizations {
   String serverDeviceRemoveConfirm(String mac) {
     return '刪除 xiaozhi 裝置 $mac？佢嘅存取權杖會失效。';
   }
+
+  @override
+  String get serverMusicTitle => '已上傳嘅錄音';
+
+  @override
+  String get serverMusicUpload => '上傳錄音';
+
+  @override
+  String get serverMusicEmpty => '仲未上傳任何錄音。';
+
+  @override
+  String get serverMusicDeleteTitle => '刪除錄音？';
+
+  @override
+  String get serverMusicDeleteAction => '刪除';
 
   @override
   String get accountStartTitle => '帳戶設定';
@@ -2281,22 +2325,23 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverAuthorizeShareAction => '依分享代碼授權';
 
   @override
-  String get serverRecognitionEnableTitle => '啟用語音辨識？';
+  String get serverRecognitionShareBody => '共享裝置需要先啟用語音辨識或者用喚醒詞辨識——呢個設定喺用戶端做。';
 
   @override
-  String get serverRecognitionEnableBody => '共享裝置需要先喺伺服器啟用語音辨識先可以運作。';
+  String get serverRecognitionRecipientBody =>
+      '想呢部裝置識別你，請啟用語音偵測並加入聲音，同／或者加入喚醒詞用嚟偵測。';
 
   @override
-  String get serverRecognitionEnableAction => '啟用';
+  String get serverRecognitionOk => '好';
 
   @override
-  String get serverRecognitionSkipPrefix => '你可以';
+  String get serverRecognitionEnableLink => '喺呢個帳號啟用語音辨識';
 
   @override
-  String get serverRecognitionSkipLink => '略過';
+  String get serverRecognitionAddVoicesLink => '啟用語音偵測並加入聲音';
 
   @override
-  String get serverRecognitionSkipSuffix => '呢步，遲啲再設定。';
+  String get serverRecognitionAddWakeWordsLink => '加入喚醒詞用嚟偵測';
 
   @override
   String serverRecognitionEnableFailed(String message) {

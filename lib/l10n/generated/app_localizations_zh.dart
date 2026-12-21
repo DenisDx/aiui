@@ -1539,6 +1539,35 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverDevicesRefresh => '重新整理';
 
   @override
+  String get serverDevicesConnectLog => '檢視連線日誌';
+
+  @override
+  String get serverConnectLogTitle => '連線日誌';
+
+  @override
+  String get serverConnectLogEmpty => '尚未有連線嘗試。';
+
+  @override
+  String get serverConnectLogVoices => '聲紋';
+
+  @override
+  String get serverConnectLogNoVoices => '未辨識到聲紋';
+
+  @override
+  String get serverConnectLogTranscript => '辨識文字';
+
+  @override
+  String serverConnectLogRouted(String account) {
+    return '已路由至 $account';
+  }
+
+  @override
+  String get serverConnectLogDropped => '已拒絕';
+
+  @override
+  String get serverConnectLogCheckedAccounts => '檢查的帳號';
+
+  @override
   String get serverDeviceTokens => '已使用權杖';
 
   @override
@@ -1557,6 +1586,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String serverDeviceRemoveConfirm(String mac) {
     return '移除 xiaozhi 裝置 $mac？其存取權杖將會失效。';
   }
+
+  @override
+  String get serverMusicTitle => '已上傳的錄音';
+
+  @override
+  String get serverMusicUpload => '上傳錄音';
+
+  @override
+  String get serverMusicEmpty => '尚未上傳任何錄音。';
+
+  @override
+  String get serverMusicDeleteTitle => '刪除錄音？';
+
+  @override
+  String get serverMusicDeleteAction => '刪除';
 
   @override
   String get accountStartTitle => '帳號設定';
@@ -2280,22 +2324,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverAuthorizeShareAction => '依分享代碼授權';
 
   @override
-  String get serverRecognitionEnableTitle => '啟用語音辨識？';
+  String get serverRecognitionShareBody => '共享裝置需要先啟用語音辨識或使用喚醒詞辨識——此設定在用戶端進行。';
 
   @override
-  String get serverRecognitionEnableBody => '共享裝置需要先在伺服器上啟用語音辨識才能運作。';
+  String get serverRecognitionRecipientBody =>
+      '若要讓此裝置辨識您，請啟用語音偵測並新增聲音，及／或新增喚醒詞以供偵測。';
 
   @override
-  String get serverRecognitionEnableAction => '啟用';
+  String get serverRecognitionOk => '確定';
 
   @override
-  String get serverRecognitionSkipPrefix => '你可以';
+  String get serverRecognitionEnableLink => '在此帳號上啟用語音辨識';
 
   @override
-  String get serverRecognitionSkipLink => '略過';
+  String get serverRecognitionAddVoicesLink => '啟用語音偵測並新增聲音';
 
   @override
-  String get serverRecognitionSkipSuffix => '此步驟，稍後再設定。';
+  String get serverRecognitionAddWakeWordsLink => '新增喚醒詞以供偵測';
 
   @override
   String serverRecognitionEnableFailed(String message) {
@@ -3883,6 +3928,35 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get serverDevicesRefresh => '刷新';
 
   @override
+  String get serverDevicesConnectLog => '查看连接日志';
+
+  @override
+  String get serverConnectLogTitle => '连接日志';
+
+  @override
+  String get serverConnectLogEmpty => '暂无连接尝试。';
+
+  @override
+  String get serverConnectLogVoices => '声纹';
+
+  @override
+  String get serverConnectLogNoVoices => '未识别到声纹';
+
+  @override
+  String get serverConnectLogTranscript => '识别文本';
+
+  @override
+  String serverConnectLogRouted(String account) {
+    return '已路由至 $account';
+  }
+
+  @override
+  String get serverConnectLogDropped => '已丢弃';
+
+  @override
+  String get serverConnectLogCheckedAccounts => '检查的账号';
+
+  @override
   String get serverDeviceTokens => '已使用令牌';
 
   @override
@@ -3901,6 +3975,21 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String serverDeviceRemoveConfirm(String mac) {
     return '删除 xiaozhi 设备 $mac？其访问令牌将失效。';
   }
+
+  @override
+  String get serverMusicTitle => '已上传的录音';
+
+  @override
+  String get serverMusicUpload => '上传录音';
+
+  @override
+  String get serverMusicEmpty => '尚未上传任何录音。';
+
+  @override
+  String get serverMusicDeleteTitle => '删除录音？';
+
+  @override
+  String get serverMusicDeleteAction => '删除';
 
   @override
   String get accountStartTitle => '账户设置';
@@ -4624,22 +4713,23 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get serverAuthorizeShareAction => '按分享代码授权';
 
   @override
-  String get serverRecognitionEnableTitle => '启用语音识别？';
+  String get serverRecognitionShareBody => '共享设备需要先启用语音识别或使用唤醒词识别——此设置需在客户端进行。';
 
   @override
-  String get serverRecognitionEnableBody => '共享设备需要先在服务器上启用语音识别才能工作。';
+  String get serverRecognitionRecipientBody =>
+      '若要让此设备识别您，请启用语音检测并添加声音，和/或添加唤醒词以进行检测。';
 
   @override
-  String get serverRecognitionEnableAction => '启用';
+  String get serverRecognitionOk => '确定';
 
   @override
-  String get serverRecognitionSkipPrefix => '你可以';
+  String get serverRecognitionEnableLink => '在此账户上启用语音识别';
 
   @override
-  String get serverRecognitionSkipLink => '跳过';
+  String get serverRecognitionAddVoicesLink => '启用语音检测并添加声音';
 
   @override
-  String get serverRecognitionSkipSuffix => '此步骤，稍后再设置。';
+  String get serverRecognitionAddWakeWordsLink => '添加唤醒词以进行检测';
 
   @override
   String serverRecognitionEnableFailed(String message) {

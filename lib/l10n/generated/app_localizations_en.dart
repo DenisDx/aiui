@@ -1607,6 +1607,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverDevicesRefresh => 'Refresh';
 
   @override
+  String get serverDevicesConnectLog => 'View connection log';
+
+  @override
+  String get serverConnectLogTitle => 'Connection log';
+
+  @override
+  String get serverConnectLogEmpty => 'No connection attempts yet.';
+
+  @override
+  String get serverConnectLogVoices => 'Voices';
+
+  @override
+  String get serverConnectLogNoVoices => 'No voice recognized';
+
+  @override
+  String get serverConnectLogTranscript => 'Transcript';
+
+  @override
+  String serverConnectLogRouted(String account) {
+    return 'Routed to $account';
+  }
+
+  @override
+  String get serverConnectLogDropped => 'Dropped';
+
+  @override
+  String get serverConnectLogCheckedAccounts => 'Checked accounts';
+
+  @override
   String get serverDeviceTokens => 'tokens used';
 
   @override
@@ -1626,6 +1655,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String serverDeviceRemoveConfirm(String mac) {
     return 'Remove Xiaozhi device $mac? Its access token will be invalidated.';
   }
+
+  @override
+  String get serverMusicTitle => 'Uploaded recordings';
+
+  @override
+  String get serverMusicUpload => 'Upload recording';
+
+  @override
+  String get serverMusicEmpty => 'No recordings uploaded yet.';
+
+  @override
+  String get serverMusicDeleteTitle => 'Delete recording?';
+
+  @override
+  String get serverMusicDeleteAction => 'Delete';
 
   @override
   String get accountStartTitle => 'Account setup';
@@ -2395,23 +2439,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverAuthorizeShareAction => 'Authorize by share code';
 
   @override
-  String get serverRecognitionEnableTitle => 'Enable voice recognition?';
+  String get serverRecognitionShareBody =>
+      'To share a device, enable voice recognition or use wake-word recognition — configure this on the client.';
 
   @override
-  String get serverRecognitionEnableBody =>
-      'Voice recognition must be enabled on the server for shared devices to work.';
+  String get serverRecognitionRecipientBody =>
+      'To be recognized on this device, enable voice detection and add voices, and/or add wake words for detection.';
 
   @override
-  String get serverRecognitionEnableAction => 'Enable';
+  String get serverRecognitionOk => 'OK';
 
   @override
-  String get serverRecognitionSkipPrefix => 'You can ';
+  String get serverRecognitionEnableLink =>
+      'enable voice recognition on this account';
 
   @override
-  String get serverRecognitionSkipLink => 'skip';
+  String get serverRecognitionAddVoicesLink =>
+      'enable voice detection and add voices';
 
   @override
-  String get serverRecognitionSkipSuffix => ' this and do it later.';
+  String get serverRecognitionAddWakeWordsLink =>
+      'add wake words for detection';
 
   @override
   String serverRecognitionEnableFailed(String message) {

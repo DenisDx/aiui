@@ -20,8 +20,11 @@
 ///   store (`source` is standard base64 of the raw bytes);
 /// - `GET /api/v1/assets` and `GET/PUT/DELETE /api/v1/assets/{name}` —
 ///   bearer-authenticated universal per-account raw asset store;
+/// - `GET/PUT/DELETE /api/v1/music` and `/api/v1/music/{name}` —
+///   bearer-authenticated per-account raw music file store;
 /// - `POST /api/v1/xiaozhi/bind`, `POST /api/v1/xiaozhi/share`,
 ///   `GET /api/v1/xiaozhi/shared`, `GET /api/v1/xiaozhi/devices`,
+///   `GET /api/v1/xiaozhi/connect-log`,
 ///   `PUT /api/v1/xiaozhi/devices/{mac}/multi-account` and
 ///   `DELETE /api/v1/xiaozhi/devices/{mac}` — bearer-authenticated Xiaozhi
 ///   voice-device management and sharing.
@@ -374,6 +377,65 @@ final class AiuiServerClient {
     );
   }
 
+  /// Fetches `GET /api/v1/music` (the account's uploaded recordings, newest
+  /// first).
+  ///
+  /// Each entry carries `name`, `size`, the ISO-8601 `updated` timestamp and
+  /// the `sha256` digest of the stored bytes.
+  Future<List<MusicFile>> fetchMusic() async {
+    final body = await _send(
+      'GET',
+      _endpoint('/api/v1/music'),
+      authenticated: true,
+    );
+    final raw = body['files'];
+    if (raw is! List) {
+      throw _protocol('the music response has no files list');
+    }
+    final files = <MusicFile>[];
+    for (final item in raw) {
+      final file = _object(item);
+      if (file == null) throw _protocol('a music entry is not an object');
+      files.add(
+        MusicFile(
+          name: _requiredString(file, 'name'),
+          size: _requiredInt(file, 'size'),
+          updatedAt: DateTime.tryParse(_nonEmptyString(file['updated']) ?? ''),
+          sha256: _optionalString(file['sha256']),
+        ),
+      );
+    }
+    return List<MusicFile>.unmodifiable(files);
+  }
+
+  /// Uploads or replaces `PUT /api/v1/music/{name}` with raw [bytes].
+  ///
+  /// The server enforces the per-file and per-account quotas; a rejection
+  /// (`LIMIT_REACHED`, `QUOTA_EXCEEDED`, both 413) or an invalid name
+  /// (`VALIDATION_ERROR`, 422) surfaces as a typed [AiuiServerException].
+  Future<void> putMusic(String name, Uint8List bytes) async {
+    final response = await _exchange(
+      'PUT',
+      _endpoint('/api/v1/music/${Uri.encodeComponent(name)}'),
+      authenticated: true,
+      bytesBody: bytes,
+      contentType: 'application/octet-stream',
+    );
+    _decodeEnvelope(response);
+  }
+
+  /// Deletes `DELETE /api/v1/music/{name}`.
+  ///
+  /// An absent recording answers `MUSIC_NOT_FOUND` (404), surfaced as a typed
+  /// [AiuiServerException] with that code.
+  Future<void> deleteMusic(String name) async {
+    await _send(
+      'DELETE',
+      _endpoint('/api/v1/music/${Uri.encodeComponent(name)}'),
+      authenticated: true,
+    );
+  }
+
   /// Fetches `GET /api/v1/mcp/status` (the account's MCP source states).
   ///
   /// Every source — the built-in tools, each configured user MCP server and the
@@ -518,6 +580,44 @@ final class AiuiServerClient {
       devices.add(_xiaozhiDevice(device));
     }
     return List<XiaozhiDevice>.unmodifiable(devices);
+  }
+
+  /// Fetches the recent shared-device connection attempts (newest first).
+  ///
+  /// `GET /api/v1/xiaozhi/connect-log` returns at most 10 entries, each with
+  /// the device MAC, the recognition-checked accounts, recognized voices and
+  /// transcript, the routed account (or `null` when dropped) and the attempt
+  /// time.
+  Future<List<XiaozhiConnectLogEntry>> fetchConnectLog() async {
+    final body = await _send(
+      'GET',
+      _endpoint('/api/v1/xiaozhi/connect-log'),
+      authenticated: true,
+    );
+    final rawEntries = body['entries'];
+    if (rawEntries is! List) {
+      throw _protocol('the connect-log response has no entries list');
+    }
+    final entries = <XiaozhiConnectLogEntry>[];
+    for (final raw in rawEntries) {
+      final entry = _object(raw);
+      if (entry == null) {
+        throw _protocol('a connect-log entry is not an object');
+      }
+      entries.add(
+        XiaozhiConnectLogEntry(
+          deviceId: _requiredString(entry, 'device_id'),
+          checkedAccountIds: _stringList(entry['checked_account_ids']),
+          sttTranscript: _optionalString(entry['stt_transcript']),
+          voices: _stringList(entry['voices']),
+          routedAccountId: _optionalString(entry['routed_account_id']),
+          attemptedAt: DateTime.tryParse(
+            _nonEmptyString(entry['attempted_at']) ?? '',
+          ),
+        ),
+      );
+    }
+    return List<XiaozhiConnectLogEntry>.unmodifiable(entries);
   }
 
   /// Sets the primary account's multi-account sharing flag for [mac].

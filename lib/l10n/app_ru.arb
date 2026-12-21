@@ -885,6 +885,22 @@
     }
   },
   "serverDevicesRefresh": "Обновить",
+  "serverDevicesConnectLog": "Просмотр лога подключений",
+  "serverConnectLogTitle": "Лог подключений",
+  "serverConnectLogEmpty": "Пока нет попыток подключения.",
+  "serverConnectLogVoices": "Голоса",
+  "serverConnectLogNoVoices": "Голос не распознан",
+  "serverConnectLogTranscript": "Распознанный текст",
+  "serverConnectLogRouted": "Направлен на {account}",
+  "@serverConnectLogRouted": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "serverConnectLogDropped": "Отклонено",
+  "serverConnectLogCheckedAccounts": "Проверенные аккаунты",
   "serverDeviceTokens": "использовано токенов",
   "serverDevicesNoServerTitle": "Сервер не подключен",
   "serverDevicesNoServerHint": "Подключитесь к серверу и войдите, чтобы управлять xiaozhi устройствами.",
@@ -898,6 +914,11 @@
       }
     }
   },
+  "serverMusicTitle": "Загруженные записи",
+  "serverMusicUpload": "Загрузить запись",
+  "serverMusicEmpty": "Записи ещё не загружены.",
+  "serverMusicDeleteTitle": "Удалить запись?",
+  "serverMusicDeleteAction": "Удалить",
   "accountStartTitle": "Настройка аккаунта",
   "accountStartNewDeviceMessage": "aiui может использовать внешние сервисы: нейросети и MCP-серверы. Для этого нужны электронный ключ восстановления и аккаунт на сервере. Есть также режим офлайн — вся обработка идёт локально на этом устройстве; он подходит опытным пользователям.",
   "accountStartNewUser": "Новый пользователь",
@@ -1265,12 +1286,12 @@
   "serverDeviceShareBody": "Передайте этот 6-значный код другому аккаунту. Он действует 15 минут.",
   "serverDeviceMultiAccount": "Несколько аккаунтов",
   "serverAuthorizeShareAction": "Авторизовать по коду доступа",
-  "serverRecognitionEnableTitle": "Включить распознавание голоса?",
-  "serverRecognitionEnableBody": "Для работы общих устройств необходимо включить распознавание голоса на сервере.",
-  "serverRecognitionEnableAction": "Включить",
-  "serverRecognitionSkipPrefix": "Можно ",
-  "serverRecognitionSkipLink": "пропустить",
-  "serverRecognitionSkipSuffix": " это и сделать позже.",
+  "serverRecognitionShareBody": "Чтобы расшарить устройство, включите распознавание по голосу или используйте распознавание по вейк-слову — это настраивается на клиенте.",
+  "serverRecognitionRecipientBody": "Чтобы устройство вас распознавало, включите определение по голосу и добавьте голоса и/или добавьте вейк-слова для определения.",
+  "serverRecognitionOk": "Ок",
+  "serverRecognitionEnableLink": "включить распознавание голоса на этом аккаунте",
+  "serverRecognitionAddVoicesLink": "включить определение по голосу и добавить голоса",
+  "serverRecognitionAddWakeWordsLink": "добавить вейк-слова для определения",
   "serverRecognitionEnableFailed": "Не удалось включить распознавание голоса: {message}",
   "@serverRecognitionEnableFailed": {
     "placeholders": {

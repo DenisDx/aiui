@@ -60,11 +60,11 @@ const double _kSettingsFormMaxWidth = 840;
 
 /// Progressive-disclosure level of the settings screen.
 ///
-/// The level is session-only and is never persisted: the screen opens in
-/// [basic] unless the host requests a specific [SettingsScreen.initialMode].
-/// [advanced] adds the destructive and import/export actions; [full] is the
-/// complete aiset tree editor and is entered only after an explicit risk
-/// confirmation.
+/// [basic] and [advanced] are persisted in `ui.settings_mode`; the screen
+/// opens at the persisted level unless the host requests a specific
+/// [SettingsScreen.initialMode]. [full] adds the complete aiset tree editor
+/// and is entered only after an explicit risk confirmation; it is never
+/// persisted or restored.
 enum SettingsMode { basic, advanced, full }
 
 /// Section ids used to force expansion states when the full mode is entered.
@@ -201,7 +201,8 @@ class SettingsScreen extends StatefulWidget {
   /// The disclosure level of this visit.
   ///
   /// Defaults to [SettingsMode.basic]; the shell opens [SettingsMode.advanced]
-  /// from the server network-error action. The level is never persisted.
+  /// from the server network-error action. Only an explicit non-basic value
+  /// overrides the persisted `ui.settings_mode`.
   final SettingsMode initialMode;
 
   /// Whether the advanced Server settings section starts expanded.
@@ -215,10 +216,18 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  /// The disclosure level of this visit; reset to [SettingsMode.basic] each
-  /// time the screen is opened (the state is never persisted), except when the
-  /// host requests an explicit [SettingsScreen.initialMode].
-  late SettingsMode _mode = widget.initialMode;
+  /// The disclosure level of this visit: an explicit host request wins,
+  /// otherwise the persisted `ui.settings_mode`.
+  late SettingsMode _mode = widget.initialMode != SettingsMode.basic
+      ? widget.initialMode
+      : _settingsModeFromConfig();
+
+  /// Restores `ui.settings_mode`; `full` is never restored (risk-gated per
+  /// entry), so only `advanced` differs from the default.
+  SettingsMode _settingsModeFromConfig() =>
+      widget.appConfig.values.uiSettingsMode == 'advanced'
+      ? SettingsMode.advanced
+      : SettingsMode.basic;
 
   /// Section ids forced open in the current mode, or `null` for the adaptive
   /// default. Entering [SettingsMode.full] sets `{all-settings}` so the tree
@@ -287,13 +296,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  /// Switches the disclosure mode and the forced section state atomically.
+  /// Switches the disclosure mode, persists it when possible, and updates the
+  /// forced section state atomically.
   void _switchMode(SettingsMode mode, {Set<String>? expandedSections}) {
     setState(() {
       _mode = mode;
       _expandedSections = expandedSections;
       _expansionEpoch++;
     });
+    _persistSettingsMode(mode);
+  }
+
+  /// Saves the disclosure level to `/ui/settings_mode`; `full` stays
+  /// session-only so the risk gate runs on every entry.
+  void _persistSettingsMode(SettingsMode mode) {
+    if (mode == SettingsMode.full) return;
+    final controller = widget.appConfig.controller;
+    if (controller == null) return;
+    unawaited(() async {
+      try {
+        await stageAppConfigValues(controller, <String, Object?>{
+          '/ui/settings_mode': mode.name,
+        });
+      } on Object {
+        // A failed write keeps the last working mode.
+      }
+    }());
   }
 
   @override
@@ -3972,6 +4000,9 @@ class _ServerPanelState extends State<_ServerPanel> {
   /// Whether an upload was attempted; empty addresses then show their error.
   bool _validationAttempted = false;
 
+  /// Whether the MCP drafts differ from the last synced server response.
+  bool _mcpDirty = false;
+
   /// Operator graph templates, or `null` when not loaded yet.
   List<GraphTemplate>? _templates;
 
@@ -4148,14 +4179,20 @@ class _ServerPanelState extends State<_ServerPanel> {
     return sanitized.isEmpty ? 'mcp-$index' : sanitized;
   }
 
+  void _markMcpDirty() {
+    setState(() => _mcpDirty = true);
+  }
+
   void _addDraft() {
     if (!_canEdit) return;
-    setState(() => _drafts.add(_ServerMcpDraft()));
+    _drafts.add(_ServerMcpDraft());
+    _markMcpDirty();
   }
 
   void _removeDraft(int index) {
     if (!_canEdit || index < 0 || index >= _drafts.length) return;
-    setState(() => _drafts.removeAt(index));
+    _drafts.removeAt(index);
+    _markMcpDirty();
   }
 
   /// Runs [operation] after earlier queued writes and keeps the panel busy
@@ -4283,7 +4320,10 @@ class _ServerPanelState extends State<_ServerPanel> {
     if (!mounted) return;
     switch (result) {
       case ServerConfigSyncAdopted adopted:
-        setState(() => _drafts = _draftsFrom(adopted.config));
+        setState(() {
+          _drafts = _draftsFrom(adopted.config);
+          _mcpDirty = false;
+        });
         _showMessage(l10n.serverConfigUploaded);
       case ServerConfigSyncFailed failed:
         final detail = failed.error?.message ?? failed.message;
@@ -4326,7 +4366,10 @@ class _ServerPanelState extends State<_ServerPanel> {
     if (!mounted) return;
     switch (result) {
       case ServerConfigSyncAdopted adopted:
-        setState(() => _drafts = _draftsFrom(adopted.config));
+        setState(() {
+          _drafts = _draftsFrom(adopted.config);
+          _mcpDirty = false;
+        });
         _showMessage(l10n.serverConfigResetDone);
       case ServerConfigSyncFailed failed:
         final detail = failed.error?.message ?? failed.message;
@@ -4419,7 +4462,10 @@ class _ServerPanelState extends State<_ServerPanel> {
     if (!mounted) return;
     switch (result) {
       case ServerConfigSyncAdopted adopted:
-        setState(() => _drafts = _draftsFrom(adopted.config));
+        setState(() {
+          _drafts = _draftsFrom(adopted.config);
+          _mcpDirty = false;
+        });
         _showMessage(l10n.serverConfigTemplateDone);
       case ServerConfigSyncFailed failed:
         final detail = failed.error?.message ?? failed.message;
@@ -4603,7 +4649,9 @@ class _ServerPanelState extends State<_ServerPanel> {
           width: double.infinity,
           child: FilledButton.icon(
             key: const Key('settings-server-config-upload'),
-            onPressed: canEdit ? () => unawaited(_upload()) : null,
+            onPressed: (canEdit && _mcpDirty)
+                ? () => unawaited(_upload())
+                : null,
             icon: const Icon(Icons.cloud_upload_outlined),
             label: Text(l10n.serverConfigUpload),
           ),
@@ -4752,8 +4800,7 @@ class _ServerPanelState extends State<_ServerPanel> {
       enableSuggestions: false,
       onChanged: (value) {
         draft.address = value;
-        // Recompute the inline error while the user types.
-        setState(() {});
+        _markMcpDirty();
       },
       decoration: InputDecoration(
         labelText: l10n.serverConfigMcpAddress,
@@ -4769,7 +4816,10 @@ class _ServerPanelState extends State<_ServerPanel> {
       enabled: canEdit,
       autocorrect: false,
       enableSuggestions: false,
-      onChanged: (value) => draft.token = value,
+      onChanged: (value) {
+        draft.token = value;
+        _markMcpDirty();
+      },
       decoration: InputDecoration(
         labelText: l10n.serverConfigMcpToken,
         hintText: l10n.serverConfigMcpTokenHint,
@@ -4785,7 +4835,7 @@ class _ServerPanelState extends State<_ServerPanel> {
       keyboardType: TextInputType.number,
       onChanged: (value) {
         draft.timeout = value;
-        setState(() {});
+        _markMcpDirty();
       },
       decoration: InputDecoration(
         labelText: l10n.serverConfigMcpTimeout,

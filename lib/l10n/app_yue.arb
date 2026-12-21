@@ -879,6 +879,22 @@
     }
   },
   "serverDevicesRefresh": "重新整理",
+  "serverDevicesConnectLog": "睇連線日誌",
+  "serverConnectLogTitle": "連線日誌",
+  "serverConnectLogEmpty": "仲未有連線嘗試。",
+  "serverConnectLogVoices": "聲紋",
+  "serverConnectLogNoVoices": "未辨識到聲紋",
+  "serverConnectLogTranscript": "辨識文字",
+  "serverConnectLogRouted": "已路由至 {account}",
+  "@serverConnectLogRouted": {
+    "placeholders": {
+      "account": {
+        "type": "String"
+      }
+    }
+  },
+  "serverConnectLogDropped": "已丟棄",
+  "serverConnectLogCheckedAccounts": "檢查咗嘅帳戶",
   "serverDeviceTokens": "用咗權杖",
   "serverDevicesNoServerTitle": "未連接伺服器",
   "serverDevicesNoServerHint": "連接伺服器並登入後就可以管理 xiaozhi 裝置。",
@@ -892,6 +908,11 @@
       }
     }
   },
+  "serverMusicTitle": "已上傳嘅錄音",
+  "serverMusicUpload": "上傳錄音",
+  "serverMusicEmpty": "仲未上傳任何錄音。",
+  "serverMusicDeleteTitle": "刪除錄音？",
+  "serverMusicDeleteAction": "刪除",
   "accountStartTitle": "帳戶設定",
   "accountStartNewDeviceMessage": "aiui 可以用外部服務：AI 模型同 MCP 伺服器。咁樣就需要電子復原鎖匙同伺服器帳戶。另外有離線模式，所有處理都喺呢部裝置本機進行，適合進階用家。",
   "accountStartNewUser": "新用戶",
@@ -1259,12 +1280,12 @@
   "serverDeviceShareBody": "將呢個六位數代碼交俾另一個帳號。代碼 15 分鐘內有效。",
   "serverDeviceMultiAccount": "多帳號",
   "serverAuthorizeShareAction": "依分享代碼授權",
-  "serverRecognitionEnableTitle": "啟用語音辨識？",
-  "serverRecognitionEnableBody": "共享裝置需要先喺伺服器啟用語音辨識先可以運作。",
-  "serverRecognitionEnableAction": "啟用",
-  "serverRecognitionSkipPrefix": "你可以",
-  "serverRecognitionSkipLink": "略過",
-  "serverRecognitionSkipSuffix": "呢步，遲啲再設定。",
+  "serverRecognitionShareBody": "共享裝置需要先啟用語音辨識或者用喚醒詞辨識——呢個設定喺用戶端做。",
+  "serverRecognitionRecipientBody": "想呢部裝置識別你，請啟用語音偵測並加入聲音，同／或者加入喚醒詞用嚟偵測。",
+  "serverRecognitionOk": "好",
+  "serverRecognitionEnableLink": "喺呢個帳號啟用語音辨識",
+  "serverRecognitionAddVoicesLink": "啟用語音偵測並加入聲音",
+  "serverRecognitionAddWakeWordsLink": "加入喚醒詞用嚟偵測",
   "serverRecognitionEnableFailed": "無法啟用語音辨識：{message}",
   "@serverRecognitionEnableFailed": {
     "placeholders": {

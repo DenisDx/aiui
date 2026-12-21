@@ -47,6 +47,7 @@ import 'diarization/speaker_recognition_screen.dart';
 import 'l10n/l10n.dart';
 import 'mcp_servers_page.dart';
 import 'panel_workspace.dart';
+import 'server/music_files_screen.dart';
 import 'server/xiaozhi_authorize_dialog.dart';
 import 'server/xiaozhi_devices_screen.dart';
 import 'settings_page.dart';
@@ -1137,6 +1138,12 @@ class _AiuiShellState extends State<AiuiShell> {
                 onPressed: () => _openServerAuthorize(runtime),
                 child: Text(l10n.serverAuthorizeTitle),
               ),
+              MenuItemButton(
+                key: const Key('aiui-menu-server-music'),
+                leadingIcon: const Icon(Icons.library_music_outlined),
+                onPressed: () => _openServerMusic(runtime),
+                child: Text(l10n.serverMusicTitle),
+              ),
             ],
             child: Text(l10n.menuServer),
           ),
@@ -1180,6 +1187,20 @@ class _AiuiShellState extends State<AiuiShell> {
         ),
       );
 
+  /// Closes the authorize dialog and prompt, then opens the speakers screen.
+  void _popAndOpenSpeakers(AiuiRuntime runtime) {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    unawaited(_onMenuSelected('speakers'));
+  }
+
+  /// Closes the authorize dialog and prompt, then opens advanced Settings.
+  void _popAndOpenSettings(AiuiRuntime runtime) {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    unawaited(_openSettingsScreen(initialMode: SettingsMode.advanced));
+  }
+
   /// Opens the Xiaozhi authorize dialog and refreshes an open list after bind.
   Future<void> _openServerAuthorize(AiuiRuntime runtime) =>
       showXiaozhiAuthorizeDialog(
@@ -1193,6 +1214,24 @@ class _AiuiShellState extends State<AiuiShell> {
         onBound: () => _devicesRevision.value += 1,
         serverConfigSync: runtime.serverConfigSync,
         serverConfigContent: () => runtime.appConfig.serverConfigContent,
+        onOpenSpeakers: () => _popAndOpenSpeakers(runtime),
+        onOpenRecognitionSettings: () => _popAndOpenSettings(runtime),
+      );
+
+  /// Opens the uploaded recordings catalog.
+  Future<void> _openServerMusic(AiuiRuntime runtime) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) => MusicFilesScreen(
+            origin: _resolveServerOrigin(runtime),
+            tokenProvider: () => _runtime?.accountSession?.apiToken,
+            httpClient: runtime.httpClient,
+            tokenRefresher: () =>
+                _runtime?.accountSession?.refreshForRetry() ??
+                Future<String?>.value(null),
+            filePicker: runtime.chatFilePicker,
+          ),
+        ),
       );
 
   Future<void> _onMenuSelected(String value) async {
@@ -1255,6 +1294,10 @@ class _AiuiShellState extends State<AiuiShell> {
     }
     if (value == 'server-authorize') {
       await _openServerAuthorize(runtime);
+      return;
+    }
+    if (value == 'server-music') {
+      await _openServerMusic(runtime);
       return;
     }
     if (value == 'save') {
@@ -1793,6 +1836,14 @@ class _AiuiShellState extends State<AiuiShell> {
         leading: const Icon(Icons.add_circle_outline),
         title: Text(l10n.serverAuthorizeTitle),
         onTap: () => _onMenuSelected('server-authorize'),
+      ),
+      ListTile(
+        key: const Key('shell-nav-server-music'),
+        dense: true,
+        contentPadding: const EdgeInsetsDirectional.only(start: 32),
+        leading: const Icon(Icons.library_music_outlined),
+        title: Text(l10n.serverMusicTitle),
+        onTap: () => _onMenuSelected('server-music'),
       ),
     ],
   );

@@ -1614,6 +1614,35 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverDevicesRefresh => 'Обновить';
 
   @override
+  String get serverDevicesConnectLog => 'Просмотр лога подключений';
+
+  @override
+  String get serverConnectLogTitle => 'Лог подключений';
+
+  @override
+  String get serverConnectLogEmpty => 'Пока нет попыток подключения.';
+
+  @override
+  String get serverConnectLogVoices => 'Голоса';
+
+  @override
+  String get serverConnectLogNoVoices => 'Голос не распознан';
+
+  @override
+  String get serverConnectLogTranscript => 'Распознанный текст';
+
+  @override
+  String serverConnectLogRouted(String account) {
+    return 'Направлен на $account';
+  }
+
+  @override
+  String get serverConnectLogDropped => 'Отклонено';
+
+  @override
+  String get serverConnectLogCheckedAccounts => 'Проверенные аккаунты';
+
+  @override
   String get serverDeviceTokens => 'использовано токенов';
 
   @override
@@ -1633,6 +1662,21 @@ class AppLocalizationsRu extends AppLocalizations {
   String serverDeviceRemoveConfirm(String mac) {
     return 'Удалить xiaozhi устройство $mac? Токен доступа устройства будет аннулирован.';
   }
+
+  @override
+  String get serverMusicTitle => 'Загруженные записи';
+
+  @override
+  String get serverMusicUpload => 'Загрузить запись';
+
+  @override
+  String get serverMusicEmpty => 'Записи ещё не загружены.';
+
+  @override
+  String get serverMusicDeleteTitle => 'Удалить запись?';
+
+  @override
+  String get serverMusicDeleteAction => 'Удалить';
 
   @override
   String get accountStartTitle => 'Настройка аккаунта';
@@ -2404,23 +2448,27 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverAuthorizeShareAction => 'Авторизовать по коду доступа';
 
   @override
-  String get serverRecognitionEnableTitle => 'Включить распознавание голоса?';
+  String get serverRecognitionShareBody =>
+      'Чтобы расшарить устройство, включите распознавание по голосу или используйте распознавание по вейк-слову — это настраивается на клиенте.';
 
   @override
-  String get serverRecognitionEnableBody =>
-      'Для работы общих устройств необходимо включить распознавание голоса на сервере.';
+  String get serverRecognitionRecipientBody =>
+      'Чтобы устройство вас распознавало, включите определение по голосу и добавьте голоса и/или добавьте вейк-слова для определения.';
 
   @override
-  String get serverRecognitionEnableAction => 'Включить';
+  String get serverRecognitionOk => 'Ок';
 
   @override
-  String get serverRecognitionSkipPrefix => 'Можно ';
+  String get serverRecognitionEnableLink =>
+      'включить распознавание голоса на этом аккаунте';
 
   @override
-  String get serverRecognitionSkipLink => 'пропустить';
+  String get serverRecognitionAddVoicesLink =>
+      'включить определение по голосу и добавить голоса';
 
   @override
-  String get serverRecognitionSkipSuffix => ' это и сделать позже.';
+  String get serverRecognitionAddWakeWordsLink =>
+      'добавить вейк-слова для определения';
 
   @override
   String serverRecognitionEnableFailed(String message) {

@@ -520,6 +520,37 @@ void main() {
     expect(find.text('Server configuration saved.'), findsOneWidget);
   });
 
+  testWidgets('upload stays disabled until the MCP drafts change', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap();
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(config: _storedServers);
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openMcp(tester);
+
+    FilledButton uploadButton() => tester.widget<FilledButton>(
+      find.byKey(const Key('settings-server-config-upload')),
+    );
+    expect(uploadButton().onPressed, isNull);
+
+    await tester.enterText(
+      find.byKey(const Key('settings-server-config-mcp-address-0')),
+      'https://search.example.com:8443/mcp',
+    );
+    await tester.pumpAndSettle();
+    expect(uploadButton().onPressed, isNotNull);
+
+    await _tapUpload(tester);
+    expect(remote.puts, hasLength(1));
+    expect(uploadButton().onPressed, isNull);
+  });
+
   testWidgets('an invalid address shows an error and a valid URL clears it', (
     tester,
   ) async {

@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:aiui/l10n/aiui_localizations_delegates.dart';
 import 'package:aiui/presentation/l10n/l10n.dart';
 import 'package:aiui/presentation/server/server_functions_screen.dart';
+import 'package:aiui/presentation/server/voice_recognition_prompt.dart';
 import 'package:aiui/presentation/server/xiaozhi_authorize_dialog.dart';
 import 'package:aiui/presentation/server/xiaozhi_devices_screen.dart';
 import 'package:aiui/server/server_config_sync.dart';
@@ -408,8 +409,9 @@ void main() {
     );
   });
 
-  testWidgets('the enable prompt appears when recognition is off and enable '
+  testWidgets('the share prompt appears when recognition is off and its link '
       'writes the toggle', (tester) async {
+    resetRecognitionPromptSessionForTesting();
     final store = _MemoryServerConfigStore(
       const ServerConfigLocalState(
         content: <String, Object?>{
@@ -464,7 +466,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('enable-recognition-dialog')), findsOneWidget);
-    expect(find.byKey(const Key('enable-recognition-skip')), findsOneWidget);
+    expect(find.byKey(const Key('enable-recognition-ok')), findsOneWidget);
+    expect(find.text('OK'), findsOneWidget);
     // The share request waits for the prompt.
     expect(
       http.requests.where((r) => r.url.path == '/api/v1/xiaozhi/share'),
@@ -490,9 +493,10 @@ void main() {
     sync.dispose();
   });
 
-  testWidgets('skipping the enable prompt does not write and still shares', (
+  testWidgets('dismissing the share prompt does not write and still shares', (
     tester,
   ) async {
+    resetRecognitionPromptSessionForTesting();
     final store = _MemoryServerConfigStore(
       const ServerConfigLocalState(
         content: <String, Object?>{
@@ -530,7 +534,7 @@ void main() {
       find.byKey(const Key('xiaozhi-device-share-02:00:00:00:00:01')),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('enable-recognition-skip')));
+    await tester.tap(find.byKey(const Key('enable-recognition-ok')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('enable-recognition-dialog')), findsNothing);
@@ -542,9 +546,10 @@ void main() {
     sync.dispose();
   });
 
-  testWidgets('no enable prompt is shown when recognition is already on', (
+  testWidgets('no prompt is shown when recognition is already enabled', (
     tester,
   ) async {
+    resetRecognitionPromptSessionForTesting();
     final store = _MemoryServerConfigStore(
       const ServerConfigLocalState(
         content: <String, Object?>{
@@ -586,9 +591,8 @@ void main() {
     sync.dispose();
   });
 
-  testWidgets('adding a shared device prompts when recognition is off', (
-    tester,
-  ) async {
+  testWidgets('adding a shared device prompts and OK dismisses', (tester) async {
+    resetRecognitionPromptSessionForTesting();
     final store = _MemoryServerConfigStore(
       const ServerConfigLocalState(
         content: <String, Object?>{
@@ -629,15 +633,209 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('enable-recognition-dialog')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('enable-recognition-enable')));
+    expect(
+      find.text(
+        'To be recognized on this device, enable voice detection and add '
+        'voices, and/or add wake words for detection.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('enable-recognition-ok')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('enable-recognition-dialog')), findsNothing);
     expect(find.text('Device authorized.'), findsOneWidget);
-    expect(
-      (store.state.content['voice_recognition'] as Map)['enabled'],
-      isTrue,
-    );
+    expect(http.requests.where((r) => r.url.path == '/api/v1/config'), isEmpty);
     sync.dispose();
+  });
+
+  testWidgets('the share prompt shows only once per session', (tester) async {
+    resetRecognitionPromptSessionForTesting();
+    final store = _MemoryServerConfigStore(
+      const ServerConfigLocalState(
+        content: <String, Object?>{
+          'voice_recognition': <String, Object?>{'enabled': false},
+        },
+      ),
+    );
+    final http = FakeHttpClient((request) {
+      if (request.method == 'POST' &&
+          request.url.path == '/api/v1/xiaozhi/share') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'share_code': '654321',
+        });
+      }
+      return jsonResponse(_devicesSample);
+    });
+    final sync = _sync(store, http);
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+        serverConfigSync: sync,
+        serverConfigContent: () => store.read().content,
+      ),
+    );
+
+    await tester.tap(
+      find.byKey(const Key('xiaozhi-device-share-02:00:00:00:00:01')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('enable-recognition-ok')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsNothing);
+    await tester.tap(find.byKey(const Key('xiaozhi-share-close')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const Key('xiaozhi-device-share-02:00:00:00:00:01')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsNothing);
+    expect(find.byKey(const Key('xiaozhi-share-dialog')), findsOneWidget);
+    sync.dispose();
+  });
+
+  testWidgets('the recipient prompt is skipped for voice or wake-word modes', (
+    tester,
+  ) async {
+    for (final content in <Map<String, Object?>>[
+      <String, Object?>{
+        'voice_recognition': <String, Object?>{'mode': 'voice'},
+      },
+      <String, Object?>{
+        'voice_recognition': <String, Object?>{
+          'mode': 'wake_word',
+          'wake_words': <String, Object?>{'acc-1': 'hey'},
+        },
+      },
+    ]) {
+      resetRecognitionPromptSessionForTesting();
+      final http = FakeHttpClient(
+        (_) => jsonResponse(<String, Object?>{..._bindSample, 'shared': true}),
+      );
+      await _pump(
+        tester,
+        XiaozhiAuthorizeDialog(
+          key: ValueKey(content.toString()),
+          origin: _origin,
+          tokenProvider: () => _token,
+          httpClient: http,
+          serverConfigContent: () => content,
+        ),
+      );
+
+      await tester.enterText(find.byKey(const Key('xiaozhi-code')), '654321');
+      await tester.tap(find.byKey(const Key('xiaozhi-authorize-share')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('enable-recognition-dialog')),
+        findsNothing,
+      );
+      expect(find.text('Device authorized.'), findsOneWidget);
+    }
+  });
+
+  testWidgets('the recipient prompt shows for wake_word without wake words', (
+    tester,
+  ) async {
+    resetRecognitionPromptSessionForTesting();
+    final http = FakeHttpClient(
+      (_) => jsonResponse(<String, Object?>{..._bindSample, 'shared': true}),
+    );
+    await _pump(
+      tester,
+      XiaozhiAuthorizeDialog(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        serverConfigContent: () => const <String, Object?>{
+          'voice_recognition': <String, Object?>{
+            'mode': 'wake_word',
+            'wake_words': <String, Object?>{},
+          },
+        },
+      ),
+    );
+
+    await tester.enterText(find.byKey(const Key('xiaozhi-code')), '654321');
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-share')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsOneWidget);
+  });
+
+  testWidgets('recipient links close the prompt and invoke their callbacks', (
+    tester,
+  ) async {
+    resetRecognitionPromptSessionForTesting();
+    var openedSpeakers = 0;
+    var openedSettings = 0;
+    final http = FakeHttpClient(
+      (_) => jsonResponse(<String, Object?>{..._bindSample, 'shared': true}),
+    );
+    await _pump(
+      tester,
+      XiaozhiAuthorizeDialog(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        serverConfigContent: () => const <String, Object?>{
+          'voice_recognition': <String, Object?>{'enabled': false},
+        },
+        onOpenSpeakers: () => openedSpeakers++,
+        onOpenRecognitionSettings: () => openedSettings++,
+      ),
+    );
+
+    await tester.enterText(find.byKey(const Key('xiaozhi-code')), '654321');
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-share')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('enable-recognition-add-voices')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('enable-recognition-dialog')), findsNothing);
+    expect(openedSpeakers, 1);
+    expect(openedSettings, 0);
+  });
+
+  testWidgets('recipient links are disabled without callbacks', (
+    tester,
+  ) async {
+    resetRecognitionPromptSessionForTesting();
+    final http = FakeHttpClient(
+      (_) => jsonResponse(<String, Object?>{..._bindSample, 'shared': true}),
+    );
+    await _pump(
+      tester,
+      XiaozhiAuthorizeDialog(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        serverConfigContent: () => const <String, Object?>{
+          'voice_recognition': <String, Object?>{'enabled': false},
+        },
+      ),
+    );
+
+    await tester.enterText(find.byKey(const Key('xiaozhi-code')), '654321');
+    await tester.tap(find.byKey(const Key('xiaozhi-authorize-share')));
+    await tester.pumpAndSettle();
+
+    final voices = tester.widget<TextButton>(
+      find.byKey(const Key('enable-recognition-add-voices')),
+    );
+    final wakeWords = tester.widget<TextButton>(
+      find.byKey(const Key('enable-recognition-add-wake-words')),
+    );
+    expect(voices.onPressed, isNull);
+    expect(wakeWords.onPressed, isNull);
   });
 
   testWidgets('without origin or token the list shows a notice', (
@@ -750,5 +948,88 @@ void main() {
       '02:00:00:00:00:01',
     );
     expect(find.text('Copied to the clipboard.'), findsOneWidget);
+  });
+
+  testWidgets('the devices screen opens the connection log dialog', (
+    tester,
+  ) async {
+    final http = FakeHttpClient((request) {
+      if (request.url.path == '/api/v1/xiaozhi/connect-log') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'entries': <Object?>[
+            <String, Object?>{
+              'device_id': '02:00:00:00:00:09',
+              'checked_account_ids': <Object?>['acctA', 'acctB'],
+              'stt_transcript': 'turn on the light',
+              'voices': <Object?>['voice-1'],
+              'routed_account_id': null,
+              'attempted_at': '2026-12-11T10:00:00Z',
+            },
+          ],
+        });
+      }
+      return jsonResponse(_devicesSample);
+    });
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+      ),
+    );
+
+    final button = find.byKey(const Key('xiaozhi-devices-connect-log'));
+    expect(button, findsOneWidget);
+    expect(find.text('View connection log'), findsOneWidget);
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('xiaozhi-connect-log-dialog')), findsOneWidget);
+    expect(find.text('Connection log'), findsOneWidget);
+    expect(find.text('02:00:00:00:00:09'), findsOneWidget);
+    expect(find.text('Dropped'), findsOneWidget);
+    expect(find.text('Voices: voice-1'), findsOneWidget);
+    expect(find.text('Transcript: turn on the light'), findsOneWidget);
+    expect(find.text('Checked accounts: acctA, acctB'), findsOneWidget);
+    final request = http.requests.singleWhere(
+      (request) => request.url.path == '/api/v1/xiaozhi/connect-log',
+    );
+    expect(request.method, 'GET');
+    expect(request.headers['Authorization'], 'Bearer $_token');
+  });
+
+  testWidgets('an empty connection log shows the empty message', (
+    tester,
+  ) async {
+    final http = FakeHttpClient((request) {
+      if (request.url.path == '/api/v1/xiaozhi/connect-log') {
+        return jsonResponse(<String, Object?>{
+          'ok': true,
+          'entries': <Object?>[],
+        });
+      }
+      return jsonResponse(_devicesSample);
+    });
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+      ),
+    );
+
+    await tester.tap(find.byKey(const Key('xiaozhi-devices-connect-log')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('xiaozhi-connect-log-empty')), findsOneWidget);
+    expect(find.text('No connection attempts yet.'), findsOneWidget);
   });
 }
