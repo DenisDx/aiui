@@ -1070,6 +1070,12 @@ abstract class AppLocalizations {
   /// **'Realtime model'**
   String get settingsProvidersModel;
 
+  /// No description provided for @settingsModelVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice'**
+  String get settingsModelVoice;
+
   /// No description provided for @settingsProvidersRegion.
   ///
   /// In en, this message translates to:

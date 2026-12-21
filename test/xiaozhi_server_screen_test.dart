@@ -297,6 +297,45 @@ void main() {
     );
   });
 
+  testWidgets('the multi-account checkbox seeds from the published flag', (
+    tester,
+  ) async {
+    final http = FakeHttpClient(
+      (_) => jsonResponse(<String, Object?>{
+        'ok': true,
+        'devices': <Object?>[
+          <String, Object?>{
+            'mac': '02:00:00:00:00:01',
+            'multi_account': true,
+          },
+          <String, Object?>{
+            'mac': '02:00:00:00:00:02',
+            'multi_account': false,
+          },
+        ],
+      }),
+    );
+
+    await _pump(
+      tester,
+      XiaozhiDevicesScreen(
+        origin: _origin,
+        tokenProvider: () => _token,
+        httpClient: http,
+        tokenRefresher: null,
+      ),
+    );
+
+    final enabled = find.byKey(
+      const Key('xiaozhi-device-multi-account-02:00:00:00:00:01'),
+    );
+    final disabled = find.byKey(
+      const Key('xiaozhi-device-multi-account-02:00:00:00:00:02'),
+    );
+    expect(tester.widget<Checkbox>(enabled).value, isTrue);
+    expect(tester.widget<Checkbox>(disabled).value, isFalse);
+  });
+
   testWidgets('the multi-account checkbox sends the toggle and updates state', (
     tester,
   ) async {

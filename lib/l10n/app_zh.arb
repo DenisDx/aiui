@@ -253,6 +253,7 @@
   "settingsProvidersApiKey": "API 密钥",
   "settingsProvidersApiKeyHint": "保存密钥的机密条目名称；密钥值绝不会写入配置。",
   "settingsProvidersModel": "实时模型",
+  "settingsModelVoice": "音色",
   "settingsProvidersRegion": "区域",
   "settingsProvidersWorkspaceId": "Workspace ID",
   "settingsProvidersOtherSettings": "其他设置（JSON）",

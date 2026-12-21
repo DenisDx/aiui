@@ -493,8 +493,9 @@ final class AiuiServerClient {
   /// Fetches the account's bound Xiaozhi devices, newest first.
   ///
   /// Each entry carries `mac`, an optional `client_id`, an optional ISO-8601
-  /// `last_seen_at`, and an optional `tokens_used` counter (absent → `0`).
-  /// The server list does not publish `multi_account`.
+  /// `last_seen_at`, an optional `tokens_used` counter (absent → `0`), and the
+  /// persisted `multi_account` flag when the server publishes it (absent →
+  /// `null`).
   Future<List<XiaozhiDevice>> fetchDevices() =>
       _fetchXiaozhiDevices('/api/v1/xiaozhi/devices');
 
@@ -849,6 +850,9 @@ final class AiuiServerClient {
         _nonEmptyString(body['last_seen_at']) ?? '',
       ),
       tokensUsed: _optionalInt(body['tokens_used']) ?? 0,
+      multiAccount: body['multi_account'] is bool
+          ? body['multi_account'] as bool
+          : null,
     );
   }
 

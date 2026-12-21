@@ -535,6 +535,9 @@ class AppLocalizationsYue extends AppLocalizations {
   String get settingsProvidersModel => '即時模型';
 
   @override
+  String get settingsModelVoice => '聲線';
+
+  @override
   String get settingsProvidersRegion => '區域';
 
   @override

@@ -508,6 +508,40 @@ void main() {
     );
 
     test(
+      'save trims and omits empty server node voices',
+      () async {
+        final store = _FakeStore(
+          const ServerConfigLocalState(revision: 'rev-1'),
+        );
+        final remote = _Remote(revision: 'rev-1', nextRevision: 'rev-2');
+        final edited = <String, Object?>{
+          'nodes': <String, Object?>{
+            'qwen_live_sound_llm': <String, Object?>{
+              'model': 'qwen3.8-omni-flash-realtime',
+              'voice': '  Chelsie  ',
+            },
+            'other_node': <String, Object?>{'voice': '   ', 'kept': true},
+          },
+        };
+        final expected = <String, Object?>{
+          'nodes': <String, Object?>{
+            'qwen_live_sound_llm': <String, Object?>{
+              'model': 'qwen3.8-omni-flash-realtime',
+              'voice': 'Chelsie',
+            },
+            'other_node': <String, Object?>{'kept': true},
+          },
+        };
+
+        final result = await _sync(store, remote).save(edited);
+
+        expect(result, isA<ServerConfigSyncUploaded>());
+        expect(remote.puts.single['config'], expected);
+        expect(store.state.content, expected);
+      },
+    );
+
+    test(
       'a refused local write reports the local failure without a request',
       () async {
         final store = _FakeStore(

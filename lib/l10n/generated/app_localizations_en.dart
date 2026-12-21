@@ -557,6 +557,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsProvidersModel => 'Realtime model';
 
   @override
+  String get settingsModelVoice => 'Voice';
+
+  @override
   String get settingsProvidersRegion => 'Region';
 
   @override

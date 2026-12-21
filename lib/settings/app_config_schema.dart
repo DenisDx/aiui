@@ -2722,9 +2722,11 @@ Map<String, Object?> _budgetNode() => _object(<String, Object?>{
 /// The `server_config` branch: the config sent to the account server.
 ///
 /// `revision` is the server's CAS token and `saved_at` is the client's last
-/// sync wall-clock time (ms, display only). Every other member is the server
-/// config content (`nodes`, `codices`, `selection`, future keys) and is kept as
-/// free-form data so it round-trips; the sync layer treats `revision`,
+/// sync wall-clock time (ms, display only). `nodes` mirrors the server graph
+/// settings (common fields plus `provider`, `model` and `voice`) so the
+/// full-mode tree editor exposes them as titled fields; every other member
+/// (other node fields, `codices`, `selection`, future keys) is kept as
+/// free-form data so it round-trips. The sync layer treats `revision`,
 /// `saved_at` and `dirty` as reserved metadata and never uploads them.
 Map<String, Object?> _serverConfigNode() =>
     _object(<String, Object?>{
@@ -2740,7 +2742,57 @@ Map<String, Object?> _serverConfigNode() =>
         title: 'Last synced at (ms)',
         description: 'Server last-modified time (updated_at) of the last successful sync.',
       ),
+      'nodes': _serverNodesNode(),
     }, title: 'Server configuration')..addAll(<String, Object?>{
+      'additional_children': <String, Object?>{'type': 'any'},
+    });
+
+/// The server graph `nodes` branch inside `server_config`.
+///
+/// Mirrors the server descriptor's node-id map; each node accepts the common
+/// fields and the model node settings (`provider`, `model`, `voice`) through
+/// [_serverNodeSettingsNode], while other node fields stay free-form.
+Map<String, Object?> _serverNodesNode() =>
+    _object(<String, Object?>{}, title: 'Nodes')..addAll(<String, Object?>{
+      'key_pattern': '^[a-zA-Z][a-zA-Z0-9_-]{0,99}\$',
+      'additional_children': _serverNodeSettingsNode(),
+    });
+
+/// One server graph node's settings, keyed by node id.
+///
+/// The common fields and the live-model settings (`provider`, `model`,
+/// `voice`) are typed; unknown members are preserved through
+/// [additional_children] so a server node's other fields round-trip.
+Map<String, Object?> _serverNodeSettingsNode() =>
+    _object(<String, Object?>{
+      'type': _stringNode(
+        minLength: 1,
+        maxLength: 128,
+        title: 'Type',
+        description: 'Node class to instantiate; absent means the node id.',
+      ),
+      'enabled': _boolNode(
+        defaultValue: true,
+        apply: 'restart',
+        title: 'Enabled',
+      ),
+      'outputs': _arrayNode(_stringNode(), title: 'Outputs'),
+      'tags': _arrayNode(_stringNode(), title: 'Tags'),
+      'provider': _stringNode(
+        title: 'Provider',
+        description: "Provider name from the server's providers.",
+      ),
+      'model': _stringNode(
+        title: 'Model',
+        description: 'Model id of the wrapped live model.',
+      ),
+      'voice': _stringNode(
+        title: 'Voice',
+        description:
+            "Voice for the model's audio output (e.g. Tina, Chelsie); empty "
+            "falls back to the account's selection.voice.",
+      ),
+    }, title: 'Node')..addAll(<String, Object?>{
       'additional_children': <String, Object?>{'type': 'any'},
     });
 

@@ -29,6 +29,108 @@ import 'app_config_validation.dart';
 import 'debug_config.dart';
 import 'settings_file_picker.dart';
 
+/// An editor controller that normalizes server graph node voices when staged.
+///
+/// `server_config.nodes.<id>.voice` is optional and an empty value falls back
+/// to the account's `selection.voice`: non-empty values are trimmed and an
+/// empty/whitespace value omits the field instead of writing `""`.
+final class _NormalizedAisetEditorController extends AisetEditorController {
+  /// Creates the controller over an open bootstrap [session].
+  _NormalizedAisetEditorController.fromBootstrap(super.session)
+    : super.fromBootstrap();
+
+  @override
+  Future<void> stageOperations(Iterable<AisetOperation> operations) {
+    final normalized = <AisetOperation>[
+      for (final operation in operations) ..._normalizeOperation(operation),
+    ];
+    return super.stageOperations(normalized);
+  }
+
+  /// Normalizes a staged server-node voice edit or a whole `server_config`
+  /// branch write; every other operation is returned unchanged.
+  List<AisetOperation> _normalizeOperation(AisetOperation operation) {
+    if (operation.kind != AisetOperationKind.set &&
+        operation.kind != AisetOperationKind.add) {
+      return <AisetOperation>[operation];
+    }
+    if (operation.path == '/server_config') {
+      final valueText = operation.valueText;
+      if (valueText == null) return <AisetOperation>[operation];
+      Object? decoded;
+      try {
+        decoded = jsonDecode(valueText);
+      } on FormatException {
+        return <AisetOperation>[operation];
+      }
+      if (decoded is! Map) return <AisetOperation>[operation];
+      final content = <String, Object?>{
+        for (final entry in decoded.entries) '${entry.key}': entry.value,
+      };
+      final normalized = normalizeServerConfigNodeVoices(content);
+      if (identical(normalized, content)) return <AisetOperation>[operation];
+      return <AisetOperation>[
+        AisetOperation(
+          kind: operation.kind,
+          path: operation.path,
+          valueText: jsonEncode(normalized),
+        ),
+      ];
+    }
+    if (!_isServerNodeVoicePath(operation.path)) {
+      return <AisetOperation>[operation];
+    }
+    final valueText = operation.valueText;
+    if (valueText == null) return <AisetOperation>[operation];
+    final String? voice = _operationString(valueText);
+    if (voice == null) return <AisetOperation>[operation];
+    final trimmed = voice.trim();
+    if (trimmed.isNotEmpty) {
+      if (trimmed == voice) return <AisetOperation>[operation];
+      return <AisetOperation>[
+        AisetOperation(
+          kind: operation.kind,
+          path: operation.path,
+          valueText: jsonEncode(trimmed),
+        ),
+      ];
+    }
+    if (operation.kind == AisetOperationKind.add) {
+      return const <AisetOperation>[];
+    }
+    final current = snapshot?.storedAt(operation.path) ?? resolverMissing;
+    if (isMissing(current)) return const <AisetOperation>[];
+    return <AisetOperation>[
+      AisetOperation(kind: AisetOperationKind.remove, path: operation.path),
+    ];
+  }
+
+  /// Whether [path] addresses `server_config.nodes.<id>.voice`.
+  bool _isServerNodeVoicePath(String path) {
+    const prefix = '/server_config/nodes/';
+    const suffix = '/voice';
+    if (!path.startsWith(prefix) || !path.endsWith(suffix)) return false;
+    final node = path.substring(
+      prefix.length,
+      path.length - suffix.length,
+    );
+    return node.isNotEmpty && !node.contains('/');
+  }
+
+  /// Decodes the submitted JSON5 string of a scalar string operation.
+  ///
+  /// Returns `null` when the value is not a string (validation reports it).
+  /// Raw unquoted text is treated as the string itself.
+  String? _operationString(String valueText) {
+    try {
+      final decoded = jsonDecode(valueText);
+      return decoded is String ? decoded : null;
+    } on FormatException {
+      return valueText;
+    }
+  }
+}
+
 /// The active working mode detected from the authored `nodes` graph.
 enum AiuiWorkingMode {
   /// No server model and no server loop: local processing only.
@@ -1798,7 +1900,7 @@ final class AppConfigRuntime {
     // same effective-candidate rules as startup and import, so an invalid
     // draft writes nothing and the previous values stay in force (R8A-02).
     session.service.onProbeChanges(validator.probe);
-    final editor = AisetEditorController.fromBootstrap(session);
+    final editor = _NormalizedAisetEditorController.fromBootstrap(session);
     final controller = AppConfigController(
       service: session.service,
       documentId: appConfigDocumentId,

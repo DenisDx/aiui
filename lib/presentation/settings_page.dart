@@ -1605,9 +1605,9 @@ Map<String, Map<String, Object?>> _providerEntries(Object? root) {
 ///
 /// The id is the configuration key and is never edited here. "Save" writes the
 /// whole provider entry in one atomic apply: `enabled`, `base_url`,
-/// `credential_ref`, `model`, plus the decoded "other settings" object. Invalid
-/// JSON or a non-object JSON value keeps the last applied configuration and
-/// shows an inline error instead.
+/// `credential_ref`, `model`, `voice` (omitted when empty), plus the decoded
+/// "other settings" object. Invalid JSON or a non-object JSON value keeps the
+/// last applied configuration and shows an inline error instead.
 class _ProviderRow extends StatefulWidget {
   const _ProviderRow({
     super.key,
@@ -1644,6 +1644,7 @@ class _ProviderRowState extends State<_ProviderRow> {
     'base_url',
     'credential_ref',
     'model',
+    'voice',
   };
 
   late final TextEditingController _url = TextEditingController(
@@ -1654,6 +1655,9 @@ class _ProviderRowState extends State<_ProviderRow> {
   );
   late final TextEditingController _model = TextEditingController(
     text: _field('model'),
+  );
+  late final TextEditingController _voice = TextEditingController(
+    text: _field('voice'),
   );
   late final TextEditingController _other = TextEditingController(
     text: _otherSettingsText(),
@@ -1715,12 +1719,14 @@ class _ProviderRowState extends State<_ProviderRow> {
     final url = _url.text.trim();
     final apiKey = _apiKey.text.trim();
     final model = _model.text.trim();
+    final voice = _voice.text.trim();
     final entry = <String, Object?>{
       ...others,
       'enabled': widget.entry['enabled'] != false,
       if (url.isNotEmpty) 'base_url': url,
       if (apiKey.isNotEmpty) 'credential_ref': apiKey,
       if (model.isNotEmpty) 'model': model,
+      if (voice.isNotEmpty) 'voice': voice,
     };
     await widget.onApply(<String, Object?>{
       '/providers/${_escapePointerToken(widget.id)}': entry,
@@ -1744,6 +1750,7 @@ class _ProviderRowState extends State<_ProviderRow> {
     _url.dispose();
     _apiKey.dispose();
     _model.dispose();
+    _voice.dispose();
     _other.dispose();
     super.dispose();
   }
@@ -1839,6 +1846,18 @@ class _ProviderRowState extends State<_ProviderRow> {
             enableSuggestions: false,
             decoration: InputDecoration(
               labelText: l10n.settingsProvidersModel,
+              isDense: true,
+            ),
+          ),
+          SizedBox(height: tokens.spacing.small),
+          TextField(
+            key: Key('settings-providers-$id-voice'),
+            controller: _voice,
+            enabled: !widget.busy,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: l10n.settingsModelVoice,
               isDense: true,
             ),
           ),

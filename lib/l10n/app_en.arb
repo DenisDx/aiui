@@ -259,6 +259,7 @@
   "settingsProvidersApiKey": "API key",
   "settingsProvidersApiKeyHint": "Name of the secret entry that holds the key; the key value is never stored in the configuration.",
   "settingsProvidersModel": "Realtime model",
+  "settingsModelVoice": "Voice",
   "settingsProvidersRegion": "Region",
   "settingsProvidersWorkspaceId": "Workspace ID",
   "settingsProvidersOtherSettings": "Other settings (JSON)",

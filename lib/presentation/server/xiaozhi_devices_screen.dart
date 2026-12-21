@@ -69,10 +69,10 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
   String? _sharingMac;
   int _epoch = 0;
 
-  // `GET /api/v1/xiaozhi/devices` does not publish `multi_account`, so the
-  // server's persisted toggle state is not observable from the list. This
-  // locally-known set is seeded only from the last `setMultiAccount` result
-  // for each device (best effort, reset when the screen is recreated).
+  // Persisted multi-account flags from the device list when the server
+  // publishes `multi_account`; absent (`null`) entries fall back to the last
+  // `setMultiAccount` result for this session, reset when the screen is
+  // recreated.
   final Set<String> _multiAccountMacs = <String>{};
   final Set<String> _multiAccountBusy = <String>{};
 
@@ -130,6 +130,16 @@ class _XiaozhiDevicesScreenState extends State<XiaozhiDevicesScreen> {
       if (!mounted || epoch != _epoch) return;
       setState(() {
         _devices = devices;
+        for (final device in devices) {
+          switch (device.multiAccount) {
+            case true:
+              _multiAccountMacs.add(device.mac);
+            case false:
+              _multiAccountMacs.remove(device.mac);
+            case null:
+              break;
+          }
+        }
       });
     } on AiuiServerException catch (error) {
       if (!mounted || epoch != _epoch) return;

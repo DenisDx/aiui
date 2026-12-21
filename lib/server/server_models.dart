@@ -401,7 +401,8 @@ final class ServerAssetInfo {
 /// the server-side client identifier when reported; [lastSeenAt] is the last
 /// contact time, or `null` when the device has not contacted the server since
 /// binding; [tokensUsed] is the device's total consumed model-token counter
-/// (`0` when the server omits it).
+/// (`0` when the server omits it); [multiAccount] is the persisted
+/// multi-account sharing flag when the server publishes it.
 @immutable
 final class XiaozhiDevice {
   /// Creates a bound Xiaozhi device.
@@ -410,6 +411,7 @@ final class XiaozhiDevice {
     this.clientId,
     this.lastSeenAt,
     this.tokensUsed = 0,
+    this.multiAccount,
   });
 
   /// Normalized device MAC address.
@@ -423,6 +425,10 @@ final class XiaozhiDevice {
 
   /// Total model tokens consumed by this device (`0` when not reported).
   final int tokensUsed;
+
+  /// The server-published `multi_account` flag, or `null` when the server list
+  /// does not include it.
+  final bool? multiAccount;
 }
 
 /// The result of `POST /api/v1/xiaozhi/bind`.

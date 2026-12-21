@@ -558,6 +558,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsProvidersModel => 'Realtime-модель';
 
   @override
+  String get settingsModelVoice => 'Голос';
+
+  @override
   String get settingsProvidersRegion => 'Регион';
 
   @override

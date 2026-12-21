@@ -535,6 +535,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsProvidersModel => '实时模型';
 
   @override
+  String get settingsModelVoice => '音色';
+
+  @override
   String get settingsProvidersRegion => '区域';
 
   @override
@@ -2868,6 +2871,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsProvidersModel => '实时模型';
+
+  @override
+  String get settingsModelVoice => '音色';
 
   @override
   String get settingsProvidersRegion => '区域';

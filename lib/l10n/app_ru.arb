@@ -259,6 +259,7 @@
   "settingsProvidersApiKey": "Ключ API",
   "settingsProvidersApiKeyHint": "Имя секретной записи, в которой хранится ключ; значение ключа никогда не записывается в конфигурацию.",
   "settingsProvidersModel": "Realtime-модель",
+  "settingsModelVoice": "Голос",
   "settingsProvidersRegion": "Регион",
   "settingsProvidersWorkspaceId": "Workspace ID",
   "settingsProvidersOtherSettings": "Прочие настройки (JSON)",

@@ -62,6 +62,43 @@ const Set<String> serverConfigMetadataKeys = <String>{
 /// Server document root keys overlaid from the client's `application` branch.
 const Set<String> _identityOverlayKeys = <String>{'timezone', 'location'};
 
+/// Returns [content] with server graph node voices normalized.
+///
+/// `server_config.nodes.<id>.voice` is optional and an empty value falls back
+/// to the account's `selection.voice`. Non-empty strings are trimmed; empty or
+/// whitespace-only strings are omitted so an empty voice is never stored or
+/// sent. Other content (including other node fields and non-string values) is
+/// returned unchanged.
+Map<String, Object?> normalizeServerConfigNodeVoices(
+  Map<String, Object?> content,
+) {
+  final nodes = content['nodes'];
+  if (nodes is! Map) return content;
+  Map<String, Object?>? normalizedNodes;
+  for (final entry in nodes.entries) {
+    final raw = entry.value;
+    if (raw is! Map || !raw.containsKey('voice')) continue;
+    final voice = raw['voice'];
+    if (voice is! String) continue;
+    final trimmed = voice.trim();
+    if (trimmed.isNotEmpty && trimmed == voice) continue;
+    normalizedNodes ??= <String, Object?>{
+      for (final existing in nodes.entries) '${existing.key}': existing.value,
+    };
+    final node = <String, Object?>{
+      for (final field in raw.entries) '${field.key}': field.value,
+    };
+    if (trimmed.isEmpty) {
+      node.remove('voice');
+    } else {
+      node['voice'] = trimmed;
+    }
+    normalizedNodes['${entry.key}'] = node;
+  }
+  if (normalizedNodes == null) return content;
+  return <String, Object?>{...content, 'nodes': normalizedNodes};
+}
+
 /// The local `server_config` state (content plus sync metadata).
 final class ServerConfigLocalState {
   /// Creates a local state; absent content is an empty object.
@@ -300,7 +337,7 @@ final class ServerConfigSync extends ChangeNotifier {
     final local = store.read();
     final written = await store.write(
       local.copyWith(
-        content: _withoutIdentityOverlay(content),
+        content: _prepareContent(content),
         dirty: true,
       ),
     );
@@ -332,13 +369,13 @@ final class ServerConfigSync extends ChangeNotifier {
       final local = store.read();
       // The uploaded content is not staged locally, so a conflict must carry
       // the edit itself: `useDevice` re-uploads `conflict.local.content`.
-      final cleanContent = _withoutIdentityOverlay(content);
+      final cleanContent = _prepareContent(content);
       final edited = local.copyWith(content: cleanContent, dirty: true);
       var expected = local.revision;
       if (expected == null) {
         final current = await client.fetchServerConfig();
         // A brand-new local branch can safely claim an empty server layer.
-        if (_withoutIdentityOverlay(current.config).isEmpty) {
+        if (_prepareContent(current.config).isEmpty) {
           expected = current.revision;
         } else {
           return _finish(
@@ -461,7 +498,7 @@ final class ServerConfigSync extends ChangeNotifier {
     final client = _client();
     if (client == null) return const ServerConfigSyncSkipped();
     try {
-      final content = _withoutIdentityOverlay(conflict.local.content);
+      final content = _prepareContent(conflict.local.content);
       final write = await client.writeServerConfig(
         config: _withIdentityOverlay(content),
         expectedRevision: conflict.server.revision,
@@ -533,7 +570,7 @@ final class ServerConfigSync extends ChangeNotifier {
   }
 
   Future<ServerConfigSyncResult> _adopt(ServerConfigDocument server) async {
-    final content = _withoutIdentityOverlay(server.config);
+    final content = _prepareContent(server.config);
     final saved = await store.write(
       ServerConfigLocalState(
         content: content,
@@ -568,13 +605,13 @@ final class ServerConfigSync extends ChangeNotifier {
     if (expected == null) {
       final current = server ?? await client.fetchServerConfig();
       // A brand-new local branch can safely claim an empty server layer.
-      if (_withoutIdentityOverlay(current.config).isEmpty) {
+      if (_prepareContent(current.config).isEmpty) {
         expected = current.revision;
       } else {
         return ServerConfigSyncConflict(server: current, local: local);
       }
     }
-    final content = _withoutIdentityOverlay(local.content);
+    final content = _prepareContent(local.content);
     try {
       final write = await client.writeServerConfig(
         config: _withIdentityOverlay(content),
@@ -616,6 +653,9 @@ final class ServerConfigSync extends ChangeNotifier {
     return ServerConfigSyncUploaded(config: content, revision: revision);
   }
 
+  Map<String, Object?> _prepareContent(Map<String, Object?> content) =>
+      normalizeServerConfigNodeVoices(_withoutIdentityOverlay(content));
+
   Map<String, Object?> _withoutIdentityOverlay(Map<String, Object?> content) {
     if (!content.keys.any(_identityOverlayKeys.contains)) return content;
     return <String, Object?>{
@@ -625,7 +665,7 @@ final class ServerConfigSync extends ChangeNotifier {
   }
 
   Map<String, Object?> _withIdentityOverlay(Map<String, Object?> content) {
-    final base = _withoutIdentityOverlay(content);
+    final base = _prepareContent(content);
     final fields = _resolveIdentityFields?.call() ?? const <String, Object?>{};
     if (fields.isEmpty) return base;
     Map<String, Object?>? merged;

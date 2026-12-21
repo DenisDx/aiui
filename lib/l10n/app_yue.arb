@@ -253,6 +253,7 @@
   "settingsProvidersApiKey": "API 金鑰",
   "settingsProvidersApiKeyHint": "存放金鑰嘅秘密項目名稱；金鑰值永遠唔會寫入設定。",
   "settingsProvidersModel": "即時模型",
+  "settingsModelVoice": "聲線",
   "settingsProvidersRegion": "區域",
   "settingsProvidersWorkspaceId": "Workspace ID",
   "settingsProvidersOtherSettings": "其他設定（JSON）",

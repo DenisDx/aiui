@@ -251,6 +251,8 @@ void main() {
     await tester.enterText(url, 'wss://example.test');
     await tester.enterText(model, 'example-model');
     await tester.enterText(other, '{"workspace_id": "ws-1", "region": "eu"}');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
 
@@ -262,6 +264,8 @@ void main() {
 
     // An invalid JSON object shows an inline error and changes nothing.
     await tester.enterText(other, '{not json');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
 
@@ -269,5 +273,41 @@ void main() {
     expect(provider['model'], 'example-model');
     expect(provider['workspace_id'], 'ws-1');
     expect(find.textContaining('Invalid JSON:'), findsOneWidget);
+  });
+
+  testWidgets('the voice field saves a trimmed value and omits empty', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(_storedDocument);
+    _disposeAfterTest(tester, runtime);
+    await _pumpAdvanced(tester, runtime);
+
+    final voice = find.byKey(
+      const Key('settings-providers-my_provider-voice'),
+    );
+    final save = find.byKey(const Key('settings-providers-my_provider-save'));
+    await tester.ensureVisible(voice);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(voice).decoration!.labelText, 'Voice');
+
+    await tester.enterText(voice, '  Tina  ');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    var provider = _providers(runtime)['my_provider']! as Map;
+    expect(provider['voice'], 'Tina');
+
+    await tester.ensureVisible(voice);
+    await tester.pumpAndSettle();
+    await tester.enterText(voice, '   ');
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    provider = _providers(runtime)['my_provider']! as Map;
+    expect(provider.containsKey('voice'), isFalse);
   });
 }
