@@ -805,6 +805,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not save the server configuration.';
 
   @override
+  String get serverConfigModelSettings => 'Model settings';
+
+  @override
+  String get serverConfigModelSettingsHelp =>
+      'Set the server model\'s voice. Leave it empty to use the server default.';
+
+  @override
   String get serverConfigTemplatesSection => 'Graph templates';
 
   @override

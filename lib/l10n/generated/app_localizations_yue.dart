@@ -762,6 +762,12 @@ class AppLocalizationsYue extends AppLocalizations {
   String get serverConfigUploadFailed => '儲存唔到伺服器設定。';
 
   @override
+  String get serverConfigModelSettings => '模型設定';
+
+  @override
+  String get serverConfigModelSettingsHelp => '設定伺服器模型嘅聲線。留空就用伺服器預設值。';
+
+  @override
   String get serverConfigTemplatesSection => '圖範本';
 
   @override

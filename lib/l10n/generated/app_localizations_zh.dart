@@ -761,6 +761,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverConfigUploadFailed => '無法儲存伺服器設定。';
 
   @override
+  String get serverConfigModelSettings => '模型設定';
+
+  @override
+  String get serverConfigModelSettingsHelp => '設定伺服器模型的音色。留空則使用伺服器預設值。';
+
+  @override
   String get serverConfigTemplatesSection => '圖形模板';
 
   @override
@@ -3097,6 +3103,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get serverConfigUploadFailed => '无法保存服务器配置。';
+
+  @override
+  String get serverConfigModelSettings => '模型设置';
+
+  @override
+  String get serverConfigModelSettingsHelp => '设置服务器模型的音色。留空则使用服务器默认值。';
 
   @override
   String get serverConfigTemplatesSection => '图模板';

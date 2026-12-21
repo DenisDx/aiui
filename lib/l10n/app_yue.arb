@@ -333,6 +333,8 @@
   "serverConfigResetConfirmCancel": "取消",
   "serverConfigResetConfirmApply": "重設",
   "serverConfigUploadFailed": "儲存唔到伺服器設定。",
+  "serverConfigModelSettings": "模型設定",
+  "serverConfigModelSettingsHelp": "設定伺服器模型嘅聲線。留空就用伺服器預設值。",
   "serverConfigTemplatesSection": "圖範本",
   "serverConfigTemplatesSectionHelp": "由營運者定義嘅預設，可以一個動作切換伺服器端嘅圖（模型、法典、工具）。揀咗之後會覆寫伺服器上呢啲區段；其他設定維持不變。",
   "serverConfigTemplateLabel": "範本",

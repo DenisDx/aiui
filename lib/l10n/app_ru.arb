@@ -339,6 +339,8 @@
   "serverConfigResetConfirmCancel": "Отмена",
   "serverConfigResetConfirmApply": "Сбросить",
   "serverConfigUploadFailed": "Не удалось сохранить конфигурацию сервера.",
+  "serverConfigModelSettings": "Настройки моделей",
+  "serverConfigModelSettingsHelp": "Задайте голос серверной модели. Оставьте поле пустым, чтобы использовать голос сервера по умолчанию.",
   "serverConfigTemplatesSection": "Шаблоны графа",
   "serverConfigTemplatesSectionHelp": "Пресеты оператора, которые одним действием переключают серверный граф (модель, кодексы, инструменты). Выбор шаблона перезаписывает эти разделы на сервере; остальные настройки не меняются.",
   "serverConfigTemplateLabel": "Шаблон",

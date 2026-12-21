@@ -808,6 +808,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось сохранить конфигурацию сервера.';
 
   @override
+  String get serverConfigModelSettings => 'Настройки моделей';
+
+  @override
+  String get serverConfigModelSettingsHelp =>
+      'Задайте голос серверной модели. Оставьте поле пустым, чтобы использовать голос сервера по умолчанию.';
+
+  @override
   String get serverConfigTemplatesSection => 'Шаблоны графа';
 
   @override

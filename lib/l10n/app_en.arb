@@ -339,6 +339,8 @@
   "serverConfigResetConfirmCancel": "Cancel",
   "serverConfigResetConfirmApply": "Reset",
   "serverConfigUploadFailed": "Could not save the server configuration.",
+  "serverConfigModelSettings": "Model settings",
+  "serverConfigModelSettingsHelp": "Set the server model's voice. Leave it empty to use the server default.",
   "serverConfigTemplatesSection": "Graph templates",
   "serverConfigTemplatesSectionHelp": "Operator-defined presets that switch your server-side graph (model, codices, tools) in one action. Selecting one overwrites those sections on the server; other settings stay unchanged.",
   "serverConfigTemplateLabel": "Template",

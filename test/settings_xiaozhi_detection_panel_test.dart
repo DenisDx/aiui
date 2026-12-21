@@ -399,6 +399,79 @@ void main() {
     );
   });
 
+  testWidgets('the wake word field saves on focus loss without erasing', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(<String, Object?>{
+      'mode': 'wake_word',
+      'wake_words': <String, Object?>{'other-acct': 'Hey other'},
+    });
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(
+      config: <String, Object?>{
+        'voice_recognition': <String, Object?>{
+          'mode': 'wake_word',
+          'wake_words': <String, Object?>{'other-acct': 'Hey other'},
+        },
+      },
+    );
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openPanel(tester);
+
+    final field = find.byKey(const Key('settings-xiaozhi-wake-word'));
+    await tester.enterText(field, 'Hey Xiaozhi');
+    expect(tester.widget<TextField>(field).controller!.text, 'Hey Xiaozhi');
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextField>(field).controller!.text, 'Hey Xiaozhi');
+    expect(remote.puts, hasLength(1));
+    final branch = _branch(remote, 0);
+    expect(branch['mode'], 'wake_word');
+    expect(branch['wake_words'], <String, Object?>{
+      'other-acct': 'Hey other',
+      'acct-1': 'Hey Xiaozhi',
+    });
+  });
+
+  testWidgets('Enter followed by focus loss does not submit twice', (
+    tester,
+  ) async {
+    final runtime = await _bootstrap(<String, Object?>{
+      'mode': 'wake_word',
+    });
+    _disposeAfterTest(tester, runtime);
+    final session = _connectedSession();
+    addTearDown(session.dispose);
+    final remote = _Remote(
+      config: <String, Object?>{
+        'voice_recognition': <String, Object?>{'mode': 'wake_word'},
+      },
+    );
+    final sync = _syncFor(runtime, remote);
+    addTearDown(sync.dispose);
+
+    await _pumpSettings(tester, runtime, session: session, sync: sync);
+    await _openPanel(tester);
+
+    final field = find.byKey(const Key('settings-xiaozhi-wake-word'));
+    await tester.enterText(field, 'Hey Xiaozhi');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(remote.puts, hasLength(1));
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(remote.puts, hasLength(1));
+    expect(tester.widget<TextField>(field).controller!.text, 'Hey Xiaozhi');
+  });
+
   testWidgets('the wake word field is disabled when the account fetch fails', (
     tester,
   ) async {

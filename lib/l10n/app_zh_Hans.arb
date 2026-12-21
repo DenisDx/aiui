@@ -333,6 +333,8 @@
   "serverConfigResetConfirmCancel": "取消",
   "serverConfigResetConfirmApply": "重置",
   "serverConfigUploadFailed": "无法保存服务器配置。",
+  "serverConfigModelSettings": "模型设置",
+  "serverConfigModelSettingsHelp": "设置服务器模型的音色。留空则使用服务器默认值。",
   "serverConfigTemplatesSection": "图模板",
   "serverConfigTemplatesSectionHelp": "由运营者定义的预设，可一个动作切换服务器端图（模型、代码集、工具）。选择后会覆盖服务器上的这些区段；其他设置保持不变。",
   "serverConfigTemplateLabel": "模板",

@@ -1508,6 +1508,18 @@ abstract class AppLocalizations {
   /// **'Could not save the server configuration.'**
   String get serverConfigUploadFailed;
 
+  /// No description provided for @serverConfigModelSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Model settings'**
+  String get serverConfigModelSettings;
+
+  /// No description provided for @serverConfigModelSettingsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Set the server model\'s voice. Leave it empty to use the server default.'**
+  String get serverConfigModelSettingsHelp;
+
   /// No description provided for @serverConfigTemplatesSection.
   ///
   /// In en, this message translates to:

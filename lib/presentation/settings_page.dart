@@ -2570,6 +2570,12 @@ class _XiaozhiDetectionPanelState extends State<_XiaozhiDetectionPanel> {
   final TextEditingController _wakeWordController = TextEditingController();
   final FocusNode _wakeWordFocus = FocusNode();
 
+  /// Last config value applied to the field, so rebuilds do not erase edits.
+  String? _lastWakeWordValue;
+
+  /// Text already submitted, so Enter plus focus loss does not save twice.
+  String? _committedWakeWord;
+
   bool get _connected =>
       widget.serverConnected && widget.serverConfigSync != null;
 
@@ -2597,6 +2603,7 @@ class _XiaozhiDetectionPanelState extends State<_XiaozhiDetectionPanel> {
   @override
   void initState() {
     super.initState();
+    _lastWakeWordValue = _wakeWordFor(_accountId);
     _wakeWordFocus.addListener(_onWakeWordFocusChanged);
     if (_connected) {
       _accountLoading = true;
@@ -2619,10 +2626,16 @@ class _XiaozhiDetectionPanelState extends State<_XiaozhiDetectionPanel> {
       _accountLoading = connected;
       if (connected) unawaited(_loadAccount());
     }
-    if (!_wakeWordFocus.hasFocus) {
-      final text = _wakeWordFor(_accountId);
-      if (_wakeWordController.text != text) _wakeWordController.text = text;
-    }
+    _syncWakeWordFromConfig();
+  }
+
+  /// Applies the config value to the field only when it actually changed.
+  void _syncWakeWordFromConfig() {
+    final value = _wakeWordFor(_accountId);
+    if (value == _lastWakeWordValue) return;
+    _lastWakeWordValue = value;
+    _committedWakeWord = null;
+    if (!_wakeWordFocus.hasFocus) _wakeWordController.text = value;
   }
 
   @override
@@ -2644,15 +2657,14 @@ class _XiaozhiDetectionPanelState extends State<_XiaozhiDetectionPanel> {
       setState(() {
         _accountLoading = false;
         _accountId = accountId;
-        if (!_wakeWordFocus.hasFocus) {
-          _wakeWordController.text = _wakeWordFor(accountId);
-        }
+        _syncWakeWordFromConfig();
       });
     } on Object {
       if (!mounted) return;
       setState(() {
         _accountLoading = false;
         _accountId = null;
+        _syncWakeWordFromConfig();
       });
     }
   }
@@ -2761,6 +2773,8 @@ class _XiaozhiDetectionPanelState extends State<_XiaozhiDetectionPanel> {
     final accountId = _accountId;
     if (!_connected || widget.busy || accountId == null) return;
     final text = _wakeWordController.text;
+    if (text == _committedWakeWord) return;
+    _committedWakeWord = text;
     _scheduleSave(() => _saveWakeWord(accountId, text));
   }
 
@@ -3936,6 +3950,16 @@ class _ServerPanel extends StatefulWidget {
 class _ServerPanelState extends State<_ServerPanel> {
   late List<_ServerMcpDraft> _drafts;
 
+  late final TextEditingController _voice;
+  final FocusNode _voiceFocus = FocusNode();
+
+  /// Serializes `server_config` saves so a voice commit and panel actions do
+  /// not race on the shared branch.
+  Future<void> _saveQueue = Future<void>.value();
+
+  /// Number of queued or running writes; keeps [_working] true until drained.
+  int _queuedWrites = 0;
+
   /// Whether an upload/reset exchange is in flight.
   bool _working = false;
 
@@ -3965,6 +3989,35 @@ class _ServerPanelState extends State<_ServerPanel> {
   void initState() {
     super.initState();
     _drafts = _draftsFrom(widget.appConfig.serverConfigContent);
+    _voice = TextEditingController(
+      text: _selectionVoice(widget.appConfig.serverConfigContent),
+    );
+    _voiceFocus.addListener(_onVoiceFocusChanged);
+  }
+
+  @override
+  void didUpdateWidget(_ServerPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_voiceFocus.hasFocus) {
+      final text = _selectionVoice(widget.appConfig.serverConfigContent);
+      if (_voice.text != text) _voice.text = text;
+    }
+  }
+
+  @override
+  void dispose() {
+    _voiceFocus.removeListener(_onVoiceFocusChanged);
+    _voiceFocus.dispose();
+    _voice.dispose();
+    super.dispose();
+  }
+
+  /// Reads `selection.voice` from a `server_config` content map.
+  static String _selectionVoice(Map<String, Object?> content) {
+    final selection = content['selection'];
+    if (selection is! Map) return '';
+    final voice = selection['voice'];
+    return voice is String ? voice : '';
   }
 
   /// Reads the `mcp.servers` drafts from a `server_config` content map.
@@ -4093,6 +4146,92 @@ class _ServerPanelState extends State<_ServerPanel> {
     setState(() => _drafts.removeAt(index));
   }
 
+  /// Runs [operation] after earlier queued writes and keeps the panel busy
+  /// until the queue drains.
+  Future<T> _enqueueWrite<T>(Future<T> Function() operation) {
+    final completer = Completer<T>();
+    _queuedWrites++;
+    if (mounted) {
+      setState(() => _working = true);
+    } else {
+      _working = true;
+    }
+    _saveQueue = _saveQueue.then((_) async {
+      try {
+        completer.complete(await operation());
+      } on Object catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      } finally {
+        _queuedWrites--;
+        if (mounted) {
+          setState(() => _working = _queuedWrites > 0);
+        } else {
+          _working = _queuedWrites > 0;
+        }
+      }
+    });
+    return completer.future;
+  }
+
+  void _onVoiceFocusChanged() {
+    if (!_voiceFocus.hasFocus) _commitVoice();
+  }
+
+  /// Queues a voice write when the field is submitted or loses focus.
+  void _commitVoice() {
+    if (!_connected || widget.busy) return;
+    final text = _voice.text;
+    unawaited(_commitVoiceQueued(text));
+  }
+
+  Future<void> _commitVoiceQueued(String text) async {
+    try {
+      await _enqueueWrite<void>(() => _saveVoice(text));
+    } on Object {
+      // _saveVoice reports its own failure; keep the queue alive.
+    }
+  }
+
+  /// Writes `selection.voice` or removes it when [raw] is empty, keeping the
+  /// other `selection` and content keys.
+  Future<void> _saveVoice(String raw) async {
+    if (!mounted) return;
+    final sync = widget.serverConfigSync;
+    if (sync == null) return;
+    final l10n = aiuiL10n(context);
+    final voice = raw.trim();
+    final content = widget.appConfig.serverConfigContent;
+    final existingSelection = content['selection'];
+    final selection = <String, Object?>{
+      if (existingSelection is Map)
+        for (final entry in existingSelection.entries)
+          '${entry.key}': entry.value,
+    };
+    if (voice.isEmpty) {
+      if (!selection.containsKey('voice')) return;
+      selection.remove('voice');
+    } else {
+      if (selection['voice'] == voice) return;
+      selection['voice'] = voice;
+    }
+    final result = await sync.save(<String, Object?>{
+      ...content,
+      'selection': selection,
+    });
+    if (!mounted) return;
+    switch (result) {
+      case ServerConfigSyncUploaded():
+      case ServerConfigSyncAdopted():
+        break;
+      case ServerConfigSyncFailed(:final error, :final message):
+        final detail = error?.message ?? message;
+        _showMessage('${l10n.serverConfigUploadFailed} $detail');
+      case ServerConfigSyncConflict():
+      case ServerConfigSyncSkipped():
+        break;
+    }
+  }
+
   /// Uploads the whole `server_config` content with the edited servers.
   Future<void> _upload() async {
     final sync = widget.serverConfigSync;
@@ -4104,14 +4243,14 @@ class _ServerPanelState extends State<_ServerPanel> {
       _showMessage(problem);
       return;
     }
-    final content = Map<String, Object?>.from(
-      widget.appConfig.serverConfigContent,
-    );
-    content['mcp'] = <String, Object?>{'servers': _serverItems()};
-    setState(() => _working = true);
-    final result = await sync.saveAndRefresh(content);
+    final result = await _enqueueWrite(() {
+      final content = Map<String, Object?>.from(
+        widget.appConfig.serverConfigContent,
+      );
+      content['mcp'] = <String, Object?>{'servers': _serverItems()};
+      return sync.saveAndRefresh(content);
+    });
     if (!mounted) return;
-    setState(() => _working = false);
     switch (result) {
       case ServerConfigSyncAdopted adopted:
         setState(() => _drafts = _draftsFrom(adopted.config));
@@ -4153,10 +4292,8 @@ class _ServerPanelState extends State<_ServerPanel> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    setState(() => _working = true);
-    final result = await sync.reset();
+    final result = await _enqueueWrite(sync.reset);
     if (!mounted) return;
-    setState(() => _working = false);
     switch (result) {
       case ServerConfigSyncAdopted adopted:
         setState(() => _drafts = _draftsFrom(adopted.config));
@@ -4248,10 +4385,8 @@ class _ServerPanelState extends State<_ServerPanel> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    setState(() => _working = true);
-    final result = await sync.applyTemplate(id);
+    final result = await _enqueueWrite(() => sync.applyTemplate(id));
     if (!mounted) return;
-    setState(() => _working = false);
     switch (result) {
       case ServerConfigSyncAdopted adopted:
         setState(() => _drafts = _draftsFrom(adopted.config));
@@ -4401,10 +4536,10 @@ class _ServerPanelState extends State<_ServerPanel> {
           tilePadding: EdgeInsets.zero,
           title: Row(
             children: <Widget>[
-              Expanded(child: Text(l10n.serverConfigTemplatesSection)),
+              Expanded(child: Text(l10n.serverConfigModelSettings)),
               HelpButton(
-                title: l10n.serverConfigTemplatesSection,
-                body: l10n.serverConfigTemplatesSectionHelp,
+                title: l10n.serverConfigModelSettings,
+                body: l10n.serverConfigModelSettingsHelp,
               ),
             ],
           ),
@@ -4414,7 +4549,24 @@ class _ServerPanelState extends State<_ServerPanel> {
               unawaited(_loadTemplates());
             }
           },
-          children: _templatePicker(context, canEdit),
+          children: <Widget>[
+            TextField(
+              key: const Key('settings-server-config-voice'),
+              controller: _voice,
+              focusNode: _voiceFocus,
+              enabled: canEdit,
+              autocorrect: false,
+              enableSuggestions: false,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _commitVoice(),
+              decoration: InputDecoration(
+                labelText: l10n.settingsModelVoice,
+                isDense: true,
+              ),
+            ),
+            SizedBox(height: tokens.spacing.medium),
+            ..._templatePicker(context, canEdit),
+          ],
         ),
         SizedBox(height: tokens.spacing.medium),
         SizedBox(

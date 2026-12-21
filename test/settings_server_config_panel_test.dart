@@ -42,15 +42,16 @@ const String _storedDocument = '''
 }
 ''';
 
-Future<AiuiRuntime> _bootstrap() => bootstrapAiui(
-  locale: 'en',
-  taskStore: InMemoryTaskStore(),
-  memoryStore: InMemoryMemoryStore(),
-  braveToolsEnabled: false,
-  appConfigOptions: AppConfigBootstrapOptions.memory(
-    memoryStorage: AisetMemoryStorage(initialText: _storedDocument),
-  ),
-);
+Future<AiuiRuntime> _bootstrap({String document = _storedDocument}) =>
+    bootstrapAiui(
+      locale: 'en',
+      taskStore: InMemoryTaskStore(),
+      memoryStore: InMemoryMemoryStore(),
+      braveToolsEnabled: false,
+      appConfigOptions: AppConfigBootstrapOptions.memory(
+        memoryStorage: AisetMemoryStorage(initialText: document),
+      ),
+    );
 
 void _disposeAfterTest(WidgetTester tester, AiuiRuntime runtime) {
   addTearDown(() async {
@@ -114,7 +115,7 @@ Future<void> _openMcp(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// Expands the nested "Graph templates" subsection.
+/// Expands the nested "Model settings" subsection.
 Future<void> _openTemplates(WidgetTester tester) async {
   await _openServer(tester);
   final templates = find.byKey(const Key('settings-server-config-templates'));
@@ -630,6 +631,70 @@ void main() {
       isFalse,
     );
   });
+
+  testWidgets(
+    'the model settings voice edits selection.voice and preserves model_id',
+    (tester) async {
+      const document = '''
+{
+  schema_version: 1,
+  server_config: {
+    revision: 'rev-1',
+    saved_at: 1,
+    dirty: false,
+    selection: {
+      model_id: 'qwen-omni',
+      voice: 'Tina',
+    },
+  },
+}
+''';
+      final runtime = await _bootstrap(document: document);
+      _disposeAfterTest(tester, runtime);
+      final session = _connectedSession();
+      addTearDown(session.dispose);
+      final remote = _Remote(
+        config: const <String, Object?>{
+          'selection': <String, Object?>{
+            'model_id': 'qwen-omni',
+            'voice': 'Tina',
+          },
+        },
+      );
+      final sync = _syncFor(runtime, remote);
+      addTearDown(sync.dispose);
+
+      await _pumpSettings(tester, runtime, session: session, sync: sync);
+      await _openTemplates(tester);
+
+      expect(find.text('Model settings'), findsOneWidget);
+      final field = find.byKey(const Key('settings-server-config-voice'));
+      expect(field, findsOneWidget);
+      expect(tester.widget<TextField>(field).controller!.text, 'Tina');
+
+      await tester.enterText(field, '  Mei  ');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(remote.puts, hasLength(1));
+      var selection =
+          ((remote.puts.last['config'] as Map)['selection'] as Map)
+              .cast<String, Object?>();
+      expect(selection['voice'], 'Mei');
+      expect(selection['model_id'], 'qwen-omni');
+
+      await tester.enterText(field, '   ');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+
+      expect(remote.puts, hasLength(2));
+      selection =
+          ((remote.puts.last['config'] as Map)['selection'] as Map)
+              .cast<String, Object?>();
+      expect(selection.containsKey('voice'), isFalse);
+      expect(selection['model_id'], 'qwen-omni');
+    },
+  );
 
   testWidgets('an empty or invalid address blocks the upload', (tester) async {
     final runtime = await _bootstrap();
