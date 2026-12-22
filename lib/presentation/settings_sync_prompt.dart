@@ -43,19 +43,28 @@ Future<ConfigSyncConflictChoice> showConfigSyncConflictDialog(
       ),
       content: Text(l10n.configSyncConflictBody),
       actions: <Widget>[
-        TextButton(
-          key: const Key('config-sync-conflict-take-server'),
-          onPressed: () => Navigator.of(
-            dialogContext,
-          ).pop(ConfigSyncConflictChoice.takeServer),
-          child: Text(l10n.configSyncConflictTakeServer),
-        ),
-        FilledButton(
-          key: const Key('config-sync-conflict-replace-server'),
-          onPressed: () => Navigator.of(
-            dialogContext,
-          ).pop(ConfigSyncConflictChoice.replaceServer),
-          child: Text(l10n.configSyncConflictReplaceServer),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: FilledButton(
+                key: const Key('config-sync-conflict-take-server'),
+                onPressed: () => Navigator.of(
+                  dialogContext,
+                ).pop(ConfigSyncConflictChoice.takeServer),
+                child: Text(l10n.configSyncConflictTakeServer),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextButton(
+                key: const Key('config-sync-conflict-replace-server'),
+                onPressed: () => Navigator.of(
+                  dialogContext,
+                ).pop(ConfigSyncConflictChoice.replaceServer),
+                child: Text(l10n.configSyncConflictReplaceServer),
+              ),
+            ),
+          ],
         ),
       ],
     ),

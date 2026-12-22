@@ -1069,6 +1069,73 @@ void main() {
     });
   });
 
+  group('end_call tool', () {
+    test(
+      'is registered on all platforms with an optional seconds argument',
+      () {
+        for (final webEnabled in <bool>[true, false]) {
+          final tools = _tools(webToolsEnabled: webEnabled);
+          final spec = tools.registrations
+              .singleWhere((entry) => entry.spec.name == 'end_call')
+              .spec;
+          expect(spec.mode, ToolMode.request);
+          expect(spec.confirmation, ToolConfirmationPolicy.none);
+          expect(spec.parameters['type'], 'object');
+          expect(spec.parameters['additionalProperties'], isFalse);
+          expect(spec.parameters.containsKey('required'), isFalse);
+          final properties =
+              spec.parameters['properties']! as Map<String, Object?>;
+          expect(properties.keys, <String>['seconds']);
+          final seconds = properties['seconds']! as Map<String, Object?>;
+          expect(seconds['type'], 'number');
+          expect(seconds['minimum'], 0);
+        }
+      },
+    );
+
+    test('returns ended and echoes a valid seconds override', () async {
+      final harness = _Harness.create(tools: _tools().registrations);
+      addTearDown(harness.dispose);
+
+      await harness.call('end_call');
+      expect(harness.result('call_1')!.payload!['result'], <String, Object?>{
+        'ended': true,
+      });
+
+      await harness.call(
+        'end_call',
+        callId: 'call_2',
+        arguments: <String, Object?>{'seconds': 2.5},
+      );
+      expect(harness.result('call_2')!.payload!['result'], <String, Object?>{
+        'ended': true,
+        'seconds': 2.5,
+      });
+
+      final endCall = _tools().registrations.singleWhere(
+        (entry) => entry.spec.name == 'end_call',
+      );
+      expect(
+        await endCall.handler(
+          const ToolCall(
+            name: 'end_call',
+            arguments: <String, Object?>{'seconds': -1},
+          ),
+        ),
+        <String, Object?>{'ended': true},
+      );
+      expect(
+        await endCall.handler(
+          const ToolCall(
+            name: 'end_call',
+            arguments: <String, Object?>{'seconds': 'five'},
+          ),
+        ),
+        <String, Object?>{'ended': true},
+      );
+    });
+  });
+
   group('TOOL-01 enable flags', () {
     test('built-ins are enabled by default and absent when disabled', () {
       final tools = _tools();
@@ -1084,6 +1151,7 @@ void main() {
         'web_fetch',
         'memory_read',
         'memory_write',
+        'end_call',
       ]);
 
       final disabled = ToolRegistryImpl(
@@ -1096,6 +1164,7 @@ void main() {
       expect(disabled.specs.map((spec) => spec.name), <String>[
         'web_fetch',
         'memory_read',
+        'end_call',
       ]);
       expect(disabled.find('web_search'), isNull);
       expect(disabled.isKnown('web_search'), isTrue);
@@ -1113,12 +1182,13 @@ void main() {
         'web_fetch',
         'memory_read',
         'memory_write',
+        'end_call',
       ]);
     });
 
     test('Web registration excludes Brave tools and keeps memory', () {
       final tools = _tools(webToolsEnabled: false);
-      expect(names(tools), <String>['memory_read', 'memory_write']);
+      expect(names(tools), <String>['memory_read', 'memory_write', 'end_call']);
       expect(
         tools.registrations.any(
           (registration) => registration.spec.name == 'web_search',

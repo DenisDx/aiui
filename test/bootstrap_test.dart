@@ -562,6 +562,7 @@ const Set<String> _builtinToolNames = <String>{
   'web_fetch',
   'memory_read',
   'memory_write',
+  'end_call',
 };
 
 Iterable<String> _namesOfBuiltins(ToolRegistry tools) =>
@@ -712,7 +713,11 @@ void main() {
 
       expect(factoryCalls, 0);
       final tools = runtime.registry.services.get<ToolRegistry>();
-      expect(_namesOfBuiltins(tools), <String>['memory_read', 'memory_write']);
+      expect(_namesOfBuiltins(tools), <String>[
+        'memory_read',
+        'memory_write',
+        'end_call',
+      ]);
 
       await runtime.dispose();
     },
@@ -732,6 +737,7 @@ void main() {
       'web_fetch',
       'memory_read',
       'memory_write',
+      'end_call',
     ]);
     expect(tools.find('web_search'), isNull);
     expect(tools.isKnown('web_search'), isTrue);
@@ -870,7 +876,11 @@ void main() {
     );
 
     final tools = runtime.registry.services.get<ToolRegistry>();
-    expect(_namesOfBuiltins(tools), <String>['memory_read', 'memory_write']);
+    expect(_namesOfBuiltins(tools), <String>[
+      'memory_read',
+      'memory_write',
+      'end_call',
+    ]);
     expect(tools.find('web_search'), isNull);
     expect(tools.find('web_fetch'), isNull);
     expect(tools.isKnown('web_search'), isFalse);
@@ -894,6 +904,7 @@ void main() {
       'web_fetch',
       'memory_read',
       'memory_write',
+      'end_call',
     ]);
 
     await runtime.dispose();

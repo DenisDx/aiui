@@ -74,7 +74,7 @@ aiui/
 │   │                       #   ServerStatsController (dynamic bearer-token seam)
 │   ├── generated/          # GENERATED plugins.g.dart (git-ignored)
 │   ├── tools/              # built-in tools (SPEC 7.5): brave_client, builtin_tools
-│   │                       #   (web_search/web_fetch/memory_read/memory_write),
+│   │                       #   (web_search/web_fetch/memory_read/memory_write/end_call),
 │   │                       #   HTTP port (io/web/stub, lazy), secrets seam;
 │   │                       #   mcp/ — Streamable HTTP client, config/approval,
 │   │                       #   discovery provider, Web `origin` preset
@@ -368,7 +368,14 @@ Implemented today:
   in-memory/durable/file impls in core; Web IndexedDB adapter in `lib/storage/`, database
   `aiui_memory` separate from tasks `aiui`; shared `SnapshotBackend`). Records id/text/time;
   json5 export/import with explicit malformed-import rejection; the interface includes
-  `clear()` (empties the store — used by the settings danger-zone wipe). Injectable seams:
+  `clear()` (empties the store — used by the settings danger-zone wipe).
+  `end_call` (request, all platforms): the model ends a live voice conversation through it;
+  the handler returns `{"ended": true}` (optionally echoing a `seconds` argument) and never
+  drops the session itself. The `qwen_live_sound_llm` node owns the deferred termination:
+  a successful `end_call` result arms a timeout (`providers.qwen.conversation_termination_delay`,
+  default 10 s, overridable per call via `seconds`); the session ends when the model's
+  farewell response completes, or on the timeout if it stays silent; a new user turn
+  (barge-in) cancels it. Injectable seams:
   `HttpClientPort` (dart:io native / js_interop fetch Web / stub), `SecretsProvider`
   (default empty — missing `BRAVE_API_KEY` → clear tool.result error at call time, never a
   startup failure; keys never logged; `X-Subscription-Token` header), `BuiltinToolsConfig`
@@ -380,8 +387,8 @@ Implemented today:
   error); Web search/fetch is provided by a same-origin MCP server preset by default
   (step 4c). IMPLEMENTED (step4b-fixes): platform-capability seam
   (`lib/tools/platform_capabilities*.dart`; injectable `BuiltinTools.webToolsEnabled` /
-  `bootstrapAiui.braveToolsEnabled`) — native registers all four built-ins, Web registers
-  only the memory tools; Brave tools are absent on Web (no call-time error path).
+  `bootstrapAiui.braveToolsEnabled`) — native registers all five built-ins, Web registers
+  the memory tools and `end_call`; Brave tools are absent on Web (no call-time error path).
   No proxy/fallback invented (SPEC decision 13).
 - **MCP client (implemented, `lib/tools/mcp/`, SPEC §7.6):** Streamable HTTP transport —
   one POST per JSON-RPC message, `Accept: application/json, text/event-stream`, JSON and

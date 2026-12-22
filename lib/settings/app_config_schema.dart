@@ -406,6 +406,7 @@ final class QwenProviderSettings {
     required this.model,
     required this.baseUrl,
     required this.voice,
+    required this.conversationTerminationDelay,
   });
 
   /// Whether the provider may be used.
@@ -433,6 +434,10 @@ final class QwenProviderSettings {
 
   /// Optional voice.
   final String? voice;
+
+  /// Seconds to wait after `end_call` for the model's farewell before the
+  /// call disconnects on its own (default 10).
+  final int conversationTerminationDelay;
 }
 
 /// The effective `AppConfig` values used by the runtime and the save/load
@@ -817,6 +822,13 @@ final class AppConfigValues {
     voice: _asNonEmptyStringOrNull(
       _asMap(_asMap(root['providers'])?['qwen'])?['voice'],
     ),
+    conversationTerminationDelay:
+        _asInt(
+          _asMap(
+            _asMap(root['providers'])?['qwen'],
+          )?['conversation_termination_delay'],
+        ) ??
+        10,
   );
 
   /// Every tool enable flag (`tools.<name>.enabled`), including plugin tools.
@@ -1669,6 +1681,15 @@ Map<String, Object?> _descriptorMap({
               envAllowed: true,
               apply: 'restart',
               title: 'Voice',
+            ),
+            'conversation_termination_delay': _intNode(
+              defaultValue: 10,
+              minimum: 0,
+              apply: 'restart',
+              title: 'Call hang-up delay (s)',
+              description:
+                  'Seconds to wait after end_call for the model to speak its '
+                  'farewell before the call disconnects on its own.',
             ),
           }, title: 'Qwen Audio Live'),
         },
@@ -3029,6 +3050,7 @@ Map<String, Object?> _defaultsMap({required bool includeBraveTools}) {
         'model': qwenDefaultModel,
         'base_url': '',
         'voice': null,
+        'conversation_termination_delay': 10,
       },
     },
     'server': <String, Object?>{'endpoint': 'https://aiui.services'},

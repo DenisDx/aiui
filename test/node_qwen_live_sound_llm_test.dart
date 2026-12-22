@@ -165,6 +165,7 @@ Future<_Fixture> _start({
   QwenInitialContextSnapshot snapshot = const QwenInitialContextSnapshot(),
   List<Object> connectErrors = const <Object>[],
   QwenConfig? config,
+  Duration? conversationTerminationDelay,
 }) async {
   final server = FakeQwenServer()..connectErrors.addAll(connectErrors);
   final host = RecordingQwenHost();
@@ -183,6 +184,8 @@ Future<_Fixture> _start({
     responseIdleTimeout: const Duration(milliseconds: 200),
     readyTimeout: const Duration(seconds: 1),
     retryDelay: Duration.zero,
+    conversationTerminationDelay:
+        conversationTerminationDelay ?? qwenConversationTerminationDelay,
   );
   node.bindHost(host);
   final init = node.onPacket(_audio(kind: 'start', streamId: 'mic'), session);
@@ -218,6 +221,31 @@ List<Map<String, Object?>> _appends(FakeQwenTransport transport) => transport
     .sentJson
     .where((event) => event['type'] == 'session.input_audio.append')
     .toList();
+
+Map<String, Object?> _audioDelta(String eventId, int startMs, int fill) =>
+    <String, Object?>{
+      'type': 'session.output_audio.delta',
+      'event_id': eventId,
+      'delta': base64Encode(List<int>.filled(960, fill)),
+      'start_ms': startMs,
+      'end_ms': startMs + 20,
+    };
+
+Future<void> _sendEndCallResult(
+  _Fixture fixture, {
+  String callId = 'call_end',
+  Map<String, Object?> result = const <String, Object?>{'ended': true},
+}) => fixture.node.onPacket(
+  _event(
+    EventKinds.toolResult,
+    payload: <String, Object?>{
+      'call_id': callId,
+      'tool': 'end_call',
+      'result': result,
+    },
+  ),
+  fixture.session,
+);
 
 /// Returns the instructions, tools and warnings of the single sent session
 /// update of [fixture].
@@ -658,6 +686,166 @@ void main() {
     expect(errorItem['output'], '{"error":{"code":"not_found"}}');
 
     await fixture.dispose();
+  });
+
+  test(
+    'end_call returns a normal result and does not end before the farewell',
+    () async {
+      final fixture = await _start();
+      fixture.transport.serverSend(_audioDelta('evt_a1', 0, 3));
+      await pumpUntil(() => fixture.host.audio.length == 2);
+
+      await _sendEndCallResult(fixture);
+
+      final resultFrame = fixture.transport.sentJson.last;
+      expect(resultFrame['type'], 'session.item.create');
+      final item = resultFrame['item']! as Map<String, Object?>;
+      expect(item['type'], 'function_call_output');
+      expect(item['call_id'], 'call_end');
+      expect(item['output'], '{"ended":true}');
+
+      // The session stays open: the model may still speak its farewell.
+      expect(fixture.node.connectionState, QwenConnectionState.connected);
+      expect(fixture.host.ofKind(EventKinds.sessionEnded), isEmpty);
+
+      // Completing the response that made the call must not end the session.
+      fixture.timers.advance(const Duration(milliseconds: 200));
+      await pumpUntil(
+        () => fixture.host.ofKind(EventKinds.responseCompleted).isNotEmpty,
+      );
+      expect(fixture.host.ofKind(EventKinds.sessionEnded), isEmpty);
+      expect(fixture.node.connectionState, QwenConnectionState.connected);
+
+      await fixture.dispose();
+    },
+  );
+
+  test(
+    'end_call ends the session after the farewell response completes',
+    () async {
+      final fixture = await _start();
+      fixture.transport.serverSend(_audioDelta('evt_a1', 0, 3));
+      await pumpUntil(() => fixture.host.audio.length == 2);
+      await _sendEndCallResult(fixture);
+
+      fixture.timers.advance(const Duration(milliseconds: 200));
+      await pumpUntil(
+        () => fixture.host.ofKind(EventKinds.responseCompleted).isNotEmpty,
+      );
+      expect(fixture.host.ofKind(EventKinds.sessionEnded), isEmpty);
+
+      // The farewell response (a new response) completes.
+      fixture.transport.serverSend(_audioDelta('evt_a2', 20, 4));
+      await pumpUntil(() => fixture.host.audio.length == 3);
+      fixture.timers.advance(const Duration(milliseconds: 200));
+      await pumpUntil(
+        () => fixture.host.ofKind(EventKinds.sessionEnded).isNotEmpty,
+      );
+      final ended = fixture.host.lastOfKind(EventKinds.sessionEnded);
+      expect(ended.payload?['reason'], 'end_call');
+      await pumpUntil(
+        () => fixture.node.connectionState == QwenConnectionState.disconnected,
+      );
+
+      await fixture.dispose();
+    },
+  );
+
+  test('end_call silent timeout ends after the configured delay', () async {
+    final fixture = await _start(
+      conversationTerminationDelay: const Duration(seconds: 3),
+    );
+    await _sendEndCallResult(fixture);
+
+    fixture.timers.advance(const Duration(milliseconds: 2999));
+    await Future<void>.delayed(Duration.zero);
+    expect(fixture.host.ofKind(EventKinds.sessionEnded), isEmpty);
+
+    fixture.timers.advance(const Duration(milliseconds: 1));
+    await pumpUntil(
+      () => fixture.host.ofKind(EventKinds.sessionEnded).isNotEmpty,
+    );
+    expect(
+      fixture.host.lastOfKind(EventKinds.sessionEnded).payload?['reason'],
+      'end_call',
+    );
+    await pumpUntil(
+      () => fixture.node.connectionState == QwenConnectionState.disconnected,
+    );
+
+    await fixture.dispose();
+  });
+
+  test('end_call seconds argument overrides the configured delay', () async {
+    final fixture = await _start(
+      conversationTerminationDelay: const Duration(seconds: 10),
+    );
+    await _sendEndCallResult(
+      fixture,
+      result: const <String, Object?>{'ended': true, 'seconds': 0.25},
+    );
+
+    fixture.timers.advance(const Duration(milliseconds: 249));
+    await Future<void>.delayed(Duration.zero);
+    expect(fixture.host.ofKind(EventKinds.sessionEnded), isEmpty);
+
+    fixture.timers.advance(const Duration(milliseconds: 1));
+    await pumpUntil(
+      () => fixture.host.ofKind(EventKinds.sessionEnded).isNotEmpty,
+    );
+    expect(
+      fixture.host.lastOfKind(EventKinds.sessionEnded).payload?['reason'],
+      'end_call',
+    );
+    await pumpUntil(
+      () => fixture.node.connectionState == QwenConnectionState.disconnected,
+    );
+
+    await fixture.dispose();
+  });
+
+  test('a new user turn cancels a pending end_call termination', () async {
+    Future<void> verifyBargeIn(
+      Future<void> Function(_Fixture fixture) trigger,
+    ) async {
+      final fixture = await _start(
+        conversationTerminationDelay: const Duration(seconds: 2),
+      );
+      await _sendEndCallResult(fixture);
+      await trigger(fixture);
+      fixture.timers.advance(const Duration(seconds: 2));
+      await Future<void>.delayed(Duration.zero);
+      expect(fixture.host.ofKind(EventKinds.sessionEnded), isEmpty);
+      expect(fixture.node.connectionState, QwenConnectionState.connected);
+      await fixture.dispose();
+    }
+
+    await verifyBargeIn((fixture) async {
+      fixture.transport.serverSend(<String, Object?>{
+        'type': 'session.input_transcript.delta',
+        'event_id': 'evt_i1',
+        'delta': 'wait',
+        'start_ms': 0,
+        'end_ms': 10,
+      });
+      await pumpUntil(
+        () => fixture.host.ofKind(EventKinds.transcriptPartial).isNotEmpty,
+      );
+    });
+
+    await verifyBargeIn((fixture) async {
+      await fixture.node.onPacket(
+        _event(
+          EventKinds.textInput,
+          payload: <String, Object?>{'text': 'wait'},
+        ),
+        fixture.session,
+      );
+    });
+
+    await verifyBargeIn((fixture) async {
+      await fixture.node.onPacket(_event(EventKinds.cancel), fixture.session);
+    });
   });
 
   test(

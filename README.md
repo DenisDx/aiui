@@ -17,7 +17,8 @@ nodes and owns the session, context and tools. It works in two ways:
 - Voice dialog with Qwen Audio: speech → spoken answer + transcript in the chat.
 - Text and file input; answers arrive as text and sound.
 - Tools: `web_search`, `web_fetch` (Brave, native platforms), `memory_read`/`memory_write`,
-  and MCP servers (on the Web, search/fetch go through the same-origin MCP preset).
+  `end_call` (end a voice call), and MCP servers (on the Web, search/fetch go through the
+  same-origin MCP preset).
 - Barge in to interrupt and cancel the current answer.
 - Configure everything in one document — codex, tools, voice, appearance — and
   export/import it as json5. The theme format (colors, typography, platform tags)

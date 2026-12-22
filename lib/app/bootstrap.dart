@@ -219,6 +219,7 @@ final class VoiceGraphBuilder {
         'model': qwen.model,
         'base_url': qwen.baseUrl,
         'voice': qwen.voice,
+        'conversation_termination_delay': qwen.conversationTerminationDelay,
       },
       // A debug server address replaces the Qwen proxy origin of the model
       // node, so a change must reach a rebuilt node.
@@ -1669,6 +1670,7 @@ Future<AiuiRuntime> bootstrapAiui({
       adapter: qwenAdapter,
       transportFactory: qwenTransportFactory,
       useWebProxy: qwenUseWebProxy,
+      conversationTerminationDelay: config.conversationTerminationDelay,
     );
   });
   // SPEC §9.1/§9.2: the standard voice-graph nodes. The sound backend stays

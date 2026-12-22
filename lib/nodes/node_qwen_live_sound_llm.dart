@@ -46,6 +46,9 @@ const Duration qwenInputTranscriptFinalDelay = Duration(milliseconds: 800);
 /// Default output idle window before a response is considered finished.
 const Duration qwenResponseIdleTimeout = Duration(milliseconds: 800);
 
+/// Default wait for a model farewell after `end_call` before disconnecting.
+const Duration qwenConversationTerminationDelay = Duration(seconds: 10);
+
 /// Default deadline for `session.updated`.
 const Duration qwenReadyTimeout = Duration(seconds: 10);
 
@@ -121,6 +124,7 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
     this.responseIdleTimeout = qwenResponseIdleTimeout,
     this.readyTimeout = qwenReadyTimeout,
     this.retryDelay = const Duration(milliseconds: 250),
+    this.conversationTerminationDelay = qwenConversationTerminationDelay,
   }) : _audioConverters =
            audioConverterFactory ?? const DefaultAudioConverterFactory(),
        _timers = timers ?? const SystemQwenTimerScheduler(),
@@ -163,6 +167,10 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
 
   /// Delay before the single connection retry.
   final Duration retryDelay;
+
+  /// Delay before a deferred `end_call` disconnects when the model's farewell
+  /// response does not arrive.
+  final Duration conversationTerminationDelay;
 
   @override
   String get type => 'qwen_live_sound_llm';
@@ -251,6 +259,7 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
       'tool.call',
       'thinking',
       'session.error',
+      'session.ended',
       'audio',
     },
   );
@@ -310,6 +319,9 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
   StringBuffer? _inputText;
   QwenTimerHandle? _inputFinalTimer;
   QwenTimerHandle? _responseIdleTimer;
+  bool _terminating = false;
+  String? _endCallResponseId;
+  QwenTimerHandle? _terminationTimer;
 
   /// Provider `conversation.item.id` of the input utterance being accumulated
   /// (Realtime ASR), or `null` for the Live append stream.
@@ -417,6 +429,7 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
   Future<void> disconnect() async {
     if (_disposed) return;
     _userDisconnected = true;
+    _resetTermination();
     final init = _initFuture;
     _initFuture = null;
     if (init != null) {
@@ -477,6 +490,7 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _resetTermination();
     _cancelTimer(_inputFinalTimer);
     _cancelTimer(_responseIdleTimer);
     _resetServerEventLog();
@@ -800,6 +814,7 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
 
   void _onInputTranscript(QwenTranscriptDelta delta) {
     if (_disposed) return;
+    _resetTermination();
     final itemId = delta.itemId;
     if (itemId != null && _finalizedInputItems.contains(itemId)) return;
     if (itemId != null && itemId != _inputItemId) {
@@ -851,6 +866,7 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
   /// item already finalized is ignored.
   void _onInputTranscriptDone(QwenInputTranscriptFinal transcript) {
     if (_disposed) return;
+    _resetTermination();
     final itemId = transcript.itemId;
     if (itemId != null && _finalizedInputItems.contains(itemId)) return;
     final text = transcript.transcript;
@@ -1106,6 +1122,7 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
       return;
     }
     if (!_activeResponse) return;
+    final completedId = _responseId;
     final text = _outputText?.toString() ?? '';
     if (text.isNotEmpty) {
       _emitEvent(
@@ -1157,9 +1174,13 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
       responseId: _responseId,
     );
     _clearResponseState();
+    if (_terminating && completedId != _endCallResponseId) {
+      unawaited(_endSessionByEndCall());
+    }
   }
 
   void _stopPlaybackLocally() {
+    _resetTermination();
     // The dialect may have a native cancellation event (the Realtime fallback
     // will); Live reports `false`. PLAYBACK STOPS LOCALLY regardless, because
     // the absence of a remote ack must never keep audio playing (SPEC §6.4).
@@ -1194,6 +1215,55 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
     _outBytesSent = 0;
     _outFrameTs = 0;
     if (!keepSuppressed) _suppressOutput = false;
+  }
+
+  /// Arms deferred termination after a successful `end_call`.
+  ///
+  /// The model may still speak its farewell in a follow-up response. The
+  /// session ends when that response completes, or after [delay] if the model
+  /// stays silent.
+  void _markTerminating(Duration delay) {
+    if (_terminating) return;
+    _terminating = true;
+    _endCallResponseId = _responseId;
+    _cancelTimer(_terminationTimer);
+    _terminationTimer = _timers.schedule(delay, _onTerminationTimeout);
+  }
+
+  void _onTerminationTimeout() {
+    _terminationTimer = null;
+    if (_terminating) unawaited(_endSessionByEndCall());
+  }
+
+  /// Cancels a pending `end_call` termination (new user turn or teardown).
+  void _resetTermination() {
+    _terminating = false;
+    _endCallResponseId = null;
+    _cancelTimer(_terminationTimer);
+    _terminationTimer = null;
+  }
+
+  /// Delay requested by an `end_call` result, falling back to the configured
+  /// default when the result carries no valid non-negative `seconds` value.
+  Duration _endCallDelayFrom(Object? result) {
+    if (result is Map) {
+      final seconds = result['seconds'];
+      if (seconds is num && seconds.isFinite && seconds >= 0) {
+        return Duration(milliseconds: (seconds * 1000).round());
+      }
+    }
+    return conversationTerminationDelay;
+  }
+
+  Future<void> _endSessionByEndCall() async {
+    _resetTermination();
+    if (_host != null && _session != null) {
+      _emitEvent(
+        EventKinds.sessionEnded,
+        payload: <String, Object?>{'reason': 'end_call'},
+      );
+    }
+    await disconnect();
   }
 
   void _onFunctionCall(QwenFunctionCall call) {
@@ -1282,6 +1352,7 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
   }
 
   void _onTextInput(EventPacket packet) {
+    _resetTermination();
     final text = packet.payload?['text'];
     if (text is! String || text.trim().isEmpty) return;
     final attachments = packet.attachments ?? const <Attachment>[];
@@ -1320,6 +1391,11 @@ final class NodeQwenLiveSoundLLM implements NodeLLM, HostedNode {
         'a tool result without a call_id cannot be returned to the model',
       );
       return;
+    }
+    if (payload['tool'] == 'end_call' &&
+        payload['error'] == null &&
+        payload['stale'] != true) {
+      _markTerminating(_endCallDelayFrom(payload['result']));
     }
     final qwen = _qwen;
     if (qwen == null) return;

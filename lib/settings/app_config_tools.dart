@@ -53,6 +53,9 @@ QwenConfig? qwenConfigFrom(AppConfigValues values) {
       model: settings.model,
       baseUrl: settings.baseUrl,
       voice: settings.voice,
+      conversationTerminationDelay: Duration(
+        seconds: settings.conversationTerminationDelay,
+      ),
     );
   } on ArgumentError {
     // A malformed value (for example an invalid workspace or model format) is

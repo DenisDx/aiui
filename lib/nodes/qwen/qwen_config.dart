@@ -99,6 +99,7 @@ final class QwenConfig {
     required this.outputSampleRate,
     required this.proxyOrigin,
     required this.debugLocalServer,
+    required this.conversationTerminationDelay,
   });
 
   /// Creates a configuration.
@@ -123,6 +124,7 @@ final class QwenConfig {
     int outputSampleRate = qwenOutputSampleRate,
     Uri? proxyOrigin,
     bool debugLocalServer = false,
+    Duration conversationTerminationDelay = const Duration(seconds: 10),
   }) {
     final zone = region.trim();
     if (!_regionPattern.hasMatch(zone)) {
@@ -184,6 +186,13 @@ final class QwenConfig {
             'and, in a debug build, RFC1918 private addresses)',
       );
     }
+    if (conversationTerminationDelay.isNegative) {
+      throw ArgumentError.value(
+        conversationTerminationDelay,
+        'conversationTerminationDelay',
+        'the hang-up delay must not be negative',
+      );
+    }
     return QwenConfig._(
       workspaceId: workspace,
       region: zone,
@@ -195,6 +204,7 @@ final class QwenConfig {
       outputSampleRate: outputSampleRate,
       proxyOrigin: proxyOrigin,
       debugLocalServer: debugLocalServer,
+      conversationTerminationDelay: conversationTerminationDelay,
     );
   }
 
@@ -248,6 +258,10 @@ final class QwenConfig {
   /// plaintext exception is unchanged (R6C-03). The bootstrap sets it only for a
   /// debug `debug.server_base_url`.
   final bool debugLocalServer;
+
+  /// Wait after a deferred `end_call` before the node disconnects when the
+  /// model's farewell response does not arrive (default 10 s).
+  final Duration conversationTerminationDelay;
 
   /// Provider host authority: `baseUrl`, or the workspace construction shared
   /// by both dialects.
@@ -349,6 +363,7 @@ final class QwenConfig {
     int? outputSampleRate,
     Uri? proxyOrigin,
     bool? debugLocalServer,
+    Duration? conversationTerminationDelay,
   }) => QwenConfig(
     workspaceId: workspaceId ?? this.workspaceId,
     region: region ?? this.region,
@@ -359,6 +374,8 @@ final class QwenConfig {
     outputSampleRate: outputSampleRate ?? this.outputSampleRate,
     proxyOrigin: proxyOrigin ?? this.proxyOrigin,
     debugLocalServer: debugLocalServer ?? this.debugLocalServer,
+    conversationTerminationDelay:
+        conversationTerminationDelay ?? this.conversationTerminationDelay,
   );
 
   static final RegExp _workspacePattern = RegExp(r'^[A-Za-z0-9][\w-]*$');

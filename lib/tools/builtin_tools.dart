@@ -218,6 +218,7 @@ final class BuiltinTools {
       ),
       _memoryWrite,
     ),
+    ToolRegistration(_endCallSpec, _endCall),
   ];
 
   static const ToolSpec _webSearchSpec = ToolSpec(
@@ -313,6 +314,35 @@ final class BuiltinTools {
     'required': <String>['text'],
     'additionalProperties': false,
   };
+
+  static const ToolSpec _endCallSpec = ToolSpec(
+    name: 'end_call',
+    description:
+        'End this conversation and hang up the call. This is a live voice '
+        'conversation (a phone-style call), so ending it means disconnecting '
+        'the call. Call this tool when the user asks to stop, end or finish '
+        'the conversation, or says goodbye (for example "до свидания", '
+        '"конец связи", "разговор закончен", "stop", "hang up"). You may call '
+        'it before speaking your farewell: the call stays connected until your '
+        'farewell message finishes, then disconnects on its own. Pass the '
+        'optional `seconds` argument to override the configured hang-up wait. '
+        'It is the only way to actually disconnect: without this call the '
+        'conversation stays open.',
+    parameters: <String, Object?>{
+      'type': 'object',
+      'properties': <String, Object?>{
+        'seconds': <String, Object?>{
+          'type': 'number',
+          'minimum': 0,
+          'description':
+              'Optional wait in seconds before the call disconnects on its '
+              'own if your farewell does not arrive; overrides the configured '
+              'hang-up delay.',
+        },
+      },
+      'additionalProperties': false,
+    },
+  );
 
   Future<Object?> _webSearch(ToolCall call) async {
     final query = _requiredString(call.arguments, 'query');
@@ -483,6 +513,21 @@ final class BuiltinTools {
     }
     return <String, Object?>{'record': record.toJson()};
   }
+
+  Future<Object?> _endCall(ToolCall call) async {
+    final seconds = _endCallSeconds(call.arguments['seconds']);
+    return <String, Object?>{
+      'ended': true,
+      'seconds': ?seconds,
+    };
+  }
+}
+
+/// Returns the optional `end_call` wait in seconds, or `null` when absent or
+/// not a finite non-negative number.
+num? _endCallSeconds(Object? raw) {
+  if (raw is! num || !raw.isFinite || raw < 0) return null;
+  return raw;
 }
 
 /// Builds the site-restricted Brave query used by `web_fetch`.
