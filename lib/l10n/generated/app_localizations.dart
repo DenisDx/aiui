@@ -4472,7 +4472,7 @@ abstract class AppLocalizations {
   /// No description provided for @xiaozhiDropUnrecognized.
   ///
   /// In en, this message translates to:
-  /// **'Close the connection when the voice isn\'t recognized'**
+  /// **'Close the connection when the client isn\'t recognized'**
   String get xiaozhiDropUnrecognized;
 }
 

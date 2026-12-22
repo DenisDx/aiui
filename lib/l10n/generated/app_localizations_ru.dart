@@ -2567,5 +2567,5 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get xiaozhiDropUnrecognized =>
-      'Закрывать соединение, если голос не распознан';
+      'Закрывать соединение, если клиент не распознан';
 }

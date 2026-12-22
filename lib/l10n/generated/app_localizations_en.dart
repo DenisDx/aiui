@@ -2558,5 +2558,5 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get xiaozhiDropUnrecognized =>
-      'Close the connection when the voice isn\'t recognized';
+      'Close the connection when the client isn\'t recognized';
 }

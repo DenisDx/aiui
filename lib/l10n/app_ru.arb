@@ -1350,5 +1350,5 @@
   "xiaozhiWakeWordLabel": "Слово-активация",
   "xiaozhiWakeWordHint": "Фраза, которая активирует устройство.",
   "xiaozhiDetectionNoServer": "Подключитесь к серверу AIUI, чтобы изменить эти настройки.",
-  "xiaozhiDropUnrecognized": "Закрывать соединение, если голос не распознан"
+  "xiaozhiDropUnrecognized": "Закрывать соединение, если клиент не распознан"
 }

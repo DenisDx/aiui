@@ -1344,5 +1344,5 @@
   "xiaozhiWakeWordLabel": "喚醒詞",
   "xiaozhiWakeWordHint": "喚醒裝置的短語。",
   "xiaozhiDetectionNoServer": "連接 AIUI 伺服器以變更此設定。",
-  "xiaozhiDropUnrecognized": "無法辨識語音時關閉連線"
+  "xiaozhiDropUnrecognized": "無法辨識用戶端時關閉連線"
 }

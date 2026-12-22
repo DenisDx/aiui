@@ -1350,5 +1350,5 @@
   "xiaozhiWakeWordLabel": "Wake word",
   "xiaozhiWakeWordHint": "Phrase that wakes the device.",
   "xiaozhiDetectionNoServer": "Connect to an AIUI server to change these settings.",
-  "xiaozhiDropUnrecognized": "Close the connection when the voice isn't recognized"
+  "xiaozhiDropUnrecognized": "Close the connection when the client isn't recognized"
 }
