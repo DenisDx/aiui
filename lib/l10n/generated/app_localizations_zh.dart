@@ -1548,13 +1548,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverConnectLogEmpty => '尚未有連線嘗試。';
 
   @override
-  String get serverConnectLogVoices => '聲紋';
+  String get serverConnectLogVoiceRecognized => '已辨識聲紋';
 
   @override
   String get serverConnectLogNoVoices => '未辨識到聲紋';
 
   @override
   String get serverConnectLogWakeWordNoMatch => '未辨識到喚醒詞';
+
+  @override
+  String get serverConnectLogWakeWordRecognized => '已辨識喚醒詞';
 
   @override
   String get serverConnectLogDetectionDisabled => '辨識已停用';
@@ -3977,13 +3980,16 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get serverConnectLogEmpty => '暂无连接尝试。';
 
   @override
-  String get serverConnectLogVoices => '声纹';
+  String get serverConnectLogVoiceRecognized => '已识别声纹';
 
   @override
   String get serverConnectLogNoVoices => '未识别到声纹';
 
   @override
   String get serverConnectLogWakeWordNoMatch => '未识别到唤醒词';
+
+  @override
+  String get serverConnectLogWakeWordRecognized => '已识别唤醒词';
 
   @override
   String get serverConnectLogDetectionDisabled => '识别已停用';

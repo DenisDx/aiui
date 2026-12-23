@@ -745,6 +745,7 @@ class _ConnectLogDialogState extends State<_ConnectLogDialog> {
     final attemptedAt = entry.attemptedAt;
     final voices = entry.voices.isEmpty
         ? switch (entry.reason) {
+            null => l10n.serverConnectLogWakeWordRecognized,
             'voice_unrecognized' => l10n.serverConnectLogNoVoices,
             'wake_word_no_match' => l10n.serverConnectLogWakeWordNoMatch,
             'stt_not_configured' ||
@@ -752,7 +753,7 @@ class _ConnectLogDialogState extends State<_ConnectLogDialog> {
             'stt_failed' => l10n.serverConnectLogSttFailed,
             _ => l10n.serverConnectLogNoVoices,
           }
-        : '${l10n.serverConnectLogVoices}: ${entry.voices.join(', ')}';
+        : '${l10n.serverConnectLogVoiceRecognized}: ${entry.voices.join(', ')}';
     final transcript = entry.sttTranscript;
     final routedAccountId = entry.routedAccountId;
     return Padding(

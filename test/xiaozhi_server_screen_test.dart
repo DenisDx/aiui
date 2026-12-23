@@ -1107,7 +1107,7 @@ void main() {
     expect(find.text('Connection log'), findsOneWidget);
     expect(find.text('02:00:00:00:00:09'), findsOneWidget);
     expect(find.text('Dropped'), findsOneWidget);
-    expect(find.text('Voices: voice-1'), findsOneWidget);
+    expect(find.text('Voice recognized: voice-1'), findsOneWidget);
     expect(find.text('Transcript: turn on the light'), findsOneWidget);
     expect(find.text('Checked accounts: acctA, acctB'), findsOneWidget);
     final request = http.requests.singleWhere(
@@ -1173,6 +1173,12 @@ void main() {
                 'routed_account_id': null,
                 'reason': null,
               },
+              <String, Object?>{
+                'device_id': '02:00:00:00:00:04',
+                'voices': <Object?>['voice-1'],
+                'routed_account_id': null,
+                'reason': null,
+              },
             ],
           });
         }
@@ -1197,9 +1203,12 @@ void main() {
       );
       expect(lineOf('02:00:00:00:00:01').data, 'Recognition disabled');
       expect(lineOf('02:00:00:00:00:02').data, 'No voice recognized');
-      expect(lineOf('02:00:00:00:00:03').data, 'No voice recognized');
+      expect(lineOf('02:00:00:00:00:03').data, 'Wake word recognized');
+      expect(lineOf('02:00:00:00:00:04').data, 'Voice recognized: voice-1');
       expect(find.text('Recognition disabled'), findsOneWidget);
-      expect(find.text('No voice recognized'), findsNWidgets(2));
+      expect(find.text('No voice recognized'), findsOneWidget);
+      expect(find.text('Wake word recognized'), findsOneWidget);
+      expect(find.text('Voice recognized: voice-1'), findsOneWidget);
     },
   );
 }

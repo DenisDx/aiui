@@ -1616,13 +1616,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverConnectLogEmpty => 'No connection attempts yet.';
 
   @override
-  String get serverConnectLogVoices => 'Voices';
+  String get serverConnectLogVoiceRecognized => 'Voice recognized';
 
   @override
   String get serverConnectLogNoVoices => 'No voice recognized';
 
   @override
   String get serverConnectLogWakeWordNoMatch => 'Wake word not recognized';
+
+  @override
+  String get serverConnectLogWakeWordRecognized => 'Wake word recognized';
 
   @override
   String get serverConnectLogDetectionDisabled => 'Recognition disabled';

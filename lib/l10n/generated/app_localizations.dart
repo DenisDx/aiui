@@ -2843,11 +2843,11 @@ abstract class AppLocalizations {
   /// **'No connection attempts yet.'**
   String get serverConnectLogEmpty;
 
-  /// No description provided for @serverConnectLogVoices.
+  /// No description provided for @serverConnectLogVoiceRecognized.
   ///
   /// In en, this message translates to:
-  /// **'Voices'**
-  String get serverConnectLogVoices;
+  /// **'Voice recognized'**
+  String get serverConnectLogVoiceRecognized;
 
   /// No description provided for @serverConnectLogNoVoices.
   ///
@@ -2860,6 +2860,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Wake word not recognized'**
   String get serverConnectLogWakeWordNoMatch;
+
+  /// No description provided for @serverConnectLogWakeWordRecognized.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake word recognized'**
+  String get serverConnectLogWakeWordRecognized;
 
   /// No description provided for @serverConnectLogDetectionDisabled.
   ///

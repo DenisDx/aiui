@@ -1623,13 +1623,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverConnectLogEmpty => 'Пока нет попыток подключения.';
 
   @override
-  String get serverConnectLogVoices => 'Голоса';
+  String get serverConnectLogVoiceRecognized => 'Голос распознан';
 
   @override
   String get serverConnectLogNoVoices => 'Голос не распознан';
 
   @override
   String get serverConnectLogWakeWordNoMatch => 'Вейк-слово не распознано';
+
+  @override
+  String get serverConnectLogWakeWordRecognized => 'Вейк-слово распознано';
 
   @override
   String get serverConnectLogDetectionDisabled => 'Распознавание отключено';
